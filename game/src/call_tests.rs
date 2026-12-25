@@ -116,7 +116,7 @@ fn a_monster_called_and_sent_home() {
         up: true,
         ..Buttons::default()
     };
-    press_all(&mut game, &[up, A]);
+    press_all(&mut game, &[up, A, A]);
     fight_until(&mut game, &[], |game| game.party[0].called.is_none());
     assert_eq!((game.party[0].hp, game.party[0].max_hp), (77, 200));
     assert_eq!(game.cards.count(card), 1, "it's used up");
@@ -338,4 +338,50 @@ fn only_hers() {
     for who in 0..assets::CHARACTERS.len() as u16 {
         assert_eq!(Stats::new(who).takes(scroll), only.who.contains(&who));
     }
+}
+
+/// A double it can do with one of the party is in both their lists while
+/// it's there: its technique, their spell.
+#[test]
+fn its_doubles_are_theirs_too() {
+    let double = |c: usize| {
+        let knows = |s: usize| {
+            let skills = kind_of(CARDS[c].calls.unwrap()).skills;
+            skills.contains(&(s as u16))
+        };
+        (0..SKILLS.len()).find_map(|d| match SKILLS[d].kind {
+            Kind::Double { tech, spell, .. } if knows(tech) => Some((d, spell)),
+            _ => None,
+        })
+    };
+    let card = callable(|c| double(c).is_some());
+    let (double, spell) = double(card).unwrap();
+    let mut hero = Stats::new(0);
+    hero.learnt[spell] = 1;
+    let called = Stats::called(&Stats::new(1), Card::plain(card)).unwrap();
+    let party = [hero, called].into_iter().collect();
+    for (m, with) in [(0, 1), (1, 0)] {
+        let list = crate::battle::skill_list(&party, m);
+        assert!(list.contains(&(double, None, Some(with))), "{m}");
+    }
+}
+
+/// Return asks first, as Defend does: B takes it back.
+#[test]
+fn return_is_confirmed() {
+    let card = callable(|_| true);
+    let mut game = caller(card, &[Card::plain(card); 2]);
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    let up = Buttons {
+        up: true,
+        ..Buttons::default()
+    };
+    press_all(&mut game, &[up, A]);
+    let battle = |game: &Game| game.battle.as_ref().unwrap().commanding();
+    assert!(!battle(&game) && game.party[0].called.is_some());
+    press_all(&mut game, &[B]);
+    assert!(battle(&game) && game.party[0].called.is_some());
+    press_all(&mut game, &[A, A]);
+    fight_until(&mut game, &[], |game| game.party[0].called.is_none());
 }

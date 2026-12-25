@@ -350,6 +350,7 @@
 (flag 307 duarte-taught "Duarte has shown how liar's dice goes, or begun to.")
 (flag 308 tomorrow:duarte-bet "Played him for gold today.")
 (flag 309 duarte-bet "Played him for gold yesterday.")
+(flag 310 got-still-scroll)
 
 ; Items.
 (item 0 onigiri)
@@ -493,3 +494,4 @@
 (item 138 swift-boots)
 (item 139 cyclops-eye)
 (item 140 Master-Obliterator)
+(item 141 still-scroll)

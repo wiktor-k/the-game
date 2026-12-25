@@ -27,8 +27,8 @@ Well defined: each is built once the owner says go. None now.
   `tent-apples`, `dojo-jar`, `ben-cabbage`.
 - The lines of the trail, the shrine, Tetsu and the master are drafts.
 
-- Monsters' heavy blows, `(attack 200)` and the like, could be skills too,
-  with MP and a rank, for called ones to use (the owner's idea, 2026-12-25).
+- The snake's coil as a skill (the owner's idea, 2026-12-25): a stance that
+  braces and strikes back.
 
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys

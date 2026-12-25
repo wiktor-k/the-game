@@ -60,6 +60,19 @@
 ;   knows the technique and the other the spell. Each pays the MP of
 ;   theirs, and both wait (rank too) as if each had done it.
 ;
+; (charge id "Name" (hit n) (broken what …) (mp n) "About.")
+; - a blow held back: chosen, whoever does it is ringed in yellow, and it
+;   lands by itself on their next turn, as far away as its rank; they do
+;   nothing else meanwhile. n in a hundred of their attack, before the
+;   defense is taken off, so it's for hard shells; no harder than any other
+;   on whoever defends. Two plain attacks make 200 at rank 3, 233 at 4,
+;   267 at 5: it has to beat that.
+; - (broken what …): what makes them lose it, their MP too, if it hurts them
+;   before: a spell of an element, or a blow taking so many in a hundred of
+;   their most HP, 1 for any; or either.
+; - With (learn n), a scroll teaches it; without, it's for monsters, called
+;   ones too.
+;
 ; (drain id "Name" (hit n) (mp n) "About.")
 ; - a bite: n in a hundred of a plain attack's damage, all of it back as HP.
 ;   No scroll teaches it: it's for monsters, called ones too.
@@ -165,6 +178,18 @@
 (steal steal "Steal" (mp 2) (learn 120) (master 100)
   "Takes something a foe has.")
 
+; Rin's: a scratch, and it's gone.
+(charge still-blade "Still Blade" (hit 500) (broken 1) (mp 8) (learn 240)
+  (master 4000 (rank 2)) (anim still-blade)
+  "Sheathed and still, then one cut. A scratch breaks it.")
+
+; Monsters'.
+(charge slam "Slam" (hit 250) (broken rock 8) (mp 5)
+  "Up, and then down. Rock breaks it, or a hard blow.")
+(charge two-fists "Two Fists" (hit 300) (broken fire) (mp 6) (rank 4)
+  "Both of them, at once. Fire breaks it.")
+(charge crush "Crush" (hit 350) (broken thunder) (mp 7) (rank 5)
+  "Swells up, and drops. Lightning breaks it.")
 (drain drain "Drain" (hit 50) (mp 1)
   "A bite that heals the biter.")
 

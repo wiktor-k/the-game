@@ -162,6 +162,7 @@ impl Battle {
         self.phase = match next {
             Fighter::Party(m) => match self.party_endures(m, party) {
                 true => Phase::Show(SHOW_TICKS),
+                false if self.held[slot].is_some() => Phase::Windup(SHOW_TICKS / 2),
                 false => Phase::Command(0),
             },
             // The strike itself shows who attacks whom.
@@ -197,7 +198,7 @@ impl Battle {
             | Phase::ItemTarget { .. }
             | Phase::Target { item: Some(_), .. }
             | Phase::Redeem(_)
-            | Phase::Defend => Some(QUICK_RANK),
+            | Phase::Confirm(_) => Some(QUICK_RANK),
             Phase::Target { .. } => Some(NORMAL_RANK),
             _ => None,
         }

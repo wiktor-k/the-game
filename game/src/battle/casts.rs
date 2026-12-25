@@ -1,7 +1,7 @@
 //! What the party does on its turns, begun: skills cast, doubles, and any
 //! act staged as its animation plays it.
 
-use super::*;
+use super::{foes::harder, *};
 
 impl Battle {
     /// Whether `skill`, `progress` along being learnt, fizzles this time:
@@ -11,7 +11,9 @@ impl Battle {
             return false;
         }
         match SKILLS[skill].kind {
-            Kind::Tech(..) => self.say(format_args!("{} misses!", SKILLS[skill].name)),
+            Kind::Tech(..) | Kind::Charge { .. } => {
+                self.say(format_args!("{} misses!", SKILLS[skill].name))
+            }
             _ => self.say(format_args!("The spell fizzles!")),
         }
         self.phase = Phase::Show(SHOW_TICKS);
@@ -93,6 +95,16 @@ impl Battle {
                 };
                 self.begin(anim, Fighter::Party(member), target, bite)
             }
+            // Held back, till their next turn.
+            (Kind::Charge { .. }, Fighter::Enemy(e)) => {
+                let who = Fighter::Party(member);
+                self.held[member] = Some(Held {
+                    skill,
+                    power,
+                    at: Some(e),
+                });
+                self.begin(ANIM_CHARGE, who, who, Impact::Aid)
+            }
             // At a line or a zone of them, one after another.
             (Kind::Tech(_, reach), Fighter::Enemy(e)) => {
                 let at = self.reached(member, reach, e);
@@ -160,6 +172,81 @@ impl Battle {
                 )
             }
             _ => None,
+        }
+    }
+
+    /// The blow `who` holds back lands, on whom it's for or, them gone,
+    /// anyone; no harder than any other on whoever defends.
+    pub(super) fn release(&mut self, who: Fighter, party: &Party) -> Option<Sfx> {
+        let Held { skill, power, at } = self.held[Self::slot(who)].take()?;
+        let (target, attack, anim) = match who {
+            Fighter::Party(m) => {
+                self.practising = Some((m, skill));
+                let at = at.filter(|&e| self.targets().any(|t| t == e));
+                let at = at.or_else(|| self.targets().next());
+                let anim = match party[m].monster() {
+                    Some(def) => def.skill_anim(skill),
+                    None => SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
+                };
+                (at.map(Fighter::Enemy), self.attack(m, party), anim)
+            }
+            Fighter::Enemy(e) => {
+                let def = self.enemies[e].def;
+                let at = self.someone(at, party).map(Fighter::Party);
+                (at, def.attack, def.skill_anim(skill))
+            }
+        };
+        let Some(target) = target else {
+            self.phase = self.after_act();
+            return None;
+        };
+        let defense = match target {
+            Fighter::Party(m) => self.party_defense(m, party),
+            Fighter::Enemy(e) => self.defense(e),
+        };
+        let power = match self.guards(target) {
+            true => power.min(100),
+            false => power,
+        };
+        let damage = self.damage(harder(attack, power), defense);
+        self.begin(anim, who, target, Impact::strike(damage))
+    }
+
+    /// `target` was hurt for `damage`, by a spell of `element` or a blow:
+    /// a blow they hold back may be lost, and is if they fell.
+    pub(super) fn jolt(
+        &mut self,
+        target: Fighter,
+        damage: u16,
+        element: Option<Spell>,
+        party: &Party,
+    ) {
+        let Some(held) = self.held[Self::slot(target)] else {
+            return;
+        };
+        let Kind::Charge {
+            element: breaks,
+            blow,
+            ..
+        } = SKILLS[held.skill].kind
+        else {
+            return;
+        };
+        let most = match target {
+            Fighter::Party(m) => party[m].most_hp(),
+            Fighter::Enemy(e) => self.enemies[e].max_hp,
+        };
+        // Rounded up: a scratch is 1.
+        let taken = (u32::from(damage) * 100).div_ceil(u32::from(most.max(1)));
+        let hard = blow.is_some_and(|n| taken >= n.into());
+        let broken = damage > 0 && (hard || element.is_some() && element == breaks);
+        if !broken && self.alive(target, party) {
+            return;
+        }
+        self.held[Self::slot(target)] = None;
+        self.bubbles[Self::slot(target)] = Some((EMOTES[DIZZY], BUBBLE_TICKS));
+        if let Fighter::Enemy(e) = target {
+            self.enemies[e].emote = None;
         }
     }
 

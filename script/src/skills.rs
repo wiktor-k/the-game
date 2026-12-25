@@ -153,19 +153,24 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 _ => args.push(arg.clone()),
             }
         }
-        if mastery.is_some() && !matches!(head, "spell" | "tech" | "steal" | "card" | "scan") {
+        if mastery.is_some()
+            && !matches!(
+                head,
+                "spell" | "tech" | "charge" | "steal" | "card" | "scan"
+            )
+        {
             return Err(format!(
-                "line {line}: only a spell, a technique, stealing, Scan or Card is mastered"
+                "line {line}: only a spell, a technique, a charge, stealing, Scan or Card is mastered"
             ));
         }
         if anim.is_some()
             && !matches!(
                 head,
-                "spell" | "tech" | "double" | "steal" | "drain" | "card" | "call"
+                "spell" | "tech" | "charge" | "double" | "steal" | "drain" | "card" | "call"
             )
         {
             return Err(format!(
-                "line {line}: only a spell, a technique, a double, stealing, Card or Call has an anim"
+                "line {line}: only a spell, a technique, a charge, a double, stealing, Drain, Card or Call has an anim"
             ));
         }
         if map.is_some() && head != "spell" {
@@ -175,10 +180,6 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         }
         if head == "double" {
             skills.push(double(&skills, &args, line, (rank, anim))?);
-            continue;
-        }
-        if head == "drain" {
-            skills.push(drain(&skills, &args, line, (rank, anim))?);
             continue;
         }
         if head == "redeem" || head == "reveal" {
@@ -193,12 +194,20 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 "line {line}: only a technique reaches a line or a zone"
             ));
         }
+        // Nobody learns what has no (learn n): it's for monsters.
+        let own = matches!(head, "charge" | "drain");
+        let learns = |arg: &Expr| matches!(form(arg), Ok(("learn", ..)));
+        if own && !args.iter().any(learns) {
+            let about = args.len().saturating_sub(1);
+            args.insert(about, Expr::Symbol("nobody".into(), line));
+        }
         let args = args.as_slice();
         let usage = || {
             format!(
                 "line {line}: expected (spell id \"Name\" (fire n) (mp n) (learn n) \"About.\"), \
                  fire, ice, thunder, rock, heal, mirror (n turns), sap (n MP drawn) or \
                  boost (haste, guard, power, regen or focus); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
+                 (charge id \"Name\" (hit n) (broken what …) (mp n) [(learn n)] \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
                  (drain id \"Name\" (hit n) (mp n) \"About.\"); \
@@ -235,6 +244,37 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                     return Err(usage());
                 };
                 let kind = Kind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
+                (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
+            }
+            ("drain", [id, name, hit, mp, learn, about]) => {
+                let (("hit", [n], _), ("mp", [mp], _)) = (form(hit)?, form(mp)?) else {
+                    return Err(usage());
+                };
+                let kind = Kind::Drain(int(n, 1..=100)? as u16);
+                (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
+            }
+            ("charge", [id, name, hit, broken, mp, learn, about]) => {
+                let (("hit", [n], _), ("broken", what, _), ("mp", [mp], _)) =
+                    (form(hit)?, form(broken)?, form(mp)?)
+                else {
+                    return Err(usage());
+                };
+                let (mut element, mut blow) = (None, None);
+                for what in what {
+                    match symbol(what).map(Spell::named) {
+                        Ok(Some(spell)) if element.is_none() => element = Some(spell),
+                        Err(_) if blow.is_none() => blow = Some(int(what, 1..=100)? as u8),
+                        _ => {
+                            return Err(format!(
+                                "line {}: a charge is broken by an element, or a blow taking \
+                                 n in a hundred of their HP, or both",
+                                what.pos()
+                            ));
+                        }
+                    }
+                }
+                let hit = int(n, 1..=999)? as u16;
+                let kind = Kind::Charge { hit, element, blow };
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
             (head @ ("steal" | "card" | "call" | "scan"), [id, name, mp, learn, about]) => {
@@ -278,8 +318,10 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             }
             _ => return Err(usage()),
         };
-        let ("learn", [learn], _) = form(learn)? else {
-            return Err(usage());
+        let learn = match form(learn) {
+            Ok(("learn", [learn], _)) => int(learn, 1..=9999)? as u16,
+            _ if own => 0,
+            _ => return Err(usage()),
         };
         let id = symbol(id)?;
         if skills.iter().any(|s| s.id == id) {
@@ -311,7 +353,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             name: ascii(string(name)?, name.pos())?.to_owned(),
             kind,
             mp,
-            learn: int(learn, 1..=9999)? as u16,
+            learn,
             about: ascii(string(about)?, about.pos())?.to_owned(),
             rank: rank.unwrap_or(NORMAL_RANK),
             master,
@@ -413,38 +455,6 @@ pub(crate) fn double(
             let like = if how == "heal" { spell } else { tech };
             Some((skills[like].anim()?.to_owned(), line))
         }),
-        map: None,
-    })
-}
-
-/// A monster's bite, `(hit n)`, all of it back as HP: nobody learns it.
-fn drain(
-    skills: &[Skill],
-    args: &[Expr],
-    line: Pos,
-    (rank, anim): (Option<u8>, Option<(String, Pos)>),
-) -> Result<Skill, String> {
-    let usage = || format!("line {line}: expected (drain id \"Name\" (hit n) (mp n) \"About.\")");
-    let [id, name, hit, mp, about] = args else {
-        return Err(usage());
-    };
-    let (("hit", [hit], _), ("mp", [mp], _)) = (form(hit)?, form(mp)?) else {
-        return Err(usage());
-    };
-    let id = symbol(id)?;
-    if skills.iter().any(|s| s.id == id) {
-        return Err(format!("line {line}: skill {id} defined twice"));
-    }
-    Ok(Skill {
-        id: id.to_owned(),
-        name: ascii(string(name)?, name.pos())?.to_owned(),
-        kind: Kind::Drain(int(hit, 1..=100)? as u16),
-        mp: int(mp, 0..=99)? as u16,
-        learn: 0,
-        about: ascii(string(about)?, about.pos())?.to_owned(),
-        rank: rank.unwrap_or(NORMAL_RANK),
-        master: None,
-        anim,
         map: None,
     })
 }

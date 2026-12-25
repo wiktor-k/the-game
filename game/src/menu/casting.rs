@@ -209,6 +209,7 @@ pub fn casts(
                 false => !matches!(
                     kind,
                     Kind::Tech(..)
+                        | Kind::Charge { .. }
                         | Kind::Star { .. }
                         | Kind::Card
                         | Kind::Call

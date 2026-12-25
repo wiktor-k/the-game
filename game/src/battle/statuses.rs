@@ -64,7 +64,9 @@ impl Battle {
 
     /// A bubble over `who`'s head for what they have, if anything.
     pub(super) fn show_status(&mut self, who: Fighter) {
-        self.bubbles[Self::slot(who)] = self.status(who).map(|status| (status, BUBBLE_TICKS));
+        self.bubbles[Self::slot(who)] = self
+            .status(who)
+            .map(|status| (look(status).1, BUBBLE_TICKS));
     }
 
     /// Whatever `who` had is gone.
@@ -121,12 +123,13 @@ impl Battle {
 
     /// The bubble over `who`'s head, while it shows.
     pub(super) fn status_bubble(&self, who: Fighter) -> Option<&'static Sheet> {
-        self.bubbles[Self::slot(who)].map(|(status, _)| look(status).1)
+        self.bubbles[Self::slot(who)].map(|(bubble, _)| bubble)
     }
 
-    /// The colours of the rings around `who`: a boost's, a status's and a
-    /// Mirror's, a monster's bracing itself, someone's it stares at.
-    pub(crate) fn rings(&self, who: Fighter) -> heapless::Vec<Rgb565, 4> {
+    /// The colours of the rings around `who`: a boost's, a status's, a
+    /// Mirror's and a blow's held back, a monster's bracing itself,
+    /// someone's it stares at.
+    pub(crate) fn rings(&self, who: Fighter) -> heapless::Vec<Rgb565, 5> {
         let (mirror, own) = match who {
             Fighter::Party(m) => {
                 let stares = |e: &Enemy| e.hp > 0 && e.seen == Some(m as u8);
@@ -140,6 +143,7 @@ impl Battle {
         };
         [
             own,
+            self.held[Self::slot(who)].map(|_| HELD_RING),
             self.boost(who).map(boost_color),
             self.status(who).map(|status| look(status).0),
             (mirror > 0).then_some(MIRROR_RING),

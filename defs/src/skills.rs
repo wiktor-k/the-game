@@ -21,6 +21,15 @@ pub enum Kind {
     /// damage, each foe's defense counting; no element. At one foe, or more
     /// in a line or a zone, by how it's done.
     Tech(u16, Reach),
+    /// A blow held back till their next turn, its rank away, then landing by
+    /// itself: so many in a hundred of their attack, before the defense.
+    /// Lost if they're hurt meanwhile by a spell of `element`, or a blow
+    /// taking `blow` in a hundred of their HP or more.
+    Charge {
+        hit: u16,
+        element: Option<Spell>,
+        blow: Option<u8>,
+    },
     /// A barrier on one of the party for so many of their turns: spells cast
     /// at them bounce back to the caster. Ice magic.
     Mirror(u8),

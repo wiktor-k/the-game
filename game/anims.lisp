@@ -47,7 +47,8 @@
 ; element's own plays the other way. A monster beaten, or off in smoke, is
 ; gone at the (hit) of vanish; one changed or come is there from the (hit)
 ; of appear; one called by its card and who called it trade places at that
-; of call; stare is a monster's (skill scan), at someone. On the map, a spell shows its first effect, with its first
+; of call; stare is a monster's (skill scan), at someone, and
+; charge a blow held back till their next turn. On the map, a spell shows its first effect, with its first
 ; sound.
 
 (effect slash "Attack/Cut/SpriteSheet.png" 32)
@@ -86,6 +87,9 @@
 ; Faster than the eye: up to it and back in the time of a plain cut.
 (anim quick-draw (pose attack) (run-to 8) (effect slash 2) (hit) (wait 6) (back 6))
 
+; Sheathed till then: a flash, and it's done.
+(anim still-blade (pose attack) (flash) (run-to 14) (effect cuts 3) (shake 6) (hit) (wait 16) (back 10))
+
 ; Bombs.
 (anim blast (sound thunder) (effect star) (wait 8) (shake 8) (hit) (wait))
 
@@ -115,6 +119,7 @@
 (anim appear (sound door) (effect smoke) (wait 8) (hit) (wait))
 (anim call (pose cheer) (sound revive) (effect ring) (wait 24) (sound door) (effect smoke) (wait 8) (hit) (wait))
 
+(anim charge (sound revive) (effect ring 5) (wait 24))
 (anim stare (sound encounter) (effect ring 6) (wait 40))
 
 ; Techniques at a line or a zone.
@@ -139,6 +144,7 @@
 (anim dart (run-to 8) (effect bite 3) (hit) (wait 10) (back 4))
 (anim hurl (throw pebble) (wait 10))
 (anim burn (lunge) (sound fire) (effect fire 2) (wait 8) (hit) (wait) (back))
+(anim chill (lunge) (sound ice) (effect ice 2) (wait 8) (hit) (wait) (back))
 (anim puff (lunge 12) (effect spores) (wait 6) (hit) (wait) (back))
 ; One paw, then the teeth.
 (anim maul (walk-to 3) (effect claw 3) (hit) (wait 12) (effect bite 3) (shake 6) (hit) (wait 8) (back))

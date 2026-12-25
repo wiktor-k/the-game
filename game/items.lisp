@@ -370,6 +370,11 @@
   "The master's own brushwork."
   (teaches quick-draw))
 
+; His other one, for Rin alone, once they're back from the shrine.
+(item still-scroll "Still Scroll" "Object/ScrollWritten.png" scroll
+  "One dot, in the middle of an empty page."
+  (teaches still-blade) (only rin))
+
 (item cut-scroll "Cut Scroll" "Object/ScrollWritten.png" scroll
   "One long stroke across the paper."
   (teaches passing-cut))

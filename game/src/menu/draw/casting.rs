@@ -392,6 +392,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         ),
         Kind::Steal if stats.mastered(skill) => write!(does, "Two goes at the rarest"),
         Kind::Steal => write!(does, "Takes an item a foe has"),
+        Kind::Charge { .. } => write!(does, "{power}% of a hit, next turn, rank {rank}"),
         Kind::Drain(_) => write!(does, "{power}% of a hit, as HP"),
         Kind::Card => write!(does, "A foe's card, likelier weak"),
         Kind::Call => write!(does, "A monster by its card"),

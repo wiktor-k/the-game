@@ -153,19 +153,16 @@ impl Battle {
                 if cursor != before {
                     sound = Some(Sfx::Cursor);
                 }
-                if pressed.a && commands[cursor] == Command::Return {
-                    sound = Some(self.send_home(member));
-                } else if pressed.a {
+                if pressed.a {
                     sound = Some(Sfx::Cursor);
                     self.phase = match commands[cursor] {
-                        Command::Return => self.phase,
                         Command::Attack => Phase::Target {
                             enemy: self.targets().next().unwrap_or(0),
                             item: None,
                             skill: None,
                         },
                         Command::Skill => Phase::Skill(0),
-                        Command::Defend => Phase::Defend,
+                        sure @ (Command::Defend | Command::Return) => Phase::Confirm(sure),
                         Command::Use => {
                             self.items = Some(self.item_menu());
                             Phase::Item
@@ -209,19 +206,20 @@ impl Battle {
                     }
                 }
             }
-            Phase::Defend if pressed.b => {
-                let at = commands(party, member)
-                    .iter()
-                    .position(|&c| c == Command::Defend);
+            Phase::Confirm(what) if pressed.b => {
+                let at = commands(party, member).iter().position(|&c| c == what);
                 self.phase = Phase::Command(at.unwrap_or(0));
             }
-            Phase::Defend if pressed.a => {
+            Phase::Confirm(Command::Return) if pressed.a => {
+                sound = Some(self.send_home(member));
+            }
+            Phase::Confirm(_) if pressed.a => {
                 sound = Some(Sfx::Cursor);
                 // Guarding needs no words, just a beat before the next turn.
                 self.guarding |= 1 << member;
                 self.phase = Phase::Show(SHOW_TICKS / 4);
             }
-            Phase::Defend => {}
+            Phase::Confirm(_) => {}
             Phase::SkillTarget {
                 skill,
                 member: before,
@@ -510,8 +508,9 @@ impl Battle {
             }
             Phase::Windup(ticks) if ticks > 0 => self.phase = Phase::Windup(ticks - 1),
             Phase::Windup(_) => {
-                if let Fighter::Enemy(i) = self.turn {
-                    sound = self.enemy_turn(i, party, npcs);
+                sound = match self.turn {
+                    Fighter::Enemy(i) => self.enemy_turn(i, party, npcs),
+                    who => self.release(who, party),
                 }
             }
             Phase::Act(played, ticks) => {

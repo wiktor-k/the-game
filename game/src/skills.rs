@@ -397,6 +397,7 @@ impl Stats {
                 Kind::Tech(..)
                 | Kind::Steal
                 | Kind::Drain(_)
+                | Kind::Charge { .. }
                 | Kind::Scan
                 | Kind::Card
                 | Kind::Redeem { .. }
@@ -708,7 +709,8 @@ impl Stats {
             | Kind::Heal(n)
             | Kind::Tech(n, _)
             | Kind::Sap(n)
-            | Kind::Drain(n) => n,
+            | Kind::Drain(n)
+            | Kind::Charge { hit: n, .. } => n,
             Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
             Kind::Steal
             | Kind::Scan

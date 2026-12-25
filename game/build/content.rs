@@ -228,7 +228,7 @@ pub fn anims_code(anims: &script::Anims) -> String {
     let n = |name: &str| anims.named(name).unwrap();
     for name in [
         "slash", "steal", "blast", "heal", "boost", "revive", "reflect", "vanish", "appear",
-        "call", "stare",
+        "call", "stare", "charge",
     ] {
         let upper = name.to_uppercase();
         writeln!(code, "pub const ANIM_{upper}: usize = {};", n(name)).unwrap();
@@ -575,20 +575,17 @@ pub fn skills(ctx: &Context) -> String {
     let mut code = String::new();
     writeln!(code, "pub static SKILLS: &[SkillDef] = &[").unwrap();
     for skill in &ctx.skills {
-        // Doubles aren't learnt, nor Drain, a monster's.
+        // What's learnt, a scroll teaches; nothing else: doubles, what's
+        // mastered beside another, and what only monsters do.
+        let taught = (ctx.items.iter()).any(|i| i.teaches.as_ref() == Some(&skill.id));
         assert!(
-            matches!(
-                skill.kind,
-                script::Kind::Double { .. }
-                    | script::Kind::Drain(_)
-                    | script::Kind::Star { .. }
-                    | script::Kind::Redeem { .. }
-                    | script::Kind::Reveal { .. }
-            ) || ctx
-                .items
-                .iter()
-                .any(|i| i.teaches.as_ref() == Some(&skill.id)),
+            taught || skill.learn == 0,
             "skills.lisp: no scroll teaches {}",
+            skill.id
+        );
+        assert!(
+            !taught || skill.learn > 0,
+            "skills.lisp: {} needs (learn n), a scroll teaches it",
             skill.id
         );
         writeln!(

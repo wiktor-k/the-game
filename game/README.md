@@ -567,10 +567,23 @@ absorbs heals it, the opposite hurts it twice or three times over.
 The copy is used up (not if it fizzles, being learnt). The monster acts at
 once, commanded like one of the party but for the bag: Attack, as its kind
 strikes, what that `(inflicts …)` too, in the element it absorbs if any; the
-skills its kind's script uses; Defend; and Return, a turn. In the
+skills its kind's script uses; Defend; and Return, a turn, asking first as
+Defend does. In the
 battle it's the `Stats` in the caster's place (`Stats::called`), theirs
 kept in `Battle::away` till it falls, returns or the battle's over: then
 they're back as they were, and learn from it if it's won.
+
+A charge, `(charge id "Name" (hit n) (broken what …) (mp n) (learn n)
+"About.")` (`Battle::held`, `Battle::release`), is a blow held back: chosen
+and paid for, whoever does it is ringed in yellow, and on their next turn, as
+far away as its rank, it lands by itself, on whom it was for or, them gone,
+another. n in a hundred of their attack, before the defense is taken off
+(techniques' is after), at most 100 on whoever defends. They do nothing else
+meanwhile. Haste and Slow change the wait, a stun only puts it off; being
+hurt by a spell of `broken`'s element, or a blow taking so many in a hundred
+of their most HP (rounded up, so 1 is any), loses it, a dizzy bubble showing
+(`Battle::jolt`). The Still Scroll teaches one, only to Rin; those without
+`(learn n)` no scroll does: they're for monsters, called ones too.
 
 Drain, `(drain id "Name" (hit n) (mp n) "About.")`, is for monsters, called
 ones too: no scroll teaches it. A bite, n in a hundred of a plain strike,

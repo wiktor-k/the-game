@@ -269,6 +269,26 @@ fn decide(game: &Game, battle: &Battle, m: usize, player: Player, spend: bool) -
     {
         return Choice::Item(item, Fighter::Party(i));
     }
+    // A blow held back: an expert breaks it with its element, or defends if
+    // it might fell them.
+    let held = foes.iter().find_map(|f| {
+        let skill = battle.holding(Fighter::Enemy(f.0))?;
+        match SKILLS[skill].kind {
+            Kind::Charge { hit, element, .. } => Some((f.0, hit, element)),
+            _ => None,
+        }
+    });
+    if let Some((e, hit, element)) = held.filter(|_| player.weaknesses) {
+        let breaks = |s: &&usize| matches!(SKILLS[**s].kind, Kind::Spell(spell, _) if Some(spell) == element);
+        if let Some(&s) = skills.iter().find(breaks) {
+            return Choice::Skill(s, Fighter::Enemy(e));
+        }
+        let most = u32::from(battle.foe(e).attack) * u32::from(hit) * 3 / 200;
+        let taken = most.saturating_sub(u32::from(me.get(Stat::Defense)) / 2);
+        if taken >= u32::from(me.hp) {
+            return Choice::Defend;
+        }
+    }
     // Out of MP.
     if me.most_mp() > 0
         && share(me.mp, me.most_mp()) < DRINK_BELOW
@@ -304,6 +324,11 @@ fn decide(game: &Game, battle: &Battle, m: usize, player: Player, spend: bool) -
         }
         Kind::Spell(_, power) => u32::from(power),
         Kind::Tech(power, _) => plain * u32::from(power) / 100,
+        // By how long it takes, its wait and the turn it lands.
+        Kind::Charge { hit, .. } => {
+            let turns = u32::from(SKILLS[s].rank) + 3;
+            plain * u32::from(hit) * 3 / 100 / turns
+        }
         _ => 0,
     };
     let at: Vec<&(usize, u16, u16, bool)> = match expert {

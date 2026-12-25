@@ -72,7 +72,8 @@
 ;
 ; Actions: (attack), or (attack n), n in a hundred as hard, but on whoever
 ; defends; (skill id), one of skills.lisp's, as strong as the party's just
-; learnt, for no MP: a spell, a technique, steal, an item from the bag
+; learnt, for no MP, and their next turn as far away as its rank: a spell, a
+; technique, a charge, held back till that turn, steal, an item from the bag
 ; (never a key item, its luck against the target's), given back when it's
 ; beaten, lost if it flees, drain, or scan, a stare at someone, ringed in
 ; red till its next blow at them. Healing goes to a hurt one of its side,
@@ -198,21 +199,15 @@
 ; The bear: back every day. Beaten, it leaves meat; given honey, it stops
 ; fighting and, on the map, plays cards for its own (its NPC's card-game).
 ; Hurt, it may eat a fish. Now and then it rears up, and slams down the
-; turn after, unless a rock or a hard blow, a technique's, topples it.
+; turn after, unless a rock or a hard blow topples it.
 (monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)
   (about "Wants honey above all.")
   (anim maul)
   (on item honey (end-battle) (trigger card-game))
   (on turn
-    (when self:up (clear self:up) (say "It slams down!") (attack 200))
     (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
-    (when (chance 35) (set self:up) (emote alarm) (say "The bear rears up!") (pass))
+    (when (chance 35) (emote alarm) (say "The bear rears up!") (skill slam))
     (attack))
-  (on hit
-    (when (and self:up (>= (damage) 20))
-      (clear self:up) (emote dizzy) (say "It topples over!")))
-  (on cast rock
-    (when self:up (clear self:up) (emote dizzy) (say "It topples over!")))
   (on dead (drop raw-meat 100) (drop wall-scroll 20)))
 ; Shiohama's: the sea cave and the smugglers' way.
 ; An octopus inks the party's minds dark; rock slides off it, so thunder
@@ -257,7 +252,7 @@
 ; touch slows.
 (monster frost "Frost" "Flam2" (hp 90) (attack 20) (defense 7) (speed 11) (ap 48) (gold 24)
   (about "A flame that burns cold. Warm it.")
-  (anim burn)
+  (anim chill)
   (routine (wander 3) (wait 30) (chat 240) (wander 3) (wait 40))
   (absorb ice) (inflicts slow 20)
   (on turn (when (chance 25) (skill ice)) (attack))
@@ -270,11 +265,8 @@
   (routine (doze 420) (wander 1) (wait 90))
   (on item hot-pot (say "It sniffs the pot and forgets about you.") (end-battle))
   (on turn
-    (when self:up (clear self:up) (say "Both fists come down!") (attack 200))
-    (when (= (% (turn) 3) 1) (set self:up) (emote alarm) (say "It lifts both fists!") (pass))
+    (when (= (% (turn) 3) 1) (emote alarm) (say "It lifts both fists!") (skill two-fists))
     (attack))
-  (on cast fire
-    (when self:up (clear self:up) (emote dizzy) (say "It shies from the fire!")))
   (on dead (drop question-seed 1) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
 ; Weak ones, for their cards. In Shiohama's first warehouse, after the rice:
 ; mice go for anyone.
@@ -378,11 +370,8 @@
   (anim squash)
   (music "34  - Fight") (boss) (absorb ice)
   (on turn
-    (when self:up (clear self:up) (say "Down it comes!") (attack 200))
-    (when (= (% (turn) 4) 3) (set self:up) (emote alarm) (say "The slime swells up!") (pass))
+    (when (= (% (turn) 4) 3) (emote alarm) (say "The slime swells up!") (skill crush))
     (attack))
-  (on cast thunder
-    (when self:up (clear self:up) (emote dizzy) (say "The lightning lets the air out!")))
   (on dead (drop small-key 100) (drop mind-scroll 100) (drop question-seed 2)))
 
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)

@@ -913,6 +913,33 @@ fn monsters_skills() {
     assert!(skills(r#"(drain d "D" (mp 1) "D.")"#).is_err());
 }
 
+/// A blow held back: what breaks it, an element, a blow or both; learnt or,
+/// without (learn n), a monster's.
+#[test]
+fn charges() {
+    let charge = |broken: &str, learn: &str| {
+        skills(&format!(
+            r#"(charge c "C" (hit 250) (broken {broken}) (mp 5) {learn} (rank 4) "C.")"#
+        ))
+        .map(|list| (list[0].kind, list[0].learn))
+    };
+    let kind = |element, blow| Kind::Charge {
+        hit: 250,
+        element,
+        blow,
+    };
+    let rock = Some(Spell::Rock);
+    assert_eq!(charge("rock 8", ""), Ok((kind(rock, Some(8)), 0)));
+    assert_eq!(charge("rock", ""), Ok((kind(rock, None), 0)));
+    assert_eq!(charge("1", "(learn 9)"), Ok((kind(None, Some(1)), 9)));
+    assert_eq!(charge("", ""), Ok((kind(None, None), 0)));
+    for wrong in ["rock fire", "8 9", "mud", "0"] {
+        assert!(charge(wrong, "").is_err(), "{wrong}");
+    }
+    let strike = r#"(tech t "T" (hit 1) (mp 1) "T.")"#;
+    assert!(skills(strike).is_err(), "a technique is learnt");
+}
+
 /// How a monster strikes, bites and saps, each its own anim.
 #[test]
 fn monsters_anims() {

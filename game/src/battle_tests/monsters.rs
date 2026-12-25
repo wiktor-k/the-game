@@ -1195,3 +1195,28 @@ fn one_mirror_at_a_time() {
     let turns = game.battle.as_ref().unwrap().enemy_turns(0);
     assert_eq!(turns, 2);
 }
+
+/// A monster's next turn is as far away as the rank of what it does, as
+/// the party's: Defend sooner, a slow technique later.
+#[test]
+fn rank_counts_for_monsters() {
+    use crate::npc::Op;
+    let wait = |op: Op| {
+        let mut game = fight(monster("Slime"));
+        let hero = &mut game.party[0];
+        (hero.hp, hero.max_hp, hero.defense) = (999, 999, 999);
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, doing(vec![op]));
+        battle.set_enemy_hp(0, 999);
+        fight_until(&mut game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().enemy_turns(0) == 1
+        });
+        game.battle.as_ref().unwrap().wait_of(Fighter::Enemy(0))
+    };
+    let slow = "falling-petals";
+    let rank = u32::from(assets::SKILLS[skill_index(slow)].rank);
+    assert_ne!(rank, 3);
+    let usual = wait(Op::Attack(100));
+    assert_eq!(wait(uses(slow)), usual * rank / 3);
+    assert_eq!(wait(Op::Defend), usual * 2 / 3);
+}

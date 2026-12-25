@@ -18,7 +18,13 @@
           (say "Rin: ...You hate writing." "Master: I do.")
           (give draw-scroll)
           (set got-draw-scroll))
-        (say "Rin still drops her left hand when she's winning. Stand on that side of her."))))
+        ; Then what she's worst at.
+        (if (and (in-party rin) shrine-sumire (not got-still-scroll))
+          (once got-still-scroll
+            (say "Rin. You still can't wait." "This one is nothing but waiting.")
+            (say "Rin: ...How long?" "Master: You'll know.")
+            (give still-scroll))
+          (say "Rin still drops her left hand when she's winning. Stand on that side of her.")))))
 
 ; Songs played nearby.
 (on song lullaby (emote content))
@@ -37,3 +43,19 @@
   (at monk)
   (interact)
   (expect (= (count draw-scroll) 1)))
+
+(test "his other scroll for Rin, once they're back from the shrine"
+  (give gold-cup)
+  (join rin)
+  (set got-draw-scroll)
+  (at monk)
+  (interact)
+  (expect (not (has still-scroll)))
+  (set shrine-sumire)
+  (at monk)
+  (interact)
+  (expect (said "nothing but waiting"))
+  (expect (= (count still-scroll) 1))
+  (at monk)
+  (interact)
+  (expect (= (count still-scroll) 1)))

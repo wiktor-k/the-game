@@ -1,6 +1,7 @@
 //! Tests of battles, played on a small map.
 
 mod casting;
+mod charges;
 mod gear;
 mod meeting;
 mod monsters;

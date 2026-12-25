@@ -3,7 +3,7 @@
 use super::*;
 
 /// `percent` in a hundred of `attack`.
-fn harder(attack: u16, percent: u16) -> u16 {
+pub(super) fn harder(attack: u16, percent: u16) -> u16 {
     (u32::from(attack) * u32::from(percent) / 100).min(u16::MAX.into()) as u16
 }
 
@@ -37,9 +37,20 @@ impl Battle {
                 return sound.or(Some(Sfx::Fire));
             }
         }
+        if self.held[Self::slot(who)].is_some() {
+            return self.release(who, party);
+        }
         let deed = self
             .decide(i, self.enemies[i].def.turn)
             .unwrap_or((Deed::Attack(100), None));
+        // Its next turn by the rank of what it does, as the party's.
+        let rank = match deed.0 {
+            Deed::Skill(skill) => SKILLS[skill].rank.into(),
+            Deed::Defend | Deed::Eat(_) | Deed::Cast(_) => QUICK_RANK,
+            _ => NORMAL_RANK,
+        };
+        let wait = &mut self.wait[Self::slot(who)];
+        *wait = *wait * rank / NORMAL_RANK;
         let (phase, sound) = self.deed(i, deed, None, party, npcs);
         self.phase = phase;
         sound
@@ -418,7 +429,7 @@ impl Battle {
     }
 
     /// Party member `target`, if they're standing, or anyone who is.
-    fn someone(&mut self, target: Option<usize>, party: &Party) -> Option<usize> {
+    pub(super) fn someone(&mut self, target: Option<usize>, party: &Party) -> Option<usize> {
         let alive: heapless::Vec<usize, MAX_PARTY> =
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
         match target.filter(|m| alive.contains(m)) {
@@ -472,6 +483,15 @@ impl Battle {
             Kind::Mirror(turns) => {
                 self.enemies[e].mirror = turns;
                 return self.stage(anim, who, who, Impact::Aid);
+            }
+            // Held back: whom it's at isn't known till it lands.
+            Kind::Charge { hit, .. } => {
+                self.held[Self::slot(who)] = Some(Held {
+                    skill,
+                    power: hit,
+                    at: target.filter(|_| aimed),
+                });
+                return self.stage(ANIM_CHARGE, who, who, Impact::Aid);
             }
             _ => {}
         }
@@ -647,6 +667,7 @@ impl Battle {
         enemy.steals = def.steals.iter().copied().take(MAX_STEALS).collect();
         npcs[enemy.npc].actor.sprite = def.sprite;
         self.cure(Fighter::Enemy(e));
+        self.held[Self::slot(Fighter::Enemy(e))] = None;
     }
 
     /// The monsters summoned, for the game to make their NPCs.

@@ -238,6 +238,7 @@ impl Battle {
                     (Kind::Spell(..), _) => write!(second, "{power} damage"),
                     (Kind::Heal(_), _) => write!(second, "Heals {power} HP"),
                     (Kind::Tech(..), _) => write!(second, "{power}% of a hit"),
+                    (Kind::Charge { .. }, _) => write!(second, "{power}% of a hit, next turn"),
                     (Kind::Drain(_), _) => write!(second, "{power}% of a hit, as HP"),
                     (Kind::Star { .. }, _) if heals(skill) => {
                         write!(second, "Heals {power} HP each")
@@ -356,7 +357,7 @@ impl Battle {
                 }
             }
             Phase::SkillTarget { member, .. } => ui::cursor(d, above(self.spots[member]), true)?,
-            Phase::Defend => {
+            Phase::Confirm(_) => {
                 if let Fighter::Party(m) = self.turn {
                     ui::cursor(d, above(self.spots[m]), true)?;
                 }
@@ -522,7 +523,7 @@ impl Battle {
                 (Phase::SkillTarget { member, .. }, _) => {
                     (fighter == Fighter::Party(member)).then_some(CHOSEN_TAG)
                 }
-                (Phase::Defend, _) => (fighter == self.turn).then_some(CHOSEN_TAG),
+                (Phase::Confirm(_), _) => (fighter == self.turn).then_some(CHOSEN_TAG),
                 _ => None,
             };
             let mut marked = 0u8;
@@ -619,7 +620,7 @@ impl Battle {
             Phase::Target { .. } if self.aim(party) == Aim::All => {
                 self.message_box(d, "All foes", false)?
             }
-            Phase::Defend => {
+            Phase::Confirm(_) => {
                 if let Fighter::Party(m) = self.turn {
                     self.message_box(d, party[m].name, false)?;
                 }

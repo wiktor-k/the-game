@@ -32,11 +32,11 @@ use crate::{
     actor::{Dir, Sprite},
     anim::{Beat, Fx, Part, Play},
     assets::{
-        ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_CALL, ANIM_HEAL, ANIM_REFLECT, ANIM_REVIVE,
-        ANIM_SLASH, ANIM_STARE, ANIM_STEAL, ANIM_VANISH, CARD_COUNT, CARDS, CHARACTERS,
-        CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_POISON, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN,
-        EMOTES, FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SFX_ALL,
-        SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
+        ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_CALL, ANIM_CHARGE, ANIM_HEAL, ANIM_REFLECT,
+        ANIM_REVIVE, ANIM_SLASH, ANIM_STARE, ANIM_STEAL, ANIM_VANISH, CARD_COUNT, CARDS,
+        CHARACTERS, CONSUMABLES, DIZZY, EMOTE_BURN, EMOTE_HEART, EMOTE_POISON, EMOTE_SHOCK,
+        EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE,
+        SCROLL_ANIMS, SFX_ALL, SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
@@ -116,11 +116,13 @@ pub struct MonsterDef {
 }
 
 impl MonsterDef {
-    /// How it uses `skill`: its own way to sap or drain, or everyone's.
+    /// How it uses `skill`: its own way to sap, drain or strike, or
+    /// everyone's.
     pub fn skill_anim(&self, skill: usize) -> usize {
         match SKILLS[skill].kind {
             Kind::Sap(_) => self.sap_anim,
             Kind::Drain(_) => self.drain_anim,
+            Kind::Charge { .. } => SKILLS[skill].anim.unwrap_or(self.anim),
             _ => SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
         }
     }
@@ -182,6 +184,16 @@ enum Deed {
     End,
 }
 
+/// A blow held back, of skill `skill`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Held {
+    skill: usize,
+    /// In a hundred of their attack.
+    power: u16,
+    /// Whom it's for, by number on the other side; none, anyone.
+    at: Option<usize>,
+}
+
 /// Most items a monster has to steal, or has stolen.
 const MAX_STEALS: usize = 8;
 
@@ -224,6 +236,8 @@ const BUBBLE_TICKS: u16 = 60;
 const RING_BLINK: u16 = 10;
 /// The ring around one of the party behind a Mirror.
 const MIRROR_RING: Rgb565 = Rgb565::new(31, 63, 31);
+/// The ring around someone holding a blow back.
+const HELD_RING: Rgb565 = Rgb565::new(31, 44, 2);
 /// The ring around someone a monster stares at.
 const STARED_RING: Rgb565 = Rgb565::new(31, 14, 6);
 /// What casting a Mirror teaches of it.
@@ -653,8 +667,9 @@ enum Phase {
     },
     /// Choosing a skill of theirs, the cursor on the nth of their spells.
     Skill(usize),
-    /// Defending, pointed at the one whose turn it is, to confirm.
-    Defend,
+    /// Defending, or a monster called going home, pointed at the one whose
+    /// turn it is, to confirm.
+    Confirm(Command),
     /// Choosing who of the party a skill heals.
     SkillTarget {
         skill: usize,
@@ -805,7 +820,7 @@ pub struct Battle {
     /// What each of them has, for how many more of their turns; and the
     /// bubble of it over their head, for how many more ticks.
     statuses: [Option<(Status, u8)>; FIGHTERS],
-    bubbles: [Option<(Status, u16)>; FIGHTERS],
+    bubbles: [Option<(&'static Sheet, u16)>; FIGHTERS],
     turn: Fighter,
     phase: Phase,
     popups: heapless::Vec<Popup, 6>,
@@ -846,6 +861,9 @@ pub struct Battle {
     shake: u16,
     /// Counts up every tick, for what blinks.
     tick: u16,
+    /// Blows held back, to land on the next turn of whoever does: see
+    /// [`Battle::release`].
+    held: [Option<Held>; FIGHTERS],
     /// Those defending, a bit each by [`Battle::slot`]: twice the defense
     /// until their next turn.
     guarding: u8,
@@ -954,6 +972,7 @@ impl Battle {
             flash: 0,
             shake: 0,
             tick: 0,
+            held: [None; FIGHTERS],
             guarding: 0,
             boosts: [None; FIGHTERS],
             sung: 0,

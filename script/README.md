@@ -1424,8 +1424,8 @@ Battle action. Nothing this turn; what it said shows.
 
 Battle action. A strike at one of the party, its luck against theirs; `n`
 in a hundred of its attack, `(attack 200)`, for a blow warned of the turn
-before (see `emote`): whoever defends against it takes no more than from
-any other.
+before (see `emote`, and charges in `skill`): whoever defends against it
+takes no more than from any other.
 
 ## `skill`
 
@@ -1435,7 +1435,8 @@ any other.
 ```
 
 Battle action. A skill from `game/skills.lisp`, by its id, as strong as the
-party's just learnt, for no MP. Called by its card, the monster knows those
+party's just learnt, for no MP; its rank says how far away the monster's
+next turn is, as for the party. Called by its card, the monster knows those
 its script uses anywhere, and no others. What each kind does:
 
 - A spell: at one of the party, whatever the defense, varying by `SPREAD`.
@@ -1443,6 +1444,9 @@ its script uses anywhere, and no others. What each kind does:
   (unless aimed), the number white with a small "MP".
 - A technique: a strike that much harder, named; a zone's (`shuriken`,
   `spin`) at those beside them too.
+- A charge (`slam`): a blow held back, the monster ringed in yellow, landing
+  by itself on its next turn, instead of `(on turn …)`. What breaks it is in
+  `skills.lisp`. Whom it's at is picked as it lands, unless aimed.
 - `steal`: an item from the bag, never a key item, its luck against the
   target's; given back when it's beaten, lost if it flees.
 - `drain`: a bite, half the damage, that heals the monster as much.
@@ -1456,6 +1460,14 @@ its script uses anywhere, and no others. What each kind does:
 Healing, `haste` and `mirror` only with someone to help; else the script
 goes on. The build refuses the rest: doubles, gains, other boosts, and what
 cards or the map are for.
+
+A blow warned of, for the party to break or defend against:
+
+```lisp
+(on turn
+  (when (chance 35) (emote alarm) (say "The bear rears up!") (skill slam))
+  (attack))
+```
 
 A stare, and the blow it warns of:
 
@@ -1474,7 +1486,8 @@ A stare, and the blow it warns of:
 ```
 
 Battle action. Braces itself, as Defend does: twice the defense against
-strikes till its next turn, ringed in blue; what it said shows.
+strikes till its next turn, which comes a little sooner, ringed in blue;
+what it said shows.
 
 ```lisp
 (when (hp-below 40) (say "It shuts itself up!") (defend))
@@ -1491,7 +1504,8 @@ icon and name shown while it plays out: food heals a hurt one of its side,
 itself too (food for everyone, each hurt one); a revive brings back one of
 its side that fell, with that much HP; a scroll casts its spell at one of
 the party, through a Mirror. Food and revives only with someone for them;
-else the script goes on.
+else the script goes on. Its next turn comes a little sooner, as after the
+party's Use.
 
 ```lisp
 (on turn (when (hp-below 50) (use onigiri)) (attack))

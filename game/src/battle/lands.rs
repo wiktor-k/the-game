@@ -505,6 +505,7 @@ impl Battle {
             return;
         }
         self.land(who, target, damage, party);
+        self.jolt(target, damage, Some(spell), party);
         let enemy = &self.enemies[e];
         if !last || damage == 0 || enemy.hp == 0 || enemy.def.boss {
             return;
@@ -530,6 +531,7 @@ impl Battle {
         let (damage, heals) = party[m].suffers(spell, damage);
         if !heals {
             self.land(who, target, damage, party);
+            self.jolt(target, damage, Some(spell), party);
             return damage;
         }
         party[m].hp = party[m].hp.saturating_add(damage).min(party[m].most_hp());
@@ -595,6 +597,7 @@ impl Battle {
                 Sfx::Hit
             }
         };
+        self.jolt(target, damage, None, party);
         if !self.alive(target, party) {
             self.cure(target);
         }

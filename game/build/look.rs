@@ -86,13 +86,15 @@ pub fn emotes(ctx: &mut Context) -> String {
         emotes.join(", ")
     )
     .unwrap();
-    let sleepy = script::EMOTES.iter().position(|&e| e == "sleepy").unwrap();
+    let emote = |name: &str| script::EMOTES.iter().position(|&e| e == name).unwrap();
     writeln!(
         code,
-        "/// Over monsters a Lullaby put to sleep.\npub const SLEEPY: usize = {sleepy};"
+        "/// Over monsters a Lullaby put to sleep; over someone whose blow held back\n\
+         /// is lost.\npub const SLEEPY: usize = {};\npub const DIZZY: usize = {};",
+        emote("sleepy"),
+        emote("dizzy")
     )
     .unwrap();
-    let emote = |name: &str| script::EMOTES.iter().position(|&e| e == name).unwrap();
     writeln!(
         code,
         "/// Over monsters chatting, in turn; over one woken.\npub static CHATTER: [usize; 3] = [{}, {}, {}];\npub const ALERT: usize = {};",

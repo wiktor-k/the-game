@@ -112,6 +112,12 @@ impl Battle {
         self.enemies[i].hp = hp;
     }
 
+    /// Monster `i` at its most HP, `hp`.
+    #[cfg(test)]
+    pub fn set_enemy_most(&mut self, i: usize, hp: u16) {
+        (self.enemies[i].hp, self.enemies[i].max_hp) = (hp, hp);
+    }
+
     /// What monster `e` still has to steal.
     #[cfg(test)]
     pub fn steal_list(&self, e: usize) -> &[(u16, u8)] {
@@ -339,7 +345,7 @@ impl Battle {
                 self.calling = Some(case::Calling::on(card));
                 Phase::Call(skill)
             }
-            Choice::Defend => Phase::Defend,
+            Choice::Defend => Phase::Confirm(Command::Defend),
         };
     }
 
@@ -347,6 +353,18 @@ impl Battle {
     #[cfg(test)]
     pub fn spot(&self, i: usize) -> Point {
         self.spots[i]
+    }
+
+    /// Battle time until `who`'s next turn.
+    #[cfg(test)]
+    pub fn wait_of(&self, who: Fighter) -> u32 {
+        self.wait[Self::slot(who)]
+    }
+
+    /// The skill of the blow `who` holds back, if they do.
+    #[cfg(test)]
+    pub fn holding(&self, who: Fighter) -> Option<usize> {
+        self.held[Self::slot(who)].map(|held| held.skill)
     }
 
     /// Whether a party member is choosing what to do.
