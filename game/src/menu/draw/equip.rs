@@ -279,8 +279,7 @@ pub(super) fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
             Some(item) => {
                 let color = if takes(item) { WHITE } else { GREY };
                 skills::crisp(d, ITEMS[item].icon, Point::new(left - 1, y - 1))?;
-                s.clear();
-                let _ = write!(s, "x{}", inventory[item]);
+                let s = ui::count(inventory[item]);
                 ui::text_right(d, &s, Point::new(right, y), color)?;
                 // A long name scrolls, at the cursor, before its count.
                 let room = right - (s.len() as i32 + 1) * CHAR.width as i32 - (left + 13);

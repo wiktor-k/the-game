@@ -196,6 +196,16 @@ pub fn marquee_offset(len: u32, width: u32, ticks: u32) -> i32 {
     ((ticks % period).saturating_sub(MARQUEE_HOLD) / MARQUEE_TICKS).min(over) as i32
 }
 
+/// How many there are of something, for beside its name: nothing for one,
+/// which goes without saying.
+pub fn count(n: u8) -> heapless::String<3> {
+    let mut s = heapless::String::new();
+    if n != 1 {
+        let _ = write!(s, "{n}");
+    }
+    s
+}
+
 /// Draws `text` ending at `right`.
 pub fn text_right<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
@@ -492,6 +502,14 @@ pub fn change<D: DrawTarget<Color = Rgb565>>(
 mod tests {
     use super::*;
     use embedded_graphics::mock_display::MockDisplay;
+
+    /// How many there are is only said if it isn't one.
+    #[test]
+    fn one_goes_without_saying() {
+        for (n, said) in [(0, "0"), (1, ""), (12, "12")] {
+            assert_eq!(count(n), said);
+        }
+    }
 
     /// Lists go round from one end to the other, but not when the button
     /// is held down.

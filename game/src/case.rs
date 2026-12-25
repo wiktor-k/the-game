@@ -163,7 +163,7 @@ impl Grid {
 }
 
 /// The name of the card with the cursor, "?" if none were found, and on the
-/// right `count` like "x2", from `left` to `right` at `y`.
+/// right how many, see [`ui::count`], from `left` to `right` at `y`.
 pub fn draw_name<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     card: usize,
@@ -175,9 +175,7 @@ pub fn draw_name<D: DrawTarget<Color = Rgb565>>(
         return ui::text(d, "?", Point::new(left, y), WHITE);
     }
     ui::text(d, CARDS[card].name, Point::new(left, y), WHITE)?;
-    let mut s = heapless::String::<4>::new();
-    let _ = write!(s, "x{count}");
-    ui::text_right(d, &s, Point::new(right, y), WHITE)
+    ui::text_right(d, &ui::count(count), Point::new(right, y), WHITE)
 }
 
 /// The Cards, opened from the bag.

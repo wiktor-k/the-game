@@ -11,7 +11,7 @@
     (do (say "The mask? So you don't see me smile.")
       (ask "What'll it be?"
         ("{a-game}"
-          (cards ran (deck owl-card eye-card skull-card flam-card racoon-card octopus-card mollusc-card cat-card) (skill 3))
+          (cards ran (deck owl-card eye-card skull-card flam-card racoon-card octopus-card mollusc-card cat-card yeti-card) (skill 3))
           (if (won)
             (say "Hm. The mask is frowning.")
             (if (lost)

@@ -150,7 +150,8 @@ fn its_at_home_in_its_element() {
     let away = own.opposite();
     let at_home = called.affinity[own as usize];
     assert!(at_home > 0, "{:?}", called.affinity);
-    for (n, &a) in called.affinity.iter().enumerate() {
+    // Of the elements: one that heals is at home in leaf magic too.
+    for (n, &a) in called.affinity[..LEAF].iter().enumerate() {
         let expected = match n {
             n if n == own as usize => at_home,
             n if n == away as usize => -at_home,

@@ -389,7 +389,7 @@ impl Menu {
         let mut s = heapless::String::<8>::new();
         let name = match using {
             Using::Item(item, count) => {
-                let _ = write!(s, "x{count}");
+                let _ = s.push_str(&ui::count(count));
                 ITEMS[item].name
             }
             Using::Heal { skill, mp, .. } => {
@@ -516,14 +516,12 @@ impl Menu {
                 draw_name(d, item, at + Point::new(20, 0), color, |_| false)?;
             }
             _ => {
-                // Where a weapon's rings are, one goes without saying.
-                if inventory[item] > 1 || def.slots == 0 {
-                    let _ = write!(s, "x{}", inventory[item]);
-                }
+                let _ = s.push_str(&ui::count(inventory[item]));
                 draw_name(d, item, at + Point::new(20, 0), color, |_| false)?;
             }
         }
-        ui::text_right(d, &s, Point::new(right, at.y), color)?;
+        // As far right as the scrollbar allows: names are up to 12 letters.
+        ui::text_right(d, &s, Point::new(right + 2, at.y), color)?;
         if n == self.cursor && (!picking || usable > 0) {
             ui::cursor(d, at + Point::new(3, 4), false)?;
         }
@@ -713,9 +711,7 @@ pub(super) fn draw_details<D: DrawTarget<Color = Rgb565>>(
     draw_icon(d, item, Point::new(left - 6, y), ROW, ICON)?;
     draw_name(d, item, Point::new(left + 14, y), WHITE, filled)?;
     if have > 0 {
-        let mut s = heapless::String::<4>::new();
-        let _ = write!(s, "x{have}");
-        ui::text_right(d, &s, Point::new(right, y), GREY)?;
+        ui::text_right(d, &ui::count(have), Point::new(right, y), GREY)?;
     }
     y += ROW;
     divider(d, &window, y + 1)?;

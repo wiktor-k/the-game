@@ -398,6 +398,49 @@ fn a_monster_splits() {
     assert_eq!(battle.enemy_name(start), battle.enemy_name(0));
 }
 
+/// A spell of an element can set it off too, and of no other: what's left
+/// is shared.
+#[test]
+fn a_spell_splits_a_monster() {
+    use crate::{items::Spell, npc::Op};
+    let after = |spell: &str| {
+        let mut game = fight(monster("Slime"));
+        let hero = &mut game.party[0];
+        (hero.hp, hero.max_hp, hero.defense, hero.mp) = (999, 999, 999, 99);
+        let skill = skill_index(spell);
+        hero.learnt[skill] = 1;
+        let mut casts = [None; 4];
+        casts[Spell::Thunder as usize] = Some(0);
+        let foe = crate::battle::MonsterDef {
+            casts,
+            turn: None,
+            ..*doing(vec![Op::Split { full: false }, Op::End])
+        };
+        let fighting = game.battle.as_mut().unwrap();
+        fighting.set_def(0, Box::leak(Box::new(foe)));
+        fighting.set_enemy_most(0, 900);
+        let start = fighting.enemy_count();
+        fight_until(&mut game, &[], |game| {
+            game.battle.as_ref().unwrap().commanding()
+        });
+        let battle = game.battle.as_mut().unwrap();
+        battle.choose(battle::Choice::Skill(skill, Fighter::Enemy(0)));
+        press_all(&mut game, &[A]);
+        // Defending, below Skill.
+        fight_until(&mut game, &[DOWN, DOWN, A, A], |game| {
+            game.battle.as_ref().unwrap().enemy_turns(0) >= 2
+        });
+        let battle = game.battle.as_ref().unwrap();
+        let split = battle.enemy_count() > start;
+        (battle.enemy_hp(0), split.then(|| battle.enemy_hp(start)))
+    };
+    let (left, other) = after("fire");
+    assert!(left < 900 && other.is_none(), "split by fire");
+    let (left, other) = after("bolt");
+    let other = other.expect("not split by thunder");
+    assert!(left < 450 && left - other <= 1, "{left} and {other}");
+}
+
 /// A monster eats, as the party would: shown while it heals.
 #[test]
 fn a_monster_uses_food() {

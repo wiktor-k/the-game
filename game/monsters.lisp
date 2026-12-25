@@ -164,12 +164,15 @@
   (on turn (when (chance 15) (skill fire)) (attack))
   (on dead (drop question-seed 1) (drop flam-card 3) (drop fire-scroll 6) (drop fury-scroll 8) (drop noodles 20) (drop apple 50)))
 ; Hinoki Forest.
-; Mushrooms are slow and tough and mend each other.
+; Mushrooms are slow and tough and mend each other. Lightning makes them
+; grow, they say.
 (monster mushroom "Mushroom" "Mushroom" (hp 40) (attack 9) (defense 7) (speed 3) (ap 10) (gold 5)
   (about "Its spores heal it.")
   (anim puff)
   (routine (doze 480) (wander 1) (wait 60))
+  (absorb thunder)
   (on turn (when (chance 50) (say "Spores!") (skill heal)) (attack))
+  (on cast thunder (split))
   (on dead
     (drop question-seed 1) (drop heal-scroll 4) (drop mushroom-card 5) (drop life-scroll 6) (drop ginseng 8) (drop spring-water 12)
     (drop apple 40)))
@@ -223,18 +226,21 @@
   (on dead
     (drop question-seed 1) (drop sap-scroll 4) (drop octopus-card 5) (drop thunder-scroll 6) (drop mind-scroll 7) (drop spring-water 10) (drop octopus 20)
     (drop shrimp 50)))
-; A mollusc shuts itself up, now and then, and mends; its shell shines.
-(monster mollusc "Mollusc" "Mollusc" (hp 80) (attack 19) (defense 15) (speed 4) (ap 32) (gold 18)
+; A mollusc shuts itself up, now and then, and mends; its shell shines. Fire
+; opens it, and it stays open: no more shutting itself up, nor shining. Its
+; HP outlast one Fire, twice as strong on it, or there'd be nothing to open.
+(monster mollusc "Mollusc" "Mollusc" (hp 120) (attack 19) (defense 15) (speed 4) (ap 32) (gold 18)
   (about "A shell first, a mollusc second. Fire opens it.")
   (anim slam)
   (routine (doze 420) (wander 1) (wait 80))
   (immune ice)
   (on turn
-    (when (hp-below 60)
-      (when (chance 40) (skill heal))
-      (when (chance 30) (say "It shuts itself up!") (defend)))
-    (when (chance 10) (skill mirror))
+    (when (and (hp-below 60) (chance 40)) (skill heal))
+    (unless self:open
+      (when (and (hp-below 60) (chance 30)) (say "It shuts itself up!") (defend))
+      (when (chance 10) (skill mirror)))
     (attack))
+  (on cast fire (unless self:open (set self:open) (say "It springs open!")))
   (on dead (drop question-seed 1) (drop mollusc-card 5) (drop ice-scroll 5) (drop wall-scroll 8) (drop calamari 15) (drop kelp 50)))
 (monster lizard "Lizard" "Lizard" (hp 75) (attack 24) (defense 6) (speed 17) (ap 48) (gold 24)
   (about "Darts at whoever struck last. Hates cold.")
@@ -255,15 +261,18 @@
   (on turn (when (chance 25) (skill ice)) (attack))
   (on dead (drop question-seed 1) (drop frost-card 3) (drop ice-scroll 6) (drop mind-scroll 6) (drop spring-water 12) (drop noodles 25) (drop apple 40)))
 ; A yeti is slow, and hits like a hill; it dozes a lot. It starts by
-; lifting both fists, for the turn after; fire makes it think again.
+; lifting both fists, for the turn after; fire makes it think again, but
+; singed, it goes for whoever attacked it last.
 (monster yeti "Yeti" "Grey Trex" (hp 240) (attack 30) (defense 9) (speed 7) (ap 180) (gold 90)
   (about "Slow, strong, and mostly asleep.")
   (anim smash)
   (routine (doze 420) (wander 1) (wait 90))
   (on item hot-pot (say "It sniffs the pot and forgets about you.") (end-battle))
   (on turn
+    (when self:singed (clear self:singed) (attack 150 last))
     (when (= (% (turn) 3) 1) (emote alarm) (say "It lifts both fists!") (skill two-fists))
     (attack))
+  (on cast fire (set self:singed) (emote angry))
   (on dead (drop question-seed 1) (drop yeti-card 5) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
 ; Weak ones, for their cards. In Shiohama's first warehouse, after the rice:
 ; mice go for anyone.

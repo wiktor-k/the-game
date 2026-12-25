@@ -22,7 +22,7 @@
     (do (say "A game while we wait?")
       (ask "For my own card."
         ("Yes"
-          (cards mizuki (deck snake-card owl-card skull-card flam-card octopus-card mollusc-card parrot-card captain-card) (skill 3))
+          (cards mizuki (deck snake-card owl-card skull-card flam-card octopus-card mollusc-card parrot-card yeti-card captain-card) (skill 3))
           (if (won)
             (say "Boarded and sunk. The card's yours.")
             (if (lost)
