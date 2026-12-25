@@ -506,7 +506,7 @@ fn fire_lights_the_dark() {
     assert!(game.menu.is_none(), "cast without Fire");
     let fire = assets::SKILL_IDS.iter().position(|&s| s == "fire").unwrap();
     game.party[0].learnt[fire] = 1;
-    assert!(game.y_hint().is_some(), "Y not lit for Fire");
+    assert!(game.y_hint(), "Y not lit for Fire");
     let mp = game.party[0].mp;
     tap(&mut game, y);
     assert!(game.menu.is_some(), "no picker");
@@ -514,7 +514,7 @@ fn fire_lights_the_dark() {
     until_cast(&mut game);
     assert!(game.lantern, "no light");
     assert_eq!(game.party[0].mp, mp - assets::SKILLS[fire].mp);
-    assert!(!game.y_hint().is_some(), "Y lit, the light on");
+    assert!(!game.y_hint(), "Y lit, the light on");
     let out = &game.map.warps()[0];
     game.enter(out);
     assert!(!game.lantern, "still lit on another map");

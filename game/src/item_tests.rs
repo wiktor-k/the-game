@@ -42,7 +42,6 @@ static CHEST_MAP: MapData = MapData {
         ],
         talk: Some(0),
         a: "TALK",
-        y: "USE",
         ..NpcDef::PROBE
     }],
     ..BARE

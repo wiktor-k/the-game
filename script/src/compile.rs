@@ -597,20 +597,15 @@ impl<'a> Compiler<'a> {
                 1
             }
         };
-        // What the button does there, in a word: (on interact "rest" …).
-        let button = match section {
-            Some("interact") => Some(0),
-            Some("cast") if !self.monster => Some(1),
-            _ => None,
-        };
-        let body = match (button, args.get(body)) {
-            (Some(button), Some(Expr::Str(word, at))) => {
+        // What A does there, in a word: (on interact "rest" …).
+        let body = match (section, args.get(body)) {
+            (Some("interact"), Some(Expr::Str(word, at))) => {
                 if word.is_empty() || ascii(word, *at)?.len() > HINT {
                     return Err(format!(
                         "line {at}: what the button does, a word of {HINT} letters at most"
                     ));
                 }
-                script.hints[button] = Some(word.to_uppercase());
+                script.hint = Some(word.to_uppercase());
                 body + 1
             }
             _ => body,

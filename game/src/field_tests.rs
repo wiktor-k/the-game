@@ -45,9 +45,9 @@ fn scan_star_reveals() {
     assert!(game.menu.is_none(), "unmastered, nothing to reveal");
     game.party[0].learnt[scan] = 2;
     // Its Y hint only with something secret within reach.
-    assert!(game.y_hint().is_some(), "the hint's out by a secret");
+    assert!(game.y_hint(), "the hint's out by a secret");
     game.npcs[0].hidden = true;
-    assert!(!game.y_hint().is_some(), "the hint's lit with no secret");
+    assert!(!game.y_hint(), "the hint's lit with no secret");
     game.npcs[0].hidden = false;
     game.update(y);
     game.update(Buttons::default());
@@ -368,7 +368,6 @@ fn a_locked_scene_is_heard_from_afar() {
         ops: &[npc::Op::Lock, npc::Op::Say("Stay a while."), npc::Op::End],
         talk: Some(0),
         a: "TALK",
-        y: "USE",
         ..NpcDef::PROBE
     }]));
     let data: &'static MapData = Box::leak(Box::new(MapData { npcs, ..*base }));
@@ -403,7 +402,6 @@ fn a_map_script_sets_the_weather() {
         ],
         start: Some(0),
         a: "TALK",
-        y: "USE",
         ..NpcDef::PROBE
     }]));
     let data: &'static MapData = Box::leak(Box::new(MapData { npcs, ..*base }));

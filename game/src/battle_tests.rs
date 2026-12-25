@@ -77,7 +77,6 @@ fn arena_with(
         reach,
         ambush,
         a: "TALK",
-        y: "USE",
         ..NpcDef::PROBE
     }]));
     Box::leak(Box::new(MapData {

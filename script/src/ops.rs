@@ -48,9 +48,9 @@ pub struct Script {
     pub turn: Option<usize>,
     pub attacked: Option<usize>,
     pub dead: Option<usize>,
-    /// What A and Y do at it, by the buttons in the corner, if it says,
-    /// `(on interact "rest" …)`, `(on cast "water" …)`.
-    pub hints: [Option<String>; 2],
+    /// What A does at it, by the buttons in the corner, if it says,
+    /// `(on interact "rest" …)`.
+    pub hint: Option<String>,
 }
 
 impl Script {

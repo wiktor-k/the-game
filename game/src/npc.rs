@@ -200,9 +200,8 @@ pub struct NpcDef {
     pub push: bool,
     /// There only while Scan★ reveals it, see `Game::reveal`.
     pub secret: bool,
-    /// What A and Y do at it, for the buttons in the corner.
+    /// What A does at it, for the buttons in the corner.
     pub a: &'static str,
-    pub y: &'static str,
 }
 
 impl NpcDef {
@@ -239,7 +238,6 @@ impl NpcDef {
         push: false,
         secret: false,
         a: "LOOK",
-        y: "USE",
     };
 }
 

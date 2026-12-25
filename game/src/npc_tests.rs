@@ -31,7 +31,6 @@ static NPC_MAP: MapData = MapData {
             ops: &[Op::FacePlayer, Op::Say("Hello there, traveller!"), Op::End],
             talk: Some(0),
             a: "TALK",
-            y: "USE",
             ..NpcDef::PROBE
         },
         NpcDef {
@@ -41,7 +40,6 @@ static NPC_MAP: MapData = MapData {
             ops: &[Op::Walk(Dir::Down, 4), Op::End],
             start: Some(0),
             a: "TALK",
-            y: "USE",
             ..NpcDef::PROBE
         },
     ],

@@ -99,8 +99,7 @@ Sections:
   facing it), then `start` carries on where it was.
   A word first, `(on interact "rest" …)`, is what the button does, shown
   beside it in the corner, 5 letters at most; without one, it goes by
-  kind (see Action hints in [`game/README.md`](../game/README.md)). Y's
-  goes in an `(on cast …)`, `(on cast heal "water" …)`.
+  kind (see Action hints in [`game/README.md`](../game/README.md)).
 - `(on touch …)`: when the player walks into it.
 - `(on cast spell …)`: when a spell is cast at it, see `take-spell`.
 - `(on event name …)`: when a script triggers `name`, see `trigger`; it

@@ -709,11 +709,11 @@ thing or way within its reach: a hint, that, Scan★ working anywhere;
 `Game::y_hint`), X while it opens the bag on what just came.
 
 Beside each lit one, what it does, in a word of up to `HINT` (5) letters:
-for A and Y what the script says, `(on interact "rest" …)`, `(on cast
-"water" …)`, else by kind: TALK to people and animals, OPEN a chest, READ
-a sign, TAKE an item lying about, SOW, PICK or WEED a garden square, LOOK
-at anything else; USE for Y. FIGHT, FISH, ICE, LIGHT, SCAN, PLAY and BAG
-are the game's own.
+for A what the script says, `(on interact "rest" …)`, else by kind: TALK
+to people and animals, OPEN a chest, READ a sign, TAKE an item lying
+about, SOW, PICK or WEED a garden square, LOOK at anything else; FIGHT and
+FISH are the game's own. Y's is always USE, as it opens the picker with
+all there is to choose from, spells, scrolls and the flute; X's is BAG.
 
 They fade in over `HINT_FADE` ticks, and out while neither would, or while
 something else is up.

@@ -51,8 +51,9 @@ pub(crate) enum YDoes {
 /// The action buttons' hint in the corner, see [`Game::draw_hints`].
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Hints {
-    /// What A, and Y, would do here, if anything, in a word; and X, open
-    /// the bag on what just came, see [`Game::recent`].
+    /// What A would do here, if anything, in a word; Y, always the same, as
+    /// it opens what there is to choose from; and X, open the bag on what
+    /// just came, see [`Game::recent`].
     pub(crate) a: Option<&'static str>,
     pub(crate) y: Option<&'static str>,
     pub(crate) x: Option<&'static str>,
@@ -282,7 +283,7 @@ impl Game {
             && self.fishing.is_none()
             && self.holding.is_none();
         let (a, y) = match free {
-            true => (self.a_does(), self.y_hint()),
+            true => (self.a_does(), self.y_hint().then_some("USE")),
             false => (None, None),
         };
         if let Some((_, t)) = &mut self.place {
@@ -403,28 +404,26 @@ impl Game {
         }
     }
 
-    /// What the Y hint says, lit: what Y would do here, Scan★ around only
-    /// with a secret thing or way within its reach. A hint, that; Scan★
-    /// still works anywhere.
-    pub(crate) fn y_hint(&self) -> Option<&'static str> {
+    /// Whether the Y hint's lit: Y would do something here, Scan★ around
+    /// only with a secret thing or way within its reach. A hint, that;
+    /// Scan★ still works anywhere.
+    pub(crate) fn y_hint(&self) -> bool {
         if self.map.played_as().is_some() {
-            return None;
+            return false;
         }
-        match self.y_does()? {
-            YDoes::Npc(npc) => Some(self.npcs[npc].def.y),
-            YDoes::Water(_) => Some("ICE"),
-            YDoes::Around { light: true, .. } => Some("LIGHT"),
-            YDoes::Around { reveal, .. } => {
+        match self.y_does() {
+            Some(YDoes::Around {
+                reveal,
+                light: false,
+            }) => {
                 let feet = self.player.feet();
                 let near = |at: Point| within(at, feet, REVEAL);
                 let secret =
                     (self.npcs.iter()).any(|n| n.def.secret && !n.hidden && near(n.actor.feet()));
                 let way = (self.map.warps().iter()).any(|w| w.secret && near(w.area.center()));
-                match reveal && (secret || way) {
-                    true => Some("SCAN"),
-                    false => self.flute_useful().then_some("PLAY"),
-                }
+                reveal && (secret || way) || self.flute_useful()
             }
+            does => does.is_some(),
         }
     }
 

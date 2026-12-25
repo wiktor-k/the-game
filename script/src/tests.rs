@@ -272,13 +272,22 @@ fn waiting_for_something() {
     assert!(err("(on start (until))").contains("wrong number"));
 }
 
-/// What the buttons do at it, a word after the section's name.
+/// What A does at it, a word after the section's name; Y's is always the
+/// same.
 #[test]
-fn what_the_buttons_do() {
-    let src = r#"(on interact "rest" (say "A bed.")) (on cast care "water" (say "Hm."))"#;
-    let hints = |src| compile(src, &mut Flags::default(), defs()).unwrap().hints;
-    assert_eq!(hints(src), [Some("REST".into()), Some("WATER".into())]);
-    assert_eq!(hints(r#"(on interact (say "A bed."))"#), [None, None]);
+fn what_a_does() {
+    let hint = |src| compile(src, &mut Flags::default(), defs()).unwrap().hint;
+    let rest = r#"(on interact "rest" (say "A bed."))"#;
+    assert_eq!(hint(rest), Some("REST".into()));
+    assert_eq!(hint(r#"(on interact (say "A bed."))"#), None);
+    assert!(
+        compile(
+            r#"(on cast care "water" (say "Hm."))"#,
+            &mut Flags::default(),
+            defs()
+        )
+        .is_err()
+    );
     assert!(err(r#"(on interact "slumber" (say "A bed."))"#).contains("5 letters"));
 }
 

@@ -1705,10 +1705,10 @@ pub fn npc_def(
     };
     let ops = ops_code(script, ctx, &giver);
     let lines = lines_code(script, &format!("{}.tmx, {name}", ctx.map));
-    // What the buttons do at it, unless its script says.
+    // What A does at it, unless its script says.
     let has = |keys: &[&str]| keys.iter().any(|&key| object.properties.contains_key(key));
     let does = |op: script::Op| script.ops.contains(&op);
-    let interact = match &script.hints[0] {
+    let interact = match &script.hint {
         Some(word) => word.as_str(),
         None if chest.is_some() && !has(&["contains"]) => "OPEN",
         None if has(&["sprite", "animal", "monster"]) => "TALK",
@@ -1718,13 +1718,12 @@ pub fn npc_def(
         None if does(script::Op::Save) => "SAVE",
         None => "LOOK",
     };
-    let cast = script.hints[1].as_deref().unwrap_or("USE");
     Ok(format!(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, poses: {poses}, reflection: {reflection}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
-         push: {push}, secret: {secret}, a: {interact:?}, y: {cast:?} }}",
+         push: {push}, secret: {secret}, a: {interact:?} }}",
         ops.join(", "),
         script.start,
         script.talk,
@@ -1743,7 +1742,7 @@ pub fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> Str
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
          ops: &[{ops}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
          unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
-         push: false, secret: false, a: \"\", y: \"\" }}",
+         push: false, secret: false, a: \"\" }}",
         script.start, script.talk, script.touch, script.events,
     )
 }
