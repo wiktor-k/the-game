@@ -125,6 +125,8 @@ What the game can do that no map or list uses yet, to use where it fits:
   - Pushable blocks on marked tiles, opening a passage from above.
   - An animated flame for torch riddles (see `well.tmx`).
 
+- Mirrors: things only a mirror shows, like a ghost hovering over someone,
+  and someone with a `reflection` of their own: it works, no one has one.
 - Skills, more of them:
   - Non-elemental tech scrolls with the plain scroll icon, usable once as
     items too: Quick Hit, Scan, Cover (the Thief Scroll too). They don't
