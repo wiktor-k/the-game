@@ -842,6 +842,76 @@ fn painted_ice_is_slid_on() {
     }
 }
 
+/// Nobody's stuck on the ice painted on a map: from wherever they slide,
+/// there's a way back to where they came onto it.
+#[test]
+fn ice_has_a_way_back() {
+    for data in assets::MAPS.iter().filter(|map| !map.ice.is_empty()) {
+        let mut game = Game::with_map(Map::new(data), Point::new(8, 14));
+        game.npcs.retain(|npc| npc.monster.is_none());
+        // The tile a step `input` from the middle of `tile` leads to.
+        let mut led = |tile: Point, input: Buttons| {
+            let middle = Actor::pos_for(tile * map::TILE + Point::new(8, 14));
+            (game.player.pos, game.player.level, game.slide) = (middle, 0, None);
+            (game.jump, game.transition, game.arrived) = (None, None, None);
+            let at = |game: &Game| map::tile_of(game.player.feet());
+            for _ in 0..map::TILE {
+                if at(&game) == tile {
+                    game.update(input);
+                }
+            }
+            while game.slide.is_some() {
+                game.update(Buttons::default());
+            }
+            at(&game)
+        };
+        let mut steps = [Buttons::default(); 4];
+        (steps[0].up, steps[1].down) = (true, true);
+        (steps[2].left, steps[3].right) = (true, true);
+        // Wherever `from` leads in the end, around the ice.
+        let map = Map::new(data);
+        let near = |tile: Point| {
+            let around = |d: i32| (-1..=1).map(move |x| (x, d));
+            (-1..=1)
+                .flat_map(around)
+                .any(|(x, y)| map.iced(tile.x + x, tile.y + y))
+        };
+        let mut next = std::collections::HashMap::new();
+        let mut reach = |from: Point| {
+            let mut found = vec![from];
+            let mut n = 0;
+            while let Some(&tile) = found.get(n) {
+                let to = next
+                    .entry(tile)
+                    .or_insert_with(|| steps.map(|step| led(tile, step)));
+                for &to in to.iter().filter(|&&to| near(to)) {
+                    if !found.contains(&to) {
+                        found.push(to);
+                    }
+                }
+                n += 1;
+            }
+            found
+        };
+        let size = map.size_px();
+        let tiles = (0..size.height as i32 / map::TILE)
+            .flat_map(|y| (0..size.width as i32 / map::TILE).map(move |x| Point::new(x, y)));
+        for shore in tiles {
+            let feet = Point::new(5, 10) + shore * map::TILE;
+            let free = !map.is_blocked(&Rectangle::new(feet, Size::new(6, 4)), 0);
+            if near(shore) && !map.iced(shore.x, shore.y) && free {
+                for stop in reach(shore) {
+                    assert!(
+                        reach(stop).contains(&shore),
+                        "{}: no way back from {stop} to {shore}",
+                        data.id
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// A place's name comes up as the party arrives, once: not again out of a
 /// house there, but again after an overworld.
 #[test]

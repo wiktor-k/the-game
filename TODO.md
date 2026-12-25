@@ -27,6 +27,11 @@ Well defined: each is built once the owner says go. None now.
   `tent-apples`, `dojo-jar`, `ben-cabbage`.
 - The lines of the trail, the shrine, Tetsu and the master are drafts.
 
+- No monster ever defends (the owner noticed, 2026-12-25): an action for
+  their scripts, `(defend)`, for some to brace themselves, say before a
+  heavy blow or when badly hurt. The heavy blows of theirs that the party
+  defends against are the only use of it now.
+
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'
