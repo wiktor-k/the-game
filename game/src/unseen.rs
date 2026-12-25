@@ -1,6 +1,6 @@
 //! What came into the bag, or a card into the Cards, and hasn't been looked
-//! at there yet: the menu marks it with a star, pale once the cursor's been on it, till the Items
-//! are left.
+//! at there yet: the menu marks it with a star, pale once the cursor's been
+//! on it, till the Items are left.
 
 use crate::{
     assets::{CARD_CASE, CARD_COUNT, ITEM_COUNT},
@@ -41,8 +41,14 @@ impl Kinds {
 /// The stars twinkle: now and then a quick glint, each of these sizes for
 /// so many ticks, and a pixel for the rest of the round.
 const GLINT: [usize; 6] = [1, 2, 3, 3, 2, 1];
-const FRAME: u8 = 4;
-const ROUND: u8 = 64;
+const FRAME: u32 = 4;
+const ROUND: u32 = 64;
+
+/// How big a star is at `tick`, see [`GLINT`].
+pub fn glint(tick: u32) -> usize {
+    let frame = (tick % ROUND / FRAME) as usize;
+    GLINT.get(frame).copied().unwrap_or(0)
+}
 
 #[derive(Clone, Copy)]
 pub struct Unseen {
@@ -52,7 +58,7 @@ pub struct Unseen {
     /// What there was some of a tick ago, see [`Unseen::update`].
     had: Kinds,
     /// Ticks into the stars' round, see [`GLINT`].
-    clock: u8,
+    clock: u32,
 }
 
 impl Default for Unseen {
@@ -70,7 +76,7 @@ impl Unseen {
     /// Every tick: what there was none of till now is new, if it `came` from
     /// somewhere, not from a shop or off someone's back.
     pub fn update(&mut self, items: &[u8; ITEM_COUNT], cards: &[u8; CARD_COUNT], came: bool) {
-        self.clock = (self.clock + 1) % ROUND;
+        self.clock = self.clock.wrapping_add(1);
         let look = |new: &mut [bool], had: &mut [bool], now: &[u8]| {
             for ((new, had), &now) in new.iter_mut().zip(had).zip(now) {
                 *new = now > 0 && (*new || came && !*had);
@@ -114,19 +120,13 @@ impl Unseen {
         self.new.has(gain)
     }
 
-    /// How big the stars are now, see [`GLINT`].
-    fn size(&self) -> usize {
-        let frame = usize::from(self.clock / FRAME);
-        GLINT.get(frame).copied().unwrap_or(0)
-    }
-
     /// The star for any of `gains` that's new, if one is; pale once they've
     /// all been looked at.
     fn star(&self, gains: impl Iterator<Item = Gain>) -> Option<Star> {
         let mut new = gains.filter(|&gain| self.is_new(gain)).peekable();
         new.peek()?;
         Some(Star {
-            size: self.size(),
+            size: glint(self.clock),
             pale: new.all(|gain| self.looked.has(gain)),
         })
     }
@@ -153,15 +153,10 @@ impl Unseen {
 mod tests {
     use super::*;
 
-    /// The stars grow and shrink a size at a time, all of them, and rest.
+    /// The stars grow and shrink a size at a time, and rest.
     #[test]
     fn stars_twinkle() {
-        let mut unseen = Unseen::default();
-        let mut sizes = std::vec::Vec::new();
-        for _ in 0..2 * u16::from(ROUND) {
-            sizes.push(unseen.size());
-            unseen.update(&[0; ITEM_COUNT], &[0; CARD_COUNT], true);
-        }
+        let sizes: std::vec::Vec<usize> = (0..2 * ROUND).map(glint).collect();
         assert!(sizes.windows(2).all(|two| two[0].abs_diff(two[1]) <= 1));
         assert!((0..=3).all(|size| sizes.contains(&size)));
     }

@@ -191,6 +191,8 @@ pub struct NpcDef {
     pub push: bool,
     /// There only while Scan★ reveals it, see `Game::reveal`.
     pub secret: bool,
+    /// A star twinkles on it, till it's taken or opened.
+    pub twinkle: bool,
     /// What A and Y do at it, for the buttons in the corner.
     pub a: &'static str,
     pub y: &'static str,
@@ -226,6 +228,7 @@ impl NpcDef {
         random: false,
         push: false,
         secret: false,
+        twinkle: false,
         a: "LOOK",
         y: "USE",
     };

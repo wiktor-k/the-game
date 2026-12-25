@@ -42,12 +42,13 @@ pub const NPC: &[&str] = &[
     "away",
     "secret",
     "reflection",
+    "twinkle",
 ];
 
 /// A chest's, or a thing's with something in it.
 pub const CHEST: &[&str] = &[
     "chest", "contains", "count", "say", "then", "code", "open", "tall", "level", "when", "unless",
-    "away", "secret", "monster",
+    "away", "secret", "monster", "twinkle",
 ];
 
 /// A garden square's.

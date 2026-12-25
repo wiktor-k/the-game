@@ -91,6 +91,7 @@ fn arena_with(
         random: false,
         push: false,
         secret: false,
+        twinkle: false,
         a: "TALK",
         y: "USE",
         events: &[],

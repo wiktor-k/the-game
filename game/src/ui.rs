@@ -40,8 +40,24 @@ pub struct Star {
     pub pale: bool,
 }
 
-/// `star`, its middle at `at`.
+/// `star`, its middle at `at`, dark between its rays to stand out on an
+/// icon.
 pub fn star<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    star: Star,
+) -> Result<(), D::Error> {
+    // One of a single pixel is that, no dark around it.
+    let back = Point::new(1, 1) * star.size.min(1) as i32;
+    d.fill_solid(
+        &Rectangle::with_corners(at - back, at + back),
+        Rgb565::BLACK,
+    )?;
+    rays(d, at, star)
+}
+
+/// `star`'s rays, its middle at `at`.
+pub fn rays<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
     star: Star,
@@ -57,12 +73,6 @@ pub fn star<D: DrawTarget<Color = Rgb565>>(
         2 => (2, dim),
         _ => (2, bright),
     };
-    // Dark between its rays, to stand out on an icon.
-    let back = Point::new(1, 1) * reach.min(1);
-    d.fill_solid(
-        &Rectangle::with_corners(at - back, at + back),
-        Rgb565::BLACK,
-    )?;
     for ray in [Point::new(1, 0), Point::new(0, 1)] {
         for (reach, color) in [(reach, tips), (reach - 1, middle)] {
             if reach >= 0 {

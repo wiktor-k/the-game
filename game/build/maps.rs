@@ -1176,7 +1176,7 @@ pub fn convert_catches(object: &tiled::Object, ctx: &Context) -> Result<String, 
 /// an NPC that gives the item once; a flag remembers that it's open. Or a
 /// tile object with `contains` instead, looking like its tile: taking what
 /// it holds takes it away (a herb), or with `open`, the id of another tile
-/// in its tileset, shows that. With a `monster` it's a mimic: opened, it's
+/// in its tileset, shows that; or a point, nothing to see there. With a `monster` it's a mimic: opened, it's
 /// a battle first.
 pub fn convert_chest(
     object: &tiled::Object,
@@ -1277,8 +1277,15 @@ pub fn convert_chest(
             &script,
         );
     }
+    let gone = Looks {
+        gone: Some(opened),
+        ..Looks::default()
+    };
     let Some(tile) = object.get_tile() else {
-        return Err("contains is for tile objects".into());
+        let (sprite, feet) = hidden(object);
+        return npc_def(
+            object, ctx, &sprite, gone, None, None, None, feet, level, "Down", &script,
+        );
     };
     let sprite = tile_sprite(object, &tile, tile.id(), (false, false), ctx)?;
     let looks = match props.get("open") {
@@ -1292,10 +1299,7 @@ pub fn convert_chest(
             )?),
             ..Looks::default()
         },
-        None => Looks {
-            gone: Some(opened),
-            ..Looks::default()
-        },
+        None => gone,
         _ => return Err("open must be an int, a tile's id in its tileset".into()),
     };
     let chest = looks.opened.is_some().then_some(opened);
@@ -1672,6 +1676,12 @@ pub fn npc_def(
         None => false,
         _ => return Err("secret must be a bool".into()),
     };
+    // A star twinkling on it.
+    let twinkle = match object.properties.get("twinkle") {
+        Some(tiled::PropertyValue::BoolValue(b)) => *b,
+        None => false,
+        _ => return Err("twinkle must be a bool".into()),
+    };
     // A block to push, on to plates.
     let push = match object.properties.get("push") {
         Some(tiled::PropertyValue::BoolValue(b)) if object.get_tile().is_some() => *b,
@@ -1706,7 +1716,7 @@ pub fn npc_def(
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
-         push: {push}, secret: {secret}, a: {interact:?}, y: {cast:?} }}",
+         push: {push}, secret: {secret}, twinkle: {twinkle}, a: {interact:?}, y: {cast:?} }}",
         ops.join(", "),
         script.start,
         script.talk,
@@ -1724,7 +1734,7 @@ pub fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> Str
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
          ops: &[{ops}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
          unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
-         push: false, secret: false, a: \"\", y: \"\" }}",
+         push: false, secret: false, twinkle: false, a: \"\", y: \"\" }}",
         script.start, script.talk, script.touch, script.events,
     )
 }

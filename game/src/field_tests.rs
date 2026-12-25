@@ -385,6 +385,7 @@ fn a_locked_scene_is_heard_from_afar() {
         random: false,
         push: false,
         secret: false,
+        twinkle: false,
         a: "TALK",
         y: "USE",
         events: &[],
@@ -439,6 +440,7 @@ fn a_map_script_sets_the_weather() {
         random: false,
         push: false,
         secret: false,
+        twinkle: false,
         a: "TALK",
         y: "USE",
         events: &[],
@@ -453,4 +455,36 @@ fn a_map_script_sets_the_weather() {
     );
     game.weather.set_rain(false);
     assert_eq!(game.weather.wanted(), (3, false));
+}
+
+/// A star twinkles on a chest marked so, now and then, till it's open.
+#[test]
+fn twinkles_till_its_open() {
+    let game = |twinkle| {
+        let npcs = fixtures::leak([NpcDef {
+            sprite: Sprite::Chest { open: false },
+            chest: Some(0),
+            twinkle,
+            feet: fixtures::on(2, 1),
+            ..NpcDef::PROBE
+        }]);
+        let map = MapData {
+            npcs,
+            ..fixtures::drawn(&[&["=====", "=====", "====="]])
+        };
+        fixtures::game_on(map, 0, 0)
+    };
+    let (mut plain, mut marked) = (game(false), game(true));
+    let mut shows = |open: bool| {
+        let ticks = (0..64).filter(|&tick| {
+            for game in [&mut plain, &mut marked] {
+                game.tick = tick;
+                game.flags[0] = open;
+            }
+            shots::drawn(&mut plain) != shots::drawn(&mut marked)
+        });
+        ticks.count()
+    };
+    assert!((1..64).contains(&shows(false)));
+    assert_eq!(shows(true), 0);
 }
