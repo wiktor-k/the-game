@@ -8,28 +8,30 @@
 (on interact
   (face player)
   (if (enough-cards)
-    (ask "The mask? So you don't see me smile. What'll it be?"
-      ("{a-game}"
-        (cards ran (deck owl-card eye-card skull-card flam-card racoon-card octopus-card mollusc-card cat-card) (skill 3))
-        (if (won)
-          (say "Hm. The mask is frowning.")
-          (if (lost)
-            (say "Mine. Come back for it. Please do.")
-            (say "Run along, then."))))
-      ("{the-cup}"
-        (if tomorrow:shio-cup
-          (say "Once a day. The others have to eat, too.")
-          (ask "Three games. Lose one and it's over. 200 gold?"
-            ("Yes"
-              (if (< (money) 200)
-                (say "With what? The sea's full of fish. Sell some.")
-                (do
-                  (take-money 200)
-                  (tomorrow shio-cup)
-                  (trigger shio-cup)
-                  (end))))
-            ("No"))))
-      ("Nothing"))
+    (do (say "The mask? So you don't see me smile.")
+      (ask "What'll it be?"
+        ("{a-game}"
+          (cards ran (deck owl-card eye-card skull-card flam-card racoon-card octopus-card mollusc-card cat-card) (skill 3))
+          (if (won)
+            (say "Hm. The mask is frowning.")
+            (if (lost)
+              (say "Mine. Come back for it. Please do.")
+              (say "Run along, then."))))
+        ("{the-cup}"
+          (if tomorrow:shio-cup
+            (say "Once a day. The others have to eat, too.")
+            (do (say "Three games. Lose one and it's over.")
+              (ask "200 gold?"
+                ("Yes"
+                  (if (< (money) 200)
+                    (say "With what? The sea's full of fish. Sell some.")
+                    (do
+                      (take-money 200)
+                      (tomorrow shio-cup)
+                      (trigger shio-cup)
+                      (end))))
+                ("No")))))
+        ("Nothing")))
     (say "Five cards, and I'll look at you. Not before."))
   (unless ran-saw-herself
     (say "I put it on when I was little. I couldn't tell you what's under it now. No mirrors in Shio, I've checked.")))

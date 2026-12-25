@@ -36,6 +36,8 @@ A language server for the game's scripts, the `.lisp` files under `game/`
     the start, where an event would do;
   - * the screen darkened and left so; a monster's own flag set and never
     asked about, or the other way round;
+  - * a question that doesn't fit with its choices in the four lines of its
+    box: the fix says its first sentences before;
   - * a question whose last choice, which B picks, does something;
   - * `(on start (when flag (hide)))` and no more: the object's `unless`
     property does that at any time (`when` for `unless`), and the fix puts

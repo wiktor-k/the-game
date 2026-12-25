@@ -433,9 +433,9 @@ at every visit, for saves from before them too.
 ```lisp
 (unless errand-stew
   (if (has veggie-stew)
-    (ask "Is that veggie stew? Could I have it?"
-      ("Here you go." (take veggie-stew) (set errand-stew) (done stew))
-      ("Not today."))
+    (ask "Could I have that veggie stew?"
+      ("Yes" (take veggie-stew) (set errand-stew) (done stew))
+      ("No"))
     (errand stew "Warm stew" veggie-stew "The fisher wants a warm veggie stew.")))
 ```
 
@@ -502,16 +502,26 @@ there is, and traps.
 (ask "text" ("choice" …) …)
 ```
 
-Map. A question with 2 to 4 choices; runs the commands after the one
-picked. The last choice backs out: B picks it. Walking away answers
-nothing and ends the script.
+Map. A question with 2 to 4 choices below it, one to a line, in the same
+box; runs the commands after the one picked. The last choice backs out: B
+picks it. Walking away answers nothing and ends the script.
+
+The box has 4 lines for the question and its choices, one more than for
+`say`; it grows if they take more, with a warning. What doesn't fit is said
+before; with 4 choices all of it, and nothing's left to ask:
+
+```lisp
+(say "Cards, wares, or a game?")
+(ask "" ("Give cards" …) ("Wares" …) ("Play" …) ("Leave"))
+```
 
 A choice may be guarded, `(when cond ("choice" …))` or `(unless …)`:
 offered only then. Up to 3 in a question; it's compiled once for each way
 they go, so each way needs 1 to 4 choices.
 
 ```lisp
-(ask "You're going down the old mine? Take me along!"
+(say "You're going down the old mine?")
+(ask "Take me along!"
   ("Yes"
     (if (party-full)
       (say "Your party's full. Make some room and come back.")
@@ -1279,7 +1289,7 @@ until its last choice, like the snake's and the frog's:
 
 ```lisp
 (loop
-  (ask "What brings you here?"
+  (ask "What brings you?"
     ("Save" (save))
     ("Leave" (break))))
 ```

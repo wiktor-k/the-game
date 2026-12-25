@@ -7,13 +7,14 @@
   (when (has worms)
     (if (or egg-laid tomorrow:egg-laid golden-laid tomorrow:golden-laid)
       (say "She's had her worm. Come back tomorrow.")
-      (ask "She eyes your worms. Give her one?"
-        ("Yes"
-          (take worms)
-          (say "Cluck cluck! She gobbles it up and fluffs her feathers.")
-          ; Once in a while, a golden one.
-          (if (chance 10) (tomorrow golden-laid) (tomorrow egg-laid)))
-        ("No")))))
+      (do (say "She eyes your worms.")
+        (ask "Give her one?"
+          ("Yes"
+            (take worms)
+            (say "Cluck cluck! She gobbles it up and fluffs her feathers.")
+            ; Once in a while, a golden one.
+            (if (chance 10) (tomorrow golden-laid) (tomorrow egg-laid)))
+          ("No"))))))
 
 (on cast scan
   (think "Worm. Worm worm. Worm?"))

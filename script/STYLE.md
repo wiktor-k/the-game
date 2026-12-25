@@ -77,11 +77,10 @@ can be, like a manga's speech bubbles
 
 - Write it, then cut it to a quarter. What a pose, an emote or someone
   walking off can say, they say.
-- A text box shows three lines of about 18 letters. One thought a box;
-  a question fits on one page beside its choices. What doesn't fit goes
-  on in the next box, from the last sentence's end if it can. A word or
-  two left alone there gets a warning, in the editor and from the build:
-  cut a little.
+- A text box shows three lines of about 18 letters. One thought a box.
+  What doesn't fit goes on in the next box, from the last sentence's end
+  if it can. A word or two left alone there gets a warning, in the editor
+  and from the build: cut a little.
 - No greetings to get through, no "as you know", no recap of what was
   just seen.
 
@@ -97,9 +96,12 @@ can be, like a manga's speech bubbles
 - Choices that depend on something are guarded, `(when cond ("Play" …))`,
   in one `ask`, not two asks.
 - Choices are short, ideally one or two words, and never end with a dot. A
-  question to agree to or not has "Yes" and "No", nothing fancier. The
-  question is one page if it can be, so that what it takes,
-  like the gold, shows beside them.
+  question to agree to or not has "Yes" and "No", nothing fancier.
+- A question and its choices fit in one box of four lines, as in Chrono
+  Trigger: up to two lines before "Yes" and "No", one before three
+  choices. Whatever leads up to it goes in a `say` before; what it costs
+  stays in the question: `(say "Three games.") (ask "200 gold?" …)`. With
+  four choices, all of it is said before: `(ask "" …)`.
 - Another choice a test answers or checks: `(const id "Text")` at the top,
   `"{id}"` in the `ask` and in the test, so they change together.
 

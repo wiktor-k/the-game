@@ -33,7 +33,8 @@
     (unless (knows-song joy)
       (say "Kappa: Not quite. Again whenever you like."))
     (end))
-  (ask "Kappa: A song for you? Something sad, or something happy?"
+  (say "Kappa: A song for you?")
+  (ask "Sad, or happy?"
     ("{sad}"
       (music "7 - Sad Theme")
       (emote sad)

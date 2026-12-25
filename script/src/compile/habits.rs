@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use defs::{CHOICE_COLUMNS, Num, Op, left_alone};
+use defs::{ASK_LINES, CHOICE_COLUMNS, Num, Op, PAGE_COLUMNS, left_alone, lines};
 
 use super::{Compiler, keep};
 use crate::{
@@ -194,6 +194,27 @@ impl Compiler<'_> {
             self.warn(expr.pos(), "left-alone", None, &what);
         }
         Ok(text)
+    }
+
+    /// A question's text; empty if it was all said before.
+    pub(super) fn question(&mut self, expr: &Expr) -> Result<&'static str, String> {
+        match string(expr)? {
+            "" => Ok(""),
+            _ => self.text(expr),
+        }
+    }
+
+    /// Warns of a question that doesn't fit in its box with the `choices` at
+    /// most there under it.
+    pub(super) fn box_full(&mut self, question: &str, choices: usize, line: Pos) {
+        let asked = lines(question, PAGE_COLUMNS).count();
+        if asked + choices > ASK_LINES {
+            let what = format!(
+                "the question takes {asked} of its box's {ASK_LINES} lines, and its choices \
+                 {choices}: ask shorter, or say some of it before"
+            );
+            self.warn(line, "box-full", None, &what);
+        }
     }
 
     /// A question's choices, their texts and what they do, and the number of

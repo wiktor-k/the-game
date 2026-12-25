@@ -2,7 +2,8 @@
 ; master offers a fight for it; losing just gets mocked.
 
 (on interact "take"
-  (ask "Master: Your eyes are on my sword. Do you want it?"
+  (say "Master: Your eyes are on my sword.")
+  (ask "Do you want it?"
     ("Yes"
       (say "Master: Then come and take it.")
       (fight monk master)

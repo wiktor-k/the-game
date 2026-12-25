@@ -20,7 +20,8 @@
         (say "Did the ninja go like this? ...Or more like this?"))))
   (say "Hyah! Master says I hit like a sleepy panda.")
   (when (has card-case)
-    (ask "Cards, though! Master even lent me his. A game?"
+    (say "Cards, though! Master even lent me his.")
+    (ask "A game?"
       ("Yes"
         (cards student (deck mouse-card slime-card larva-card mushroom-card bat-card spider-card snake-card skull-card flam-card master-card) (skill 0 1))
         (if (won)

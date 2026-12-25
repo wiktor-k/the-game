@@ -2,15 +2,16 @@
 (on interact
   (face player)
   (if (enough-cards)
-    (ask "Kappei: Cousin has his flute, I've these. For keeps?"
-      ("Yes"
-        (cards kappei (deck mushroom-card bat-card spider-card snake-card octopus-card mollusc-card fish-card) (skill 2))
-        (if (won)
-          (say "Kappei: Glub. Take it.")
-          (if (lost)
-            (say "Kappei: Mine! It'll dry out here nicely.")
-            (say "Kappei: Later, then."))))
-      ("No"))
+    (do (say "Kappei: Cousin has his flute, I've these.")
+      (ask "For keeps?"
+        ("Yes"
+          (cards kappei (deck mushroom-card bat-card spider-card snake-card octopus-card mollusc-card fish-card) (skill 2))
+          (if (won)
+            (say "Kappei: Glub. Take it.")
+            (if (lost)
+              (say "Kappei: Mine! It'll dry out here nicely.")
+              (say "Kappei: Later, then."))))
+        ("No")))
     (say "Kappei: No cards? Then what are your hands for?")))
 
 (on cast scan

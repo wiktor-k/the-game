@@ -5,7 +5,8 @@
   (when (and shrine-sumire (not sachi-asked))
     (set sachi-asked)
     (say "Five men, one night. The old one laid an extra place at supper, and nobody sat there."))
-  (ask "The Nami-ya. Bed and breakfast, 20 gold?"
+  (say "The Nami-ya.")
+  (ask "Bed and breakfast, 20 gold?"
     ("Yes"
       (if (>= (money) 20)
         (do

@@ -14,7 +14,7 @@
     (set hunter-heard)
     (say "No more bear at my supper! There's raw meat to spare now, if you cook."))
 
-    (ask "Buy some, or a game of cards by the fire?"
+    (ask "Meat, or cards?"
       ("{meat}"
         (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat)))
       ("{cards}"

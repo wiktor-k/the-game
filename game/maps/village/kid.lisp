@@ -26,20 +26,22 @@
     ; An errand: takoyaki, for his lucky card.
     (unless errand-takoyaki
       (if (has takoyaki)
-        (ask "Is that takoyaki? Can I have it? Please, please?"
-          ("Yes"
-            (take takoyaki)
-            (set errand-takoyaki)
-            (done takoyaki)
-            (say "Yum! A deal's a deal: my lucky card. I fished it out of the river!")
-            (give fish-card))
-          ("No"))
+        (do (say "Is that takoyaki? Can I have it?")
+          (ask "Please, please?"
+            ("Yes"
+              (take takoyaki)
+              (set errand-takoyaki)
+              (done takoyaki)
+              (say "Yum! A deal's a deal: my lucky card. I fished it out of the river!")
+              (give fish-card))
+            ("No")))
         (do
           (unless asked-takoyaki
             (set asked-takoyaki)
             (say "I'd trade my lucky card for some takoyaki..."))
           (errand takoyaki "Takoyaki" takoyaki "The kid swaps his lucky card for it."))))
-    (ask "You've got cards? Play me! For fun, or for real?"
+    (say "You've got cards? Play me!")
+    (ask "For fun, or real?"
       ("For fun"
         (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3) friendly)
         (if (won) (say "Lucky! Again, again!") (when (lost) (say "Too easy!"))))

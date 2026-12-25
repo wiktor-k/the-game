@@ -1,7 +1,7 @@
 //! Text box. It doesn't stop the game: the player keeps walking while it's
-//! open, and walking away closes it. A question shows its choices in a small
-//! window next to it once its text is shown; then the joystick picks one.
-//! For a code, a row of keys fills there, the buttons pressed.
+//! open, and walking away closes it. A question shows its choices below its
+//! text, in the same box, once that's shown; then the joystick picks one.
+//! For a code, a row of keys fills beside the box, the buttons pressed.
 
 use embedded_graphics::{
     pixelcolor::Rgb565,
@@ -9,7 +9,7 @@ use embedded_graphics::{
     primitives::{Circle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle},
 };
 
-use defs::{BOX_LINES, MAX_CHOICES, MAX_CODE, PAGE_LINES, pages};
+use defs::{ASK_LINES, BOX_LINES, MAX_CHOICES, MAX_CODE, PAGE_COLUMNS, PAGE_LINES, pages};
 
 pub use defs::lines;
 
@@ -18,6 +18,8 @@ use crate::ui::{self, CHAR};
 
 const PADDING: u32 = 4;
 const MARGIN: u32 = 2;
+/// How far in a question's choices are, with room for the cursor.
+const INDENT: i32 = 2 * CHAR.width as i32;
 /// Ticks a code entered stays up, its last key seen, before it's tried.
 const CODE_TICKS: u8 = 20;
 /// Looks of a code's keys, by [`crate::flute::note`].
@@ -57,7 +59,8 @@ pub struct Dialogue {
     pub tones: bool,
     /// A thought read by Scan, `(think …)`: in a bubble, not a box.
     thought: bool,
-    /// Lines on a page: a text box's few, or a big window's.
+    /// Lines on a page: a text box's few, with a question's choices, or a
+    /// big window's.
     rows: usize,
 }
 
@@ -100,21 +103,12 @@ fn thought_bubble<D: DrawTarget<Color = Rgb565>>(
 
 impl Dialogue {
     pub fn new(text: &'static str, speaker: Option<usize>) -> Self {
-        Self::ask(text, speaker, heapless::Vec::new())
-    }
-
-    /// A question; its answer is an index into `choices`.
-    pub fn ask(
-        text: &'static str,
-        speaker: Option<usize>,
-        choices: heapless::Vec<&'static str, MAX_CHOICES>,
-    ) -> Self {
         Self {
             text,
             speaker,
             page: 0,
             shown: 0,
-            choices,
+            choices: heapless::Vec::new(),
             choice: 0,
             answer: None,
             cancelling: 0,
@@ -124,6 +118,21 @@ impl Dialogue {
             tones: false,
             thought: false,
             rows: BOX_LINES,
+        }
+    }
+
+    /// A question; its answer is an index into `choices`. It's all in one
+    /// box, taller than it should be (the compiler warns) if there's more.
+    pub fn ask(
+        text: &'static str,
+        speaker: Option<usize>,
+        choices: heapless::Vec<&'static str, MAX_CHOICES>,
+    ) -> Self {
+        let rows = lines(text, PAGE_COLUMNS).count() + choices.len();
+        Self {
+            choices,
+            rows: rows.max(ASK_LINES),
+            ..Self::new(text, speaker)
         }
     }
 
@@ -314,7 +323,9 @@ impl Dialogue {
         let width = size.width.saturating_sub(2 * MARGIN);
         let height = self.height();
         let y = match () {
-            _ if self.rows > BOX_LINES => size.height.saturating_sub(height) / 2,
+            _ if self.choices.is_empty() && self.rows > BOX_LINES => {
+                size.height.saturating_sub(height) / 2
+            }
             _ if top => MARGIN,
             _ => size.height.saturating_sub(height + MARGIN),
         };
@@ -344,7 +355,7 @@ impl Dialogue {
         }
 
         if self.choosing(size.width) {
-            self.draw_choices(screen, &area, top)?;
+            self.draw_choices(screen, origin)?;
         } else if let Some(length) = self.code.filter(|_| self.all_shown(size.width)) {
             self.draw_keys(screen, length, &area, top)?;
         } else if left > 0 && (tick / 20).is_multiple_of(2) {
@@ -372,21 +383,13 @@ impl Dialogue {
         Rectangle::new(Point::new(x, y), size)
     }
 
-    /// The choices, in a window beside the text box.
+    /// The choices, one to a line, from the one at `line` on.
     fn draw_choices<D: DrawTarget<Color = Rgb565>>(
         &self,
         screen: &mut D,
-        text_box: &Rectangle,
-        top: bool,
+        line: Point,
     ) -> Result<(), D::Error> {
-        let longest = self.choices.iter().map(|c| c.len()).max().unwrap_or(0) as u32;
-        let size = Size::new(
-            longest * CHAR.width + 2 * PADDING + 6,
-            self.choices.len() as u32 * CHAR.height + 2 * PADDING,
-        );
-        let area = self.beside(size, text_box, top);
-        ui::window(screen, &area)?;
-        let mut at = area.top_left + Point::new(PADDING as i32 + 6, PADDING as i32);
+        let mut at = line + Point::new(INDENT, 0);
         for (i, choice) in self.choices.iter().enumerate() {
             ui::text(screen, choice, at, ui::WHITE)?;
             if i == self.choice {
@@ -466,6 +469,23 @@ mod tests {
             d.update();
         }
         assert_eq!(d.answer, Some(2));
+    }
+
+    /// A question's box has room for its choices: a little taller than a
+    /// text's, or as tall as it takes, always on one page.
+    #[test]
+    fn a_question_has_room_for_its_choices() {
+        let choices = |n| heapless::Vec::from_slice(&["Yes", "Maybe", "Later", "No"][..n]);
+        for (text, n, rows) in [
+            ("Well?", 2, ASK_LINES),
+            ("", 4, ASK_LINES),
+            ("One two three four five six seven eight nine ten", 3, 6),
+        ] {
+            let mut d = Dialogue::ask(text, None, choices(n).unwrap());
+            assert_eq!(d.rows, rows, "{text}");
+            d.shown = usize::MAX;
+            assert!(d.choosing(120), "{text}");
+        }
     }
 
     /// A code's keys are taken once its text is shown, one after another,

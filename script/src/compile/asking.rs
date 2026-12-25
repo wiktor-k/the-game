@@ -1,5 +1,7 @@
 //! What scripts ask the player: a question, a code, something from the bag.
 
+use std::collections::BTreeMap;
+
 use defs::MAX_CHOICES;
 
 use super::*;
@@ -41,6 +43,16 @@ fn guarded_arms(
         }
     }
     Ok((arms, guards))
+}
+
+/// Whether `guards` can go as `offered`: one that's there twice, maybe once
+/// as `unless`, holds in both or in neither.
+fn possible(guards: &[(&Expr, bool)], offered: &[bool]) -> bool {
+    let mut held: BTreeMap<String, bool> = BTreeMap::new();
+    guards.iter().zip(offered).all(|((cond, unless), offered)| {
+        let holds = offered != unless;
+        *held.entry(cond.to_string()).or_insert(holds) == holds
+    })
 }
 
 impl<'a> Compiler<'a> {
@@ -338,7 +350,7 @@ impl<'a> Compiler<'a> {
     /// `(ask "Question?" ("Choice" commands…) …)`.
     pub(super) fn ask(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
         arity("ask", args, line, 3..=usize::MAX)?;
-        let question = self.boxed(&args[0])?;
+        let question = self.question(&args[0])?;
         // Each choice, maybe offered only (when …) or (unless …).
         let (arms, guards) = guarded_arms(&args[1..])?;
         let end = self.label();
@@ -361,6 +373,7 @@ impl<'a> Compiler<'a> {
         self.choices(&choices, &guard_of);
         // The question and the choices offered right after it, one
         // copy for each way the guards can go, then the branches.
+        let mut most = 0;
         self.guarded(&guards, &mut |c, offered| {
             let choices = (arms.iter().zip(&branches))
                 .filter(|((_, guard), _)| guard.is_none_or(|g| offered[g]));
@@ -370,12 +383,16 @@ impl<'a> Compiler<'a> {
             if choices.is_empty() || choices.len() > MAX_CHOICES {
                 return Err(format!("line {line}: asks with 1 to {MAX_CHOICES} choices"));
             }
+            if possible(&guards, offered) {
+                most = most.max(choices.len());
+            }
             c.ops.push(Op::Ask(question));
             for (text, label) in choices {
                 c.ops.push(Op::Choice(text, label));
             }
             Ok(())
         })?;
+        self.box_full(question, most, line);
         for (_, label, body) in branches {
             self.place(label);
             self.run(body)?;

@@ -11,7 +11,8 @@
       (say "Hey! Fallen into any ponds lately? That frog's still laughing."
            "The whole village plays cards now. Mine's in the bin. I've got wood to punch!")
       (set met-rin)))
-  (ask "The old mine? I'm coming! ...I am coming, right?"
+  (say "The old mine? I'm coming!")
+  (ask "...I am coming, right?"
     ("Yes"
       (if (party-full)
         (say "All full? Then somebody stays home. Not me!")

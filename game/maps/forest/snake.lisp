@@ -29,8 +29,9 @@
       (set snake-row-{row})
       (say "A whole row of them in your Cards! For that, {scales} scales.")
       (give (scale {scales}))))
+  (say "Cards, wares, or a game? Show your scales!")
   (loop
-    (ask "Cards, wares, or a game? Show your scales!"
+    (ask ""
       ; Cards for scales; a full set wins its prize, once.
       ("{give-cards}"
         (give-cards)

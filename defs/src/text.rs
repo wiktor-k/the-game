@@ -69,6 +69,15 @@ fn last_after(text: &str, full: usize, marks: &[char]) -> Option<usize> {
     })
 }
 
+/// Where each sentence of `text` begins, but the first.
+pub fn sentences(text: &str) -> impl Iterator<Item = usize> {
+    let starts = (text.match_indices(' ')).map(|(at, space)| at + space.len());
+    starts.filter(|&at| {
+        let (before, after) = text.split_at(at);
+        ended(before, after, SENTENCE)
+    })
+}
+
 /// Whether one of `marks`, maybe a quote closing after it, ends `before`,
 /// with `after` going on. Trailing off, it goes on in small letters: that's
 /// no end.

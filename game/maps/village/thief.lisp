@@ -1,5 +1,6 @@
 (on interact (face player)
-  (ask "You didn't see me. ...Or did you come to learn the trade?"
+  (say "You didn't see me.")
+  (ask "...Or here to learn the trade?"
     ("Yes" (if shop-basket
              (do
                (done apples)

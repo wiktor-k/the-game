@@ -15,14 +15,15 @@
       ; An errand: a warm stew, for gold.
       (unless errand-stew
         (if (has veggie-stew)
-          (ask "Is that veggie stew? It smells like home... Could I have it?"
-            ("Yes"
-              (take veggie-stew)
-              (set errand-stew)
-              (done stew)
-              (say "Warm at last! Here, for your trouble.")
-              (give-money 150))
-            ("No"))
+          (do (say "Is that veggie stew? It smells like home...")
+            (ask "Could I have it?"
+              ("Yes"
+                (take veggie-stew)
+                (set errand-stew)
+                (done stew)
+                (say "Warm at last! Here, for your trouble.")
+                (give-money 150))
+              ("No")))
           (do
             (unless asked-stew
               (set asked-stew)

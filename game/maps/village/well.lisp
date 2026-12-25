@@ -4,7 +4,8 @@
                                            (when (>= (money) 1)
                                              (ask "Throw a coin?" ("Yes"
                                                                     (take-money 1)
-                                                                    (ask "Clink. Not a splash: something solid."
+                                                                    (say "Clink.")
+                                                                    (ask "Not a splash: something solid."
                                                                       ("Go in" (set well-unlocked) (warp well entrance))
                                                                       ("...")))
                                                ("..."))))))

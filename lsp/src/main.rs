@@ -2167,9 +2167,19 @@ mod tests {
                 "(on interact\n  (ask \"Well?\"\n    (\"Rest\" (sleep))\n    (\"No\")))\n",
             ),
             (
-                "Add \"Not now.\" last",
+                "Add \"No\" last",
                 "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp meadow entrance))\n    (\"Rest\" (sleep))))\n",
-                "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp meadow entrance))\n    (\"Rest\" (sleep))\n    (\"Not now.\")))\n",
+                "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp meadow entrance))\n    (\"Rest\" (sleep))\n    (\"No\")))\n",
+            ),
+            (
+                "Put (say \"A bed behind the well.\") before",
+                "(on interact\n  (ask \"A bed behind the well. Rest a while?\"\n    (\"Yes\" (sleep))\n    (\"Later\")\n    (\"No\")))\n",
+                "(on interact\n  (say \"A bed behind the well.\")\n  (ask \"Rest a while?\"\n    (\"Yes\" (sleep))\n    (\"Later\")\n    (\"No\")))\n",
+            ),
+            (
+                "Put (say \"What next?\") before",
+                "(on interact\n  (if a\n    (ask \"What next?\"\n      (\"Up\")\n      (\"Down\")\n      (\"Left\")\n      (\"Right\"))\n    (hide)))\n",
+                "(on interact\n  (if a\n    (do (say \"What next?\")\n      (ask \"\"\n        (\"Up\")\n        (\"Down\")\n        (\"Left\")\n        (\"Right\")))\n    (hide)))\n",
             ),
             (
                 "Add a (break) to \"No\"",

@@ -3,14 +3,16 @@
 /// Most NPCs on a map.
 pub const MAX_NPCS: usize = 80;
 
-/// Most choices a question has, as many as the text box shows, and the
-/// letters of one that fit beside it, on a 120-pixel screen.
+/// Most choices a question has, and the letters of one that fit in its box,
+/// on a 120-pixel screen.
 pub const MAX_CHOICES: usize = 4;
-pub const CHOICE_COLUMNS: usize = 17;
+pub const CHOICE_COLUMNS: usize = 16;
 
-/// The lines a text box shows, and the most `(page …)` shows in the big
-/// window; and the longest line in either, on a 120-pixel screen.
+/// The lines a text box shows; a question's, its choices among them; and
+/// the most `(page …)` shows in the big window; and the longest line in any,
+/// on a 120-pixel screen.
 pub const BOX_LINES: usize = 3;
+pub const ASK_LINES: usize = 4;
 pub const PAGE_LINES: usize = 9;
 pub const PAGE_COLUMNS: usize = 18;
 

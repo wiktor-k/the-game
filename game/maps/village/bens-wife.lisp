@@ -3,7 +3,8 @@
   (lock)
   ; The soup she sent the shrine, eaten (shrine/tome.lisp): her pot back.
   (when (and soup-eaten (has soup-pot))
-    (ask "My pot, and not a drop left! What did they say?"
+    (say "My pot, and not a drop left!")
+    (ask "What did they say?"
       ("It was hot"
         (say "Hot! After all that road. Well! ...Well."))
       ("Too much carrot"
@@ -33,14 +34,15 @@
   ; An errand: three carrots for her soup, a rare seed for them.
   (unless errand-carrots
     (if (has carrot 3)
-      (ask "Are those carrots? Could I have three for my soup?"
-        ("Yes"
-          (take carrot 3)
-          (set errand-carrots)
-          (done carrots)
-          (say "Perfect. Here, a seed from the river bank. Ben won't go near it.")
-          (give question-seed))
-        ("No"))
+      (do (say "Are those carrots?")
+        (ask "Could I have three for my soup?"
+          ("Yes"
+            (take carrot 3)
+            (set errand-carrots)
+            (done carrots)
+            (say "Perfect. Here, a seed from the river bank. Ben won't go near it.")
+            (give question-seed))
+          ("No")))
       (do
         (unless asked-carrots
           (set asked-carrots)

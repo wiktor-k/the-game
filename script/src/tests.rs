@@ -2421,9 +2421,19 @@ fn warns_of_habits() {
             "(on interact (ask \"Well?\" (\"Yes\" (join rin)) (\"No\" (say \"Oh.\"))))",
         ),
         (
-            "is cut off: a choice shows 17 letters, this is 18",
-            "(on interact (ask \"Well?\" (\"Eighteen letters!!\") (\"No\")))",
+            "is cut off: a choice shows 16 letters, this is 17",
             "(on interact (ask \"Well?\" (\"Seventeen letter!\") (\"No\")))",
+            "(on interact (ask \"Well?\" (\"Sixteen letters!\") (\"No\")))",
+        ),
+        (
+            "the question takes 2 of its box's 4 lines, and its choices 3",
+            "(on interact (ask \"What shall we eat today?\" (when met (\"Rice\")) (\"Fish\") (\"Nothing\")))",
+            "(on interact (ask \"What shall we eat today?\" (when met (\"Rice\")) (unless met (\"Fish\")) (\"Nothing\")))",
+        ),
+        (
+            "the question takes 1 of its box's 4 lines, and its choices 4",
+            "(on interact (ask \"Well?\" (\"A\") (\"B\") (\"C\") (\"No\")))",
+            "(on interact (say \"Well?\") (ask \"\" (\"A\") (\"B\") (\"C\") (\"No\")))",
         ),
         (
             "takes nothing if there's no key",

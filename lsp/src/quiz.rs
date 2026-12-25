@@ -101,7 +101,7 @@ fn texts<'a>(expr: &'a Expr, found: &mut Vec<&'a str>) {
     match head {
         "test" => return,
         "say" | "think" => found.extend(said),
-        "ask" => found.extend(said.take(1)),
+        "ask" => found.extend(said.take(1).filter(|text| !text.is_empty())),
         _ => {}
     }
     for e in list {

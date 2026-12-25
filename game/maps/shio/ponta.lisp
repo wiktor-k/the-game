@@ -2,7 +2,8 @@
 ; as he does. Longer each time; a prize the first time each is done.
 (on interact "play"
   (face player)
-  (ask "Ponta: Do as I do! How long?"
+  (say "Ponta: Do as I do! How long?")
+  (ask ""
     ("Short"
       (simon "Now you!" 4 arrows)
       (if (won)

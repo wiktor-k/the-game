@@ -23,7 +23,7 @@
   (unless here:met-yaki
     (set here:met-yaki)
     (say "Bring me a blade and a card to spare. The fire does the introductions."))
-  (ask "Something to forge, or a quarrel to melt out?"
+  (ask "Forge, or melt?"
     ("{forge-it}"
       ; The card goes in, then the hammer comes down. Hoto helps (hoto.lisp).
       (forge (free here:yaki-tune)

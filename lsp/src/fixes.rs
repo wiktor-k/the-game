@@ -133,6 +133,7 @@ pub fn fixes(code: &str, src: &str, pos: Pos) -> Vec<(String, String)> {
             text.put(text.span(&list[n]).end - 1, &format!("\n{REST}"));
             Some(format!("Add a {REST}"))
         }
+        "box-full" => say_before(&mut text, list, n),
         "no-way-out" => let_out(&mut text, &list[n]),
         "untidy" => match &list[n] {
             Expr::Str(words, pos) => {
@@ -254,11 +255,40 @@ fn back_out(text: &mut Text, list: &[Expr], n: usize) -> Option<String> {
             Some(format!("Move {} last", parts[0]))
         }
         None if list.len() - 2 < script::MAX_CHOICES => {
-            text.put(end, "\n(\"Not now.\")");
-            Some("Add \"Not now.\" last".into())
+            text.put(end, "\n(\"No\")");
+            Some("Add \"No\" last".into())
         }
         None => None,
     }
+}
+
+/// A question, `list[n]`, that doesn't fit in its box with its choices: its
+/// first sentences are said before, as few as it takes; all of them if the
+/// choices fill the box.
+fn say_before(text: &mut Text, list: &[Expr], n: usize) -> Option<String> {
+    let Expr::List(parts, _) = &list[n] else {
+        return None;
+    };
+    let [_, question @ Expr::Str(words, pos), choices @ ..] = &parts[..] else {
+        return None;
+    };
+    let room = script::ASK_LINES.checked_sub(choices.len())?;
+    let fits = |at: &usize| script::lines(&words[*at..], script::PAGE_COLUMNS).count() <= room;
+    let all = (room == 0).then_some(words.len());
+    let at = script::sentences(words).find(fits).or(all)?;
+    let quoted = |words: &str| Expr::Str(words.to_owned(), *pos).to_string();
+    let (before, asked) = words.split_at(at);
+    let said = format!("(say {})", quoted(before.trim_end()));
+    text.edits.push((text.span(question), quoted(asked)));
+    let ask = text.span(&list[n]);
+    match in_order(list) {
+        true => text.put(ask.start, &format!("{said}\n")),
+        false => {
+            text.put(ask.start, &format!("(do {said}\n"));
+            text.put(ask.end, ")");
+        }
+    }
+    Some(format!("Put {said} before"))
 }
 
 /// A question asked again and again in `lap`, a loop: its last choice gets

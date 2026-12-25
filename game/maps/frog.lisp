@@ -37,7 +37,7 @@
         (say "Ribbit. Who runs today fights tomorrow."))
       (say "Ribbit. The frog knows. The frog always knows.")))
   (loop
-    (ask "What brings you here?"
+    (ask "What brings you?"
       ("{save}" (save))
       ("{offer}"
         (pick-item
