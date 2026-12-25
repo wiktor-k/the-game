@@ -11,6 +11,8 @@ pub use draw::*;
 
 pub use defs::{Kind, Master, Reach, Spread};
 
+use core::fmt::Write as _;
+
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
@@ -489,10 +491,25 @@ impl Stats {
         })
     }
 
-    /// Whether `scroll` may go in their weapon's free slot: one only for
-    /// others doesn't, and a dark one in it keeps leaf scrolls out.
+    /// Whether `scroll` may go in their weapon's free slot.
     pub fn takes(&self, scroll: usize) -> bool {
-        ITEMS[scroll].fits(self.character) && (!leafy(scroll) || self.curses().next().is_none())
+        self.keeps_out(scroll).is_none()
+    }
+
+    /// Why `scroll` may not go in their weapon's free slot: it's only for
+    /// others, or a dark one in it keeps leaf scrolls out.
+    pub fn keeps_out(&self, scroll: usize) -> Option<heapless::String<40>> {
+        let mut why = heapless::String::new();
+        let _ = match ITEMS[scroll].only {
+            Some(only) if !ITEMS[scroll].fits(self.character) => {
+                write!(why, "Only {} can use it.", only.whom)
+            }
+            _ if leafy(scroll) && self.curses().next().is_some() => {
+                write!(why, "Its dark scroll keeps leaf ones out.")
+            }
+            _ => return None,
+        };
+        Some(why)
     }
 
     /// Puts `scroll` in slot `n` (or nothing), taking out what was there,

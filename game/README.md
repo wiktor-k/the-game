@@ -103,7 +103,8 @@ their Status, won't put on a cursed weapon (`Stats::refuses`): it stays in
 the bag, with a line of theirs from `party.lisp`, `(refuses "…" …)`; one
 already on stays. A dark scroll gets no AP, so it never wears
 off, and keeps leaf scrolls out of the other slot: grey in the scroll
-picker, which says why at the bottom. The Night Fang has the
+picker, which says why at the bottom (as it does for a scroll that's only
+for someone else). The Night Fang has the
 Blood Scroll, `(curse (blood 2))`: techniques, doubles' too, cost twice
 their MP in HP and no MP, shown as "6HP", never taking the last HP (grey
 without enough), the HP lost rising over them. The Thorn Blade has the

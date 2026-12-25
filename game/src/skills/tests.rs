@@ -82,8 +82,18 @@ fn the_night_fang() {
     stats.socket(&mut inventory, 0, Some(fire));
     assert_eq!(stats.scrolls[0].map(|s| usize::from(s.scroll)), Some(blood));
     // No leaf in the other slot, by its look; anything else.
+    let why = |scroll: &str| stats.keeps_out(item(scroll)).unwrap_or_default();
     for leaf in ["heal-scroll", "life-scroll"] {
-        assert!(!stats.takes(item(leaf)), "{leaf}");
+        assert!(why(leaf).starts_with("Its dark scroll"), "{leaf}");
+    }
+    // Someone else's, dark scroll or none: that's why.
+    let theirs = (0..ITEM_COUNT)
+        .find(|&i| ITEMS[i].teaches.is_some() && !ITEMS[i].fits(stats.character))
+        .expect("a scroll only for others");
+    let whom = ITEMS[theirs].only.unwrap().whom;
+    for stats in [&stats, &Stats::new(0)] {
+        let why = stats.keeps_out(theirs).unwrap();
+        assert_eq!(why.as_str(), format!("Only {whom} can use it."));
     }
     assert!(stats.takes(fire) && stats.takes(item("mind-scroll")));
     stats.socket(&mut inventory, 1, Some(fire));

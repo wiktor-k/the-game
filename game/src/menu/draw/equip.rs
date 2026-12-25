@@ -312,17 +312,11 @@ pub(super) fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
         .checked_sub(1)
         .and_then(|n| scrolls(inventory, slot).nth(n));
     // One that can't go there: why.
-    if picked.is_some_and(|item| !takes(item)) {
+    let weapons = picked.filter(|_| slot < CHARM);
+    if let Some(why) = weapons.and_then(|item| stats.keeps_out(item)) {
         let at = Point::new(left - 1, bottom + 4);
         let width = (right - left + 1) as u32;
-        return ui::marquee(
-            d,
-            "Its dark scroll keeps leaf ones out.",
-            at,
-            width,
-            ticks,
-            GREY,
-        );
+        return ui::marquee(d, &why, at, width, ticks, GREY);
     }
     let Some(skill) = picked.and_then(skills::taught) else {
         return Ok(());
