@@ -1,8 +1,8 @@
 //! Text box. It doesn't stop the game: the player keeps walking while it's
 //! open, and walking away closes it. A question shows its choices below its
 //! text, in the same box, once that's shown; then the joystick picks one.
-//! For a code, a row of keys fills beside the box, the buttons pressed; for
-//! money, the joystick changes an amount in it.
+//! For a code, a row of keys in it fills with the buttons pressed; for money,
+//! the joystick changes an amount.
 
 use core::fmt::Write;
 
@@ -41,6 +41,8 @@ pub(crate) const KEYS: [&Sheet; 7] = [
 /// A key's size, square, and the room between two.
 const KEY: u32 = 13;
 const KEY_GAP: u32 = 2;
+// The longest code fits in the box.
+const _: () = assert!(MAX_CODE as u32 * KEY <= PAGE_COLUMNS as u32 * CHAR.width);
 
 pub struct Dialogue {
     pub text: &'static str,
@@ -154,10 +156,12 @@ impl Dialogue {
         }
     }
 
-    /// Asks for a code of `length` buttons.
+    /// Asks for a code of `length` buttons, their keys as tall as two lines.
     pub fn code(text: &'static str, speaker: Option<usize>, length: usize) -> Self {
+        let rows = lines(text, PAGE_COLUMNS).count() + 2;
         Self {
             code: Some(length),
+            rows: rows.max(BOX_LINES),
             ..Self::new(text, speaker)
         }
     }
@@ -264,6 +268,11 @@ impl Dialogue {
         self.choice
     }
 
+    /// Whether there's something to answer it: a choice, a code or money.
+    fn asks(&self) -> bool {
+        !self.choices.is_empty() || self.code.is_some() || self.offer.is_some()
+    }
+
     /// Whether the text's all shown.
     fn all_shown(&self, width: u32) -> bool {
         let columns = columns(width);
@@ -353,7 +362,7 @@ impl Dialogue {
         } else {
             // A question stays until its NPC takes the answer, the code or
             // the money.
-            self.choices.is_empty() && self.code.is_none() && self.offer.is_none()
+            !self.asks()
         }
     }
 
@@ -406,9 +415,7 @@ impl Dialogue {
         let width = size.width.saturating_sub(2 * MARGIN);
         let height = self.height();
         let y = match () {
-            _ if self.choices.is_empty() && self.offer.is_none() && self.rows > BOX_LINES => {
-                size.height.saturating_sub(height) / 2
-            }
+            _ if !self.asks() && self.rows > BOX_LINES => size.height.saturating_sub(height) / 2,
             _ if top => MARGIN,
             _ => size.height.saturating_sub(height + MARGIN),
         };
@@ -442,7 +449,7 @@ impl Dialogue {
         } else if let Some(offer) = self.offer.filter(|_| self.all_shown(size.width)) {
             offer.draw(screen, Point::new(area.center().x, origin.y))?;
         } else if let Some(length) = self.code.filter(|_| self.all_shown(size.width)) {
-            self.draw_keys(screen, length, &area, top)?;
+            self.draw_keys(screen, length, &area, origin.y)?;
         } else if left > 0 && (tick / 20).is_multiple_of(2) {
             // Blinking arrow once the page is fully shown.
             ui::arrow_in(
@@ -453,19 +460,6 @@ impl Dialogue {
             )?;
         }
         Ok(())
-    }
-
-    /// A window `size` big on the right, just above the text box (below it
-    /// when the box is at the top).
-    fn beside(&self, size: Size, text_box: &Rectangle, top: bool) -> Rectangle {
-        let size = Size::new(size.width.min(text_box.size.width), size.height);
-        let x = text_box.top_left.x + (text_box.size.width - size.width) as i32;
-        let y = if top {
-            text_box.top_left.y + self.height() as i32 - 1
-        } else {
-            text_box.top_left.y - size.height as i32 + 1
-        };
-        Rectangle::new(Point::new(x, y), size)
     }
 
     /// The choices, one to a line, from the one at `line` on.
@@ -485,28 +479,28 @@ impl Dialogue {
         Ok(())
     }
 
-    /// A code's keys, in a window beside the text box: the buttons pressed,
-    /// then empty ones, as many as it's long.
+    /// A code's keys, a row in the middle of what's left of `text_box` from
+    /// `line` on: the buttons pressed, then empty ones, as many as it's long.
     fn draw_keys<D: DrawTarget<Color = Rgb565>>(
         &self,
         screen: &mut D,
         length: usize,
         text_box: &Rectangle,
-        top: bool,
+        line: i32,
     ) -> Result<(), D::Error> {
-        let size = Size::new(
-            length as u32 * (KEY + KEY_GAP) - KEY_GAP + 2 * PADDING,
-            KEY + 2 * PADDING,
-        );
-        let area = self.beside(size, text_box, top);
-        ui::window(screen, &area)?;
-        let first = area.top_left + Point::new_equal(PADDING as i32);
+        let (count, room) = (length as u32, text_box.size.width - 2 * PADDING);
+        // Closer together, a long one.
+        let gap = (room.saturating_sub(count * KEY) / count).min(KEY_GAP);
+        let row = Size::new(count * (KEY + gap) - gap, KEY);
+        let bottom = text_box.bottom_right().map_or(line, |corner| corner.y);
+        let middle = Point::new(text_box.center().x, (line + bottom) / 2);
+        let first = Rectangle::with_center(middle, row).top_left;
         for i in 0..length {
             let look = match self.entered.get(i) {
                 Some(&key) => KEYS[usize::from(key)],
                 None => &assets::KEY_EMPTY,
             };
-            let at = first + Point::new(i as i32 * (KEY + KEY_GAP) as i32, 0);
+            let at = first + Point::new(i as i32 * (KEY + gap) as i32, 0);
             look.draw_all(screen, at)?;
         }
         Ok(())
@@ -597,6 +591,20 @@ mod tests {
             assert_eq!(d.rows, rows, "{text}");
             d.shown = usize::MAX;
             assert!(d.choosing(120), "{text}");
+        }
+    }
+
+    /// So has a code's, for its keys under the text.
+    #[test]
+    fn a_code_has_room_for_its_keys() {
+        for (text, rows) in [
+            ("Code?", BOX_LINES),
+            ("One two three four five", BOX_LINES + 1),
+        ] {
+            let mut d = Dialogue::code(text, None, MAX_CODE);
+            assert_eq!(d.rows, rows, "{text}");
+            d.shown = usize::MAX;
+            assert!(d.entering(120), "{text}");
         }
     }
 

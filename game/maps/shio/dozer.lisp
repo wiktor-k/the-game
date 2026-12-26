@@ -1,5 +1,5 @@
 ; A sailor asleep by the mailbox, in the middle of getting his letters out:
-; the bottom drawer's code (mailbox.lisp).
+; his drawer's code (mailbox.lisp).
 (on start
   (loop
     (emote sleepy)

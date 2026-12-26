@@ -1,53 +1,70 @@
-; The sailors' mailbox at the head of the first pier: a keypad, and a small
-; drawer for each of three codes, something else in it every day. The codes
-; are about: a shanty (bosun.lisp), a crab (crab.lisp), and someone asleep
-; (dozer.lisp).
+; The sailors' mailbox at the head of the first pier: a drawer each for three
+; of Shio, a code each on the keypad, something else in it every day. Whose
+; they are says where to find the codes: old Uta hums his (uta.lisp), the
+; crab on the beach walks it (crab.lisp), and the sailor asleep beside the
+; mailbox mumbles it (dozer.lisp).
+(const musician "Musician's")
+(const crab "Crab's")
+(const sailor "Sailor's")
 (const empty "Empty. Till tomorrow.")
+(const wrong "Nothing clicks.")
 
 (on interact "open"
-  (code "The sailors' mailbox. Three drawers."
-    ((a a x a right)
-      (if tomorrow:mailbox-top
-        (say "{empty}")
-        (once tomorrow:mailbox-top
-          (sound door)
-          (one-of (give apple) (give cookie) (give onigiri) (give yakitori)))))
-    ((up left left down left)
-      (if tomorrow:mailbox-middle
-        (say "{empty}")
-        (once tomorrow:mailbox-middle
-          (sound door)
-          (one-of (give (worms 3)) (give turnip-seeds) (give carrot-seeds) (give cabbage-seeds)))))
-    ((x down down y left)
-      (if tomorrow:mailbox-bottom
-        (say "{empty}")
-        (once tomorrow:mailbox-bottom
-          (sound door)
-          (one-of (give smoke-bomb) (give spring-water) (give heal-scroll)))))
-    (else (say "Nothing clicks."))))
+  (ask "Whose drawer?"
+    ("{musician}"
+      (code "Musician's code?"
+        ((a a x a right)
+          (if tomorrow:mailbox-musician
+            (say "{empty}")
+            (once tomorrow:mailbox-musician
+              (sound door)
+              (one-of (give apple) (give cookie) (give onigiri) (give yakitori)))))
+        (else (say "{wrong}"))))
+    ("{crab}"
+      (code "Crab's code?"
+        ((up left left down left)
+          (if tomorrow:mailbox-crab
+            (say "{empty}")
+            (once tomorrow:mailbox-crab
+              (sound door)
+              (one-of (give (worms 3)) (give turnip-seeds) (give carrot-seeds) (give cabbage-seeds)))))
+        (else (say "{wrong}"))))
+    ("{sailor}"
+      (code "Sailor's code?"
+        ((x down down y left)
+          (if tomorrow:mailbox-sailor
+            (say "{empty}")
+            (once tomorrow:mailbox-sailor
+              (sound door)
+              (one-of (give smoke-bomb) (give spring-water) (give heal-scroll)))))
+        (else (say "{wrong}"))))
+    ("Leave")))
 
-(test "each drawer once a day, and the keypad always"
+(test "each drawer once a day, by its own code"
+  (join rin)
+  (join hana)
   (at mailbox)
+  (interact)
   (shot mailbox)
-  (interact)
-  (enter (a a a a a))
-  (expect (said "Nothing"))
-  (interact)
-  (enter (a a x a right))
-  (expect tomorrow:mailbox-top)
-  (interact)
+  (answer "{crab}")
   (shot mailbox-keys)
+  (enter (a a x a right))
+  (expect (said "{wrong}"))
+  (interact)
+  (answer "{musician}")
+  (enter (a a x a right))
+  (expect tomorrow:mailbox-musician)
+  (interact)
+  (answer "{musician}")
   (enter (a a x a right))
   (expect (said "{empty}"))
   (interact)
+  (answer "{crab}")
   (enter (up left left down left))
-  (expect tomorrow:mailbox-middle)
+  (expect tomorrow:mailbox-crab)
   (interact)
+  (answer "{sailor}")
   (enter (x down down y left))
-  (expect tomorrow:mailbox-bottom)
+  (expect tomorrow:mailbox-sailor)
   (sleep)
-  (expect (not tomorrow:mailbox-top))
-  (at mailbox)
-  (interact)
-  (enter (a a x a right))
-  (expect tomorrow:mailbox-top))
+  (expect (not tomorrow:mailbox-musician)))

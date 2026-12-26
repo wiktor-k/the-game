@@ -1,5 +1,12 @@
 ; Uta, an old musician in a town with rules about music. He judges what's
-; played to him, and for something played well (an A), teaches Raindrop.
+; played to him, and for something played well (an A), teaches Raindrop. What
+; he hums is his mailbox's code (mailbox.lisp).
+(on start
+  (loop
+    (one-of (wait 240) (wait 420))
+    (hum (a a x a right))
+    (hint code a a x a right)))
+
 (on interact
   (face player)
   (one-of
@@ -8,7 +15,9 @@
   (face down))
 
 (on cast scan
-  (think "One day I'll play on the pier. One note. A small one."))
+  (one-of
+    (think "One day I'll play on the pier. One note. A small one.")
+    (think "That one's only for my mailbox. Good thing nobody listens.")))
 
 (on song else
   (face player)

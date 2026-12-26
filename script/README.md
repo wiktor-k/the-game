@@ -576,8 +576,8 @@ they go, so each way needs 1 to 4 choices.
 (code "text" ((button …) …) … (else …))
 ```
 
-Map. Asks for a code on the buttons, a row of keys filling as they're
-pressed, each sounding its note on the Pan Flute (`hum`): `up`, `down`,
+Map. Asks for a code on the buttons, a row of keys under the text filling
+as they're pressed, each sounding its note on the Pan Flute (`hum`): `up`, `down`,
 `left`, `right`, `a`, `x` and `y`, up to 8 of them, every code here as many (the empty keys show how many). Runs the commands
 after the one entered, or after `else`. B puts it away at once and ends
 the script, as walking away from `ask` does.

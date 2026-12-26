@@ -1,5 +1,5 @@
 ; A crab on the beach. The same five steps over and over, then it hurries
-; back: they're the mailbox's middle drawer (mailbox.lisp).
+; back: they're the code of its drawer in the mailbox (mailbox.lisp).
 (on start
   (loop
     (wait 150)
