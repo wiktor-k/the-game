@@ -95,12 +95,14 @@ fn purifier(item: usize) -> bool {
 /// first; if slots come first, whoever has the most MP for the scrolls'
 /// spells picks first, a weapon someone after them wears too. Fills empty
 /// weapon slots with scrolls, best first, a second Scan Scroll only for
-/// whoever knows Scan, to master it. A bad scroll is purified, by whoever
+/// whoever knows Scan, to master it; Steal, for who'd use it, before all,
+/// till someone can. A bad scroll is purified, by whoever
 /// can make sense of it.
 pub(super) fn outfit(Kit { party, bag, .. }: &mut Kit, taste: Taste) {
     let scans = |i: usize| crate::skills::taught(i).filter(|&s| SKILLS[s].kind == Kind::Scan);
     let known = (0..ITEM_COUNT).filter_map(scans).next();
     let knows = known.and_then(|s| party.iter().position(|stats| stats.learnt[s] > 0));
+    let mut thief = taste.all && !thief::steals(party);
     let mut order: Vec<usize> = (0..party.len()).collect();
     if taste.slots_first {
         order.sort_by_key(|&m| std::cmp::Reverse(party[m].most_mp()));
@@ -141,11 +143,14 @@ pub(super) fn outfit(Kit { party, bag, .. }: &mut Kit, taste: Taste) {
             if stats.scrolls[n].is_some() {
                 continue;
             }
+            let steal =
+                |i: usize| crate::skills::taught(i).is_some_and(|s| SKILLS[s].kind == Kind::Steal);
             let best = (0..ITEM_COUNT)
                 .filter(|&i| bag[i] > 0 && crate::skills::taught(i).is_some() && stats.takes(i))
                 .filter(|&i| scans(i).is_none() || knows.is_none_or(|k| k == m))
-                .max_by_key(|&i| rank(i));
+                .max_by_key(|&i| (thief && steal(i), rank(i)));
             if let Some(scroll) = best {
+                thief &= !steal(scroll);
                 stats.socket(bag, n, Some(scroll));
             }
         }
@@ -154,7 +159,7 @@ pub(super) fn outfit(Kit { party, bag, .. }: &mut Kit, taste: Taste) {
 
 /// How much better than what they have on `item` is to whoever it's best
 /// for, in points; nothing if to no one.
-fn gain(party: &Party, item: usize, taste: Taste) -> i32 {
+pub(super) fn gain(party: &Party, item: usize, taste: Taste) -> i32 {
     let Effect::Equip(slot, ..) = ITEMS[item].effect else {
         return 0;
     };

@@ -30,6 +30,7 @@
 
 mod gear;
 mod kitchen;
+mod thief;
 
 use std::collections::{BTreeSet, VecDeque};
 use std::fmt::Write as _;
@@ -40,7 +41,7 @@ use std::{format, println};
 use crate::assets::{
     self, CARD_COUNT, CARDS, ITEM_COUNT, ITEMS, MONSTERS, ROW_SCALES, SKILLS, SONGS,
 };
-use crate::battle::{self, Battle, Choice, Fighter};
+use crate::battle::{self, Battle, Choice, Fighter, MonsterDef};
 use crate::card_bench;
 use crate::cards::{Card, Collection, HAND, Skill};
 use crate::fishing::bot;
@@ -51,8 +52,9 @@ use crate::save::Save;
 use crate::skills::Kind;
 use crate::world::{Find, Found, Takes, Ware, Way};
 use crate::{Buttons, Game};
-use gear::outfit;
+use gear::{Taste, outfit};
 use kitchen::Kitchen;
+use thief::Thieves;
 
 /// Heals whoever's below this many in a hundred of their HP.
 const HEAL_BELOW: u32 = 40;
@@ -144,7 +146,8 @@ enum Tactics {
     Plain,
     /// Doubles and mastered spells too, at as many as they reach.
     Together,
-    /// Haste, a Mirror against spells, Steal, and Sap for MP.
+    /// Haste, a Mirror against spells, and Sap for MP; and they know what
+    /// there is to steal, unseen.
     Clever,
 }
 
@@ -323,6 +326,11 @@ struct Kit {
     growing: Vec<((usize, usize), Vec<u16>)>,
     /// What they've ever had in the bag.
     had: Vec<bool>,
+    /// The monsters they've seen with Scan, or stolen from; how often
+    /// they've tried to steal, and what from whom.
+    seen: Vec<&'static str>,
+    tries: u32,
+    stolen: Vec<(&'static str, u16)>,
     /// Gold spent.
     spent: u32,
     /// What makes each card found its own.
@@ -348,6 +356,9 @@ impl Kit {
             swapped: Vec::new(),
             growing: Vec::new(),
             had: vec![false; ITEM_COUNT],
+            seen: Vec::new(),
+            tries: 0,
+            stolen: Vec::new(),
             spent: 0,
             rng: 1,
         }
@@ -360,6 +371,13 @@ impl Kit {
         }
         for (had, &n) in self.had.iter_mut().zip(&self.bag) {
             *had |= n > 0;
+        }
+    }
+
+    /// Notes `monster` as seen.
+    fn see(&mut self, monster: &'static str) {
+        if !self.seen.contains(&monster) {
+            self.seen.push(monster);
         }
     }
 }
@@ -389,15 +407,15 @@ struct Run {
 /// when out of MP; what's clever, if they are; call the strongest monster
 /// there's a spare card of, in a fight to `spend` them on; else what does
 /// the most harm for the time it takes, no spell at a mirror. A monster
-/// called does the same, but for the bag. `robbed`: the foes they've tried
-/// to steal from, a bit each.
+/// called does the same, but for the bag. `kit` is what they've ever had, and
+/// seen with Scan.
 fn decide(
     game: &Game,
     battle: &Battle,
     m: usize,
     player: Player,
     spend: bool,
-    robbed: &mut u8,
+    kit: &Kit,
 ) -> Choice {
     let (party, inventory) = (&game.party, &game.inventory);
     let me = &party[m];
@@ -520,8 +538,8 @@ fn decide(
     if let Some(scan) = scan {
         return Choice::Skill(scan, Fighter::Enemy(weakest));
     }
-    // In a long fight: Haste or a dish for whoever hits hardest, a Mirror for the
-    // weakest of them against one who casts spells; and whatever a foe has.
+    // In a long fight: Haste or a dish for whoever hits hardest, a Mirror
+    // for the weakest of them against one who casts spells.
     let all: u32 = foes.iter().map(|f| u32::from(f.1)).sum();
     let strength: u32 = party.iter().map(|s| u32::from(s.get(Stat::Attack))).sum();
     if clever && all > strength * LONG_FIGHT {
@@ -551,11 +569,27 @@ fn decide(
         {
             return Choice::Skill(mirror, Fighter::Party(i));
         }
-        let rich = (foes.iter())
-            .map(|f| f.0)
-            .find(|&e| *robbed & 1 << e == 0 && !battle.steal_list(e).is_empty());
-        if let (Some(steal), Some(e)) = (known(|kind| kind == Kind::Steal), rich) {
-            *robbed |= 1 << e;
+    }
+    // Something of theirs, clearly worth a turn: an expert knows what there
+    // is, others once they've seen it with Scan, new ones first.
+    let sly = bag && player.tactics > Tactics::Plain && thief::steals(party);
+    let seen = |e: usize| clever || kit.seen.contains(&battle.foe(e).name);
+    let new = foes.iter().map(|f| f.0).find(|&e| !seen(e));
+    if let (true, Some(scan), Some(e)) = (sly, known(|kind| kind == Kind::Scan), new) {
+        return Choice::Skill(scan, Fighter::Enemy(e));
+    }
+    if let Some(steal) = known(|kind| kind == Kind::Steal).filter(|_| sly) {
+        let thieves = Thieves {
+            party,
+            bag: inventory,
+            had: &kit.had,
+        };
+        let rich = (foes.iter().map(|f| f.0))
+            .filter(|&e| seen(e))
+            .max_by_key(|&e| thieves.haul(battle.steal_list(e)));
+        let mp = SKILLS[steal].mp.into();
+        let up = || foes.iter().map(|f| battle.foe(f.0));
+        if let Some(e) = rich.filter(|&e| thieves.tempted(battle.steal_list(e), up(), mp)) {
             return Choice::Skill(steal, Fighter::Enemy(e));
         }
     }
@@ -696,7 +730,8 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
     if !boss && luck % 100 < player.sneak {
         game.strike_first(0, monsters[0], battle::Strike::Attack);
     }
-    let mut robbed = 0;
+    // Whom they're stealing from, and what they had before.
+    let mut robbing: Option<(usize, Vec<(u16, u8)>)> = None;
     let mut notes: VecDeque<Buttons> = VecDeque::new();
     // Tries at timing blows so far, and which of a blow's one is on.
     let (mut tries, mut at) = (0, None);
@@ -720,7 +755,7 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         // A choice when it's theirs; otherwise A now and then, to read on.
         let pressed = match battle.choosing() {
             Some(m) => {
-                let choice = decide(&game, battle, m, player, spend, &mut robbed);
+                let choice = decide(&game, battle, m, player, spend, kit);
                 if std::env::var("BENCH_TRACE").is_ok() {
                     let foes: Vec<(usize, u16, u16, bool)> = battle.foes().collect();
                     let hp: Vec<u16> = game.party.iter().map(|s| s.hp).collect();
@@ -731,6 +766,17 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
                     );
                 }
                 called += u32::from(matches!(choice, Choice::Call(..)));
+                robbing = None;
+                if let Choice::Skill(skill, Fighter::Enemy(e)) = choice {
+                    match SKILLS[skill].kind {
+                        Kind::Scan => kit.see(battle.foe(e).name),
+                        Kind::Steal => {
+                            kit.tries += 1;
+                            robbing = Some((e, battle.steal_list(e).to_vec()));
+                        }
+                        _ => {}
+                    }
+                }
                 if let Choice::Song(song) = choice {
                     let luck = (seed.wrapping_add(turns)).wrapping_mul(0xc2b2_ae35) >> 16;
                     notes = song_presses(song, kit.songs.len() > 1, luck % 100 < player.flute);
@@ -759,6 +805,13 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         ticks += 1;
         if game.battle.as_ref().is_none_or(|b| b.on_time().is_none()) {
             at = None;
+        }
+        if let (Some((e, had)), Some(battle)) = (&robbing, &game.battle)
+            && let Some(&(item, _)) = had.iter().find(|i| !battle.steal_list(*e).contains(i))
+        {
+            kit.stolen.push((battle.foe(*e).name, item));
+            kit.see(battle.foe(*e).name);
+            robbing = None;
         }
     }
     let won = match (game.battle.is_some(), game.slots.is_some()) {
@@ -1292,9 +1345,9 @@ enum Step<'w> {
 }
 
 /// The steps of a journey, each in its round: home before each round with
-/// a fight in it, then what's found where there's nobody to fight, then map
-/// after map its monsters and what's behind them. Each lap after the first
-/// only the monsters.
+/// a fight in it, then who joins, and what's found where there's nobody to
+/// fight, then map after map its monsters and what's behind them. Each lap
+/// after the first only the monsters, but no bosses.
 fn steps(way: &Way, laps: usize) -> Vec<(usize, Step<'_>)> {
     let mut steps = vec![(0, Step::Home)];
     for round in 0..=way.round {
@@ -1302,7 +1355,8 @@ fn steps(way: &Way, laps: usize) -> Vec<(usize, Step<'_>)> {
         let mut maps: Vec<usize> = foes.clone().map(|f| f.1).collect();
         maps.dedup();
         let finds = || (way.finds.iter()).filter(|f| f.round == round && f.takes.nothing());
-        let safe = finds().filter(|f| !maps.contains(&f.map));
+        let joins = |f: &Find| matches!(f.what, Found::Member(_));
+        let safe = finds().filter(|f| !maps.contains(&f.map) || joins(f));
         steps.extend(safe.map(|f| (round, Step::Find(f))));
         if !maps.is_empty() {
             steps.push((round, Step::Home));
@@ -1310,13 +1364,15 @@ fn steps(way: &Way, laps: usize) -> Vec<(usize, Step<'_>)> {
         for &map in &maps {
             let there = foes.clone().filter(|f| f.1 == map);
             steps.extend(there.map(|f| (round, Step::Fight(map, &f.2[..]))));
-            let behind = finds().filter(|f| f.map == map);
+            let behind = finds().filter(|f| f.map == map && !joins(f));
             steps.extend(behind.map(|f| (round, Step::Find(f))));
         }
     }
     for _ in 1..laps {
         steps.push((way.round, Step::Home));
-        let foes = way.foes.iter();
+        // Bosses don't come back.
+        let boss = |m: &u16| MONSTERS[usize::from(*m)].boss;
+        let foes = way.foes.iter().filter(|f| !f.2.iter().any(boss));
         steps.extend(foes.map(|(_, map, foes)| (way.round, Step::Fight(*map, &foes[..]))));
     }
     steps
@@ -1427,6 +1483,7 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
                 let boss = foes.iter().any(|&m| MONSTERS[usize::from(m)].boss);
                 if boss && player.gear == Gear::SlotsThenPower {
                     outfit(&mut kit, player.gear.taste(true));
+                    thief::get_ready(&mut kit, foes);
                 }
                 if fight(foes, &mut kit, seed, player, false).won != Some(true) {
                     (beaten, lost[at]) = (beaten + 1, lost[at] + 1);
@@ -1455,6 +1512,7 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
     kit.note();
     if player.gear == Gear::SlotsThenPower {
         outfit(&mut kit, player.gear.taste(true));
+        thief::get_ready(&mut kit, &way.boss);
     }
     // Those joining just before it, as they come.
     for &c in &way.late {
@@ -1707,8 +1765,9 @@ fn balance() {
 
 /// How many of a hundred of each kind of player have what things on the maps
 /// take, in the end, or by the time they get to `BENCH_MONSTER`: a table, a
-/// skill a row, and where it opens something; and two more of what they've
-/// ever had, gear and food, and where it comes from.
+/// skill a row, and where it opens something; two more of what they've ever
+/// had, gear and food, and where it comes from; and what they steal, how
+/// many a journey.
 #[test]
 #[ignore = "a benchmark: just reach"]
 fn reach() {
@@ -1748,6 +1807,30 @@ fn reach() {
         println!("\n{head}  comes from");
         for (item, places) in crate::world::sources(wanted) {
             row(ITEMS[item].name, &|kit| kit.had[item], places);
+        }
+    }
+    println!("\n{head}  stolen a journey, from whom");
+    let mean = |name: &str, of: &dyn Fn(&Kit) -> usize, from: &str| {
+        let mut row = format!("{name:<12}");
+        for all in &journeys {
+            let n: usize = all.iter().map(|j| of(&j.kit)).sum();
+            let _ = write!(row, "{:>8.2}", n as f64 / all.len().max(1) as f64);
+        }
+        println!("{row}  {from}");
+    };
+    mean("tries", &|kit| kit.tries as usize, "");
+    mean("taken", &|kit| kit.stolen.len(), "");
+    for def in MONSTERS {
+        for &(item, _) in def.steals {
+            let of = |kit: &Kit| {
+                kit.stolen
+                    .iter()
+                    .filter(|s| **s == (def.name, item))
+                    .count()
+            };
+            if journeys.iter().flatten().any(|j| of(&j.kit) > 0) {
+                mean(ITEMS[usize::from(item)].name, &of, def.name);
+            }
         }
     }
 }
@@ -1903,7 +1986,8 @@ fn bots_fight_sensibly() {
         }
         ready(&mut game);
         let battle = game.battle.as_ref().unwrap();
-        decide(&game, battle, 0, expert, false, &mut 0)
+        let kit = Kit::of(game.party.clone());
+        decide(&game, battle, 0, expert, false, &kit)
     };
     let boss = (0..MONSTERS.len()).find(|&m| MONSTERS[m].boss && MONSTERS[m].weak_point.is_none());
     let other = (0..MONSTERS.len()).find(|&m| !MONSTERS[m].boss && MONSTERS[m].hp > 60);

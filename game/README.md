@@ -1179,7 +1179,8 @@ or given where there's nobody to fight, then map after map its monsters, and
 what's behind them; those of `BENCH_PARTY` join as they do in the game. What a
 script has them fight for, the master's sword, they fight for. Monsters come
 in groups as the game makes them: touching one, those within `JOIN_DISTANCE`
-join (the boss's too). After each fight they put on the best gear and fill
+join (the boss's too); bosses a scene has them fight on the way, as Kagemaru
+on the bridge, once. After each fight they put on the best gear and fill
 empty weapon slots with scrolls; the boss they meet rested.
 
 Low on HP, the party rests where the game lets it: somewhere to (`heal`, a
@@ -1201,8 +1202,8 @@ Three players (`BENCH_PLAYER`, all by default), each a set of strategies
 - expert: slotted weapons on the way, the most attack for bosses, everything
   fought twice, the strike and foe that hurt most for the time it takes,
   elements and defense counting, a boss after those beside it, keeps 5 things
-  healing HP and 5 MP; in long fights Haste, a Mirror against spells and a try
-  at Steal, Sap when out of MP (`Tactics`); on time 70, first strikes 60.
+  healing HP and 5 MP; in long fights Haste and a Mirror against spells, Sap
+  when out of MP (`Tactics`); on time 70, first strikes 60.
 
 They have the cards given, in chests and on the ground, a copy for each place;
 casual and expert play for more, 3 and 10 games against each who plays for
@@ -1238,6 +1239,14 @@ what nobody wears. They catch weak monsters with Card, till it's mastered or
 for a card they've none of, and with Card★ redeem cards for better gear or
 what they've never had.
 
+Casual and expert steal when it's clearly better (`bench/thief.rs`): when what
+a try brings in on the whole, in gold, is twice what the turn costs, the MP
+and healing what the monsters do in the time. A scroll of something they can't
+do yet, a stat for good or new gear is worth more than its price, a fourth of
+the same food less. Expert knows what each monster has, casual what they've
+seen with Scan, which they try on new ones; the Thief Scroll goes in a free
+slot first, and expert has it ready for a boss with something worth it.
+
 `BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).
@@ -1264,7 +1273,8 @@ they never play).
 things on the maps take, spells, Scan★, or a code heard from someone, with
 how many of a hundred of each player have it in the end (`just reach Bear`:
 by then), and where it opens something. Then the same of all gear, and all
-there is to eat and drink: how many ever had it, and where it comes from.
+there is to eat and drink: how many ever had it, and where it comes from; and
+what they steal, how many a journey, from whom.
 Grod's only passed through, nothing there counting, as it's unfinished.
 
 ```

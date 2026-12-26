@@ -102,7 +102,7 @@ balance keep="" monsters="Skull,Bear,Cyclops,Kagemaru,Lizard,Yeti" runs="60":
     BALANCE={{justfile_directory()}}/target/balance.txt BENCH_KEEP={{keep}} BENCH_MONSTER={{monsters}} BENCH_RUNS={{runs}} \
         cargo test -q -p game --release balance -- --ignored --nocapture
 
-# Shows how many of the bench's bot players have what things on the maps take, spells, Scan★, and all gear and food, in the end or by the time they get to a boss
+# Shows how many of the bench's bot players have what things on the maps take, spells, Scan★, all gear and food, and what they steal, in the end or by the time they get to a boss
 [group('check')]
 reach boss="" runs="100":
     BENCH_MONSTER={{boss}} BENCH_RUNS={{runs}} cargo test -q -p game --release reach -- --ignored --nocapture

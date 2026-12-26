@@ -685,6 +685,24 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
             foes.push((got, m, group(m, n, &mut taken)));
         }
     }
+    // The bosses a scene has them fight on the way, once each.
+    let mut scenes: Vec<(usize, usize, u16)> = Vec::new();
+    for (got, rule) in fights(world, have).filter(|&(got, r)| got < round && finished(r.map)) {
+        for gain in &rule.path.gains {
+            if let Gain::Fight(m) = *gain
+                && m != boss
+                && assets::MONSTERS[usize::from(m)].boss
+                && !scenes.iter().any(|s| s.2 == m)
+                && !standing
+                    .iter()
+                    .any(|&(_, map, n)| assets::MAPS[map].npcs[n].monster == Some(m))
+            {
+                scenes.push((got, rule.map, m));
+            }
+        }
+    }
+    foes.extend(scenes.into_iter().map(|(got, map, m)| (got, map, vec![m])));
+    foes.sort_by_key(|&(got, map, _)| (got, map));
     let sold = |shops: fn(&Path) -> &Vec<Wares>| {
         let mut wares: BTreeSet<Ware> = BTreeSet::new();
         for (r, rule) in world.rules.iter().enumerate() {
