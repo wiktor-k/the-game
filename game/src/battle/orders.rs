@@ -518,7 +518,13 @@ impl Battle {
                 }
             }
             Phase::Act(played, ticks) => {
+                if ticks == 0 {
+                    self.timing = timing::Timing::default();
+                }
                 let ticks = ticks + 1;
+                if pressed.a {
+                    self.press(&played, ticks);
+                }
                 self.phase = Phase::Act(played, ticks);
                 sound = self.play_on(played, ticks, party, (inventory, cards), npcs);
             }

@@ -85,7 +85,7 @@
 (anim claw (lunge) (effect claw) (hit) (wait 10) (back))
 (anim steal (pose attack) (lunge) (hit) (wait 10) (back))
 ; Faster than the eye: up to it and back in the time of a plain cut.
-(anim quick-draw (pose attack) (run-to 8) (effect slash 2) (hit) (wait 6) (back 6))
+(anim quick-draw (pose attack) (run-to 5) (effect slash 2) (hit) (wait 10) (back 6))
 
 ; Sheathed till then: a flash, and it's done.
 (anim still-blade (pose attack) (flash) (run-to 14) (effect cuts 3) (shake 6) (hit) (wait 16) (back 10))

@@ -294,7 +294,12 @@ impl Compiler<'_> {
         let skill = symbol(id)
             .ok()
             .and_then(|id| self.skills.iter().find(|s| s.id == id));
-        let helps = |kind| matches!(kind, Kind::Heal(_) | Kind::Boost(_) | Kind::Mirror(_));
+        let helps = |kind| {
+            matches!(
+                kind,
+                Kind::Heal(_) | Kind::Boost(_) | Kind::Mirror(_) | Kind::Double { .. }
+            )
+        };
         skill.is_some_and(|s| !helps(s.kind))
     }
 

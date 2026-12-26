@@ -20,6 +20,9 @@
 ; - (inflicts poison n): optional, its strikes that hurt poison, n times in
 ;   a hundred: a little HP each turn till they're healed, or the battle's
 ;   over; or any other status, stun, burn, slow, shock or sleep.
+; - (timed n): optional, its strikes are on time n times in a hundred, a
+;   quarter harder with a star, as the party's are with A pressed as they
+;   land.
 ; - (weak-point id): optional, monster id comes with it into battle,
 ;   halfway to the party: seen and struck only through Scan★, never taking
 ;   a turn, not to be beaten to win, gone when it goes. Its
@@ -220,6 +223,8 @@
   (routine (wander 2) (wait 60) (one-of (dance 160) (doze 200) (wait 80)) (wander 2))
   (immune rock)
   (on turn
+    ; With a Mollusc beside it, that heals.
+    (when (chance 30) (skill leaf-wheel))
     (when (chance 25) (say "Ink!") (skill sap))
     (when (chance 25) (skill pinwheel))
     (attack))
@@ -317,9 +322,11 @@
   (on turn (when (chance 25) (say "Gulp!") (skill steal)) (attack))
   (on dead (drop question-seed 5) (drop spring-water 40)))
 
-; Sparring in the dojo; looks like the master.
+; Sparring in the dojo; looks like the master. His blows are on time more
+; often than not: seen here first, the star and the ding of it.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0)
   (about "The dojo master, testing, not hating.")
+  (timed 70)
   (anim palm))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
 ; they've fallen it counts down, and brings them back on its third turn.

@@ -43,6 +43,7 @@ pub const SFX: &[(&str, &str)] = &[
     ("Jump", "Sounds/Jump & Bounce/Jump.wav"),
     // A rustle, as the flute's sheets of songs move.
     ("Page", "Sounds/Elemental/Grass2.wav"),
+    ("Ding", "Sounds/Bonus/Gold1.wav"),
 ];
 
 /// The names [`SFX`] gives scripts.

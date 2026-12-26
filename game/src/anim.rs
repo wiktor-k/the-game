@@ -5,6 +5,8 @@
 
 pub use defs::Beat;
 
+use core::ops::Range;
+
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
@@ -85,6 +87,8 @@ impl Fx {
     }
 }
 
+/// The most ticks A may come early or late to be on time.
+const ON_TIME: u16 = 12;
 /// How long something thrown takes round them all, in ticks.
 const ROUND_TICKS: u16 = 40;
 
@@ -251,6 +255,18 @@ impl Play {
         (self.spans().filter(|s| s.beat == Beat::Hit))
             .zip(0..)
             .map(move |(s, n)| (s.start, Part { n, of }))
+    }
+
+    /// When pressing A is on time for the first of what lands: from half the
+    /// step before it to the end of the one after, or for what cuts, of the
+    /// one it's in; at most [`ON_TIME`] either way.
+    pub fn window(&self) -> Option<Range<u16>> {
+        let cut = self.cuts().into_iter().filter(|&t| t > 0).min();
+        let at = self.hits().map(|(t, _)| t).min().or(cut)?;
+        let starts = || self.spans().map(|s| s.start).chain([self.end()]);
+        let before = starts().filter(|&t| t < at).max().unwrap_or(0);
+        let after = starts().filter(|&t| t > at).min().unwrap_or(at + 1);
+        Some(at - ((at - before) / 2).min(ON_TIME)..after.min(at + ON_TIME))
     }
 
     /// What starts `t` ticks in: sounds, shakes, flashes.
@@ -443,6 +459,33 @@ mod tests {
         assert_eq!((x(0), x(4), x(8), x(18), x(26)), (0, 4, 8, 8, 0));
         let shot = strike.shot(12);
         assert_eq!((shot.pose, shot.face), (Pose::Attack, Some(Dir::Right)));
+    }
+
+    /// A's on time from half the step before what lands first to the end of
+    /// the one after, so far either way at most; for what cuts, around the
+    /// first cut, within its own step.
+    #[test]
+    fn when_a_is_on_time() {
+        const LONG: &[Beat] = &[Beat::Wait(Some(60)), Beat::Hit, Beat::Wait(Some(60))];
+        const LAST: &[Beat] = &[Beat::Wait(Some(6)), Beat::Hit];
+        const CUTS: &[Beat] = &[Beat::Cut {
+            reach: defs::Reach::Dash,
+            thrown: None,
+            each: None,
+            trail: None,
+        }];
+        assert_eq!(play(ANIMS[ANIM_SLASH]).window(), Some(4..18));
+        assert_eq!(play(LONG).window(), Some(60 - ON_TIME..60 + ON_TIME));
+        assert_eq!(play(LAST).window(), Some(3..7));
+        assert_eq!(play(&[Beat::Wait(Some(6))]).window(), None);
+        let mut cuts = play(CUTS);
+        cuts.foes = heapless::Vec::from_iter([(0, TO)]);
+        let first = cuts.cuts()[0];
+        let window = cuts.window().unwrap();
+        assert!(
+            window.contains(&first) && window.end <= cuts.end(),
+            "{window:?}"
+        );
     }
 
     /// Two hits split the damage, the last taking what's left; running up,

@@ -6,6 +6,7 @@ mod gear;
 mod meeting;
 mod monsters;
 mod statuses;
+mod timing;
 
 use super::*;
 use crate::{

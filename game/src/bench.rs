@@ -21,7 +21,8 @@
 //! - `BENCH_TWEAK=laps=2,mp=2,without=spring-water`: a strategy changed
 //!   for each player, see [`Player::tweaked`]. `call=1`: the Call Scroll
 //!   and the Cards from the start, not only once they're given; `call=0`:
-//!   never the scroll. `games=10`: games of cards with everyone who plays.
+//!   never the scroll. `games=10`: games of cards with everyone who plays;
+//!   `timing=50`: how many of a hundred blows are on time.
 //! - `BENCH_SAVE_OUT=~/.starcube/save3.bin`: the first journey's party at
 //!   the boss, as a save to load and play the fight.
 //!
@@ -94,6 +95,8 @@ struct Player {
     /// way, and how well, as an opponent of that skill.
     games: usize,
     plays: Skill,
+    /// How often they press A just as their blows land, in a hundred.
+    timing: u32,
 }
 
 impl Player {
@@ -107,6 +110,7 @@ impl Player {
             call: None,
             games: 0,
             plays: 1,
+            timing: 0,
         },
         Player {
             name: "casual",
@@ -117,6 +121,7 @@ impl Player {
             call: None,
             games: 3,
             plays: 1,
+            timing: 30,
         },
         Player {
             name: "expert",
@@ -127,6 +132,7 @@ impl Player {
             call: None,
             games: 10,
             plays: 3,
+            timing: 70,
         },
     ];
     const CASUAL: Player = Player::ALL[1];
@@ -134,6 +140,7 @@ impl Player {
     /// `BENCH_TWEAK`'s changes to a strategy: `laps=2`, `heal=3`, `mp=2`,
     /// `weak=1` (weaknesses), `gear=power|slots|swap`, `call=1` or `0`
     /// (see [`Player::call`]), `games=3` (of cards, against each),
+    /// `timing=50` (blows on time, in a hundred),
     /// `without=item` (no shop sells it).
     fn tweaked(mut self) -> Player {
         for tweak in std::env::var("BENCH_TWEAK")
@@ -160,6 +167,7 @@ impl Player {
                 "weak" => self.weaknesses = n() > 0,
                 "call" => self.call = Some(n() > 0),
                 "games" => self.games = usize::from(n()),
+                "timing" => self.timing = n().into(),
                 "gear" => {
                     self.gear = match value {
                         "power" => Gear::Power,
@@ -413,8 +421,18 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
                 turns += 1;
                 a
             }
-            None if ticks % 2 == 0 => a,
-            None => Buttons::default(),
+            // A blow takes one press: as it lands, or none.
+            None => match battle.on_time() {
+                Some(now) => {
+                    let luck = (seed.wrapping_add(turns)).wrapping_mul(0x9e37_79b9) >> 16;
+                    Buttons {
+                        a: now && luck % 100 < player.timing,
+                        ..Buttons::default()
+                    }
+                }
+                None if ticks % 2 == 0 => a,
+                None => Buttons::default(),
+            },
         };
         game.update(pressed);
         ticks += 1;

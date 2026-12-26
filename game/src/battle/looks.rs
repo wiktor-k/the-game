@@ -100,7 +100,7 @@ impl Battle {
     pub(super) fn look_playing(&self, look: &mut Look, who: Fighter, played: &Played, t: u16) {
         let play = self.play(played);
         let party = matches!(who, Fighter::Party(_));
-        if played.partner.map(Fighter::Party) == Some(who) {
+        if played.partner == Some(who) {
             match play.partner(t) {
                 Pose::Stand => {}
                 pose => look.pose = pose,

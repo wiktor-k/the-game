@@ -440,14 +440,30 @@ impl Battle {
 
     /// Whether monster `e` using `skill` now would do anything: healing with
     /// one of its side hurt, Haste with one not hasted, a Mirror without
-    /// one; the rest always.
+    /// one; a double with another who does the other half of it, too; the
+    /// rest always.
     fn helps(&self, e: usize, skill: usize) -> bool {
         match SKILLS[skill].kind {
             Kind::Heal(_) => self.hurt().next().is_some(),
             Kind::Boost(_) => self.unhurried().next().is_some(),
             Kind::Mirror(_) => self.enemies[e].mirror == 0,
+            Kind::Double { .. } => self.hurt().next().is_some() && self.pair(e, skill).is_some(),
             _ => true,
         }
+    }
+
+    /// Who does double `skill` with monster `e`: the one doing its technique
+    /// and the one giving its spell, each using theirs in its own script.
+    fn pair(&self, e: usize, skill: usize) -> Option<(usize, usize)> {
+        let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
+            return None;
+        };
+        let knows = |o: usize, s: usize| self.enemies[o].def.skills.contains(&(s as u16));
+        self.targets().filter(|&o| o != e).find_map(|o| match () {
+            _ if knows(e, tech) && knows(o, spell) => Some((e, o)),
+            _ if knows(o, tech) && knows(e, spell) => Some((o, e)),
+            _ => None,
+        })
     }
 
     /// Monster `e` uses `skill`, as strong as it is just learnt, for no MP:
@@ -482,6 +498,24 @@ impl Battle {
             Kind::Mirror(turns) => {
                 self.enemies[e].mirror = turns;
                 return self.stage(anim, who, who, Impact::Aid);
+            }
+            // A double that heals all of its side; the other's next turn
+            // waits as if it had done it alone.
+            Kind::Double { hit, spell, .. } => {
+                let (Some((doer, giver)), Kind::Heal(hp)) =
+                    (self.pair(e, skill), SKILLS[spell].kind)
+                else {
+                    return (self.after_act(), None);
+                };
+                let other = Fighter::Enemy(if doer == e { giver } else { doer });
+                let rank = u32::from(SKILLS[skill].rank);
+                self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
+                self.say(format_args!("{}!", SKILLS[skill].name));
+                let hp = (u32::from(hp) * u32::from(hit) / 100) as u16;
+                let (doer, giver) = (Fighter::Enemy(doer), Fighter::Enemy(giver));
+                let side = self.targets().fold(0, |side, o| side | 1 << o);
+                let (phase, sound) = self.stage_at(anim, (doer, doer), side, Impact::Heal { hp });
+                return (phase.with(giver, None), sound);
             }
             Kind::Stance(answer) => {
                 self.brace(who, skill, answer);

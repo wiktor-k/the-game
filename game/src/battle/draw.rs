@@ -1,7 +1,10 @@
 //! How a battle is drawn: over the map, the numbers, the windows.
 
 use super::*;
-use crate::rich;
+use crate::{assets::FX_STAR, rich};
+
+/// Ticks a frame of the star over whoever's struck on time lasts.
+const STAR_PACE: u16 = 3;
 
 /// Where a bubble's tail points, on the right of the head, from the top left
 /// of a [`Battle::over`].
@@ -427,6 +430,11 @@ impl Battle {
     /// and always on screen: `d` as for [`Battle::draw_world`].
     pub fn draw_numbers<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
         let screen = d.bounding_box();
+        // A star over whoever's struck on time, under the numbers.
+        for popup in self.popups.iter().filter(|p| p.kind == Number::Timed) {
+            let since = POPUP_TICKS - popup.ticks;
+            FX_STAR.draw_paced(d, popup.at + Point::new(8, 6), since, STAR_PACE)?;
+        }
         for popup in &self.popups {
             let text = popup.text();
             let rise = popup.rise();
@@ -440,7 +448,11 @@ impl Battle {
             };
             let over = if word.is_some() { 7 } else { 0 };
             let width = digits + if mp { SMALL_MP_WIDTH } else { 0 };
-            let at = popup.at + Point::new(8 - width / 2, -8 - rise);
+            let right = match popup.right {
+                0 => -width / 2,
+                right => right + 1,
+            };
+            let at = popup.at + Point::new(8 + right, -8 - rise);
             // A pixel in from the edges, the shadow a pixel more.
             let (min, max) = (screen.top_left, screen.bottom_right().unwrap_or_default());
             let at = Point::new(

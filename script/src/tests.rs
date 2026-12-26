@@ -15,7 +15,10 @@ const SKILLS: &str = r#"
         (spell care "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
         (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
         (steal steal "Steal" (mp 2) (learn 120) "Takes something.")
-        (drain drain "Drain" (hit 50) (mp 1) "Heals the biter.")"#;
+        (drain drain "Drain" (hit 50) (mp 1) "Heals the biter.")
+        (tech spin "Spin" (hit 110) (zone spin) (mp 6) (learn 180) "Round and round.")
+        (double wheel "Wheel" (of spin care) (heal 130) "Leaves that heal.")
+        (double crash "Crash" (of spin rock) (hit 130) "Rocks that don't.")"#;
 
 const CHARACTERS: &str = r#"
         (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
@@ -921,16 +924,23 @@ fn monsters_skills() {
     let monster =
         |script: &str| monsters_of(&format!(r#"(monster m "M" "S" (hp 1) (speed 1) {script})"#));
     let both = "(on hit (skill drain last)) (on turn (when (alone) (skill rock)) (skill drain))";
-    let mut known = monster(both).unwrap()[0].skills();
+    let all = skills(SKILLS).unwrap();
+    let mut known = monster(both).unwrap()[0].skills(&all);
     known.sort();
     assert_eq!(known, [0, 4]);
-    assert_eq!(monster("(on turn (attack))").unwrap()[0].skills(), []);
+    assert_eq!(monster("(on turn (attack))").unwrap()[0].skills(&all), []);
+    // A double that heals, with another: not a skill of its own.
+    let wheel = monster("(on turn (skill wheel) (skill spin))").unwrap();
+    assert_eq!(wheel[0].skills(&all), [5]);
     let err = |script: &str| monster(script).unwrap_err();
     assert!(err("(on turn (skill fury))").contains("can't use fury"));
+    assert!(err("(on turn (skill crash))").contains("can't use crash"));
     assert!(err("(on turn (skill bite))").contains("no skill bite"));
     assert!(err("(on turn (skill))").contains("wrong number"));
     assert!(err("(on turn (skill rock 60))").contains("wrong number"));
-    let drain = &skills(SKILLS).unwrap()[4];
+    assert_eq!(monster("(timed 70)").unwrap()[0].timed, 70);
+    assert!(monster("(timed 0)").is_err());
+    let drain = &all[4];
     assert_eq!((drain.kind, drain.mp, drain.learn), (Kind::Drain(50), 1, 0));
     assert_eq!(drain.anim(), Some("claw"));
     assert!(skills(r#"(drain d "D" (mp 1) "D.")"#).is_err());

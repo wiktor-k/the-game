@@ -155,7 +155,7 @@ pub fn monsters(ctx: &mut Context) -> String {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
-             element: {}, dreads: {}, inflicts: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
+             element: {}, dreads: {}, inflicts: {}, timed: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -179,10 +179,11 @@ pub fn monsters(ctx: &mut Context) -> String {
                 Some((status, n)) => format!("Some((Status::{status:?}, {n}))"),
                 None => "None".into(),
             },
+            m.timed,
             ctx.anim(strike),
             ctx.anim(m.drain_anim.as_deref().unwrap_or(strike)),
             ctx.anim(m.sap_anim.as_deref().unwrap_or("ice")),
-            m.skills(),
+            m.skills(&ctx.skills),
             ops.join(", "),
             script.turn,
             script.attacked,

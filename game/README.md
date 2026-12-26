@@ -378,6 +378,17 @@ numbers are constants in `game/src/battle.rs`: `OVERKILL`, the blow in a
 hundred of the max HP, and `OVERKILL_BONUS`, what AP and HP count, in a
 hundred.
 
+Timed hits, as in Super Mario RPG (`battle/timing.rs`): A pressed as a
+strike, technique or spell of the party's lands adds a quarter of the damage
+(`EXTRA`), its own golden number, with a star and a `ding`. Only the first of
+what lands counts, on everyone it lands on at once, and only the first press:
+too soon, and mashing doesn't help. When it's on time is by the animation
+(`Play::window`): from half the step before the `(hit)` to the end of the one
+after, 12 ticks (`ON_TIME`) either way at most, so `(wait n)`s in
+`anims.lisp` make it easier or harder. Nothing in the game says so: the
+master's strikes are on time (`(timed n)`, how often, in a hundred), when he
+spars.
+
 `(rare id n)` makes one of them on a map, n times in a hundred, monster `id`
 instead, looking like it from the start, at most one each time the map is
 entered: a slime is sometimes a gold slime, which runs off unless beaten
@@ -1161,7 +1172,8 @@ weapon with the most attack, the strongest strike, buys gear), casual
 (weapons with slots first, never grinding, buys gear and keeps 3 things
 healing HP) and expert (slotted weapons on the way, the most attack for
 the boss, everything fought twice, the strike and foe that hurt most,
-elements counting, keeps 5 things healing HP and 5 MP). They have the
+elements counting, keeps 5 things healing HP and 5 MP). Their blows are on
+time 0, 30 and 70 times in a hundred (`timing=50` to change it). They have the
 cards given, in chests and on the ground by then, a copy for each place;
 casual and expert play for more, before setting out, 3 and 10 games
 against everyone met who plays for keeps, as the card bench's bot does

@@ -209,6 +209,7 @@ fn test_monsters() -> Vec<MonsterDef> {
                 element: m.element,
                 dreads: m.dreads,
                 inflicts: m.inflicts,
+                timed: m.timed,
                 // Each its own look, whosever; a boss's with frames of
                 // being hit.
                 sprite: MONSTERS[n].sprite,
@@ -236,7 +237,7 @@ fn test_monsters() -> Vec<MonsterDef> {
                     defs::Op::DropCard { card, .. } => Some(card),
                     _ => None,
                 }),
-                skills: m.skills().leak(),
+                skills: m.skills(&skills).leak(),
                 ops: script.ops.clone().leak(),
                 turn: section(script.turn),
                 attacked: section(script.attacked),

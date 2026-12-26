@@ -1,8 +1,9 @@
 //! `monsters.lisp`: the monsters, and their scripts.
 
-use defs::{Affinity, Op, Spell, Status};
+use defs::{Affinity, Kind, Op, Spell, Status};
 
 use crate::{
+    Skill,
     compile::{compile, compile_monster},
     names::Defs,
     ops::{Flags, Script},
@@ -44,6 +45,9 @@ pub struct Monster {
     /// What its strikes leave on whoever they hurt, n in a hundred:
     /// `(inflicts poison n)`.
     pub inflicts: Option<(Status, u8)>,
+    /// How often its strikes are on time, landing harder, in a hundred:
+    /// `(timed n)`.
+    pub timed: u8,
     /// What it does: `(on turn …)`, `(on attacked …)`, `(on dead …)`.
     pub script: Script,
     /// A rare kind it is now and then instead, chance in a hundred:
@@ -69,12 +73,14 @@ pub struct Monster {
 }
 
 impl Monster {
-    /// The skills its script uses, by number, each once: what it knows,
-    /// called by its card.
-    pub fn skills(&self) -> Vec<u16> {
+    /// The skills its script uses, by number among `all`, each once: what
+    /// it knows, called by its card. No doubles: those are by what each
+    /// knows.
+    pub fn skills(&self, all: &[Skill]) -> Vec<u16> {
         let mut skills = Vec::new();
         for op in &self.script.ops {
             if let Op::Skill(n) = *op
+                && !matches!(all[usize::from(n)].kind, Kind::Double { .. })
                 && !skills.contains(&n)
             {
                 skills.push(n);
@@ -122,6 +128,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             element: None,
             dreads: None,
             inflicts: None,
+            timed: 0,
             script: Script::default(),
             rare: None,
             weak_point: None,
@@ -235,6 +242,10 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                         ));
                     };
                     m.inflicts = Some((status, int(n, 1..=100)? as u8));
+                    continue;
+                }
+                ("timed", [n], _) => {
+                    m.timed = int(n, 1..=100)? as u8;
                     continue;
                 }
                 ("hp", [n], _) => (&mut m.hp, n),

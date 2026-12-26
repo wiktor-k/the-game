@@ -28,6 +28,7 @@ impl Battle {
         let everyone = (0..self.enemies.len())
             .map(Fighter::Enemy)
             .chain((0..party.len()).map(Fighter::Party));
+        self.timing.lands(true);
         for (_, part) in play.hits().filter(|&(when, _)| when == ticks) {
             sound = match played.impact {
                 Impact::Blast { .. } | Impact::Heal { .. } => {
@@ -65,6 +66,8 @@ impl Battle {
                 return sound;
             }
         }
+        self.timing.lands(false);
+        sound = self.add_timed(&played, party).or(sound);
         if ticks < played.end {
             return sound;
         }
@@ -558,6 +561,7 @@ impl Battle {
         damage: u16,
         party: &mut Party,
     ) -> Sfx {
+        self.timing.landed(target, damage);
         // A Bane Scroll worn: some of a blow at a monster comes back.
         if let (Fighter::Party(m), Fighter::Enemy(_)) = (who, target)
             && let Some(n) = party[m].recoil()
@@ -590,6 +594,7 @@ impl Battle {
                 }
                 // An overkill says so over a first strike.
                 let kind = match () {
+                    _ if self.timing.adding() => Number::Timed,
                     _ if overkill => Number::Overkill,
                     _ if self.first_strike.is_some() => Number::Sneak,
                     _ => Number::Damage,
@@ -599,7 +604,11 @@ impl Battle {
             }
             Fighter::Party(m) => {
                 party[m].hp = party[m].hp.saturating_sub(damage);
-                self.popup(self.spots[m], damage, Number::Damage);
+                let kind = match self.timing.adding() {
+                    true => Number::Timed,
+                    false => Number::Damage,
+                };
+                self.popup(self.spots[m], damage, kind);
                 // Struck, Scan★'s holder may lose hold of it.
                 if self.focus == Some(m) && self.roll() % 100 < FOCUS_LOST {
                     self.focus = None;

@@ -16,6 +16,7 @@ mod orders;
 mod probes;
 mod spoils;
 mod statuses;
+mod timing;
 mod turns;
 
 pub use draw::windows;
@@ -77,6 +78,9 @@ pub struct MonsterDef {
     pub dreads: Option<Spell>,
     /// What its strikes leave on whoever they hurt, so many in a hundred.
     pub inflicts: Option<(Status, u8)>,
+    /// How often its strikes are on time, in a hundred, landing harder as
+    /// the party's do with A, see `battle/timing.rs`.
+    pub timed: u8,
     /// How it looks as a rare kind come instead of a usual one.
     pub sprite: Sprite,
     /// A boss's frames of being hit, as tall as its sprite's, played
@@ -434,6 +438,8 @@ struct Popup {
     ticks: u16,
     /// Moved up out of the way of a newer one, in pixels.
     up: i32,
+    /// Moved right, beside the one it adds to.
+    right: i32,
 }
 
 impl Popup {
@@ -448,6 +454,7 @@ impl Popup {
             Number::Miss => write!(text, "Miss"),
             Number::Death => write!(text, "Death"),
             Number::Card => Ok(()),
+            Number::Timed => write!(text, "+{}", self.value),
             _ => write!(text, "{}", self.value),
         };
         text
@@ -457,12 +464,15 @@ impl Popup {
 /// What a number rising over a head is, by its colour, as in Chrono
 /// Trigger: damage white, HP back green, MP back blue; MP with a small
 /// "MP" after it, as in Final Fantasy X, white if taken; an overkill's
-/// damage with a small "OVERKILL" over it, a first strike's with "SNEAK".
+/// damage with a small "OVERKILL" over it, a first strike's with "SNEAK";
+/// what being on time adds golden, beside the rest, over a star.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Number {
     Damage,
     Overkill,
     Sneak,
+    /// What a blow on time adds.
+    Timed,
     /// A strike that missed: "Miss", no number.
     Miss,
     /// A strike that killed outright: "Death", as in Final Fantasy.
@@ -480,6 +490,7 @@ impl Number {
             Number::Damage | Number::Overkill | Number::Sneak | Number::Miss | Number::MpLost => {
                 WHITE
             }
+            Number::Timed => Rgb565::new(31, 48, 6),
             Number::Death => ui::VIOLET,
             Number::Card => WHITE,
             Number::Hp => ui::GREEN,
@@ -505,7 +516,7 @@ struct Played {
     cuts: [u16; MAX_ENEMIES],
     end: u16,
     /// A double: who does it with them, and the element they give it.
-    partner: Option<usize>,
+    partner: Option<Fighter>,
     element: Option<Spell>,
 }
 
@@ -599,9 +610,8 @@ impl Impact {
 }
 
 impl Phase {
-    /// The double just staged, done with party member `partner`, who gives
-    /// it `element`.
-    fn with(mut self, partner: usize, element: Option<Spell>) -> Phase {
+    /// The double just staged, done with `partner`, who gives it `element`.
+    fn with(mut self, partner: Fighter, element: Option<Spell>) -> Phase {
         if let Phase::Act(played, _) = &mut self {
             (played.partner, played.element) = (Some(partner), element);
         }
@@ -884,6 +894,8 @@ pub struct Battle {
     /// Those beside a monster's zone technique's target, cut by it too, and
     /// how hard.
     splash: heapless::Vec<(usize, u16), MAX_PARTY>,
+    /// How the blow that's playing is timed.
+    timing: timing::Timing,
     /// Ticks left of the heart over a party member who ate their favorite.
     hearts: [u16; MAX_PARTY],
     /// Whether the menu and messages are at the top, not the bottom; Y
@@ -982,6 +994,7 @@ impl Battle {
             with: None,
             mirrors: [0; MAX_PARTY],
             splash: heapless::Vec::new(),
+            timing: timing::Timing::default(),
             hearts: [0; MAX_PARTY],
             panel_top: false,
             practising: None,
@@ -1278,18 +1291,28 @@ impl Battle {
         if self.popups.is_full() {
             self.popups.remove(0);
         }
+        // What being on time adds is beside the one it adds to, as high.
+        let mut beside = self.popups.iter().rev().filter(|p| p.at == at);
+        let (up, right) = match beside.next().filter(|_| kind == Number::Timed) {
+            Some(hit) => (hit.rise(), hit.text().len() as i32),
+            None => (0, 0),
+        };
         // Blow after blow, the numbers stack up, the newest at the bottom.
         let mut least = CHAR.height as i32;
-        for older in self.popups.iter_mut().rev().filter(|p| p.at == at) {
+        let older = self.popups.iter_mut().rev();
+        for older in older.filter(|p| p.at == at && kind != Number::Timed) {
             older.up += (least - older.rise()).max(0);
-            least = older.rise() + CHAR.height as i32;
+            if older.kind != Number::Timed {
+                least = older.rise() + CHAR.height as i32;
+            }
         }
         let _ = self.popups.push(Popup {
             at,
             value,
             kind,
             ticks: POPUP_TICKS,
-            up: 0,
+            up,
+            right: right * CHAR.width as i32 / 2,
         });
     }
 

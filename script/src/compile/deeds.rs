@@ -13,9 +13,13 @@ pub(super) const DEEDS: &[&str] = &[
 /// What may be done to someone in particular, their last word.
 const AIMED: &[&str] = &["attack", "skill", "use"];
 
-/// Whether a monster can use a skill of `kind`: not what's about cards or
-/// the map, nor what it takes two for. Of the boosts, only Haste.
-fn for_monsters(kind: Kind) -> bool {
+/// Whether a monster can use a skill of `kind`, one of `all`: not what's
+/// about cards or the map. Of the boosts, only Haste; of the doubles, those
+/// that heal.
+fn for_monsters(kind: Kind, all: &[Skill]) -> bool {
+    if let Kind::Double { spell, .. } = kind {
+        return matches!(all[spell].kind, Kind::Heal(_));
+    }
     matches!(
         kind,
         Kind::Spell(..)
@@ -80,10 +84,10 @@ impl Compiler<'_> {
                 let Some(n) = self.skills.iter().position(|s| s.id == id) else {
                     return Err(format!("line {}: no skill {id}", args[0].pos()));
                 };
-                if !for_monsters(self.skills[n].kind) {
+                if !for_monsters(self.skills[n].kind, self.skills) {
                     return Err(format!(
                         "line {}: a monster can't use {id}, only spells, techniques, charges, \
-                         stances, Steal, Drain and Scan",
+                         stances, Steal, Drain, Scan and doubles that heal",
                         args[0].pos()
                     ));
                 }

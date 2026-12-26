@@ -1472,8 +1472,13 @@ its script uses anywhere, and no others. What each kind does:
 - `mirror`: a Mirror on itself, its ring showing it, unless it has one; the
   party's spells at it come back at whoever cast them.
 
-Healing, `haste` and `mirror` only with someone to help; else the script
-goes on. The build refuses the rest: doubles, gains, other boosts, and what
+- A double that heals (`leaf-wheel`): all of its side, together with another
+  there whose own script uses the other half of it, Care to its Pinwheel or
+  the other way round. That one's next turn waits as if it had done it alone.
+
+Healing, `haste`, `mirror` and doubles only with someone to help, and to do
+it with; else the script goes on. The build refuses the rest: doubles that
+strike, gains, other boosts, and what
 cards or the map are for.
 
 A blow warned of, for the party to break or defend against:

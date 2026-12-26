@@ -315,7 +315,7 @@ impl Battle {
             at,
             Impact::Tech { power: hit },
         );
-        self.phase = phase.with(giver, Some(element));
+        self.phase = phase.with(Fighter::Party(giver), Some(element));
         sound
     }
 
@@ -344,7 +344,7 @@ impl Battle {
             standing(party),
             Impact::Heal { hp },
         );
-        self.phase = phase.with(giver, None);
+        self.phase = phase.with(Fighter::Party(giver), None);
         sound
     }
 
