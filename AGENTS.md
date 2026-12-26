@@ -21,6 +21,10 @@ is told: [`STORY.md`](STORY.md); who's who, and how each of them talks:
 - Sometimes an 80% solution that's vastly simpler is better: suggest the
   best way forward and ask which to take.
 - Don't do extra work nobody asked for. Mention it instead.
+- New script commands, map properties and the like: point out every one
+  in a proposal, and explain it: what it does, and why what's there won't
+  do. This is a game and an engine for games: keep them few and general,
+  not made for one scene.
 - When asked for a mockup, make one. For UI changes, look at real
   screenshots of the game (see Screenshots below), not just the code.
 - Commit and push after each step; the owner checks and reports back.
