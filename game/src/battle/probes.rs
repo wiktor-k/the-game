@@ -138,6 +138,12 @@ impl Battle {
         &self.enemies[e].steals
     }
 
+    /// What Scan says of monster `e`'s things, see [`Battle::loot`].
+    #[cfg(test)]
+    pub fn scan_loot(&self, e: usize) -> [heapless::String<96>; 2] {
+        self.loot(e)
+    }
+
     /// `who` tries to steal from `target` there and then.
     #[cfg(test)]
     pub fn try_steal(

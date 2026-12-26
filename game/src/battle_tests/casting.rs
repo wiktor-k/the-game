@@ -15,7 +15,11 @@ fn stealing_from_a_monster() {
     let mut game = fight(monster("Slime"));
     let battle = game.battle.as_mut().unwrap();
     let list = battle.steal_list(0).to_vec();
-    assert!(!list.is_empty(), "the slime has drops");
+    assert!(!list.is_empty(), "the slime has something");
+    let [steal, _] = battle.scan_loot(0);
+    for &(item, _) in &list {
+        assert!(steal.contains(ITEMS[usize::from(item)].name), "{steal}");
+    }
     let (you, it) = (battle::Fighter::Party(0), battle::Fighter::Enemy(0));
     let before: u32 = game.inventory.iter().map(|&n| u32::from(n)).sum();
     for _ in 0..2000 {
@@ -26,6 +30,9 @@ fn stealing_from_a_monster() {
     }
     let after: u32 = game.inventory.iter().map(|&n| u32::from(n)).sum();
     assert_eq!(after - before, list.len() as u32, "one of each");
+    // Scan has nothing to steal any more, but what it drops.
+    let [steal, drops] = battle.scan_loot(0);
+    assert!(steal.is_empty() && drops.starts_with("Drops: "), "{drops}");
     let sound = battle.try_steal(you, it, &mut game.party, &mut game.inventory);
     assert_eq!(
         (sound, battle.message()),
@@ -60,8 +67,6 @@ fn steal_is_mastered_by_what_it_takes() {
     assert_eq!([5, 20, 95, 100].map(battle::steal_practice), [10, 8, 1, 1]);
 }
 
-/// A Mirror, from the Skill command, sends a monster's spells back at
-/// it, for a few of its turns.
 /// Scan at a foe shows it till A; mastered, the same: Scan★, beside
 /// it then, is for the map.
 #[test]
@@ -97,6 +102,8 @@ fn scan_sees_into_foes() {
     }
 }
 
+/// A Mirror, from the Skill command, sends a monster's spells back at
+/// it, for a few of its turns.
 #[test]
 fn a_mirror_sends_spells_back() {
     let mut game = fight(monster("Slime"));

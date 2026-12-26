@@ -116,6 +116,7 @@
   (routine dancer (dance 300) (wander 2) (wait 30))
   (rare gold-slime 5)
   (on hit (when (chance 25) (say "The slime splits!") (split)))
+  (steal mind-scroll 15) (steal slime-jelly 30)
   (on dead (drop question-seed 1) (drop ice-scroll 4) (drop slime-card 5) (drop mind-scroll 6) (drop onigiri 30) (drop apple 50)))
 ; Now and then a slime is golden: tough, quick to run, worth a scroll.
 (monster gold-slime "Gold Slime" "GoldSlime" (hp 16) (attack 6) (defense 30) (speed 12) (ap 200) (gold 50)
@@ -132,6 +133,7 @@
   (immune rock)
   (on turn
     (if (chance 40) (do (say "Drain!") (skill drain)) (attack)))
+  (steal dash-scroll 15) (steal yakitori 60)
   (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
   (inflicts poison 25)
@@ -141,6 +143,7 @@
   (on turn
     (when (chance 35) (emote dots) (say "The snake coils up and waits.") (skill coil))
     (attack))
+  (steal life-scroll 15) (steal noodles 55)
   (on dead (drop question-seed 1) (drop snake-card 4) (drop ice-scroll 5) (drop life-scroll 6) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (ap 24) (gold 12)
   (about "Old bones that throw rocks.")
@@ -149,6 +152,7 @@
   (routine (wander 3) (wait 50) (wander 3) (wait 50))
   (immune ice)
   (on turn (when (chance 10) (skill rock)) (attack))
+  (steal wall-scroll 20) (steal sushi 45)
   (on dead
     (drop question-seed 1) (drop skull-card 3) (drop sushi 5) (drop wall-scroll 8) (drop spring-water 10) (drop rock-scroll 15)
     (drop cookie 25)
@@ -158,6 +162,7 @@
   (about "Like rubber: blows bounce, spells don't.")
   (anim tackle)
   (on hit (when (chance 40) (say "The blow bounces right back!") (attack 50)))
+  (steal life-scroll 20) (steal slime-jelly 45)
   (on dead (drop question-seed 1) (drop life-scroll 8) (drop yakitori 25) (drop apple 50)))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (ap 30) (gold 15)
   (about "A living flame. Fire feeds it.")
@@ -165,6 +170,7 @@
   (routine (wander 3) (wait 30) (chat 300) (wander 3) (wait 40))
   (absorb fire)
   (on turn (when (chance 15) (skill fire)) (attack))
+  (steal fury-scroll 20) (steal fire-scroll 50)
   (on dead (drop question-seed 1) (drop flam-card 3) (drop fire-scroll 6) (drop fury-scroll 8) (drop noodles 20) (drop apple 50)))
 ; Hinoki Forest.
 ; Mushrooms are slow and tough and mend each other. Lightning makes them
@@ -176,6 +182,7 @@
   (absorb thunder)
   (on turn (when (chance 50) (say "Spores!") (skill heal)) (attack))
   (on cast thunder (split))
+  (steal heal-scroll 20) (steal ginseng 40)
   (on dead
     (drop question-seed 1) (drop heal-scroll 4) (drop mushroom-card 5) (drop life-scroll 6) (drop ginseng 8) (drop spring-water 12)
     (drop apple 40)))
@@ -185,6 +192,7 @@
   (sight 2)
   (routine (wait 150) (wander 2) (wander 2) (wander 2))
   (on turn (if (chance 35) (do (say "Bite!") (skill drain)) (attack)))
+  (steal fury-scroll 15) (steal spring-water 45)
   (on dead
     (drop question-seed 1) (drop spider-card 5) (drop fury-scroll 6) (drop spring-water 10) (drop yakitori 15) (drop apple 40)))
 ; Racoons carry more gold than they should, and sometimes run off with it.
@@ -196,6 +204,7 @@
   (on item apple (say "The racoon nibbles it and shares a bite!") (skill heal giver))
   (on item cookie (say "The racoon nibbles it and shares a bite!") (skill heal giver))
   (on turn (when (chance 8) (flee)) (when (chance 12) (skill steal)))
+  (steal dash-scroll 15) (steal honey 40)
   (on dead (drop question-seed 1) (drop racoon-card 5) (drop dash-scroll 6) (drop cookie 15) (drop apple 40)))
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
   (about "Shy and shiny, gone in a blink.")
@@ -213,6 +222,7 @@
     (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
     (when (chance 35) (emote alarm) (say "The bear rears up!") (skill slam))
     (attack))
+  (steal wall-scroll 35) (steal honey 60)
   (on dead (drop raw-meat 100) (drop wall-scroll 20)))
 ; Shiohama's: the sea cave and the smugglers' way.
 ; An octopus inks the party's minds dark; rock slides off it, so thunder
@@ -228,6 +238,7 @@
     (when (chance 25) (say "Ink!") (skill sap))
     (when (chance 25) (skill pinwheel))
     (attack))
+  (steal sap-scroll 15) (steal takoyaki 50)
   (on dead
     (drop question-seed 1) (drop sap-scroll 4) (drop octopus-card 5) (drop thunder-scroll 6) (drop mind-scroll 7) (drop spring-water 10) (drop octopus 20)
     (drop shrimp 50)))
@@ -246,6 +257,7 @@
       (when (chance 10) (skill mirror)))
     (attack))
   (on cast fire (unless self:open (set self:open) (say "It springs open!")))
+  (steal wall-scroll 20) (steal sashimi 45)
   (on dead (drop question-seed 1) (drop mollusc-card 5) (drop ice-scroll 5) (drop wall-scroll 8) (drop calamari 15) (drop kelp 50)))
 (monster lizard "Lizard" "Lizard" (hp 75) (attack 24) (defense 6) (speed 17) (ap 48) (gold 24)
   (about "Darts at whoever struck last. Hates cold.")
@@ -254,6 +266,7 @@
   (routine (wander 4) (wait 15) (wander 4) (wait 15) (one-of (doze 180) (wait 40)))
   (dreads ice)
   (on turn (attack last))
+  (steal dash-scroll 20) (steal meat-stew 50)
   (on dead (drop question-seed 1) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
 ; The Pilgrims' Way's, in the snow.
 ; Frost is a cold flame: ice feeds it, fire hurts it three times over; its
@@ -264,6 +277,7 @@
   (routine (wander 3) (wait 30) (chat 240) (wander 3) (wait 40))
   (absorb ice) (inflicts slow 20)
   (on turn (when (chance 25) (skill ice)) (attack))
+  (steal mind-scroll 20) (steal ice-scroll 50)
   (on dead (drop question-seed 1) (drop frost-card 3) (drop ice-scroll 6) (drop mind-scroll 6) (drop spring-water 12) (drop noodles 25) (drop apple 40)))
 ; A yeti is slow, and hits like a hill; it dozes a lot. It starts by
 ; lifting both fists, for the turn after; fire makes it think again, but
@@ -278,6 +292,7 @@
     (when (= (% (turn) 3) 1) (emote alarm) (say "It lifts both fists!") (skill two-fists))
     (attack))
   (on cast fire (set self:singed) (emote angry))
+  (steal coral-ring 15) (steal honey 50)
   (on dead (drop question-seed 1) (drop yeti-card 5) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
 ; Weak ones, for their cards. In Shiohama's first warehouse, after the rice:
 ; mice go for anyone.
@@ -287,6 +302,7 @@
   (sight 2)
   (routine (wander 3) (wait 10) (wander 3) (wait 10) (wander 3) (eat 60))
   (on turn (when (chance 15) (skill steal)))
+  (steal old-cheese 30)
   (on dead (drop question-seed 1) (drop mouse-card 5) (drop cookie 15) (drop apple 30)))
 ; In the strong room, shut for years.
 (monster larva "Larva" "Larva" (hp 40) (attack 5) (defense 8) (speed 5) (ap 4) (gold 2)
@@ -301,6 +317,7 @@
   (sight 2)
   (routine (wait 150) (wander 3) (wait 60) (wander 3))
   (on turn (when (chance 25) (skill haste)))
+  (steal mind-scroll 20) (steal sushi 35)
   (on dead (drop question-seed 1) (drop owl-card 5) (drop mind-scroll 8) (drop egg 20)))
 ; An eye stares at someone, and the turn after strikes them hard.
 (monster eye "Eye" "Eye" (hp 40) (attack 16) (defense 4) (speed 12) (ap 34) (gold 20)
@@ -313,6 +330,7 @@
     (when (chance 10) (skill sap))
     (when (chance 60) (skill bolt))
     (attack))
+  (steal thunder-scroll 25) (steal eye-broth 55)
   (on dead (drop question-seed 1) (drop eye-card 5) (drop thunder-scroll 8) (drop mind-scroll 8) (drop spring-water 20)))
 ; A chest till somebody opens it (`chest` and `monster` on one object). It
 ; swallows things out of the bag; beaten, it gives them back, and opens.
@@ -320,6 +338,7 @@
   (about "All teeth. What it eats, it keeps.")
   (anim bite)
   (on turn (when (chance 25) (say "Gulp!") (skill steal)) (attack))
+  (steal glass-charm 20) (steal ginseng 50)
   (on dead (drop question-seed 5) (drop spring-water 40)))
 
 ; Sparring in the dojo; looks like the master. His blows are on time more
@@ -361,7 +380,7 @@
   (timed 50)
   (anim two-cuts) (anim sap wisp)
   (music "17 - Fight") (boss) (weak-point kagemaru-heart)
-  (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
+  (steal thorn-blade 15) (steal brawl-band 25) (steal mirror-scroll 40) (steal onigiri 60)
   (on turn
     (when (= (% (turn) 5) 1) (say "Mirror!") (skill mirror))
     (when (chance 15) (say "I'll borrow that.") (skill sap))
@@ -393,4 +412,5 @@
   (routine (wander 3) (wait 25) (wander 3) (wait 25) (doze 240))
   (immune rock)
   (on turn (if (chance 30) (do (say "Sap!") (skill sap)) (attack)))
+  (steal dash-scroll 20) (steal noodles 55)
   (on dead (drop question-seed 1) (drop bat-card 5) (drop thunder-scroll 6) (drop dash-scroll 8) (drop onigiri 25) (drop apple 50)))

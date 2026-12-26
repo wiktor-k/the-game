@@ -833,8 +833,9 @@ impl Battle {
         Ok(())
     }
 
-    /// What Scan sees in monster `e`: its HP, its element, what it has,
-    /// and what's said of it, in a window as wide as the screen.
+    /// What Scan sees in monster `e`: its HP, its element, what there still
+    /// is to steal, what it may drop, and what's said of it, in a window as
+    /// wide as the screen.
     pub(super) fn scan_box<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -842,7 +843,7 @@ impl Battle {
     ) -> Result<(), D::Error> {
         let enemy = &self.enemies[e];
         let def = enemy.def;
-        let mut text: heapless::Vec<heapless::String<96>, 6> = heapless::Vec::new();
+        let mut text: heapless::Vec<heapless::String<96>, 7> = heapless::Vec::new();
         let mut line = heapless::String::new();
         let _ = write!(line, "{} HP {}/{}", def.name, enemy.hp, enemy.max_hp);
         let _ = text.push(line);
@@ -854,27 +855,7 @@ impl Battle {
             };
             let _ = text.push(line);
         }
-        // What it has to steal, or else what it drops.
-        let mut has = heapless::String::<96>::new();
-        let drops = def.ops.iter().filter_map(|op| match *op {
-            Op::Drop { item, .. } => Some(item),
-            _ => None,
-        });
-        let items: heapless::Vec<u16, 8> = match enemy.steals.is_empty() {
-            false => enemy.steals.iter().map(|&(item, _)| item).collect(),
-            true => drops.take(8).collect(),
-        };
-        for (n, &item) in items.iter().enumerate() {
-            let _ = write!(
-                has,
-                "{}{}",
-                if n > 0 { ", " } else { "Has: " },
-                ITEMS[usize::from(item)].name
-            );
-        }
-        if !has.is_empty() {
-            let _ = text.push(has);
-        }
+        text.extend(self.loot(e).into_iter().filter(|line| !line.is_empty()));
         let size = d.bounding_box().size;
         let mut area = message_window(size, 4, self.panel_top);
         area.size.width = size.width - 2 * area.top_left.x as u32;
@@ -896,6 +877,29 @@ impl Battle {
             rich::draw(&mut row, line, start - Point::new(offset, 0), CHAR.height)?;
         }
         Ok(())
+    }
+
+    /// What there still is to steal from monster `e`, and what it may drop, a
+    /// line each, empty for nothing.
+    pub(super) fn loot(&self, e: usize) -> [heapless::String<96>; 2] {
+        let enemy = &self.enemies[e];
+        let drops = enemy.def.ops.iter().filter_map(|op| match *op {
+            Op::Drop { item, .. } => Some(item),
+            _ => None,
+        });
+        let steals = enemy.steals.iter().map(|&(item, _)| item);
+        let line = |what: &str, items: heapless::Vec<u16, 8>| {
+            let mut line = heapless::String::new();
+            for (n, &item) in items.iter().enumerate() {
+                let before = if n > 0 { ", " } else { what };
+                let _ = write!(line, "{before}{}", ITEMS[usize::from(item)].name);
+            }
+            line
+        };
+        [
+            line("Steal: ", steals.collect()),
+            line("Drops: ", drops.take(8).collect()),
+        ]
     }
 
     /// Where `skill` is among `member`'s spells, for the cursor.

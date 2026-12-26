@@ -690,8 +690,9 @@ element. The status screen shows what they're most at home in.
 
 Scan, `(scan …)` in `skills.lisp`, cast at a foe opens a window over the
 battle (`Phase::Scan`): its name and HP, its element (immune or
-absorbing), what it has to steal or else may drop, and its `(about …)`
-from `monsters.lisp`; A or B closes it. The Scan Scroll teaches it, sold
+absorbing), what there still is to steal, what it may drop
+(`Battle::loot`), and its `(about …)` from `monsters.lisp`; A or B closes
+it. The Scan Scroll teaches it, sold
 by the Burrow's snake. On the map, Scan at someone runs their `(on cast
 scan …)`, which may `(think …)`: the Kappa, the Mole, Ben, the miner,
 the hen, the frog and the thief do, two of them about what Scan★ shows.
