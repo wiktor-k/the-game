@@ -1277,6 +1277,11 @@ there is to eat and drink: how many ever had it, and where it comes from; and
 what they steal, how many a journey, from whom.
 Grod's only passed through, nothing there counting, as it's unfinished.
 
+`just doubles` weighs the double techniques (`bench/duets.rs`): by parties who
+got to Kagemaru and the Yeti, at one to four of the last plain monster met on
+the way, each one's harm; then, a turn of both counting as two, that in a
+hundred of its two halves done apart, and of the best those two can do.
+
 ```
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture
 ```

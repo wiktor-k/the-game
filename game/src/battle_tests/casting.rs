@@ -625,6 +625,65 @@ fn double_techs_take_both() {
     }
 }
 
+/// Every double of a technique and an element: both pay, and each foe
+/// reached is hurt and has the element's status, no other.
+#[test]
+fn doubles_bring_their_elements() {
+    use crate::battle::Status;
+    use defs::Kind;
+    for (double, def) in assets::SKILLS.iter().enumerate() {
+        let Kind::Double { tech, spell, .. } = def.kind else {
+            continue;
+        };
+        let (Kind::Tech(..), Kind::Spell(element, _)) =
+            (assets::SKILLS[tech].kind, assets::SKILLS[spell].kind)
+        else {
+            continue;
+        };
+        let status = match element {
+            defs::Spell::Fire => Status::Burn,
+            defs::Spell::Ice => Status::Slow,
+            defs::Spell::Thunder => Status::Shock,
+            defs::Spell::Rock => Status::Stun,
+        };
+        let foes = [monster("Slime"); battle::MAX_ENEMIES];
+        let mut game = Game::with_map(Map::new(arena_of(&foes)), Point::new(46, 46));
+        let _ = game.party.push(crate::items::Stats::new(1));
+        for (stats, skill) in game.party.iter_mut().zip([tech, spell]) {
+            (stats.max_mp, stats.mp) = (50, 50);
+            stats.learnt[skill] = 1;
+        }
+        game.update(PRESS_NONE);
+        gather(&mut game);
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_sure_statuses(true);
+        for e in 0..foes.len() {
+            battle.set_enemy_most(e, 9999);
+        }
+        let reached = |e: &usize| battle.would_reach(&game.party, 0, double, *e).count_ones();
+        let at = (0..foes.len()).max_by_key(reached).unwrap();
+        let reached = battle.would_reach(&game.party, 0, double, at);
+        assert!(reached.count_ones() >= 2, "{}", def.name);
+        battle.try_cast(&mut game.party, 0, double, Fighter::Enemy(at));
+        while game.battle.as_ref().unwrap().playing().is_some() {
+            game.update(PRESS_NONE);
+        }
+        let battle = game.battle.as_ref().unwrap();
+        for e in 0..foes.len() {
+            let hit = reached & 1 << e != 0;
+            assert_eq!(battle.enemy_hp(e) < 9999, hit, "{}: {e}", def.name);
+            assert_eq!(
+                battle.status_of(e),
+                hit.then_some(status),
+                "{}: {e}",
+                def.name
+            );
+        }
+        let paid = [tech, spell].map(|s| 50 - assets::SKILLS[s].mp);
+        assert_eq!([game.party[0].mp, game.party[1].mp], paid, "{}", def.name);
+    }
+}
+
 /// A healing double, Leaf Wheel: aimed at the party, both pay, and
 /// after the shuriken's whirl round them everyone standing heals by
 /// its share of the partner's Care.

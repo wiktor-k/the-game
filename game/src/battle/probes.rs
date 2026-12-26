@@ -192,6 +192,19 @@ impl Battle {
         self.cast(party, member, skill, target)
     }
 
+    /// Party member `member` strikes monster `e` there and then.
+    #[cfg(test)]
+    pub fn try_attack(&mut self, party: &Party, member: usize, e: usize) {
+        (self.phase, _) = self.plain_attack(member, e, party);
+    }
+
+    /// Party member `member` lets the blow they hold back land there and
+    /// then.
+    #[cfg(test)]
+    pub fn try_release(&mut self, party: &Party, member: usize) {
+        self.release(Fighter::Party(member), party);
+    }
+
     /// Marks monster `i` as felled by an overkill.
     #[cfg(test)]
     pub fn set_overkilled(&mut self, i: usize) {

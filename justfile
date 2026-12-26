@@ -107,6 +107,11 @@ balance keep="" monsters="Skull,Bear,Cyclops,Kagemaru,Lizard,Yeti" runs="60":
 reach boss="" runs="100":
     BENCH_MONSTER={{boss}} BENCH_RUNS={{runs}} cargo test -q -p game --release reach -- --ignored --nocapture
 
+# Shows what each double does in the time it takes, beside its two halves apart and the best the two could do on turns of their own
+[group('balance')]
+doubles monsters="Kagemaru,Yeti":
+    BENCH_MONSTER={{ quote(monsters) }} cargo test -q -p game --release doubles -- --ignored --nocapture
+
 # Plays campaigns of cards against each opponent, a bot for the party (see game/src/card_bench.rs)
 [group('check')]
 cards runs="20" games="60" who="":

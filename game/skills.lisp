@@ -172,11 +172,19 @@
   (master 4000 (power 150)) "A big shuriken flung round a foe and those near.")
 (tech falling-petals "Falling Petals" (hit 220) (zone spin) (mp 4) (learn 240) (rank 5)
   (master 4000 (rank 3)) "A spinning cut in a swirl of petals.")
-; Doubles: harder than the technique alone, as they cost both their turns.
-(double flame-cut "Flame Cut" (of passing-cut fire) (hit 200) (rank 4) (anim flame-cut)
+; Doubles: `just doubles` says what they do in the time they take, beside the
+; two apart: about as much at two foes, a little more at three or four, less
+; at one, as whoever joins in needn't be ready.
+(double flame-cut "Flame Cut" (of passing-cut fire) (hit 280) (rank 4) (anim flame-cut)
   "Passing Cut through a trail of fire.")
-(double frost-skip "Frost Skip" (of stone-skip ice) (hit 170) (anim frost-skip)
+(double frost-skip "Frost Skip" (of stone-skip ice) (hit 250) (anim frost-skip)
   "Stone Skip with a stone of ice.")
+(double storm-wheel "Storm Wheel" (of pinwheel bolt) (hit 290) (rank 4) (anim storm-wheel)
+  "Lightning goes where the shuriken went.")
+(double landslide "Landslide" (of stone-skip rock) (hit 250) (anim landslide)
+  "One stone skipped, and the hill follows.")
+(double first-snow "First Snow" (of falling-petals ice) (hit 400) (rank 5) (anim first-snow)
+  "Petals that turn to snow.")
 ; Healing: the shuriken round the party instead, everyone healed by 130 in a
 ; hundred of the partner's Care.
 (double leaf-wheel "Leaf Wheel" (of pinwheel heal) (heal 130) (rank 4) (anim leaf-wheel)

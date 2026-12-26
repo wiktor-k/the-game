@@ -16,7 +16,8 @@
         ((a a x a right)
           (if tomorrow:mailbox-musician
             (say "{empty}")
-            (once tomorrow:mailbox-musician
+            (do
+              (tomorrow mailbox-musician)
               (sound door)
               (one-of (give apple) (give cookie) (give onigiri) (give yakitori)))))
         (else (say "{wrong}"))))
@@ -25,7 +26,8 @@
         ((up left left down left)
           (if tomorrow:mailbox-crab
             (say "{empty}")
-            (once tomorrow:mailbox-crab
+            (do
+              (tomorrow mailbox-crab)
               (sound door)
               (one-of (give (worms 3)) (give turnip-seeds) (give carrot-seeds) (give cabbage-seeds)))))
         (else (say "{wrong}"))))
@@ -34,7 +36,8 @@
         ((x down down y left)
           (if tomorrow:mailbox-sailor
             (say "{empty}")
-            (once tomorrow:mailbox-sailor
+            (do
+              (tomorrow mailbox-sailor)
               (sound door)
               (one-of (give smoke-bomb) (give spring-water) (give heal-scroll)))))
         (else (say "{wrong}"))))

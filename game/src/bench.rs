@@ -28,6 +28,7 @@
 //!
 //! The same seed with the same party and game data plays out the same.
 
+mod duets;
 mod gear;
 mod kitchen;
 mod thief;

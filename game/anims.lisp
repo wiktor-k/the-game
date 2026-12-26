@@ -73,6 +73,8 @@
 (effect shuriken "Projectile/BigShuriken.png" 23 (pace 2))
 (effect petal "Particle/LeafPink.png" 12 (pace 3))
 (effect shard "Projectile/IceSpike.png" 18 (pace 2))
+(effect boulder "Projectile/SpriteSheetRock.png" 16 (pace 4))
+(effect snow "Particle/Snow.png" 8 (pace 3))
 ; Trails, sparkles and smoke.
 (effect ember "Particle/Fire.png" 8 (pace 2))
 (effect glint "Particle/Spark.png" 10 (pace 2))
@@ -151,6 +153,12 @@
   (dash fire ember) (wait 10) (back))
 (anim frost-skip (pose cheer partner) (sound ice) (effect ice 2 self) (wait) (pose stand partner)
   (throw shard ice glint))
+(anim storm-wheel (pose cheer partner) (sound thunder) (effect thunder 2 self) (wait) (pose stand partner)
+  (circle shuriken thunder glint))
+(anim landslide (pose cheer partner) (sound rock) (effect rock 2 self) (wait) (pose stand partner)
+  (throw boulder rock) (shake 8))
+(anim first-snow (pose cheer partner) (sound ice) (effect ice 2 self) (wait) (pose stand partner)
+  (step-back) (wait 8) (spin snow ice glint) (back))
 (anim leaf-wheel (sound slash) (round shuriken petal) (sound heal) (effect spark) (wait 1) (hit) (wait))
 
 ; Monsters' own, as claw. A slime's whole body; a bat's from above and
