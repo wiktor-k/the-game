@@ -1157,31 +1157,37 @@ it's `BENCH_PARTY` (`hiro,rin,hana`) as they join, the bag empty.
 `BENCH_TRACE=1` (every choice).
 
 `journeys` plays the way to a boss from the start, by the world check's
-rounds (`world::way_to`): the party as it is by then, those of
-`BENCH_PARTY` who joined, with the gear and
-scrolls chests and people give before it, fights each monster on the way
-once (sleeping under half its HP, or beaten), puts on the best gear and
-fills empty weapon slots with scrolls after each fight, then fights the
-boss rested. Gold is kept: what scripts give before the boss (once each)
-and what fights bring; shops sell what the world check finds on the way.
-Low on HP, the party rests where the game lets it: somewhere to (`heal`,
-a bed) on the map or a warp away, like the frog statue; else home, for a
-night's sleep and the shops. Each lap starts from home. Three players (`BENCH_PLAYER`, all by
-default), each a set of strategies (`Player` in `bench.rs`): simple (the
-weapon with the most attack, the strongest strike, buys gear), casual
-(weapons with slots first, never grinding, buys gear and keeps 3 things
-healing HP) and expert (slotted weapons on the way, the most attack for
-the boss, everything fought twice, the strike and foe that hurt most,
-elements counting, keeps 5 things healing HP and 5 MP). Their blows are on
-time 0, 30 and 70 times in a hundred (`timing=50` to change it). They have the
-cards given, in chests and on the ground by then, a copy for each place;
-casual and expert play for more, before setting out, 3 and 10 games
-against everyone met who plays for keeps, as the card bench's bot does
-(below), and visit the snake from home (`barter`), once they have what getting there
-takes, Fire for the bush: spare cards and full
-rows for Scales, but for a few to call with the Call Scroll, and for
-those a scroll of each kind nobody has. Monsters come in groups as the game makes them: touching one,
-those within `JOIN_DISTANCE` join (the boss's too).
+rounds (`world::way_to`), step by step (`steps`): in each round what's found
+or given where there's nobody to fight, then map after map its monsters, and
+what's behind them; those of `BENCH_PARTY` join as they do in the game. What a
+script has them fight for, the master's sword, they fight for. Monsters come
+in groups as the game makes them: touching one, those within `JOIN_DISTANCE`
+join (the boss's too). After each fight they put on the best gear and fill
+empty weapon slots with scrolls; the boss they meet rested.
+
+Low on HP, the party rests where the game lets it: somewhere to (`heal`, a
+bed) on the map or a warp away, like the frog statue; else home, for a night's
+sleep and the shops, what they sell by then. They're home before each round
+with a fight in it, too. Where they last slept is their save: beaten, they go
+on from there, as they were. Three times by the same monsters (`TRIES`),
+they're stuck, the journey over (`stuck %`, and by whom).
+
+Three players (`BENCH_PLAYER`, all by default), each a set of strategies
+(`Player` in `bench.rs`):
+
+- simple: the weapon with the most attack, the strongest strike, buys gear.
+- casual: weapons with slots first, never fights twice, buys gear and keeps 3
+  things healing HP; blows on time 30 times in a hundred.
+- expert: slotted weapons on the way, the most attack for the boss, everything
+  fought twice, the strike and foe that hurt most, elements counting, keeps 5
+  things healing HP and 5 MP; on time 70 times in a hundred.
+
+They have the cards given, in chests and on the ground, a copy for each place;
+casual and expert play for more, 3 and 10 games against each who plays for
+keeps once they've met, as the card bench's bot does (below), and visit the
+snake from home (`barter`), once they have what getting there takes, Fire for
+the bush: spare cards and full rows for Scales, but for a few to call with the
+Call Scroll, and for those a scroll of each kind nobody has.
 `BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).

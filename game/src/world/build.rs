@@ -286,7 +286,10 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 Op::Clear(f) => {
                     path.clears.insert(f);
                 }
-                Op::Give(item, _) => path.gains.push(Gain::Item(item)),
+                Op::Give(item, n) => {
+                    path.gains
+                        .extend(std::iter::repeat_n(Gain::Item(item), n.into()));
+                }
                 Op::GiveCard(card, _) => path.gains.push(Gain::Card(card)),
                 Op::Cards { who, rules, .. } => {
                     path.gains.push(Gain::Duel(who, rules));

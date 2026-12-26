@@ -2,22 +2,21 @@
 
 use super::*;
 
-/// What's on the way to monster `boss`, for the boss bench's journey.
+/// What's on the way to monster `boss`, for the boss bench's journey. What
+/// comes in a round can be had once the rounds before are over.
 pub(crate) struct Way {
     /// The round it's first fought in.
     pub round: usize,
     /// What's got before from chests and people: not drops, trades or
     /// fishing, which the journey wins for itself.
-    pub items: Vec<u16>,
-    /// Who's in the party by then.
-    pub members: Vec<u16>,
+    pub finds: Vec<Find>,
     /// Who joins in the fight's own script, just before it, as they come
     /// (Hana, hurt, at the ambush): no rest for them first.
     pub late: Vec<u16>,
     /// The monsters met before, in the order they're reached, grouped as
-    /// the game does: touching one, those near it join; no bosses. On which
-    /// map each group is.
-    pub foes: Vec<(usize, Vec<u16>)>,
+    /// the game does: touching one, those near it join; no bosses. In which
+    /// round and on which map each group is.
+    pub foes: Vec<(usize, usize, Vec<u16>)>,
     /// The maps with somewhere to rest by then, on them or a warp away:
     /// the party heals there, not going home.
     pub rest_near: BTreeSet<usize>,
@@ -27,21 +26,105 @@ pub(crate) struct Way {
     pub flags: Vec<u16>,
     pub map: usize,
     pub at: Point,
-    /// What shops sell by then, for gold: each item at its lowest price.
-    pub wares: Vec<(u16, u16)>,
-    /// What's sold for Scales by then, or as the boss is met, the same.
-    pub scale_wares: Vec<(u16, u16)>,
-    /// The skills there's no getting to any of those shops without, as Fire
-    /// for the bush at the snake's burrow.
+    /// What shops sell for gold, and for Scales, each from a round on: an
+    /// item and its price.
+    pub wares: Vec<(usize, u16, u16)>,
+    pub scale_wares: Vec<(usize, u16, u16)>,
+    /// The skills there's no getting to any of the shops for Scales
+    /// without, as Fire for the bush at the snake's burrow.
     pub scales_take: Vec<usize>,
-    /// Gold given by then, each giving once.
-    pub gold: u32,
-    /// The cards had by then, see [`cards_by`].
-    pub cards: Vec<u16>,
-    /// The items and cards that take Scan★ to find, not among those above.
-    pub hidden: (Vec<u16>, Vec<u16>),
     /// The games of cards for keeps met by then.
     pub games: Vec<CardGame>,
+}
+
+/// Something got on the way, once.
+#[derive(Clone, Copy)]
+pub(crate) struct Find {
+    /// From which round on, and on which map.
+    pub round: usize,
+    pub map: usize,
+    /// Whether it takes Scan★ to find.
+    pub hidden: bool,
+    /// Whom the script has them fight for it, the master for his sword.
+    pub beat: Option<u16>,
+    pub what: Found,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum Found {
+    Item(u16),
+    Card(u16),
+    Gold(u32),
+    /// Someone joins.
+    Member(u16),
+}
+
+/// What's got before `round`, each from whoever gives it or the chest it's
+/// in: as many as come at once; of gold, the most one gives.
+fn finds(world: &World, have: &Have, round: usize) -> Vec<Find> {
+    let plain = walk_lacking(world, scan_star());
+    // By where it's from, what, and which of the same; gold by where only.
+    type From = (usize, usize, Option<Found>, usize);
+    let mut found: BTreeMap<From, Find> = BTreeMap::new();
+    let mut add = |npc: usize, nth: usize, find: Find| {
+        let what = Some(find.what).filter(|what| !matches!(what, Found::Gold(_)));
+        let first = found.entry((find.map, npc, what, nth)).or_insert(find);
+        // The soonest and easiest way to it.
+        first.round = first.round.min(find.round);
+        first.hidden &= find.hidden;
+        first.beat = first.beat.and(find.beat);
+        first.what = first.what.max(find.what);
+    };
+    for (r, rule) in world.rules.iter().enumerate() {
+        let Some(&got) = have.ran.get(&r).filter(|&&got| got < round) else {
+            continue;
+        };
+        let path = &rule.path;
+        let sold: BTreeSet<u16> = path.wares().collect();
+        let mut find = Find {
+            round: got,
+            map: rule.map,
+            hidden: !plain.ran.contains_key(&r),
+            beat: None,
+            what: Found::Gold(path.gold),
+        };
+        if path.gold > 0 {
+            add(rule.npc, 0, find);
+        }
+        let mut nth: BTreeMap<Found, usize> = BTreeMap::new();
+        for gain in &path.gains {
+            find.what = match *gain {
+                Gain::Fight(monster) => {
+                    find.beat = Some(monster);
+                    continue;
+                }
+                Gain::Item(i) if !path.takes && !sold.contains(&i) => Found::Item(i),
+                Gain::Card(c) => Found::Card(c),
+                _ => continue,
+            };
+            let n = nth.entry(find.what).or_default();
+            add(rule.npc, *n, find);
+            *n += 1;
+        }
+    }
+    // Cards no one gives are fished. Whoever joins is along for the fights
+    // that come with them.
+    let given: BTreeSet<Found> = found.values().map(|f| f.what).collect();
+    let fished = (have.cards.iter())
+        .map(|(&c, &got)| (Found::Card(c), got))
+        .filter(|(what, _)| !given.contains(what));
+    let joining = (have.members.iter()).map(|(&c, &got)| (Found::Member(c), got.saturating_sub(1)));
+    let home = usize::from(assets::SCRIPT_WARPS[assets::NEW_GAME].map);
+    let others = fished.chain(joining).filter(|&(_, got)| got < round);
+    (found.into_values())
+        .chain(others.map(|(what, round)| Find {
+            round,
+            map: home,
+            hidden: false,
+            beat: None,
+            what,
+        }))
+        .collect()
 }
 
 /// A game of cards met on the way, for the card bench.
@@ -127,16 +210,6 @@ fn games_in(world: &World, have: &Have) -> Vec<CardGame> {
     }
     games.sort_by_key(|g| (g.round, g.who, g.rules.friendly));
     games
-}
-
-/// What's left of `all` without `some` of them, each as often as it's there.
-fn left_after(mut all: Vec<u16>, some: &[u16]) -> Vec<u16> {
-    for x in some {
-        if let Some(at) = all.iter().position(|y| y == x) {
-            all.swap_remove(at);
-        }
-    }
-    all
 }
 
 /// A map only walked through: not finished, so what's on it doesn't count
@@ -252,27 +325,6 @@ fn fights<'w>(world: &'w World, have: &Have) -> impl Iterator<Item = (usize, &'w
 /// The way to `boss`, `met` by that script, with all there is before
 /// `round`.
 fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Way {
-    // For sure from someone or a chest by then, dropped earlier or not.
-    let given = |have: &Have| -> Vec<u16> {
-        let items: BTreeSet<u16> = (world.rules.iter().enumerate())
-            .filter(|(r, rule)| !rule.path.takes && have.ran.get(r).is_some_and(|&got| got < round))
-            .flat_map(|(_, rule)| {
-                let sold: BTreeSet<u16> = rule.path.wares().collect();
-                rule.path.gains.iter().filter_map(move |gain| match gain {
-                    Gain::Item(i) if !sold.contains(i) => Some(*i),
-                    _ => None,
-                })
-            })
-            .collect();
-        items.into_iter().collect()
-    };
-    let plain = walk_lacking(world, scan_star());
-    let last = round.saturating_sub(1);
-    let (items, cards) = (given(&plain), cards_by(world, &plain, last));
-    let hidden = (
-        left_after(given(have), &items),
-        left_after(cards_by(world, have, last), &cards),
-    );
     // Those joining by then, and those the fight's own script has join
     // first, through events it triggers on the map (Hana, at the ambush).
     let events: Vec<&str> = (met.path.gains.iter())
@@ -336,31 +388,22 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
         _ => vec![boss],
     };
     let mut foes = Vec::new();
-    for &(_, m, n) in &standing {
+    for &(got, m, n) in &standing {
         let monster = assets::MAPS[m].npcs[n].monster.unwrap_or_default();
         if !taken.contains(&(m, n)) && !assets::MONSTERS[usize::from(monster)].boss {
-            foes.push((m, group(m, n, &mut taken)));
+            foes.push((got, m, group(m, n, &mut taken)));
         }
     }
-    let before = |r: &usize| have.ran.get(r).is_some_and(|&got| got < round);
-    // The snake's too if it's met as early as the boss, as at the bridge:
-    // the way there is the same.
-    let sold = |round: usize, shops: fn(&Path) -> &Vec<Wares>| {
-        let mut wares: Vec<(u16, u16)> = (world.rules.iter().enumerate())
-            .filter(|(r, _)| have.ran.get(r).is_some_and(|&got| got < round))
-            .flat_map(|(_, rule)| shops(&rule.path).iter().flat_map(|w| w.iter().copied()))
-            .collect();
-        wares.sort_unstable();
-        wares.dedup_by_key(|w| w.0);
-        wares
+    let sold = |shops: fn(&Path) -> &Vec<Wares>| {
+        let mut wares: BTreeSet<(usize, u16, u16)> = BTreeSet::new();
+        for (r, rule) in world.rules.iter().enumerate() {
+            if let Some(&got) = have.ran.get(&r).filter(|&&got| got <= round) {
+                let sold = shops(&rule.path).iter().flat_map(|w| w.iter());
+                wares.extend(sold.map(|&(item, price)| (got, item, price)));
+            }
+        }
+        wares.into_iter().collect()
     };
-    // Of the ways through one person's scripts, the one that gives most.
-    let mut given: BTreeMap<(usize, usize), u32> = BTreeMap::new();
-    for (_, rule) in world.rules.iter().enumerate().filter(|(r, _)| before(r)) {
-        let most = given.entry((rule.map, rule.npc)).or_default();
-        *most = (*most).max(rule.path.gold);
-    }
-    let gold = given.values().sum();
     let rests: BTreeSet<usize> = (world.rules.iter().enumerate())
         .filter(|(r, rule)| rule.path.rests && have.ran.get(r).is_some_and(|&got| got <= round))
         .map(|(_, rule)| rule.map)
@@ -400,21 +443,17 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
         .map(|(_, feet)| feet);
     Way {
         round,
-        items,
-        members,
+        finds: finds(world, have, round),
         late,
         foes,
         boss: boss_group,
         flags,
         map: met.map,
         at: spot.unwrap_or(assets::SCRIPT_WARPS[assets::NEW_GAME].to),
-        wares: sold(round, |p| &p.shops),
-        scale_wares: sold(round + 1, |p| &p.scale_shops),
+        wares: sold(|p| &p.shops),
+        scale_wares: sold(|p| &p.scale_shops),
         scales_take: scales_take(world),
-        gold,
         rest_near,
-        cards,
-        hidden,
         games: (games_in(world, have).into_iter())
             .filter(|g| g.round < round && !g.rules.friendly)
             .collect(),

@@ -36,17 +36,20 @@ use std::{format, println};
 use crate::assets::{self, CARD_COUNT, CARDS, ITEM_COUNT, ITEMS, MONSTERS, ROW_SCALES, SKILLS};
 use crate::battle::{self, Battle, Choice, Fighter};
 use crate::card_bench;
-use crate::cards::{Collection, Skill};
+use crate::cards::{Card, Collection, HAND, Skill};
 use crate::items::{Effect, Party, Slot, Stat, Stats};
 use crate::map::Map;
 use crate::save::Save;
 use crate::skills::Kind;
+use crate::world::{Find, Found, Way};
 use crate::{Buttons, Game};
 
 /// Heals whoever's below this many in a hundred of their HP.
 const HEAL_BELOW: u32 = 40;
 /// Drinks for MP below this many in a hundred of theirs.
 const DRINK_BELOW: u32 = 25;
+/// Losing this often to the same monsters, they give up.
+const TRIES: u32 = 3;
 /// Cards of a kind kept back from the snake, to call from with the Call
 /// Scroll: all but the last.
 const CALLS_KEPT: u8 = 3;
@@ -217,8 +220,14 @@ struct Kit {
     cards: Collection,
     /// The rows of cards the snake has paid for.
     rows: [bool; ROW_SCALES.len()],
-    /// Whether they've been round for what Scan★ shows.
-    searched: bool,
+    /// Up to which round they've been round for what Scan★ shows.
+    searched: usize,
+    /// Whom they've played all their games of cards with.
+    played: Vec<&'static str>,
+    /// Gold spent.
+    spent: u32,
+    /// What makes each card found its own.
+    rng: u32,
 }
 
 impl Kit {
@@ -230,7 +239,10 @@ impl Kit {
             gold: 0,
             cards: Collection::default(),
             rows: [false; ROW_SCALES.len()],
-            searched: false,
+            searched: 0,
+            played: Vec::new(),
+            spent: 0,
+            rng: 1,
         }
     }
 }
@@ -457,8 +469,7 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         bag: game.inventory,
         gold: game.gold,
         cards: game.cards.clone(),
-        rows: kit.rows,
-        searched: kit.searched,
+        ..kit.clone()
     };
     Run {
         seed,
@@ -473,6 +484,23 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
     }
 }
 
+impl Run {
+    /// One that never came.
+    fn never(seed: u32) -> Self {
+        Self {
+            seed,
+            won: Some(false),
+            turns: 0,
+            ticks: 0,
+            hp: 0,
+            mp: 0,
+            foe: 100,
+            used: [0; ITEM_COUNT],
+            called: 0,
+        }
+    }
+}
+
 /// What to fight with: a save's, or the three as they join.
 fn kit() -> Kit {
     if let Ok(path) = std::env::var("BENCH_SAVE") {
@@ -484,8 +512,7 @@ fn kit() -> Kit {
             bag: save.inventory,
             gold: save.gold,
             cards: save.cards,
-            rows: [false; ROW_SCALES.len()],
-            searched: false,
+            ..Kit::of(Party::new())
         };
     }
     Kit::of(wanted().into_iter().map(Stats::new).collect())
@@ -643,7 +670,7 @@ fn bench_one(monster: u16, var: &dyn Fn(&str, u32) -> u32) {
 
 /// A save of `kit` before the boss of `way`: where it's met, the flags set
 /// by then, to load and play the fight.
-fn save_at(way: &crate::world::Way, kit: &Kit) -> Vec<u8> {
+fn save_at(way: &Way, kit: &Kit) -> Vec<u8> {
     let mut game = Game::with_map(Map::new(assets::MAPS[way.map]), way.at);
     (game.party, game.inventory) = (kit.party.clone(), kit.bag);
     (game.gold, game.cards) = (kit.gold, kit.cards.clone());
@@ -723,12 +750,16 @@ fn shop(kit: &mut Kit, wares: &[(u16, u16)], player: Player) {
     }
 }
 
-/// `player`'s games of cards on `way`, all at once: one against each at a
-/// time, as long as there's a hand to play.
-fn play_cards(kit: &mut Kit, way: &crate::world::Way, player: Player, seed: u32) {
+/// `player`'s games of cards with those met by round `now` and not played
+/// yet, all of theirs at once, as long as there's a hand to play.
+fn play_cards(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
     let mut game = card_bench::table(kit.cards.clone(), seed);
-    for _ in 0..player.games {
-        for opponent in &way.games {
+    for opponent in way.games.iter().filter(|g| g.round <= now) {
+        if kit.played.contains(&opponent.who) || game.cards.total() < HAND {
+            continue;
+        }
+        kit.played.push(opponent.who);
+        for _ in 0..player.games {
             card_bench::play(&mut game, opponent, player.plays);
         }
     }
@@ -788,19 +819,35 @@ fn barter(kit: &mut Kit, wares: &[(u16, u16)]) {
     }
 }
 
-/// Once someone's mastered Scan, round for what's hidden, everything there
-/// is by then.
-fn search(kit: &mut Kit, way: &crate::world::Way) {
-    if kit.searched || !has(kit, scan_star()) {
+/// Once someone's mastered Scan, round for what's hidden, all there is by
+/// round `now`.
+fn search(kit: &mut Kit, way: &Way, now: usize) {
+    if !has(kit, scan_star()) {
         return;
     }
-    kit.searched = true;
-    let (items, cards) = &way.hidden;
-    for &i in items {
-        crate::items::add(&mut kit.bag, i.into(), 1);
+    let new = kit.searched..=now;
+    for find in way
+        .finds
+        .iter()
+        .filter(|f| f.hidden && new.contains(&f.round))
+    {
+        take(kit, find);
     }
-    for card in card_bench::collected(cards, &mut 1).all {
-        kit.cards.add(card);
+    kit.searched = now + 1;
+}
+
+/// `find` in the bag, or along.
+fn take(kit: &mut Kit, find: &Find) {
+    match find.what {
+        Found::Item(i) => _ = crate::items::add(&mut kit.bag, i.into(), 1),
+        Found::Card(c) => kit.cards.add(Card::new(c.into(), &mut kit.rng)),
+        Found::Gold(n) => kit.gold += n,
+        Found::Member(c) => {
+            let along = kit.party.iter().any(|s| s.character == c);
+            if !along && wanted().contains(&c) {
+                let _ = kit.party.push(Stats::new(c));
+            }
+        }
     }
 }
 
@@ -890,77 +937,157 @@ fn outfit(Kit { party, bag, .. }: &mut Kit, slots_first: bool) {
 
 /// A journey to a boss, see [`journey`].
 struct Journey {
-    /// The fight with the boss.
+    /// The fight with the boss; lost before it began if they got `stuck`.
     fight: Run,
-    /// What the party came to it with, and the gold spent by then.
+    /// What the party came to it with.
     kit: Kit,
-    spent: u32,
     /// How often it was beaten on the way.
     beaten: u32,
+    /// The monster that beat them [`TRIES`] times, for good.
+    stuck: Option<u16>,
 }
 
-/// One journey to `boss`: the party as it'd be, of those [`wanted`], fighting each monster on
-/// the way once (asleep whenever under half their HP, or beaten), dressed
-/// and slotted after each fight; then, rested, the boss. Before all that,
-/// their games of cards; the snake's paid a visit from home.
-fn journey(way: &crate::world::Way, seed: u32, player: Player) -> Journey {
-    let mut there = wanted();
-    there.retain(|c| way.members.contains(c));
-    let mut kit = Kit::of(there.into_iter().map(Stats::new).collect());
-    kit.gold = way.gold;
-    for &i in &way.items {
-        crate::items::add(&mut kit.bag, i.into(), 1);
+/// A step of a journey.
+enum Step<'w> {
+    /// Home, for a night's sleep and the shops.
+    Home,
+    Find(&'w Find),
+    /// Monsters together, on a map.
+    Fight(usize, &'w [u16]),
+}
+
+/// The steps of a journey, each in its round: home before each round with
+/// a fight in it, then what's found where there's nobody to fight, then map
+/// after map its monsters and what's behind them. Each lap after the first
+/// only the monsters.
+fn steps(way: &Way, laps: usize) -> Vec<(usize, Step<'_>)> {
+    let mut steps = vec![(0, Step::Home)];
+    for round in 0..=way.round {
+        let foes = way.foes.iter().filter(|f| f.0 == round);
+        let mut maps: Vec<usize> = foes.clone().map(|f| f.1).collect();
+        maps.dedup();
+        let finds = || (way.finds.iter()).filter(|f| f.round == round && !f.hidden);
+        let safe = finds().filter(|f| !maps.contains(&f.map));
+        steps.extend(safe.map(|f| (round, Step::Find(f))));
+        if !maps.is_empty() {
+            steps.push((round, Step::Home));
+        }
+        for &map in &maps {
+            let there = foes.clone().filter(|f| f.1 == map);
+            steps.extend(there.map(|f| (round, Step::Fight(map, &f.2[..]))));
+            let behind = finds().filter(|f| f.map == map);
+            steps.extend(behind.map(|f| (round, Step::Find(f))));
+        }
     }
+    for _ in 1..laps {
+        steps.push((way.round, Step::Home));
+        let foes = way.foes.iter();
+        steps.extend(foes.map(|(_, map, foes)| (way.round, Step::Fight(*map, &foes[..]))));
+    }
+    steps
+}
+
+/// A night at home in round `now`: everyone's HP and MP back, and what
+/// `player` does there: cards, shops, the snake, a look round with Scan★.
+fn home(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
+    sleep(&mut kit.party);
+    let had = kit.gold;
+    shop(kit, &by_now(&way.wares, now), player);
+    kit.spent += had - kit.gold;
+    if player.games > 0 {
+        play_cards(kit, way, now, player, seed);
+        if way.scales_take.iter().all(|&s| has(kit, s)) {
+            barter(kit, &by_now(&way.scale_wares, now));
+        }
+        search(kit, way, now);
+    }
+    outfit(kit, player.gear != Gear::Power);
+}
+
+/// What's sold in round `now` of `wares`, each item at its lowest price.
+fn by_now(wares: &[(usize, u16, u16)], now: usize) -> Vec<(u16, u16)> {
+    let mut sold: Vec<(u16, u16)> = (wares.iter())
+        .filter(|&&(round, ..)| round <= now)
+        .map(|&(_, item, price)| (item, price))
+        .collect();
+    sold.sort_unstable();
+    sold.dedup_by_key(|w| w.0);
+    sold
+}
+
+/// One journey to `boss`, the party of those [`wanted`]: from round to
+/// round, taking what's found and fighting each monster once, asleep
+/// whenever under half their HP, dressed and slotted after each fight.
+/// Beaten, it's back to where they last slept, as they were; [`TRIES`]
+/// times by the same, they're stuck. Then, rested, the boss.
+fn journey(way: &Way, seed: u32, player: Player) -> Journey {
+    let mix = |n: usize| seed.wrapping_mul(0x9e37_79b9).wrapping_add(n as u32);
+    let mut kit = Kit::of(Party::new());
+    kit.rng = mix(0) | 1;
+    let leader = Stats::new(0);
+    let _ = kit.party.push(leader);
     let calls = |&i: &usize| crate::skills::taught(i).is_some_and(|s| SKILLS[s].kind == Kind::Call);
     if let (Some(call), Some(scroll)) = (player.call, (0..ITEM_COUNT).find(calls)) {
         kit.bag[scroll] = call.into();
         kit.bag[assets::CARD_CASE] |= u8::from(call);
     }
-    let mut rng = seed.wrapping_mul(0x9e37_79b9) | 1;
-    kit.cards = card_bench::collected(&way.cards, &mut rng);
-    play_cards(&mut kit, way, player, rng);
-    let mut spent = 0;
     let slots_first = player.gear != Gear::Power;
-    // Resting on `map`: where there's somewhere to, on it or a warp away,
-    // there; else home for a night's sleep, by the shops.
-    let mut rest = |map: Option<usize>, kit: &mut Kit| {
-        sleep(&mut kit.party);
-        if !map.is_some_and(|m| way.rest_near.contains(&m)) {
-            let had = kit.gold;
-            shop(kit, &way.wares, player);
-            if player.games > 0 {
-                if way.scales_take.iter().all(|&s| has(kit, s)) {
-                    barter(kit, &way.scale_wares);
-                }
-                search(kit, way);
-                outfit(kit, slots_first);
+    let steps = steps(way, player.laps);
+    // Where they last slept, and how often each step beat them.
+    let mut saved = (0, kit.clone());
+    let mut lost = vec![0; steps.len()];
+    let (mut at, mut beaten) = (0, 0);
+    while let Some((now, step)) = steps.get(at) {
+        match *step {
+            Step::Home => {
+                home(&mut kit, way, *now, player, mix(at) | 1);
+                saved = (at + 1, kit.clone());
             }
-            spent += had - kit.gold;
+            Step::Find(find) => {
+                let had = kit.clone();
+                let seed = mix(at).wrapping_add(beaten * 7919);
+                let won = (find.beat)
+                    .is_none_or(|m| fight(&[m], &mut kit, seed, player, false).won == Some(true));
+                // Lost, they leave it.
+                match won {
+                    true => take(&mut kit, find),
+                    false => kit = had,
+                }
+            }
+            Step::Fight(map, foes) => {
+                let hp = |of: fn(&Stats) -> u16| -> u32 {
+                    kit.party.iter().map(|s| u32::from(of(s))).sum()
+                };
+                if hp(|s| s.hp) * 2 < hp(Stats::most_hp) {
+                    match way.rest_near.contains(&map) {
+                        true => sleep(&mut kit.party),
+                        false => home(&mut kit, way, *now, player, mix(at) | 1),
+                    }
+                    saved = (at, kit.clone());
+                }
+                let seed = mix(at).wrapping_add(beaten * 7919);
+                if fight(foes, &mut kit, seed, player, false).won != Some(true) {
+                    (beaten, lost[at]) = (beaten + 1, lost[at] + 1);
+                    if lost[at] == TRIES {
+                        return Journey {
+                            fight: Run::never(seed),
+                            kit,
+                            beaten,
+                            stuck: Some(foes[0]),
+                        };
+                    }
+                    (at, kit) = saved.clone();
+                    continue;
+                }
+                outfit(&mut kit, slots_first);
+            }
         }
-    };
-    outfit(&mut kit, slots_first);
-    rest(None, &mut kit);
-    let mut beaten = 0;
-    // Each lap from home.
-    let fights = (0..player.laps).flat_map(|_| way.foes.iter());
-    for (k, (map, foes)) in fights.enumerate() {
-        let hp: u32 = kit.party.iter().map(|s| u32::from(s.hp)).sum();
-        let most: u32 = kit.party.iter().map(|s| u32::from(s.most_hp())).sum();
-        if k > 0 && k % way.foes.len() == 0 {
-            rest(None, &mut kit);
-        } else if hp * 2 < most {
-            rest(Some(*map), &mut kit);
-        }
-        let seed = seed.wrapping_mul(0x9e37_79b9).wrapping_add(k as u32);
-        let ran = fight(foes, &mut kit, seed, player, false);
-        // Beaten, from the last save: home, say.
-        if ran.won != Some(true) {
-            beaten += 1;
-            rest(None, &mut kit);
-        }
-        outfit(&mut kit, slots_first);
+        at += 1;
     }
-    rest(Some(way.map), &mut kit);
+    match way.rest_near.contains(&way.map) {
+        true => sleep(&mut kit.party),
+        false => home(&mut kit, way, way.round, player, mix(at) | 1),
+    }
     // For the boss, the most attack, if that's how they play.
     if player.gear == Gear::SlotsThenPower {
         outfit(&mut kit, false);
@@ -972,13 +1099,13 @@ fn journey(way: &crate::world::Way, seed: u32, player: Player) -> Journey {
     Journey {
         fight: fight(&way.boss, &mut kit.clone(), seed, player, true),
         kit,
-        spent,
         beaten,
+        stuck: None,
     }
 }
 
 /// `BENCH_RUNS` journeys by `player`, or `runs` of them, each its own seed.
-fn many(way: &crate::world::Way, player: Player, runs: u32) -> Vec<Journey> {
+fn many(way: &Way, player: Player, runs: u32) -> Vec<Journey> {
     let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse().ok());
     let first = number("BENCH_SEED").unwrap_or(1u32);
     let runs = number("BENCH_RUNS").unwrap_or(runs);
@@ -1001,7 +1128,7 @@ fn journeys() {
         let boss = boss.unwrap_or_else(|| panic!("no monster {name}")) as u16;
         let way = crate::world::way_to(boss).unwrap_or_else(|| panic!("{name} is never fought"));
         let mut met: Vec<(&str, usize)> = Vec::new();
-        for &m in way.foes.iter().flat_map(|(_, g)| g) {
+        for &m in way.foes.iter().flat_map(|(_, _, g)| g) {
             let name = MONSTERS[usize::from(m)].name;
             match met.iter_mut().find(|(n, _)| *n == name) {
                 Some((_, n)) => *n += 1,
@@ -1009,11 +1136,14 @@ fn journeys() {
             }
         }
         let met: Vec<String> = met.iter().map(|(n, k)| format!("{n} ×{k}")).collect();
-        let items: Vec<&str> = way
-            .items
-            .iter()
-            .map(|&i| assets::ITEM_IDS[usize::from(i)])
+        let mut items: Vec<&str> = (way.finds.iter())
+            .filter_map(|find| match find.what {
+                Found::Item(i) if !find.hidden => Some(assets::ITEM_IDS[usize::from(i)]),
+                _ => None,
+            })
             .collect();
+        items.sort_unstable();
+        items.dedup();
         let with: Vec<&str> = way.boss[1..]
             .iter()
             .map(|&m| MONSTERS[usize::from(m)].name)
@@ -1027,7 +1157,7 @@ fn journeys() {
             },
             way.round,
             way.foes.len(),
-            way.foes.iter().map(|(_, g)| g.len()).sum::<usize>(),
+            way.foes.iter().map(|(_, _, g)| g.len()).sum::<usize>(),
             met.join(", "),
             items.join(", ")
         );
@@ -1066,6 +1196,19 @@ fn journeys() {
                 median(results.iter().map(|j| j.kit.gold).collect()),
                 median((results.iter().map(|j| j.kit.cards.total() as u32)).collect())
             );
+            let mut stuck: Vec<(usize, &str)> = Vec::new();
+            for m in results.iter().filter_map(|j| j.stuck) {
+                let name = MONSTERS[usize::from(m)].name;
+                match stuck.iter_mut().find(|(_, n)| *n == name) {
+                    Some((n, _)) => *n += 1,
+                    None => stuck.push((1, name)),
+                }
+            }
+            stuck.sort_unstable_by_key(|s| std::cmp::Reverse(s.0));
+            if !stuck.is_empty() {
+                let by: Vec<String> = stuck.iter().map(|(n, by)| format!("{by} ×{n}")).collect();
+                let _ = writeln!(out, "stuck at: {}", by.join(", "));
+            }
             let timed_out = results.iter().filter(|j| j.fight.won.is_none()).count();
             let _ = writeln!(
                 out,
@@ -1075,15 +1218,12 @@ fn journeys() {
                 median(results.iter().map(|j| j.fight.foe).collect()),
                 median(results.iter().map(|j| j.fight.called).collect())
             );
-            // How each came, and what they'd learnt.
-            for (m, stats) in results[0].kit.party.iter().enumerate() {
+            // How each who came did, and what they'd learnt.
+            let came: Vec<&Journey> = results.iter().filter(|j| j.stuck.is_none()).collect();
+            let party = came.first().map_or(&[][..], |j| &j.kit.party[..]);
+            for (m, stats) in party.iter().enumerate() {
                 let of = |f: fn(&Stats) -> u16| {
-                    median(
-                        results
-                            .iter()
-                            .map(|j| u32::from(f(&j.kit.party[m])))
-                            .collect(),
-                    )
+                    median(came.iter().map(|j| u32::from(f(&j.kit.party[m]))).collect())
                 };
                 let _ = writeln!(
                     out,
@@ -1096,16 +1236,12 @@ fn journeys() {
                 );
                 let mut learnt: Vec<String> = Vec::new();
                 for skill in 0..SKILLS.len() {
-                    let k = results
+                    let k = came
                         .iter()
                         .filter(|j| j.kit.party[m].learnt[skill] > 0)
                         .count();
                     if k > 0 {
-                        learnt.push(format!(
-                            "{} {}%",
-                            SKILLS[skill].name,
-                            k * 100 / results.len()
-                        ));
+                        learnt.push(format!("{} {}%", SKILLS[skill].name, k * 100 / came.len()));
                     }
                 }
                 if !learnt.is_empty() {
@@ -1122,7 +1258,7 @@ fn journeys() {
 type Measure = (&'static str, fn(&[Journey]) -> u32);
 
 /// What [`balance`] shows.
-const MEASURES: [Measure; 9] = [
+const MEASURES: [Measure; 10] = [
     ("won %", |all| {
         let won = all.iter().filter(|j| j.fight.won == Some(true)).count();
         (won * 100 / all.len().max(1)) as u32
@@ -1130,13 +1266,17 @@ const MEASURES: [Measure; 9] = [
     ("turns", |all| middle(all, |j| j.fight.turns)),
     ("HP left %", |all| middle(all, |j| j.fight.hp)),
     ("beaten before", |all| middle(all, |j| j.beaten)),
+    ("stuck %", |all| {
+        let stuck = all.iter().filter(|j| j.stuck.is_some()).count();
+        (stuck * 100 / all.len().max(1)) as u32
+    }),
     ("spells known", |all| {
         middle(all, |j| {
             let learnt = |s: &Stats| s.learnt.iter().filter(|&&n| n > 0).count() as u32;
             j.kit.party.iter().map(learnt).sum()
         })
     }),
-    ("gold spent", |all| middle(all, |j| j.spent)),
+    ("gold spent", |all| middle(all, |j| j.kit.spent)),
     ("gold left", |all| middle(all, |j| j.kit.gold)),
     ("cards", |all| middle(all, |j| j.kit.cards.total() as u32)),
     ("called", |all| middle(all, |j| j.fight.called)),
@@ -1248,4 +1388,57 @@ fn spare_cards_buy_scrolls() {
         assert_eq!(kit.bag[scroll], 1);
         assert_eq!(kit.bag[assets::SCALE], worth - 1);
     }
+}
+
+/// A journey takes what it finds as it goes, what's behind a monster only
+/// once it's beaten; beaten itself, it's back where it slept, and gives up
+/// after a few times.
+#[test]
+fn a_journey_goes_step_by_step() {
+    let strongest = (0..MONSTERS.len()).max_by_key(|&m| (MONSTERS[m].attack, MONSTERS[m].hp));
+    let weakest = (0..MONSTERS.len())
+        .filter(|&m| MONSTERS[m].attack > 0)
+        .min_by_key(|&m| MONSTERS[m].hp * MONSTERS[m].attack);
+    let (safe, wild) = (0, 1);
+    let find = |round, map, what| Find {
+        round,
+        map,
+        hidden: false,
+        beat: None,
+        what,
+    };
+    let way = |foe: usize| Way {
+        round: 2,
+        finds: vec![
+            find(1, wild, Found::Gold(7)),
+            find(1, safe, Found::Gold(20)),
+            find(0, safe, Found::Gold(100)),
+        ],
+        late: Vec::new(),
+        foes: vec![(1, wild, vec![foe as u16])],
+        rest_near: Default::default(),
+        boss: vec![weakest.unwrap() as u16],
+        flags: Vec::new(),
+        map: wild,
+        at: crate::Point::zero(),
+        wares: Vec::new(),
+        scale_wares: Vec::new(),
+        scales_take: Vec::new(),
+        games: Vec::new(),
+    };
+    let easy = way(weakest.unwrap());
+    let gold = |step: &Step| match step {
+        Step::Home => "home".into(),
+        Step::Fight(..) => "fight".into(),
+        Step::Find(find) => format!("{:?}", find.what),
+    };
+    let steps: Vec<String> = steps(&easy, 1).iter().map(|(_, s)| gold(s)).collect();
+    let expected = ["home", "Gold(100)", "Gold(20)", "home", "fight", "Gold(7)"];
+    assert_eq!(steps, expected);
+    let through = journey(&easy, 1, Player::ALL[0]);
+    assert!(through.stuck.is_none() && through.kit.gold >= 127);
+    let hard = journey(&way(strongest.unwrap()), 1, Player::ALL[0]);
+    assert_eq!((hard.beaten, hard.fight.won), (TRIES, Some(false)));
+    assert_eq!(hard.stuck, Some(strongest.unwrap() as u16));
+    assert!(hard.kit.gold < 127, "found what it was kept from");
 }
