@@ -1,8 +1,6 @@
 //! What tests look at, and set, in a battle.
 
 #[cfg(test)]
-use core::ops::Range;
-
 use super::*;
 
 impl Battle {
@@ -456,16 +454,14 @@ impl Battle {
             .collect()
     }
 
-    /// From where to where those numbers are, from the middle of whoever
-    /// they're over, the oldest first.
+    /// Where on `screen` those numbers are drawn, the oldest first.
     #[cfg(test)]
-    pub fn popup_spans(&self) -> Vec<Range<i32>> {
-        let span = |p: &Popup| {
-            let width = p.text().len() as i32 * CHAR.width as i32;
-            let start = if p.right > 0 { p.right } else { -width / 2 };
-            start..start + width
+    pub fn popup_areas(&self, screen: Rectangle) -> Vec<Rectangle> {
+        let area = |(i, p): (usize, &Popup)| {
+            let size = Size::new(p.span().len() as u32, CHAR.height);
+            Rectangle::new(self.popup_at(i, screen), size)
         };
-        self.popups.iter().map(span).collect()
+        self.popups.iter().enumerate().map(area).collect()
     }
 
     /// How far up those numbers are, the oldest first.

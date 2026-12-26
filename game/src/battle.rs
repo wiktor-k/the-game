@@ -24,7 +24,7 @@ use spoils::overkill_bonus;
 #[cfg(test)]
 pub(crate) use spoils::steal_practice;
 
-use core::fmt::Write;
+use core::{fmt::Write, ops::Range};
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
@@ -453,6 +453,18 @@ impl Popup {
         i32::from((POPUP_TICKS - self.ticks) / 3) + self.up
     }
 
+    /// From where to where it is, from the middle of whoever it's over.
+    fn span(&self) -> Range<i32> {
+        let mp = matches!(self.kind, Number::Mp | Number::MpLost);
+        let digits = self.text().len() as i32 * CHAR.width as i32;
+        let width = digits + if mp { SMALL_MP_WIDTH } else { 0 };
+        let start = match self.right {
+            0 => -width / 2,
+            right => right + 1,
+        };
+        start..start + width
+    }
+
     fn text(&self) -> heapless::String<6> {
         let mut text = heapless::String::new();
         let _ = match self.kind {
@@ -496,6 +508,15 @@ impl Number {
     /// Whether it's beside another, about the same blow.
     fn beside(self) -> bool {
         matches!(self, Number::Timed | Number::Parried)
+    }
+
+    /// The small word over it: what it says, how wide, its colour.
+    fn word(self) -> Option<(&'static [&'static str; 5], i32, Rgb565)> {
+        match self {
+            Number::Overkill => Some((&SMALL_OVERKILL, OVERKILL_WIDTH, OVERKILL_COLOR)),
+            Number::Sneak => Some((&SMALL_SNEAK, SNEAK_WIDTH, SNEAK_COLOR)),
+            _ => None,
+        }
     }
 
     fn color(self) -> Rgb565 {
@@ -1517,6 +1538,8 @@ const SMALL_OVERKILL: [&str; 5] = [
     "###..#..###.#.#.#.#.###.###.###",
 ];
 const OVERKILL_WIDTH: i32 = 31;
+/// Room for it, or [`SMALL_SNEAK`], over a number.
+const WORD_HEIGHT: i32 = 7;
 const OVERKILL_COLOR: Rgb565 = Rgb565::new(31, 40, 4);
 
 /// A small "SNEAK", over a first strike's damage, [`SNEAK_WIDTH`] wide.

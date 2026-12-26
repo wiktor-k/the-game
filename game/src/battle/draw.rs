@@ -80,6 +80,13 @@ pub(super) fn edge(size: Size, height: u32, top: bool) -> i32 {
     }
 }
 
+/// Where something `long` that starts at `at` starts on the screen, `edges`
+/// of it, a pixel in from them, its shadow a pixel more.
+fn within(at: i32, long: i32, edges: Range<i32>) -> i32 {
+    let first = edges.start + 1;
+    at.clamp(first, (edges.end - long - 2).max(first))
+}
+
 /// Small letters, 5 high, `#` for a pixel, with their top left at `at`, in
 /// `color` with a shadow.
 pub(super) fn small<D: DrawTarget<Color = Rgb565>>(
@@ -448,36 +455,14 @@ impl Battle {
             let since = POPUP_TICKS - popup.ticks;
             FX_STAR.draw_paced(d, popup.at + Point::new(8, 6), since, STAR_PACE)?;
         }
-        for popup in &self.popups {
+        for (i, popup) in self.popups.iter().enumerate() {
             let text = popup.text();
-            let rise = popup.rise();
             let digits = (text.len() as u32 * CHAR.width) as i32;
             let mp = matches!(popup.kind, Number::Mp | Number::MpLost);
-            // Room for "OVERKILL" or "SNEAK" over it.
-            let word = match popup.kind {
-                Number::Overkill => Some((&SMALL_OVERKILL, OVERKILL_WIDTH, OVERKILL_COLOR)),
-                Number::Sneak => Some((&SMALL_SNEAK, SNEAK_WIDTH, SNEAK_COLOR)),
-                _ => None,
-            };
-            let over = if word.is_some() { 7 } else { 0 };
-            let width = digits + if mp { SMALL_MP_WIDTH } else { 0 };
-            let right = match popup.right {
-                0 => -width / 2,
-                right => right + 1,
-            };
-            let at = popup.at + Point::new(8 + right, -8 - rise);
-            // A pixel in from the edges, the shadow a pixel more.
-            let (min, max) = (screen.top_left, screen.bottom_right().unwrap_or_default());
-            let at = Point::new(
-                at.x.clamp(min.x + 1, (max.x - width - 1).max(min.x + 1)),
-                at.y.clamp(
-                    min.y + 1 + over,
-                    (max.y - CHAR.height as i32 - 1).max(min.y + 1),
-                ),
-            );
+            let at = self.popup_at(i, screen);
             if popup.kind == Number::Card {
                 let card = cards::Placed::of(usize::from(popup.value), cards::Side::You);
-                cards::draw_face(d, card, popup.at + Point::new(2, -14 - rise), 12)?;
+                cards::draw_face(d, card, popup.at + Point::new(2, -14 - popup.rise()), 12)?;
                 continue;
             }
             ui::text(d, &text, at + Point::new(1, 1), Rgb565::BLACK)?;
@@ -486,13 +471,38 @@ impl Battle {
                 small(d, at + Point::new(digits + 1, 4), &SMALL_MP, WHITE)?;
             }
             // Over the number, as far in from the edges.
-            if let Some((letters, width, color)) = word {
-                let x = at.x + digits / 2 - width / 2;
-                let x = x.clamp(min.x + 1, (max.x - width - 1).max(min.x + 1));
-                small(d, Point::new(x, at.y - over), letters, color)?;
+            if let Some((letters, width, color)) = popup.kind.word() {
+                let x = within(at.x + digits / 2 - width / 2, width, screen.columns());
+                small(d, Point::new(x, at.y - WORD_HEIGHT), letters, color)?;
             }
         }
         Ok(())
+    }
+
+    /// The numbers about the same blow as popup `i`: the one the others are
+    /// beside, and they.
+    fn popup_row(&self, i: usize) -> impl Iterator<Item = &Popup> {
+        let at = self.popups[i].at;
+        let first = |p: &Popup| p.at == at && !p.kind.beside();
+        let (before, after) = self.popups.split_at(i + 1);
+        let start = before.iter().rposition(first).unwrap_or(0);
+        let end = i + 1 + after.iter().position(first).unwrap_or(after.len());
+        self.popups[start..end].iter().filter(move |p| p.at == at)
+    }
+
+    /// Where on `screen` popup `i` is drawn, its top left. Those about the
+    /// same blow are kept on it together, or at an edge they'd be drawn over
+    /// one another.
+    pub(super) fn popup_at(&self, i: usize, screen: Rectangle) -> Point {
+        let (popup, row) = (&self.popups[i], || self.popup_row(i));
+        let start = row().map(|p| p.span().start).min().unwrap_or(0);
+        let end = row().map(|p| p.span().end).max().unwrap_or(0);
+        let word = row().any(|p| p.kind.word().is_some());
+        let over = if word { WORD_HEIGHT } else { 0 };
+        let middle = popup.at + Point::new(8, -8 - popup.rise());
+        let x = within(middle.x + start, end - start, screen.columns());
+        let y = within(middle.y - over, CHAR.height as i32 + over, screen.rows());
+        Point::new(x + popup.span().start - start, y + over)
     }
 
     /// Windows: turn order, commands and messages.

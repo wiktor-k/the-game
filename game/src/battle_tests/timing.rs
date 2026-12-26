@@ -202,7 +202,7 @@ fn a_blow_parried_takes_less() {
 }
 
 /// Parried and on time at once, a monster's blow is less, then a quarter of
-/// that more: a number each, side by side.
+/// that more: a number each, side by side, at the edges of the screen too.
 #[test]
 fn parrying_a_blow_on_time() {
     let mut game = sparring();
@@ -228,15 +228,25 @@ fn parrying_a_blow_on_time() {
         }
     }
     let battle = game.battle.as_ref().unwrap();
-    let (texts, spans) = (battle.popup_texts(), battle.popup_spans());
+    let texts = battle.popup_texts();
     assert!(
         texts[1].starts_with('-') && texts[2].starts_with('+'),
         "{texts:?}"
     );
-    assert!(
-        spans.windows(2).all(|s| s[0].end <= s[1].start),
-        "{spans:?}"
-    );
+    // The screen anywhere they'd still be on, from one edge to the other.
+    let (at, size) = (game.player.px(), Size::new_equal(240));
+    for off in 0..size.width as i32 {
+        let screen = Rectangle::new(at - Point::new_equal(off), size);
+        let areas = battle.popup_areas(screen);
+        for area in &areas {
+            assert_eq!(area.intersection(&screen), *area, "{off}: off the screen");
+        }
+        for pair in areas.windows(2) {
+            let [one, next] = [pair[0], pair[1]].map(|a| (a.columns(), a.rows().start));
+            assert!(one.0.end <= next.0.start, "{off}: {areas:?}");
+            assert!((one.1 - next.1).abs() <= 1, "{off}: {areas:?}");
+        }
+    }
 }
 
 /// How many hits animation `anim` has, if they're more than one, and a try
