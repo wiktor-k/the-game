@@ -29,8 +29,14 @@ pub(crate) struct Way {
     pub at: Point,
     /// What shops sell by then, for gold: each item at its lowest price.
     pub wares: Vec<(u16, u16)>,
+    /// What's sold for Scales by then, or as the boss is met, the same.
+    pub scale_wares: Vec<(u16, u16)>,
     /// Gold given by then, each giving once.
     pub gold: u32,
+    /// The cards had by then, see [`cards_by`].
+    pub cards: Vec<u16>,
+    /// The games of cards for keeps met by then.
+    pub games: Vec<CardGame>,
 }
 
 /// A game of cards met on the way, for the card bench.
@@ -42,9 +48,31 @@ pub(crate) struct CardGame {
     pub rules: crate::duel::Rules,
     /// The round it's first played in.
     pub round: usize,
-    /// The cards the party has by then, one of each kind: given, found in
-    /// chests or fished, not won from monsters by chance.
+    /// The cards the party has by then, see [`cards_by`].
     pub cards: Vec<u16>,
+}
+
+/// The cards the party has by `round`: given, found in chests, glinting
+/// on the ground or fished, not won from monsters by chance; as many of a
+/// kind as there are people and places giving one.
+fn cards_by(world: &World, have: &Have, round: usize) -> Vec<u16> {
+    let mut giving: BTreeMap<u16, BTreeSet<(usize, usize)>> = BTreeMap::new();
+    for (r, rule) in world.rules.iter().enumerate() {
+        if have.ran.get(&r).is_some_and(|&got| got <= round) {
+            for gain in &rule.path.gains {
+                if let Gain::Card(card) = *gain {
+                    giving.entry(card).or_default().insert((rule.map, rule.npc));
+                }
+            }
+        }
+    }
+    (have.cards.iter())
+        .filter(|&(_, &got)| got <= round)
+        .flat_map(|(&card, _)| {
+            let places = giving.get(&card).map_or(1, |g| g.len());
+            std::iter::repeat_n(card, places)
+        })
+        .collect()
 }
 
 /// Every game of cards in the scripts, by its rules, as first met, in
@@ -52,6 +80,11 @@ pub(crate) struct CardGame {
 pub(crate) fn card_games() -> Vec<CardGame> {
     let world = build();
     let have = walk(&world);
+    games_in(&world, &have)
+}
+
+/// The same, of the `world` walked.
+fn games_in(world: &World, have: &Have) -> Vec<CardGame> {
     let mut games: Vec<CardGame> = Vec::new();
     for (r, rule) in world.rules.iter().enumerate() {
         let Some(&round) = have.ran.get(&r) else {
@@ -85,8 +118,7 @@ pub(crate) fn card_games() -> Vec<CardGame> {
         }
     }
     for game in &mut games {
-        let had = have.cards.iter().filter(|&(_, &got)| got <= game.round);
-        game.cards = had.map(|(&c, _)| c).collect();
+        game.cards = cards_by(world, have, game.round);
     }
     games.sort_by_key(|g| (g.round, g.who, g.rules.friendly));
     games
@@ -175,12 +207,17 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         }
     }
     let before = |r: &usize| have.ran.get(r).is_some_and(|&got| got < round);
-    let mut wares: Vec<(u16, u16)> = (world.rules.iter().enumerate())
-        .filter(|(r, _)| before(r))
-        .flat_map(|(_, rule)| rule.path.shops.iter().flat_map(|w| w.iter().copied()))
-        .collect();
-    wares.sort_unstable();
-    wares.dedup_by_key(|w| w.0);
+    // The snake's too if it's met as early as the boss, as at the bridge:
+    // the way there is the same.
+    let sold = |round: usize, shops: fn(&Path) -> &Vec<Wares>| {
+        let mut wares: Vec<(u16, u16)> = (world.rules.iter().enumerate())
+            .filter(|(r, _)| have.ran.get(r).is_some_and(|&got| got < round))
+            .flat_map(|(_, rule)| shops(&rule.path).iter().flat_map(|w| w.iter().copied()))
+            .collect();
+        wares.sort_unstable();
+        wares.dedup_by_key(|w| w.0);
+        wares
+    };
     // Of the ways through one person's scripts, the one that gives most.
     let mut given: BTreeMap<(usize, usize), u32> = BTreeMap::new();
     for (_, rule) in world.rules.iter().enumerate().filter(|(r, _)| before(r)) {
@@ -235,8 +272,13 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         flags,
         map: met.map,
         at: spot.unwrap_or(assets::SCRIPT_WARPS[assets::NEW_GAME].to),
-        wares,
+        wares: sold(round, |p| &p.shops),
+        scale_wares: sold(round + 1, |p| &p.scale_shops),
         gold,
         rest_near,
+        cards: cards_by(&world, &have, round.saturating_sub(1)),
+        games: (games_in(&world, &have).into_iter())
+            .filter(|g| g.round < round && !g.rules.friendly)
+            .collect(),
     })
 }

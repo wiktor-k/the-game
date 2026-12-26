@@ -329,6 +329,15 @@ pub fn cards(ctx: &mut Context) -> String {
         "/// Cards in a row.\npub const CARD_ROW: usize = {row};"
     )
     .unwrap();
+    // Scripts have it written out, see `script::each_row`; the bench asks.
+    let scales: Vec<u8> = ctx.cards.chunks(row).map(|r| r[0].scales).collect();
+    writeln!(
+        code,
+        "/// What the snake gives for all of each row, in Scales.\n#[cfg(test)]\n\
+         pub const ROW_SCALES: [u8; {}] = {scales:?};",
+        scales.len()
+    )
+    .unwrap();
     let ids: Vec<&str> = ctx.cards.iter().map(|c| c.id.as_str()).collect();
     writeln!(code, "pub static CARD_IDS: [&str; CARD_COUNT] = {ids:?};").unwrap();
     writeln!(

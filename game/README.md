@@ -1158,7 +1158,13 @@ weapon with the most attack, the strongest strike, buys gear), casual
 (weapons with slots first, never grinding, buys gear and keeps 3 things
 healing HP) and expert (slotted weapons on the way, the most attack for
 the boss, everything fought twice, the strike and foe that hurt most,
-elements counting, keeps 5 things healing HP and 5 MP). Monsters come in groups as the game makes them: touching one,
+elements counting, keeps 5 things healing HP and 5 MP). They have the
+cards given, in chests and on the ground by then, a copy for each place;
+casual and expert play for more, before setting out, 3 and 10 games
+against everyone met who plays for keeps, as the card bench's bot does
+(below), and visit the snake from home (`barter`): spare cards and full
+rows for Scales, but for a few to call with the Call Scroll, and for
+those a scroll of each kind nobody has. Monsters come in groups as the game makes them: touching one,
 those within `JOIN_DISTANCE` join (the boss's too).
 `BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
@@ -1167,7 +1173,8 @@ play the fight (`{player}` in the path is the player's).
 each player (`Player::tweaked`), to see what one's worth. The cards
 monsters drop are kept, and with the Call Scroll spent on the boss; as it
 comes after every fight there is, `call=1` gives it and the Cards from the
-start.
+start (it's Hana's alone, so there's no calling before she joins).
+`games=5` changes how many games of cards they play against each.
 
 ```
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture
@@ -1176,8 +1183,8 @@ BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --no
 `just balance` shows what a change to the data does to the whole way: for
 a monster of each stretch (Skull, Bear, Cyclops, Kagemaru, Lizard, Yeti)
 and each player, how many of a hundred win, in how many turns, with what
-HP left, how often they were beaten before, and the spells and gold they
-have. The first time it's kept (`target/balance.txt`); after a change to
+HP left, how often they were beaten before, the spells, gold and cards
+they have, and how many they call. The first time it's kept (`target/balance.txt`); after a change to
 the data what's different is shown as `was > is`, the rest as it was, the
 same seeds playing the same. `just balance keep` compares with now from
 then on.
@@ -1187,8 +1194,8 @@ then on.
 `src/card_bench.rs` (an ignored test, `just cards [runs] [games] [who]`)
 plays campaigns of cards against each opponent the world check meets
 (`world::card_games`): from the round they're first played, with the
-cards the party has by then (given, in chests, fished; not monsters',
-won by chance), one of each, game after game as a player would: wins
+cards the party has by then (given, in chests, on the ground, fished; not
+monsters', won by chance), a copy for each place, game after game as a player would: wins
 growing the opponent's window, bonus and skill, cards changing hands
 both ways, the party's levelling with play, the strongest five picked
 each time. A bot plays for the party as an opponent at skill 1 (casual)

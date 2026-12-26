@@ -299,8 +299,9 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                 Op::Fight { monster, .. } => path.gains.push(Gain::Fight(monster)),
                 Op::Trigger(e) => path.gains.push(Gain::Event(e)),
                 Op::Shop(wares) | Op::ScaleShop(wares) => {
-                    if matches!(ops[pc], Op::Shop(_)) {
-                        path.shops.push(wares);
+                    match ops[pc] {
+                        Op::Shop(_) => path.shops.push(wares),
+                        _ => path.scale_shops.push(wares),
                     }
                     path.gains.extend(wares.iter().map(|&(i, _)| Gain::Item(i)));
                     path.takes = true;

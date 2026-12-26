@@ -79,6 +79,9 @@ enum Gain {
     Duel(&'static str, crate::duel::Rules),
 }
 
+/// What a shop sells, each item at its price.
+type Wares = &'static [(u16, u16)];
+
 /// One way through a script section.
 #[derive(Clone, Debug, Default)]
 struct Path {
@@ -92,8 +95,9 @@ struct Path {
     sets: BTreeSet<u16>,
     clears: BTreeSet<u16>,
     hides: bool,
-    /// The shops it opens: wares and prices.
-    shops: Vec<&'static [(u16, u16)]>,
+    /// The shops it opens: wares and prices; and those for Scales.
+    shops: Vec<Wares>,
+    scale_shops: Vec<Wares>,
     /// Who of the party speaks, or turns; and who leaves it.
     speaks: BTreeSet<u16>,
     leaves: BTreeSet<u16>,

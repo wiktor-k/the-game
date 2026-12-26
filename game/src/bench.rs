@@ -21,7 +21,7 @@
 //! - `BENCH_TWEAK=laps=2,mp=2,without=spring-water`: a strategy changed
 //!   for each player, see [`Player::tweaked`]. `call=1`: the Call Scroll
 //!   and the Cards from the start, not only once they're given; `call=0`:
-//!   never the scroll.
+//!   never the scroll. `games=10`: games of cards with everyone who plays.
 //! - `BENCH_SAVE_OUT=~/.starcube/save3.bin`: the first journey's party at
 //!   the boss, as a save to load and play the fight.
 //!
@@ -32,9 +32,10 @@ use std::string::String;
 use std::vec::Vec;
 use std::{format, println};
 
-use crate::assets::{self, CARD_COUNT, ITEM_COUNT, ITEMS, MONSTERS, SKILLS};
+use crate::assets::{self, CARD_COUNT, CARDS, ITEM_COUNT, ITEMS, MONSTERS, ROW_SCALES, SKILLS};
 use crate::battle::{self, Battle, Choice, Fighter};
-use crate::cards::Collection;
+use crate::card_bench;
+use crate::cards::{Collection, Skill};
 use crate::items::{Effect, Party, Slot, Stat, Stats};
 use crate::map::Map;
 use crate::save::Save;
@@ -45,6 +46,9 @@ use crate::{Buttons, Game};
 const HEAL_BELOW: u32 = 40;
 /// Drinks for MP below this many in a hundred of theirs.
 const DRINK_BELOW: u32 = 25;
+/// Cards of a kind kept back from the snake, to call from with the Call
+/// Scroll: all but the last.
+const CALLS_KEPT: u8 = 3;
 /// A battle longer than this (ticks) is called off.
 const MAX_TICKS: u32 = 60 * 60 * 20;
 
@@ -86,6 +90,10 @@ struct Player {
     /// Whether they have the Call Scroll from the start, or never; else
     /// once it's given.
     call: Option<bool>,
+    /// How many games of cards they play against each opponent met on the
+    /// way, and how well, as an opponent of that skill.
+    games: usize,
+    plays: Skill,
 }
 
 impl Player {
@@ -97,6 +105,8 @@ impl Player {
             weaknesses: false,
             buying: Buying::Gear,
             call: None,
+            games: 0,
+            plays: 1,
         },
         Player {
             name: "casual",
@@ -105,6 +115,8 @@ impl Player {
             weaknesses: false,
             buying: Buying::Supplies { heal: 3, mp: 0 },
             call: None,
+            games: 3,
+            plays: 1,
         },
         Player {
             name: "expert",
@@ -113,13 +125,16 @@ impl Player {
             weaknesses: true,
             buying: Buying::Supplies { heal: 5, mp: 5 },
             call: None,
+            games: 10,
+            plays: 3,
         },
     ];
     const CASUAL: Player = Player::ALL[1];
 
     /// `BENCH_TWEAK`'s changes to a strategy: `laps=2`, `heal=3`, `mp=2`,
     /// `weak=1` (weaknesses), `gear=power|slots|swap`, `call=1` or `0`
-    /// (see [`Player::call`]), `without=item` (no shop sells it).
+    /// (see [`Player::call`]), `games=3` (of cards, against each),
+    /// `without=item` (no shop sells it).
     fn tweaked(mut self) -> Player {
         for tweak in std::env::var("BENCH_TWEAK")
             .unwrap_or_default()
@@ -144,6 +159,7 @@ impl Player {
                 "mp" => self.buying = Buying::Supplies { heal, mp: n() },
                 "weak" => self.weaknesses = n() > 0,
                 "call" => self.call = Some(n() > 0),
+                "games" => self.games = usize::from(n()),
                 "gear" => {
                     self.gear = match value {
                         "power" => Gear::Power,
@@ -191,6 +207,8 @@ struct Kit {
     bag: [u8; ITEM_COUNT],
     gold: u32,
     cards: Collection,
+    /// The rows of cards the snake has paid for.
+    rows: [bool; ROW_SCALES.len()],
 }
 
 impl Kit {
@@ -201,6 +219,7 @@ impl Kit {
             bag: [0; ITEM_COUNT],
             gold: 0,
             cards: Collection::default(),
+            rows: [false; ROW_SCALES.len()],
         }
     }
 }
@@ -408,6 +427,7 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         bag: game.inventory,
         gold: game.gold,
         cards: game.cards.clone(),
+        rows: kit.rows,
     };
     Run {
         seed,
@@ -433,6 +453,7 @@ fn kit() -> Kit {
             bag: save.inventory,
             gold: save.gold,
             cards: save.cards,
+            rows: [false; ROW_SCALES.len()],
         };
     }
     Kit::of(wanted().into_iter().map(Stats::new).collect())
@@ -670,6 +691,66 @@ fn shop(kit: &mut Kit, wares: &[(u16, u16)], player: Player) {
     }
 }
 
+/// `player`'s games of cards on `way`, all at once: one against each at a
+/// time, as long as there's a hand to play.
+fn play_cards(kit: &mut Kit, way: &crate::world::Way, player: Player, seed: u32) {
+    let mut game = card_bench::table(kit.cards.clone(), seed);
+    for _ in 0..player.games {
+        for opponent in &way.games {
+            card_bench::play(&mut game, opponent, player.plays);
+        }
+    }
+    kit.cards = game.cards;
+}
+
+/// The snake's trade: spare cards for Scales, the worst of a kind first,
+/// but for a few to call with the Call Scroll; Scales for full rows, once
+/// each; then a scroll of each kind from `wares` that nobody has, those
+/// worth a slot, the best and then the cheapest first.
+fn barter(kit: &mut Kit, wares: &[(u16, u16)]) {
+    if wares.is_empty() {
+        return;
+    }
+    let has = |kit: &Kit, scroll: usize, skill: usize| {
+        let slotted =
+            |s: &Stats| (s.scrolls.iter().flatten()).any(|x| usize::from(x.scroll) == scroll);
+        let theirs = |s: &Stats| s.learnt[skill] > 0 || slotted(s);
+        kit.bag[scroll] > 0 || kit.party.iter().any(theirs)
+    };
+    let calls = (0..ITEM_COUNT).any(|i| {
+        crate::skills::taught(i).is_some_and(|s| SKILLS[s].kind == Kind::Call && has(kit, i, s))
+    });
+    for (card, def) in CARDS.iter().enumerate() {
+        let keep = match calls && def.calls.is_some() {
+            true => CALLS_KEPT,
+            false => 1,
+        };
+        while kit.cards.count(card) > keep
+            && let Some(spare) = kit.cards.take_worst(card)
+        {
+            crate::items::add(&mut kit.bag, assets::SCALE, spare.strength());
+        }
+    }
+    let counts = kit.cards.counts();
+    for (row, cards) in counts.chunks(assets::CARD_ROW).enumerate() {
+        if !kit.rows[row] && cards.iter().all(|&n| n > 0) {
+            kit.rows[row] = true;
+            crate::items::add(&mut kit.bag, assets::SCALE, ROW_SCALES[row]);
+        }
+    }
+    let mut wanted: Vec<(usize, u16)> = (wares.iter())
+        .map(|&(i, price)| (usize::from(i), price))
+        .filter(|&(i, _)| rank(i) > 0 && crate::skills::taught(i).is_some_and(|s| !has(kit, i, s)))
+        .collect();
+    wanted.sort_by_key(|&(i, price)| (std::cmp::Reverse(rank(i)), price));
+    for (scroll, price) in wanted {
+        if u16::from(kit.bag[assets::SCALE]) >= price {
+            kit.bag[assets::SCALE] -= price as u8;
+            crate::items::add(&mut kit.bag, scroll, 1);
+        }
+    }
+}
+
 /// A night's sleep: everyone's HP and MP back.
 fn sleep(party: &mut Party) {
     for stats in party.iter_mut() {
@@ -741,7 +822,8 @@ struct Journey {
 
 /// One journey to `boss`: the party as it'd be, of those [`wanted`], fighting each monster on
 /// the way once (asleep whenever under half their HP, or beaten), dressed
-/// and slotted after each fight; then, rested, the boss.
+/// and slotted after each fight; then, rested, the boss. Before all that,
+/// their games of cards; the snake's paid a visit from home.
 fn journey(way: &crate::world::Way, seed: u32, player: Player) -> Journey {
     let mut there = wanted();
     there.retain(|c| way.members.contains(c));
@@ -755,6 +837,9 @@ fn journey(way: &crate::world::Way, seed: u32, player: Player) -> Journey {
         kit.bag[scroll] = call.into();
         kit.bag[assets::CARD_CASE] |= u8::from(call);
     }
+    let mut rng = seed.wrapping_mul(0x9e37_79b9) | 1;
+    kit.cards = card_bench::collected(&way.cards, &mut rng);
+    play_cards(&mut kit, way, player, rng);
     let mut spent = 0;
     let slots_first = player.gear != Gear::Power;
     // Resting on `map`: where there's somewhere to, on it or a warp away,
@@ -764,6 +849,10 @@ fn journey(way: &crate::world::Way, seed: u32, player: Player) -> Journey {
         if !map.is_some_and(|m| way.rest_near.contains(&m)) {
             let had = kit.gold;
             shop(kit, &way.wares, player);
+            if player.games > 0 {
+                barter(kit, &way.scale_wares);
+                outfit(kit, slots_first);
+            }
             spent += had - kit.gold;
         }
     };
@@ -890,9 +979,10 @@ fn journeys() {
             };
             let _ = writeln!(
                 out,
-                "beaten on the way: {}; gold at the boss: {}",
+                "beaten on the way: {}; gold at the boss: {}; cards: {}",
                 median(results.iter().map(|j| j.beaten).collect()),
-                median(results.iter().map(|j| j.kit.gold).collect())
+                median(results.iter().map(|j| j.kit.gold).collect()),
+                median((results.iter().map(|j| j.kit.cards.total() as u32)).collect())
             );
             let timed_out = results.iter().filter(|j| j.fight.won.is_none()).count();
             let _ = writeln!(
@@ -950,7 +1040,7 @@ fn journeys() {
 type Measure = (&'static str, fn(&[Journey]) -> u32);
 
 /// What [`balance`] shows.
-const MEASURES: [Measure; 7] = [
+const MEASURES: [Measure; 9] = [
     ("won %", |all| {
         let won = all.iter().filter(|j| j.fight.won == Some(true)).count();
         (won * 100 / all.len().max(1)) as u32
@@ -966,6 +1056,8 @@ const MEASURES: [Measure; 7] = [
     }),
     ("gold spent", |all| middle(all, |j| j.spent)),
     ("gold left", |all| middle(all, |j| j.kit.gold)),
+    ("cards", |all| middle(all, |j| j.kit.cards.total() as u32)),
+    ("called", |all| middle(all, |j| j.fight.called)),
 ];
 
 /// The median of `of` over all journeys.
@@ -986,7 +1078,7 @@ fn balance() {
     let kept = std::fs::read_to_string(&path).unwrap_or_default();
     let names = std::env::var("BENCH_MONSTER").expect("BENCH_MONSTER, who to fight");
     let mut now = String::new();
-    let wide = 15;
+    let wide = 14;
     let mut head = format!("{:<20}", "");
     for (measure, _) in MEASURES {
         let _ = write!(head, "{measure:>wide$}");
@@ -1021,5 +1113,21 @@ fn balance() {
         println!("Kept in {path}, to compare with.");
     } else {
         println!("Was > is, since what's kept in {path}.");
+    }
+}
+
+/// The snake takes spare cards, never the last of a kind, and sells one of
+/// what nobody has.
+#[test]
+fn spare_cards_buy_scrolls() {
+    let mut kit = Kit::of(std::iter::once(Stats::new(0)).collect());
+    kit.cards = card_bench::collected(&[0; 4], &mut 1);
+    let worth: u8 = kit.cards.all[1..].iter().map(|c| c.strength()).sum();
+    let scroll = (0..ITEM_COUNT).find(|&i| rank(i) == 3).unwrap();
+    for _ in 0..2 {
+        barter(&mut kit, &[(scroll as u16, 1)]);
+        assert_eq!(kit.cards.count(0), 1);
+        assert_eq!(kit.bag[scroll], 1);
+        assert_eq!(kit.bag[assets::SCALE], worth - 1);
     }
 }

@@ -19,7 +19,9 @@
 //!
 //! The bot plays its hand as an opponent would at a skill ([`PLAYERS`]),
 //! picking the strongest cards it has; given cards, those found in chests
-//! and fished are had, not monsters' cards, won by chance.
+//! and on the ground and fished are had, not monsters' cards, won by
+//! chance. The boss bench's players play with it too, on their way, see
+//! [`play`].
 
 use std::string::String;
 use std::vec::Vec;
@@ -79,9 +81,37 @@ fn best_hand(cards: &Collection) -> heapless::Vec<(u8, u8), HAND> {
         .collect()
 }
 
-/// One game in `game`, the bot playing at `skill`, from the hand it picks
-/// to the cards changing hands: won, lost or drawn (`None`).
-fn play(game: &mut Game, skill: Skill) -> Option<bool> {
+/// The player's `cards`, by kind, as they come: `rng` makes each its own.
+pub(crate) fn collected(cards: &[u16], rng: &mut u32) -> Collection {
+    let mut all = Collection::default();
+    for &card in cards {
+        all.add(Card::new(usize::from(card), rng));
+    }
+    all
+}
+
+/// Somewhere to play, with `cards` and the luck of `seed`.
+pub(crate) fn table(cards: Collection, seed: u32) -> Game {
+    let mut game = crate::npc_tests::open_ground();
+    (game.cards, game.rng) = (cards, seed | 1);
+    game.inventory[assets::CARD_CASE] = 1;
+    game
+}
+
+/// One game in `game` against `opponent`, the bot playing at `skill`, from
+/// the hand it picks to the cards changing hands: won, lost or drawn
+/// (`Some(None)`). `None` with too few cards for a hand.
+pub(crate) fn play(game: &mut Game, opponent: &CardGame, skill: Skill) -> Option<Option<bool>> {
+    if game.cards.total() < HAND {
+        return None;
+    }
+    game.hand = best_hand(&game.cards);
+    game.fight = Fight::Cards {
+        who: opponent.who,
+        deck: opponent.deck,
+        skill: opponent.skill,
+        rules: opponent.rules,
+    };
     for tick in 0..MAX_TICKS {
         if let Some(duel) = &mut game.duel
             && duel.your_move()
@@ -94,7 +124,7 @@ fn play(game: &mut Game, skill: Skill) -> Option<bool> {
             ..Buttons::default()
         });
         if let Fight::Fought(won) = game.fight {
-            return won;
+            return Some(won);
         }
     }
     panic!("a game of cards never ended");
@@ -103,30 +133,19 @@ fn play(game: &mut Game, skill: Skill) -> Option<bool> {
 /// A campaign against `opponent`, the bot at `skill`, from `seed`: up to
 /// `most` games, or until there's no hand left to play.
 fn campaign(opponent: &CardGame, skill: Skill, seed: u32, most: usize) -> Campaign {
-    let mut game = crate::npc_tests::open_ground();
-    game.rng = seed;
-    game.inventory[assets::CARD_CASE] = 1;
-    for &card in &opponent.cards {
-        let card = Card::new(usize::from(card), &mut game.rng);
-        game.cards.add(card);
-    }
+    let mut seed = seed | 1;
+    let cards = collected(&opponent.cards, &mut seed);
+    let mut game = table(cards, seed);
     let start = game.cards.total();
     let key = crate::save::hash(opponent.who.as_bytes());
     let full = grown_after(opponent);
     let (mut games, mut grown, mut stuck) = (Vec::new(), None, false);
     while games.len() < most {
-        if game.cards.total() < HAND {
+        let Some(won) = play(&mut game, opponent, skill) else {
             stuck = true;
             break;
-        }
-        game.hand = best_hand(&game.cards);
-        game.fight = Fight::Cards {
-            who: opponent.who,
-            deck: opponent.deck,
-            skill: opponent.skill,
-            rules: opponent.rules,
         };
-        games.push(play(&mut game, skill));
+        games.push(won);
         let wins = game.wins.iter().find(|w| w.0 == key).map_or(0, |w| w.1);
         if grown.is_none() && u32::from(wins) >= full {
             grown = Some(games.len());
@@ -203,7 +222,7 @@ fn card_campaigns() {
         .collect();
         println!(
             "{}: {kind}round {}, skill {}, up to {}; a deck of {}, grown all the way after {} \
-             wins; the party has {} kinds of card; from level {}",
+             wins; the party has {} cards; from level {}",
             opponent.who,
             opponent.round,
             opponent.skill.0,
