@@ -3,6 +3,17 @@
 use super::*;
 
 impl Battle {
+    /// How many ticks in what's playing is, and when the first of it lands,
+    /// if any does.
+    #[cfg(test)]
+    pub fn playing(&self) -> Option<(u16, Option<u16>)> {
+        let Phase::Act(played, ticks) = &self.phase else {
+            return None;
+        };
+        let play = self.play(played);
+        Some((*ticks, play.hits().map(|(when, _)| when).min()))
+    }
+
     /// Monster `i`'s HP.
     #[cfg(test)]
     pub fn reseed(&mut self, seed: u32) {

@@ -27,7 +27,8 @@
 ;   thunder or rock, counting at a monster of one; (inflicts poison n), or
 ;   burn, slow, shock, stun or sleep, left on what they hit, not a boss, n
 ;   times in a hundred; (drains n), n in a hundred of the damage back as
-;   HP. Any gear may
+;   HP. (anim name): how its Attacks play out, one of anims.lisp's; slash
+;   if not. Any gear may
 ;   add a hidden (counter n): n chances in a hundred of striking back when
 ;   a monster hits. A weapon may hold scrolls: (slots 1) or (slots 2).
 ;   (burned scroll …) burns scrolls into its first slots: their dots filled
@@ -502,15 +503,15 @@
   "Fishing bait, one a bite. Edible, just about."
   (price 8) (bait))
 
-(item ninjaku "Ninjaku" "WeaponCharacter/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
+(item ninjaku "Ninjaku" "WeaponCharacter/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8) (anim jab))
   "A ninja's blade."
   (price 80))
 
-(item katana "Katana" "WeaponCharacter/Katana/Sprite.png" (weapon (attack 4) (critical 15))
+(item katana "Katana" "WeaponCharacter/Katana/Sprite.png" (weapon (attack 4) (critical 15) (anim cut))
   "A samurai sword."
   (price 120))
 
-(item big-sword "Big Sword" "WeaponCharacter/BigSword/Sprite.png" (weapon (attack 8))
+(item big-sword "Big Sword" "WeaponCharacter/BigSword/Sprite.png" (weapon (attack 8) (anim heavy-cut))
   "Heavy, hits hard."
   (price 400))
 
@@ -521,7 +522,7 @@
   "Plain and sturdy, with room for a scroll."
   (price 160))
 
-(item harpoon "Harpoon" "WeaponCharacter/Fork/Sprite.png" (weapon (attack 7) (critical 14) (slots 1))
+(item harpoon "Harpoon" "WeaponCharacter/Fork/Sprite.png" (weapon (attack 7) (critical 14) (slots 1) (anim thrust))
   "Barbed, and still sharp."
   (price 380))
 
@@ -556,34 +557,34 @@
 
 ; Cursed: once worn, they won't come off until the frog lifts the curse.
 (item night-fang "Night Fang" "WeaponCharacter/NightFang/Sprite.png"
-  (weapon (attack 12) (critical 10) (slots 2) (burned blood-scroll))
+  (weapon (attack 12) (critical 10) (slots 2) (burned blood-scroll) (anim cut))
   "A black blade. It thirsts.")
 
 (item thorn-blade "Thorn Blade" "WeaponCharacter/Rapier/Sprite.png"
-  (weapon (attack 10) (slots 2) (burned bane-scroll))
+  (weapon (attack 10) (slots 2) (burned bane-scroll) (anim thrust))
   "Thorns on the grip, too.")
 
 ; Forged by Yaki in Shiohama (yaki.lisp): what slept in the card is in the
 ; blade; from a card that's played a lot, a finer one, named after the
 ; monsters of old tales: of fire, an octopus, a snake, a bat and bones.
 (item flam-katana "Flam Katana" "WeaponCharacter/Katana/Sprite.png"
-  (weapon (attack 7) (critical 15) (element fire))
+  (weapon (attack 7) (critical 15) (element fire) (anim cut))
   "Warm to the touch. It never quite goes out."
   (forged katana flam-card 300)
   (tint "ffecaa" "f68c42" "c44236"))
 (item kagutsuchi "Kagutsuchi" "WeaponCharacter/Katana/Sprite.png"
-  (weapon (attack 10) (critical 15) (element fire) (inflicts burn 20))
+  (weapon (attack 10) (critical 15) (element fire) (inflicts burn 20) (anim cut))
   "It burned through its first scabbard."
   (finer flam-katana 2)
   (tint "ffffe6" "ffbe32" "eb5a28"))
 
 (item ink-harpoon "Ink Harpoon" "WeaponCharacter/Fork/Sprite.png"
-  (weapon (attack 9) (critical 14) (slots 1) (inflicts slow 25))
+  (weapon (attack 9) (critical 14) (slots 1) (inflicts slow 25) (anim thrust))
   "It drips. What it sticks drags its feet."
   (forged harpoon octopus-card 400)
   (tint "c8b4f0" "8264be" "503c82"))
 (item akkorokamui "Akkorokamui" "WeaponCharacter/Fork/Sprite.png"
-  (weapon (attack 11) (critical 14) (slots 1) (inflicts slow 40))
+  (weapon (attack 11) (critical 14) (slots 1) (inflicts slow 40) (anim thrust))
   "Eight barbs now. They wriggle."
   (finer ink-harpoon 2)
   (tint "e6c8ff" "a546dc" "461478"))
@@ -600,23 +601,23 @@
   (tint "78ff50" "50dc3c" "1e8c32"))
 
 (item bat-ninjaku "Bat Ninjaku" "WeaponCharacter/Ninjaku/Sprite.png"
-  (weapon (attack 6) (critical 8) (drains 25))
+  (weapon (attack 6) (critical 8) (drains 25) (anim jab))
   "What it takes, it shares."
   (forged ninjaku bat-card 250)
   (tint "f0a0aa" "c85064" "82283c"))
 (item nobusuma "Nobusuma" "WeaponCharacter/Ninjaku/Sprite.png"
-  (weapon (attack 9) (critical 8) (drains 40))
+  (weapon (attack 9) (critical 8) (drains 40) (anim jab))
   "Old bats turn into this. So do old blades."
   (finer bat-ninjaku 2)
   (tint "ff7d8c" "dc283c" "780a1e"))
 
 (item skull-blade "Skull Blade" "WeaponCharacter/BigSword/Sprite.png"
-  (weapon (attack 10) (kill 6))
+  (weapon (attack 10) (kill 6) (anim heavy-cut))
   "It grins. The rest of it is teeth."
   (forged big-sword skull-card 500)
   (tint "f5f0d2" "b4aa8c" "6e6450"))
 (item gashadokuro "Gashadokuro" "WeaponCharacter/BigSword/Sprite.png"
-  (weapon (attack 13) (kill 10))
+  (weapon (attack 13) (kill 10) (anim heavy-cut))
   "It used to grin. Now it laughs."
   (finer skull-blade 2)
   (tint "ffffff" "d2dcb4" "96825a"))

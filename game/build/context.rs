@@ -153,7 +153,7 @@ impl Context {
             }
         }
         ctx.anims = data("anims.lisp", script::anims);
-        (ctx.anims.check(&ctx.skills, &ctx.monsters)).unwrap_or_else(|e| panic!("{e}"));
+        (ctx.anims.check(&ctx.items, &ctx.skills, &ctx.monsters)).unwrap_or_else(|e| panic!("{e}"));
         ctx
     }
 

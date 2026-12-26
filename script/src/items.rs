@@ -39,6 +39,9 @@ pub struct Item {
     /// Hidden, for weapons: how much of an Attack's damage comes back as
     /// HP, in a hundred, `(drains n)`.
     pub drains: u8,
+    /// For a weapon: how its Attacks play out, from `anims.lisp`, if not as
+    /// everyone's, `(anim name)`.
+    pub anim: Option<String>,
     /// For weapons: the colours its metal and its strike are drawn in
     /// instead, light, middle and dark, `(tint "ffecaa" "f68c42" "c44236")`.
     pub tint: Option<[u32; 3]>,
@@ -348,7 +351,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed \
                  (and luck for an accessory); \
                  a weapon may add (critical n), (kill n), (element fire|ice|thunder|rock), \
-                 (inflicts stun|burn|slow|shock|sleep|poison n), (drains n), \
+                 (inflicts stun|burn|slow|shock|sleep|poison n), (drains n), (anim name), \
                  (slots 1 or 2) and (burned scroll …), \
                  an accessory (burned scroll …), 1 or 2, with or without a stat of its own, \
                  or (slots 1), to purify a bad scroll in, (catches), a slot for the Empty \
@@ -361,6 +364,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut critical, mut kill, mut counter, mut also, mut slots) = (0, 0, 0, None, 0);
         let (mut catches, mut rod, mut only) = (false, false, None);
         let (mut element, mut inflicts, mut drains) = (None, None, 0);
+        let mut anim = None;
         let mut burned = Vec::new();
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
@@ -451,6 +455,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             }
                             (Slot::Weapon, ("drains", [n], _)) => {
                                 drains = int(n, 1..=100)? as u8;
+                            }
+                            (Slot::Weapon, ("anim", args, line)) => {
+                                anim = Some(crate::anims::named(args, line)?.0);
                             }
                             (Slot::Weapon, ("slots", [n], _)) => slots = int(n, 1..=2)? as u8,
                             // A slot to purify a bad scroll in, nothing
@@ -588,6 +595,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             element,
             inflicts,
             drains,
+            anim,
             tint,
             forged,
             finer,

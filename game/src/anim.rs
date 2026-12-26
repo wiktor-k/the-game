@@ -92,8 +92,10 @@ const ON_TIME: u16 = 12;
 /// How long something thrown takes round them all, in ticks.
 const ROUND_TICKS: u16 = 40;
 
-/// How far a lunge goes, in pixels.
+/// How far a lunge goes, from where they stand, and a step back before it,
+/// in pixels.
 const LUNGE: i32 = 8;
+const STEP_BACK: i32 = 4;
 
 /// Which part of what an animation does lands: the `n`th of so many, from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +181,8 @@ impl Play {
     /// Its beats, one after another.
     fn spans(&self) -> impl Iterator<Item = Span> + '_ {
         let (mut t, mut at) = (0, Point::zero());
+        let d = self.to - self.from;
+        let toward = move |px: i32| d * px / d.x.abs().max(d.y.abs()).max(1);
         // Till when the effects started so far play.
         let mut playing = 0;
         self.beats.iter().map(move |&beat| {
@@ -186,12 +190,14 @@ impl Play {
             let mut course = None;
             let len = match beat {
                 Beat::Lunge(n) => {
-                    let d = self.to - self.from;
-                    at = before + d * LUNGE / d.x.abs().max(d.y.abs()).max(1);
+                    at = toward(LUNGE);
+                    n.into()
+                }
+                Beat::StepBack(n) => {
+                    at = toward(-STEP_BACK);
                     n.into()
                 }
                 Beat::Run(speed) => {
-                    let d = self.to - self.from;
                     at = d - d * SHORT / len(d).max(1);
                     (len(at - before) / i32::from(speed)).max(1) as u16
                 }
@@ -257,16 +263,16 @@ impl Play {
             .map(move |(s, n)| (s.start, Part { n, of }))
     }
 
-    /// When pressing A is on time for the first of what lands: from half the
-    /// step before it to the end of the one after, or for what cuts, of the
-    /// one it's in; at most [`ON_TIME`] either way.
+    /// When pressing A is on time for the first of what lands: from the start
+    /// of the step before it to the end of the one after, or for what cuts,
+    /// of the one it's in; at most [`ON_TIME`] either way.
     pub fn window(&self) -> Option<Range<u16>> {
         let cut = self.cuts().into_iter().filter(|&t| t > 0).min();
         let at = self.hits().map(|(t, _)| t).min().or(cut)?;
         let starts = || self.spans().map(|s| s.start).chain([self.end()]);
         let before = starts().filter(|&t| t < at).max().unwrap_or(0);
         let after = starts().filter(|&t| t > at).min().unwrap_or(at + 1);
-        Some(at - ((at - before) / 2).min(ON_TIME)..after.min(at + ON_TIME))
+        Some(at - (at - before).min(ON_TIME)..after.min(at + ON_TIME))
     }
 
     /// What starts `t` ticks in: sounds, shakes, flashes.
@@ -326,7 +332,7 @@ impl Play {
             let k = (t - span.start).min(span.len);
             match (span.beat, &span.course) {
                 (Beat::Pose(pose), _) => shot.pose = pose,
-                (Beat::Lunge(_) | Beat::Run(_) | Beat::Back(_), _) => {
+                (Beat::Lunge(_) | Beat::StepBack(_) | Beat::Run(_) | Beat::Back(_), _) => {
                     shot.offset = lerp(span.before, span.after, k, span.len);
                     shot.face = Some(face);
                 }
@@ -427,7 +433,11 @@ fn draw_trail<D: DrawTarget<Color = Rgb565>>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::{ANIM_SLASH, SPELL_ANIMS};
+    use crate::{
+        assets::{ANIM_SLASH, ITEMS, SKILLS},
+        skills::mends,
+    };
+    use defs::Kind;
 
     const FROM: Point = Point::new(0, 0);
     const TO: Point = Point::new(40, 0);
@@ -449,19 +459,51 @@ mod tests {
         assert_eq!(play(ANIMS[ANIM_SLASH]).wash(5), None);
     }
 
-    /// The plain strike: in, a blow, a pause and back, arms swinging.
+    /// A strike: the weapon up and a step back, then in, a blow, a pause and
+    /// back, arms swinging.
     #[test]
     fn a_strike_steps_in_and_back() {
-        let strike = Play::new(ANIM_SLASH, (FROM, TO), heapless::Vec::new());
-        assert_eq!((strike.end(), strike.cuts()), (26, [0; MAX_ENEMIES]));
-        assert_eq!(strike.hits().collect::<Vec<_>>(), [(8, Part::WHOLE)]);
-        let x = |t| strike.shot(t).offset.x;
-        assert_eq!((x(0), x(4), x(8), x(18), x(26)), (0, 4, 8, 8, 0));
-        let shot = strike.shot(12);
-        assert_eq!((shot.pose, shot.face), (Pose::Attack, Some(Dir::Right)));
+        const STRIKE: &[Beat] = &[
+            Beat::Pose(Pose::Raise),
+            Beat::StepBack(4),
+            Beat::Pose(Pose::Attack),
+            Beat::Lunge(6),
+            Beat::Hit,
+            Beat::Wait(Some(10)),
+            Beat::Back(8),
+        ];
+        let strike = play(STRIKE);
+        assert_eq!((strike.end(), strike.cuts()), (28, [0; MAX_ENEMIES]));
+        assert_eq!(strike.hits().collect::<Vec<_>>(), [(10, Part::WHOLE)]);
+        let x = [0, 4, 10, 20, 28].map(|t| strike.shot(t).offset.x);
+        assert_eq!(x, [0, -STEP_BACK, LUNGE, LUNGE, 0]);
+        let shots = [2, 12].map(|t| strike.shot(t));
+        assert_eq!(shots.map(|s| s.pose), [Pose::Raise, Pose::Attack]);
+        assert_eq!(shots.map(|s| s.face), [Some(Dir::Right); 2]);
     }
 
-    /// A's on time from half the step before what lands first to the end of
+    /// Whatever can be timed takes a moment before it lands, or pressing A
+    /// twice would do.
+    #[test]
+    fn nothing_lands_too_soon() {
+        let hurts = |&s: &usize| match SKILLS[s].kind {
+            Kind::Spell(..) | Kind::Tech(..) => true,
+            Kind::Star { of, .. } => matches!(SKILLS[of].kind, Kind::Spell(..)),
+            Kind::Double { .. } => !mends(s),
+            _ => false,
+        };
+        let weapons = ITEMS.iter().filter_map(|item| item.anim);
+        let skills = (0..SKILLS.len())
+            .filter(hurts)
+            .filter_map(|s| SKILLS[s].anim);
+        for anim in weapons.chain(skills).chain([ANIM_SLASH]) {
+            let play = Play::new(anim, (FROM, TO), heapless::Vec::from_iter([(0, TO)]));
+            let on_time = play.window().expect("nothing lands");
+            assert!(on_time.start >= 10, "anim {anim}: from {}", on_time.start);
+        }
+    }
+
+    /// A's on time from the start of the step before what lands first to the end of
     /// the one after, so far either way at most; for what cuts, around the
     /// first cut, within its own step.
     #[test]
@@ -474,9 +516,8 @@ mod tests {
             each: None,
             trail: None,
         }];
-        assert_eq!(play(ANIMS[ANIM_SLASH]).window(), Some(4..18));
         assert_eq!(play(LONG).window(), Some(60 - ON_TIME..60 + ON_TIME));
-        assert_eq!(play(LAST).window(), Some(3..7));
+        assert_eq!(play(LAST).window(), Some(0..7));
         assert_eq!(play(&[Beat::Wait(Some(6))]).window(), None);
         let mut cuts = play(CUTS);
         cuts.foes = heapless::Vec::from_iter([(0, TO)]);
@@ -508,10 +549,20 @@ mod tests {
         assert!(hits[0].1.first() && !hits[0].1.last() && hits[1].1.last());
         assert_eq!(twice.shot(there).offset, Point::new(TO.x - SHORT, 0));
         assert!(twice.cues(there).any(|b| b == Beat::Shake(3)));
-        let fire = Play::new(SPELL_ANIMS[0], (FROM, TO), heapless::Vec::new());
-        assert_eq!(fire.end(), crate::assets::FX_FIRE.lasts());
-        assert_eq!(fire.shot(1).pose, Pose::Cheer);
-        assert_eq!(fire.shot(1).face, None, "turned to cast");
+        static CASTING: [Beat; 4] = [
+            Beat::Pose(Pose::Cheer),
+            Beat::Wait(Some(5)),
+            Beat::Effect {
+                effect: 0,
+                pace: 2,
+                own: false,
+            },
+            Beat::Wait(None),
+        ];
+        let casting = play(&CASTING);
+        assert_eq!(casting.end(), 5 + EFFECTS[0].frames() * 2);
+        assert_eq!(casting.shot(1).pose, Pose::Cheer);
+        assert_eq!(casting.shot(1).face, None, "turned to cast");
     }
 
     /// What's thrown round them all starts on its thrower's side and stays

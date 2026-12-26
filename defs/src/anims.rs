@@ -7,6 +7,8 @@ use crate::Reach;
 pub enum Pose {
     Stand,
     Attack,
+    /// The weapon raised, about to strike.
+    Raise,
     Down,
     /// Arms up: cheering, casting, or holding something up.
     Cheer,
@@ -24,6 +26,9 @@ pub enum Beat {
     Partner(Pose),
     /// A small step in toward the target, in so many ticks.
     Lunge(u8),
+    /// A small step away from the target, about to strike, in so many
+    /// ticks.
+    StepBack(u8),
     /// Right up to the target, so many pixels a tick.
     Run(u8),
     /// Back to where they stand, in so many ticks.

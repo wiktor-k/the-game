@@ -9,9 +9,11 @@
 ; (anim name step …): its steps, one after another. Those marked * take
 ; time, the next waits for them.
 ; - (sound name): a sound effect, as scripts' (sound …).
-; - (pose attack), (pose cheer), arms up, or (pose stand): the party's; most
-;   monsters have none. (pose cheer partner): the other of a double's.
-; - (lunge [n])*: a small step in toward the target, in n ticks (8).
+; - (pose raise), the weapon up, (pose attack), (pose cheer), arms up, or
+;   (pose stand): the party's; most monsters have none. (pose cheer
+;   partner): the other of a double's.
+; - (step-back [n])*: a small step away from the target, in n ticks (8);
+;   (lunge [n])*: one in toward it.
 ; - (walk-to [n])*, (run-to [n])*: right up to it, n pixels a tick (2, 4).
 ; - (back [n])*: back to where they stand, in n ticks (8).
 ; - (effect name [n] [self]): played over each of those it's at, or with
@@ -35,8 +37,13 @@
 ; For what helps the party:
 ; - (round what [trail])*: a thing thrown once round all of them.
 ;
-; Skills (skills.lisp) and monsters' plain attacks (monsters.lisp) name
-; theirs with (anim name), and monsters their bite to drain and their sap,
+; How long it takes from the start to the (hit) is its rhythm: A is on time
+; from the step before the (hit) to the end of the one after, 12 ticks each
+; way at most. Give each its own, never under 15 ticks to the (hit), or
+; it's no more than pressing A twice.
+;
+; Weapons (items.lisp), skills (skills.lisp) and monsters' plain attacks
+; (monsters.lisp) name theirs with (anim name), and monsters their bite to drain and their sap,
 ; (anim drain name) and (anim sap name). A monster's may be one for a line
 ; or a zone: it's at its target alone. Unless they do: slash and claw, the party's
 ; strikes and monsters'; steal, a theft, or Card; blast, a bomb at every
@@ -80,27 +87,32 @@
 (effect spores "Smoke/SmokeCircular/SpriteSheet.png" 30 (pace 3))
 (effect wisp "Magic/Spirit/SpriteSheetBlue.png" 32 (pace 5))
 
-; Strikes.
-(anim slash (pose attack) (lunge) (effect slash) (hit) (wait 10) (back))
+; Strikes, by weapon, from the lightest: a ninjaku's, a katana's, a sword's
+; and any other's, a harpoon's, held back, then sudden, and a big sword's.
+(anim jab (pose raise) (step-back 6) (wait 4) (pose attack) (lunge 6) (effect slash 3) (hit) (wait 10) (back 6))
+(anim cut (pose raise) (wait 14) (pose attack) (lunge 7) (effect slash 3) (hit) (wait 10) (back))
+(anim slash (pose raise) (step-back) (wait 10) (pose attack) (lunge) (effect slash) (hit) (wait 10) (back))
+(anim thrust (pose raise) (step-back 12) (wait 14) (pose attack) (lunge 6) (effect slash 3) (hit) (wait 10) (back))
+(anim heavy-cut (pose raise) (step-back 14) (wait 16) (pose attack) (lunge 10) (effect slash 5) (shake 5) (hit) (wait 12) (back 12))
 (anim claw (lunge) (effect claw) (hit) (wait 10) (back))
 (anim steal (pose attack) (lunge) (hit) (wait 10) (back))
-; Faster than the eye: up to it and back in the time of a plain cut.
-(anim quick-draw (pose attack) (run-to 5) (effect slash 2) (hit) (wait 10) (back 6))
+; Faster than the eye, after a long breath.
+(anim quick-draw (pose raise) (wait 24) (pose attack) (run-to 5) (effect slash 2) (hit) (wait 10) (back 6))
 
 ; Sheathed till then: a flash, and it's done.
-(anim still-blade (pose attack) (flash) (run-to 14) (effect cuts 3) (shake 6) (hit) (wait 16) (back 10))
+(anim still-blade (wait 34) (pose attack) (flash) (run-to 14) (effect cuts 3) (shake 6) (hit) (wait 16) (back 10))
 
 ; Bombs.
 (anim blast (sound thunder) (effect star) (wait 8) (shake 8) (hit) (wait))
 
-; Spells.
-(anim fire (pose cheer) (sound fire) (effect fire) (wait 12) (hit) (wait))
-(anim ice (pose cheer) (sound ice) (effect ice) (wait 12) (hit) (wait))
-(anim thunder (pose cheer) (sound thunder) (effect thunder) (wait 12) (hit) (wait))
-(anim rock (pose cheer) (sound rock) (effect rock) (wait 12) (shake 8) (hit) (wait))
+; Spells: arms up, then they come.
+(anim fire (pose cheer) (wait 12) (sound fire) (effect fire) (wait 12) (hit) (wait))
+(anim ice (pose cheer) (wait 12) (sound ice) (effect ice) (wait 12) (hit) (wait))
+(anim thunder (pose cheer) (wait 12) (sound thunder) (effect thunder) (wait 12) (hit) (wait))
+(anim rock (pose cheer) (wait 12) (sound rock) (effect rock) (wait 12) (shake 8) (hit) (wait))
 ; Mastered, the whole field in their light.
-(anim fire-star (pose cheer) (sound fire) (wash "ff4430") (wait 8) (effect fire) (wait 12) (hit) (wait) (wait 8))
-(anim ice-star (pose cheer) (sound ice) (wash "5c8cff") (wait 8) (effect ice) (wait 12) (hit) (wait) (wait 8))
+(anim fire-star (pose cheer) (wait 10) (sound fire) (wash "ff4430") (wait 8) (effect fire) (wait 12) (hit) (wait) (wait 8))
+(anim ice-star (pose cheer) (wait 10) (sound ice) (wash "5c8cff") (wait 8) (effect ice) (wait 12) (hit) (wait) (wait 8))
 ; A monster's scroll shows first, and plays slower.
 (anim fire-scroll (wait 50) (sound fire) (effect fire 6) (wait 18) (hit) (wait))
 (anim ice-scroll (wait 50) (sound ice) (effect ice 6) (wait 18) (hit) (wait))
@@ -123,10 +135,10 @@
 (anim stare (sound encounter) (effect ring 6) (wait 40))
 
 ; Techniques at a line or a zone.
-(anim dash (dash slash) (wait 10) (back))
-(anim stone (throw pebble))
-(anim shuriken (circle shuriken slash))
-(anim spin (spin petal slash) (back))
+(anim dash (pose raise) (wait 14) (dash slash) (wait 10) (back))
+(anim stone (pose raise) (wait 10) (throw pebble))
+(anim shuriken (pose raise) (wait 18) (circle shuriken slash))
+(anim spin (pose raise) (step-back) (wait 8) (spin petal slash) (back))
 
 ; Doubles: the partner's spell on whoever does it first, then their
 ; technique with it.

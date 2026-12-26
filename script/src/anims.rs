@@ -3,7 +3,7 @@
 
 use defs::{Beat, Kind, Pose, Reach};
 
-use crate::{Expr, Monster, Pos, SFX, Skill, form, int, read, string, symbol};
+use crate::{Expr, Item, Monster, Pos, SFX, Skill, form, int, read, string, symbol};
 
 /// An effect: frames side by side, played over someone or thrown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,10 +83,15 @@ impl Anims {
     }
 
     /// Whether there's all the game needs: the animations it plays by
-    /// itself, and those `skills` and `monsters` name, each fit for what
-    /// it's for: a technique at a line or a zone cuts along it, what
+    /// itself, and those `items`, `skills` and `monsters` name, each fit for
+    /// what it's for: a technique at a line or a zone cuts along it, what
     /// strikes or heals lands.
-    pub fn check(&self, skills: &[Skill], monsters: &[Monster]) -> Result<(), String> {
+    pub fn check(
+        &self,
+        items: &[Item],
+        skills: &[Skill],
+        monsters: &[Monster],
+    ) -> Result<(), String> {
         for name in ANIMS {
             let what = match name {
                 "mirror" | "boost" | "revive" | "reflect" | "stare" | "charge" => For::Show,
@@ -94,6 +99,12 @@ impl Anims {
             };
             self.fits(name, what)
                 .map_err(|e| format!("anims.lisp: {e}"))?;
+        }
+        for item in items {
+            if let Some(name) = &item.anim {
+                self.fits(name, For::One)
+                    .map_err(|e| format!("items.lisp: {}: {e}", item.id))?;
+            }
         }
         for skill in skills {
             if let Some(name) = skill.anim() {
@@ -269,8 +280,11 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
     let pose = |pose: &Expr| match symbol(pose)? {
         "stand" => Ok(Pose::Stand),
         "attack" => Ok(Pose::Attack),
+        "raise" => Ok(Pose::Raise),
         "cheer" => Ok(Pose::Cheer),
-        _ => Err(format!("line {line}: expected stand, attack or cheer")),
+        _ => Err(format!(
+            "line {line}: expected stand, raise, attack or cheer"
+        )),
     };
     Ok(match (head, args) {
         ("sound", [name]) => {
@@ -282,6 +296,7 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
         ("pose", [how]) => Beat::Pose(pose(how)?),
         ("pose", [how, who]) if symbol(who) == Ok("partner") => Beat::Partner(pose(how)?),
         ("lunge", _) => Beat::Lunge(ticks(8, 60)?),
+        ("step-back", _) => Beat::StepBack(ticks(8, 60)?),
         ("walk-to", _) => Beat::Run(ticks(2, 16)?),
         ("run-to", _) => Beat::Run(ticks(4, 16)?),
         ("back", _) => Beat::Back(ticks(8, 60)?),
@@ -319,7 +334,7 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
         },
         _ => {
             return Err(format!(
-                "line {line}: expected (sound name), (pose attack), (lunge), (walk-to), (run-to), \
+                "line {line}: expected (sound name), (pose attack), (step-back), (lunge), (walk-to), (run-to), \
                  (back), (effect name), (hit), (shake n), (flash), (wash \"rrggbb\"), (wait), (dash), (throw what), \
                  (circle what), (spin what) or (round what)"
             ));
@@ -357,7 +372,7 @@ impl Skill {
     }
 }
 
-/// `(anim name)` in a skill or a monster: the name and where.
+/// `(anim name)` in a weapon, a skill or a monster: the name and where.
 pub(crate) fn named(args: &[Expr], line: Pos) -> Result<(String, Pos), String> {
     match args {
         [name] => Ok((symbol(name)?.to_owned(), line)),
@@ -453,7 +468,7 @@ mod tests {
         let all = anims(&format!("{EFFECTS} {} (anim dash (dash))", own.join(" "))).unwrap();
         let check = |how: &str| {
             let tech = format!("(tech t \"T\" (hit 100) {how} (mp 1) (learn 1) \"About.\")");
-            all.check(&crate::skills(&tech).unwrap(), &[])
+            all.check(&[], &crate::skills(&tech).unwrap(), &[])
         };
         assert_eq!(check(""), Ok(()));
         assert_eq!(check("(line dash)"), Ok(()));
@@ -480,12 +495,16 @@ mod tests {
             shown
                 .as_ref()
                 .unwrap()
-                .check(&crate::skills(&spell).unwrap(), &[])
+                .check(&[], &crate::skills(&spell).unwrap(), &[])
         };
         assert_eq!(check("(boost haste)"), Ok(()));
         assert!(check("(heal 30)").unwrap_err().contains("needs a (hit)"));
         assert!(check("(fire 30)").unwrap_err().contains("needs a (hit)"));
         let few = anims(EFFECTS).unwrap();
-        assert!(few.check(&[], &[]).unwrap_err().contains("no anim slash"));
+        assert!(
+            few.check(&[], &[], &[])
+                .unwrap_err()
+                .contains("no anim slash")
+        );
     }
 }

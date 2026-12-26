@@ -1450,7 +1450,7 @@ fn check(
         Some(e) => e.to_owned(),
         None => e,
     };
-    anims.check(&skills, &monsters).map_err(own)?;
+    anims.check(&items, &skills, &monsters).map_err(own)?;
     if DATA.contains(&name) || name == "world.lisp" || fragment {
         // Its monsters', those in this file.
         let places = &included["monsters.lisp"];

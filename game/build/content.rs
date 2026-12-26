@@ -513,7 +513,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, slash: {}, forged: {forged}, finer: {finer}, \
+             price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, \
              counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
@@ -529,6 +529,10 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             item.inflicts
                 .map_or("None".into(), |(status, n)| format!("Some((Status::{status:?}, {n}))")),
             item.drains,
+            item.anim
+                .as_ref()
+                .and_then(|name| ctx.anims.named(name))
+                .map_or("None".into(), |n| format!("Some({n})")),
             slash.map_or("None".into(), |fx| format!("Some(&{fx})")),
             item.counter,
             item.also

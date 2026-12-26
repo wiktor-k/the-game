@@ -21,10 +21,21 @@ use crate::{
     tests::{item_index, tap},
 };
 
-/// A plain strike, as `slash` and `claw` in `anims.lisp`: when it lands,
-/// and how long it takes.
-const STEP_IN: u16 = 8;
-const STRIKE_TICKS: u16 = 26;
+/// What's playing, or about to, plays till it's over, nothing pressed;
+/// `each` tick looked at.
+fn blow_over(game: &mut Game, mut each: impl FnMut(&Game)) {
+    let mut last = 0;
+    for _ in 0..400 {
+        match game.battle.as_ref().and_then(|battle| battle.playing()) {
+            Some((ticks, _)) if ticks >= last => last = ticks,
+            None if last == 0 => {}
+            _ => return,
+        }
+        game.update(Buttons::default());
+        each(game);
+    }
+    panic!("nothing played, or never over");
+}
 
 static OPEN: [u8; 64] = [0; 64];
 static LEVELS: [Level; 1] = [Level {
@@ -296,10 +307,7 @@ fn critical_hits_flash_and_hit_twice_as_hard() {
         game.update(Buttons::default());
         game.update(A);
         let mut flashed = false;
-        for _ in 0..STRIKE_TICKS {
-            game.update(Buttons::default());
-            flashed |= battle(&game).flashing();
-        }
+        blow_over(&mut game, |game| flashed |= battle(game).flashing());
         let dealt = hp - battle(&game).enemy_hp(0);
         if flashed {
             critical += 1;
@@ -342,7 +350,11 @@ fn a_strike_lands_when_it_connects() {
     game.update(A); // Attack
     game.update(Buttons::default());
     game.update(A); // that monster
-    for _ in 1..STEP_IN {
+    let lands = |game: &Game| {
+        let playing = game.battle.as_ref().and_then(|battle| battle.playing());
+        playing.is_some_and(|(ticks, lands)| lands == Some(ticks + 1))
+    };
+    while !lands(&game) {
         game.update(Buttons::default());
     }
     let battle = game.battle.as_ref().unwrap();
@@ -355,9 +367,7 @@ fn a_strike_lands_when_it_connects() {
         game.battle.as_ref().unwrap().enemy_hp(0) < hp,
         "didn't land"
     );
-    for _ in STEP_IN..STRIKE_TICKS {
-        game.update(Buttons::default());
-    }
+    blow_over(&mut game, |_| {});
     let look = game
         .battle
         .as_ref()
@@ -382,9 +392,7 @@ fn the_beaten_vanish_and_the_fallen_lie_down() {
     game.update(A);
     game.update(Buttons::default());
     game.update(A);
-    for _ in 0..STRIKE_TICKS + 2 {
-        game.update(Buttons::default());
-    }
+    blow_over(&mut game, |_| {});
     assert!(!game.npcs[0].hidden, "gone without blinking");
     for _ in 0..battle::BLINK {
         game.update(Buttons::default());

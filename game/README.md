@@ -383,9 +383,12 @@ strike, technique or spell of the party's lands adds a quarter of the damage
 (`EXTRA`), its own golden number, with a star and a `ding`. Only the first of
 what lands counts, on everyone it lands on at once, and only the first press:
 too soon, and mashing doesn't help. When it's on time is by the animation
-(`Play::window`): from half the step before the `(hit)` to the end of the one
-after, 12 ticks (`ON_TIME`) either way at most, so `(wait n)`s in
-`anims.lisp` make it easier or harder. Nothing in the game says so: the
+(`Play::window`): from the start of the step before the `(hit)` to the end of
+the one after, 12 ticks (`ON_TIME`) either way at most. What comes before is
+its rhythm, a weapon raised, a step back, a moment's wait, all in
+`anims.lisp`: a weapon names its own with `(anim name)`, a light one's sooner
+than a big sword's, as techniques do. Nothing to be timed lands within 10
+ticks of its start (a test checks), or pressing A twice would do. Nothing in the game says so: the
 master's strikes are on time (`(timed n)`, how often, in a hundred), when he
 spars.
 

@@ -687,9 +687,7 @@ fn bats_drain() {
     }
     assert_eq!(battle(&game).message(), "Drain!");
     let (hp, bat_hp) = (game.party[0].hp, battle(&game).enemy_hp(0));
-    for _ in 0..STRIKE_TICKS {
-        game.update(Buttons::default());
-    }
+    blow_over(&mut game, |_| {});
     let lost = hp - game.party[0].hp;
     assert!(lost > 0);
     let max = kind_of(bat).hp;
@@ -715,7 +713,6 @@ fn the_cyclops_counters_and_revives_its_flams() {
         down: true,
         ..Buttons::default()
     };
-    let none = Buttons::default();
     fn battle(game: &Game) -> &crate::battle::Battle {
         game.battle.as_ref().unwrap()
     }
@@ -746,9 +743,7 @@ fn the_cyclops_counters_and_revives_its_flams() {
     play(&mut game, &[A, A], |game| {
         battle(game).message() == "Counter: Fire!"
     });
-    for _ in 0..STRIKE_TICKS * 2 {
-        game.update(none);
-    }
+    blow_over(&mut game, |_| {});
     assert!(game.party[0].hp < hp, "the Fire didn't burn");
 
     // Strong enough to fell a Flam at a blow: no Fire back.
@@ -810,9 +805,7 @@ fn a_falling_skull_may_bite_once_more() {
             let Some(battle) = &game.battle else { break };
             if battle.message() == "One last bite!" {
                 let hp = game.party[0].hp;
-                for _ in 0..STRIKE_TICKS {
-                    game.update(Buttons::default());
-                }
+                blow_over(&mut game, |_| {});
                 assert!(game.party[0].hp < hp, "the last bite missed");
                 bitten = true;
                 break;

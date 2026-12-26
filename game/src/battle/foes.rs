@@ -790,16 +790,24 @@ impl Battle {
             drain: false,
             weapon,
         };
-        let mut anim = ANIM_SLASH;
-        // A monster called strikes as its kind does; one that feeds on an
-        // element, in it.
-        if let Some(def) = party[member].monster() {
-            anim = def.anim;
-            if let Some((Affinity::Absorb, spell)) = def.element {
-                strike = Impact::spell(spell, damage);
-            }
+        // A monster called that feeds on an element strikes in it.
+        if let Some(def) = party[member].monster()
+            && let Some((Affinity::Absorb, spell)) = def.element
+        {
+            strike = Impact::spell(spell, damage);
         }
+        let anim = Self::strike_anim(&party[member]);
         self.stage(anim, who, Fighter::Enemy(target), strike)
+    }
+
+    /// How `stats` strikes: a monster called as its kind does, the rest as
+    /// their weapon says, or everyone's way.
+    pub(super) fn strike_anim(stats: &Stats) -> usize {
+        match (stats.monster(), stats.worn(Slot::Weapon)) {
+            (Some(def), _) => def.anim,
+            (None, Some(weapon)) => ITEMS[weapon].anim.unwrap_or(ANIM_SLASH),
+            (None, None) => ANIM_SLASH,
+        }
     }
 
     /// Events monsters' scripts triggered, for the NPCs once the battle's

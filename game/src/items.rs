@@ -37,6 +37,8 @@ pub struct ItemDef {
     pub element: Option<Spell>,
     pub inflicts: Option<(Status, u8)>,
     pub drains: u8,
+    /// A weapon's own way to strike, from `anims.lisp`, for its Attacks.
+    pub anim: Option<usize>,
     /// A tinted weapon's own slash, for its Attacks.
     pub slash: Option<&'static Fx>,
     /// For weapons: what it's forged from; and what a forge makes instead

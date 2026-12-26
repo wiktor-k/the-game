@@ -222,15 +222,21 @@ impl Battle {
         target: Fighter,
         party: &Party,
     ) -> (Phase, Option<Sfx>) {
-        let (attack, monster) = match who {
-            Fighter::Party(m) => (self.attack(m, party), party[m].monster()),
-            Fighter::Enemy(e) => (self.enemies[e].def.attack, Some(self.enemies[e].def)),
+        let (attack, monster, plain) = match who {
+            Fighter::Party(m) => (
+                self.attack(m, party),
+                party[m].monster(),
+                Self::strike_anim(&party[m]),
+            ),
+            Fighter::Enemy(e) => {
+                let def = self.enemies[e].def;
+                (def.attack, Some(def), def.anim)
+            }
         };
         // A stance's answer is a plain strike.
         let anim = match (monster, SKILLS[held.skill].kind) {
-            (Some(def), Kind::Stance(_)) => def.anim,
+            (_, Kind::Stance(_)) => plain,
             (Some(def), _) => def.skill_anim(held.skill),
-            (None, Kind::Stance(_)) => ANIM_SLASH,
             (None, _) => SKILLS[held.skill].anim.unwrap_or(ANIM_SLASH),
         };
         let defense = match target {

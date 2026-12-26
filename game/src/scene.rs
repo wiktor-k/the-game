@@ -286,35 +286,56 @@ impl Game {
         };
         match pose {
             Pose::Stand => shown.draw(d),
+            Pose::Raise => {
+                // The weapon up over the shoulder, behind them unless they
+                // face away.
+                let up = match shown.dir {
+                    Dir::Down | Dir::Left => Point::new(13, 3),
+                    Dir::Up | Dir::Right => Point::new(3, 3),
+                };
+                if shown.dir != Dir::Up {
+                    Self::draw_held(d, member, 1, shown.px() + up)?;
+                }
+                shown.draw(d)?;
+                if shown.dir == Dir::Up {
+                    Self::draw_held(d, member, 1, shown.px() + up)?;
+                }
+                Ok(())
+            }
             Pose::Attack => {
                 // The weapon out of the hand, behind them when facing away.
-                let held = member
-                    .worn(Slot::Weapon)
-                    .and_then(|w| assets::ITEMS[w].in_hand);
-                let draw_held = |d: &mut D| match held {
-                    Some(sheet) => {
-                        let frame = sheet.size().height as i32;
-                        let src = Rectangle::new(
-                            Point::new(column * frame, 0),
-                            Size::new(frame as u32, frame as u32),
-                        );
-                        let at = shown.px() + hand - Point::new(frame / 2, frame / 2);
-                        sheet.draw(d, src, at)
-                    }
-                    None => Ok(()),
-                };
                 if shown.dir == Dir::Up {
-                    draw_held(d)?;
+                    Self::draw_held(d, member, column, shown.px() + hand)?;
                 }
                 poses.attack.draw_tile(d, (column, 0), shown.px())?;
                 if shown.dir != Dir::Up {
-                    draw_held(d)?;
+                    Self::draw_held(d, member, column, shown.px() + hand)?;
                 }
                 Ok(())
             }
             Pose::Down => poses.down.draw_tile(d, (0, 0), shown.px()),
             Pose::Cheer => poses.cheer.draw_tile(d, (0, 0), shown.px()),
         }
+    }
+
+    /// `member`'s weapon, if it's one to see, its middle at `at`, pointing
+    /// down, up, left or right by `column`.
+    fn draw_held<D: DrawTarget<Color = Rgb565>>(
+        d: &mut D,
+        member: &Stats,
+        column: i32,
+        at: Point,
+    ) -> Result<(), D::Error> {
+        let worn = member.worn(Slot::Weapon);
+        let Some(sheet) = worn.and_then(|w| assets::ITEMS[w].in_hand) else {
+            return Ok(());
+        };
+        let frame = sheet.size().height as i32;
+        let src = Rectangle::new(
+            Point::new(column * frame, 0),
+            Size::new(frame as u32, frame as u32),
+        );
+        sheet.draw(d, src, at - Point::new(frame / 2, frame / 2))
     }
 
     /// Who goes under what's drawn over them, ordered by level and from the

@@ -410,7 +410,7 @@ impl Battle {
                 let attack = self.attack(m, party);
                 let damage = self.damage(attack, self.defense(e));
                 self.stage(
-                    ANIM_SLASH,
+                    Self::strike_anim(&party[m]),
                     Fighter::Party(m),
                     Fighter::Enemy(e),
                     Impact::strike(damage),
