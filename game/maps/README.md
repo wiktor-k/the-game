@@ -264,13 +264,14 @@ property `stairs-unlocked`:
 ```
 
 A tile object with `flat` (a bool) lies flat on the ground instead: drawn
-with it, under everyone and their shadows, and walked over, like the ice
-on the forest's puddle (`when here:puddle-frozen`). The puddle itself is a
-prop that Ice freezes: `(on cast ice (set here:puddle-frozen) …)` with
-`unless here:puddle-frozen`; it thaws when the map is entered again. The
-bamboo by the mine is flat too (`when bamboo-grown`, which Care on its
-shoot sets): climbed like the cave's ladder, `level 1` and `level 0`
-zones at its ends, to a clearing on the cliff.
+with it, under everyone and their shadows, and walked over, like the
+bamboo by the mine (`when bamboo-grown`, which Care on its shoot sets):
+climbed like the cave's ladder, `level 1` and `level 0` zones at its ends,
+to a clearing on the cliff.
+
+Something bigger than a tile that goes away whole is a tile object for each
+of its tiles, all with the same script and `unless`, like the log in the
+forest (`log.lisp`): Fire on any sets the flag they're all gone by.
 
 `frozen` (a bool) on a tile object draws its water frozen, streaked like
 the pack's ice and still: the pack has ice only beside snow, so for ice

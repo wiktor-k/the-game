@@ -358,6 +358,7 @@
 (flag 315 mailbox-musician "Emptied the musician's drawer yesterday.")
 (flag 316 mailbox-crab "Emptied the crab's drawer yesterday.")
 (flag 317 mailbox-sailor "Emptied the sailor's drawer yesterday.")
+(flag 318 log-burnt "The log over the way to the bridge is gone.")
 
 ; Items.
 (item 0 onigiri)

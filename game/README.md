@@ -281,7 +281,7 @@ walking on the map, the others `FOLLOW_GAP` steps behind each other. One
 who joins steps out of the NPC whose script has them join, then walks into
 line.
 
-Hana (`Princess`) joins on the bridge past the forest's frozen puddle
+Hana (`Princess`) joins on the bridge past the forest's fallen log
 (`bridge.tmx`, `ambush.lisp`): walking onto it, the music turns tense
 (`(music …)`, the forest's again after), Rin hears footsteps, the
 camera follows Hana running from Kagemaru, a rogue ninja (`NinjaDark`,

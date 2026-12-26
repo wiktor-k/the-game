@@ -660,7 +660,7 @@ pub(super) fn dot(world: &World, have: &Have) -> String {
         out += "  }\n";
     }
     // What opens each gate, from where it's got: its flag from whoever
-    // sets it, or what its own script needs (Ice for the puddle).
+    // sets it, or what its own script needs (Fire for the log).
     for (c, comp) in world.comps.iter().enumerate() {
         let Class::Gate(g) = comp.class else { continue };
         let Some(f) = opens(&assets::MAPS[comp.map].npcs[g]) else {
