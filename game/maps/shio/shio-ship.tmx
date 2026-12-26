@@ -135,7 +135,7 @@
   <object id="5" name="bosun" x="200" y="110">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value="(on interact (face player) (if (and shio-lamp-lit (not here:bosun-news)) (do (set here:bosun-news) (say &quot;Captain saw the lamp and had us coil every rope. Twice.&quot;)) (say &quot;Captain says wait. We wait very well by now.&quot;)))&#10;(on cast scan (think &quot;The captain says good morning to the barnacles. By name.&quot;))"/>
+    <property name="script" type="file" value="bosun.lisp"/>
     <property name="sprite" value="FighterRed"/>
    </properties>
    <point/>
@@ -143,7 +143,7 @@
   <object id="6" name="hand" x="88" y="110">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value="(on start (loop (walk right 1) (wait 90) (walk left 1) (wait 60))) (on interact (face player) (say &quot;Swab the deck, she says. It rained this morning.&quot;))&#10;(on cast scan (think &quot;Left, right. If I stop, she'll remember the ropes.&quot;))"/>
+    <property name="script" value="(on start (loop (walk right 1) (wait 90) (walk left 1) (wait 60))) (on interact (face player) (say &quot;Swab the deck, she says. It rained this morning.&quot;))&#10;(on cast scan (one-of (think &quot;Left, right. If I stop, she'll remember the ropes.&quot;) (think &quot;He hums it on the way to the mailbox. He hums it on the way back.&quot;)))"/>
     <property name="sprite" value="SamuraiBlue"/>
    </properties>
    <point/>

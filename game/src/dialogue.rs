@@ -63,8 +63,6 @@ pub struct Dialogue {
     entered_ticks: u8,
     /// For money: the amount being picked.
     offer: Option<Offer>,
-    /// The code's keys sound as the flute's notes.
-    pub tones: bool,
     /// A thought read by Scan, `(think …)`: in a bubble, not a box.
     thought: bool,
     /// Lines on a page: a text box's few, with a question's choices, or a
@@ -135,7 +133,6 @@ impl Dialogue {
             entered: heapless::Vec::new(),
             entered_ticks: 0,
             offer: None,
-            tones: false,
             thought: false,
             rows: BOX_LINES,
         }

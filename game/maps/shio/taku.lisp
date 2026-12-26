@@ -15,4 +15,6 @@
   (face left))
 
 (on cast scan
-  (think "If she floats they'll want me aboard. I can't swim."))
+  (one-of
+    (think "If she floats they'll want me aboard. I can't swim.")
+    (think "Up it goes, twice left, down, left. Same as yesterday. At least the crab knows where it's going.")))

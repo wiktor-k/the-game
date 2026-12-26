@@ -352,6 +352,12 @@
 (flag 309 duarte-bet "Played him for gold yesterday.")
 (flag 310 got-still-scroll)
 (flag 311 chest:cave3:13)
+(flag 312 tomorrow:mailbox-top "Emptied the top drawer today.")
+(flag 313 tomorrow:mailbox-middle "Emptied the middle drawer today.")
+(flag 314 tomorrow:mailbox-bottom "Emptied the bottom drawer today.")
+(flag 315 mailbox-top "Emptied the top drawer yesterday.")
+(flag 316 mailbox-middle "Emptied the middle drawer yesterday.")
+(flag 317 mailbox-bottom "Emptied the bottom drawer yesterday.")
 
 ; Items.
 (item 0 onigiri)

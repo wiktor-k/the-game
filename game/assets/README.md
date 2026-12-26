@@ -62,7 +62,8 @@ Drawn or changed for this game, in the pack's style:
   `GoldRamen.png`: the pack's `Noodle.png` recoloured, with toppings drawn.
 - `Actor/Monster/Mimic`: drawn, out of the pack's red chest
   (`Items/Treasure/BigTreasureChest.png`).
-- `Actor/Animal/Gull`: drawn, the size and pose of the pack's parrots.
+- `Actor/Animal/Gull`: drawn, the size and pose of the pack's parrots;
+  `Actor/Animal/Crab`: drawn.
 - `Actor/Animal/CatWhite`: the pack's two cats, cut to the 32×16 of its
   other animals.
 - `Items/Gear/RingCoral.png`, `RingEmber.png`, `RingPearl.png` and
@@ -72,7 +73,7 @@ Drawn or changed for this game, in the pack's style:
   here.
 - `Backgrounds/Tilesets/TilesetShio.png`: `TilesetHarbour.png`'s crane
   mirrored, the pack's tub of fish iced, its chest sealed by magic and on a
-  rope, and a pepper plant, withered and well, drawn in its pot.
+  rope, a pepper plant, withered and well, drawn in its pot, and a mailbox.
 - `Backgrounds/Tilesets/TilesetMirror.png`: drawn, a small mirror and a
   tall one.
 - `Actor/Monster/Ryujin`: drawn, for its card; `Seiryu`: recoloured from

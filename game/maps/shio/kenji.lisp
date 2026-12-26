@@ -12,7 +12,9 @@
   (face down))
 
 (on cast scan
-  (think "Fifty-two. Or was that fifty-three? ...I'll go and check."))
+  (one-of
+    (think "Fifty-two. Or was that fifty-three? ...I'll go and check.")
+    (think "The crab on the beach. Five steps out, every time. Every time! ...Why five?")))
 
 (test "asked about the black ship, once"
   (set shrine-sumire)

@@ -334,8 +334,7 @@ impl Npc {
                 if world.dialogue.is_some() {
                     return Waits::Still;
                 }
-                let mut d = Dialogue::code(signals.text, Some(me), signals.count.into());
-                d.tones = true;
+                let d = Dialogue::code(signals.text, Some(me), signals.count.into());
                 *world.dialogue = Some(d);
                 thread.wait = Wait::Repeat(signals);
                 return Waits::Still;

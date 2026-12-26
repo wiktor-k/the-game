@@ -161,18 +161,15 @@ impl Game {
                 return;
             }
         }
-        // The keypad takes every button for a code, but B, which closes it.
+        // The keypad takes every button for a code, a note each, but B,
+        // which closes it.
         let width = self.view().width;
         if let Some(dialogue) = (self.dialogue.as_mut()).filter(|d| d.entering(width)) {
             if pressed.b {
                 self.dialogue = None;
             } else if let Some(key) = flute::note(pressed) {
                 dialogue.enter(key);
-                let sfx = match dialogue.tones {
-                    true => assets::NOTE_SFX[usize::from(key)],
-                    false => Sfx::Cursor,
-                };
-                self.play(sfx);
+                self.play(assets::NOTE_SFX[usize::from(key)]);
             }
             pressed = Buttons::default();
         }
