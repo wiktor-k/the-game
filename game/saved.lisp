@@ -351,6 +351,7 @@
 (flag 308 tomorrow:duarte-bet "Played him for gold today.")
 (flag 309 duarte-bet "Played him for gold yesterday.")
 (flag 310 got-still-scroll)
+(flag 311 chest:cave3:13)
 
 ; Items.
 (item 0 onigiri)
