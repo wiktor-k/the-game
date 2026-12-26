@@ -1096,7 +1096,9 @@ needs on the way to what it gives. A gate is out of the way once its
 start (when rubble-cleared (hide)))`). Water that freezes is walked on
 once Ice can be cast (a scroll of it got), sliding not followed. An
 `(on song …)` section runs from where it's heard, with the Pan Flute got
-and the song learnt (any of them for `else`; a tune takes none). From
+and the song learnt (any of them for `else`; a tune takes none). A code
+is known once someone tells it, `(hint code …)`, and what's `secret` is
+there once Scan★ can be cast. From
 the start (where `start.lisp`'s new-game wakes the leader, with what it
 gives) it opens up in
 rounds, each item with where it first comes from, and reports what's never
@@ -1109,7 +1111,8 @@ may not be along, not joined yet or gone again (an `(in-party …)` in the
 script settles it); who walks into a wall, everyone watched going about
 for a while; what a shop sells for less than shops pay; and loose ends (`loose.rs`), by the scripts alone:
 flags set and never asked about, favours never done, songs that do
-nothing and nobody minds. It ends with the people who always say the
+nothing and nobody minds; locks whose code no one tells, and hints of
+none (`untold`, `idle-hint`). It ends with the people who always say the
 same. In the graph, blue dotted arrows run from where a gate's
 flag, or what its own script needs, comes from.
 
