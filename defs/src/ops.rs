@@ -177,13 +177,14 @@ pub enum Op {
     /// them.
     Code(&'static str, u8),
     /// Asks for an amount of money, at least and at most so much, `usual`
-    /// to begin with; [`Num::Offered`] is what's picked. Backed out of, the
-    /// script ends.
+    /// to begin with; [`Num::Offered`] is what's picked. Backed out of, it's
+    /// none, and the script goes on at `otherwise`, or ends without.
     AskMoney {
         text: &'static str,
         least: u32,
         usual: u32,
         most: u32,
+        otherwise: Option<u16>,
     },
     /// A code's buttons, see [`NOTES`].
     Key(&'static [u8], u16),
@@ -505,6 +506,7 @@ impl Op {
             Op::Ask(_, otherwise)
             | Op::Use { otherwise, .. }
             | Op::AskCast { otherwise, .. }
+            | Op::AskMoney { otherwise, .. }
             | Op::Forge { otherwise, .. } => otherwise.as_mut(),
             _ => None,
         }

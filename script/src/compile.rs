@@ -1324,23 +1324,7 @@ impl<'a> Compiler<'a> {
                     "line {line}: (hint …) goes right after the text that tells it"
                 ));
             }
-            "ask-money" => {
-                let [text, least, usual, most] = args else {
-                    return Err(format!(
-                        "line {line}: expected (ask-money \"text\" least usual most)"
-                    ));
-                };
-                let prompt = self.boxed(text)?;
-                self.box_full(prompt, 1, line);
-                let most = int(most, 1..=9999)?;
-                let usual = int(usual, 1..=most)?;
-                self.ops.push(Op::AskMoney {
-                    text: prompt,
-                    least: int(least, 1..=usual)? as u32,
-                    usual: usual as u32,
-                    most: most as u32,
-                });
-            }
+            "ask-money" => self.ask_money(args, line)?,
             "do" => {
                 self.run(args)?;
             }

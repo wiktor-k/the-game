@@ -58,7 +58,7 @@ pub struct Dialogue {
     /// Ticks until the last choice, the one that backs out, is picked
     /// after B; 0 when B wasn't pressed.
     cancelling: u8,
-    /// B picks none of the choices instead.
+    /// B picks none of the choices instead, or no money.
     closes: bool,
     /// For a code: how long it is, the buttons pressed so far, and ticks
     /// since the last.
@@ -160,7 +160,7 @@ impl Dialogue {
     }
 
     /// The same question, B picking none of its choices: its answer is their
-    /// number then.
+    /// number then; asked for money, that's 0.
     pub fn or_none(self) -> Self {
         Self {
             closes: true,
@@ -380,10 +380,14 @@ impl Dialogue {
 
     /// Handles a press of B: like A, but on a question it moves the cursor
     /// to the last choice, which backs out, and picks it a moment later, or
-    /// picks none if it may; asked for money, it offers none. Returns `true` when the text is done.
+    /// picks none if it may; asked for money, it offers 0 if it may, or
+    /// closes it. Returns `true` when the text is done.
     pub fn cancel(&mut self, width: u32) -> bool {
         if self.offering(width) {
-            return true;
+            if let Some(offer) = self.offer.as_mut().filter(|_| self.closes) {
+                (offer.now, offer.done) = (0, true);
+            }
+            return !self.closes;
         }
         if !self.choosing(width) {
             return self.advance(width);
@@ -661,6 +665,9 @@ mod tests {
         assert_eq!(d.offering_now(), Some(30), "no more than there is");
         d.shown = usize::MAX;
         assert!(d.cancel(120) && d.offered().is_none());
+        let mut d = d.or_none();
+        assert!(!d.cancel(120), "its script takes it");
+        assert_eq!(d.offered(), Some(0));
     }
 
     /// A code's keys are taken once its text is shown, one after another,

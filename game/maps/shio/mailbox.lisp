@@ -12,7 +12,7 @@
 (on interact "open"
   (ask "Which mailbox?"
     ("{musician}"
-      (code "The musician's code?"
+      (code "Musician's code?"
         ((a a x a right)
           (if tomorrow:mailbox-musician
             (say "{empty}")
@@ -21,7 +21,7 @@
               (one-of (give apple) (give cookie) (give onigiri) (give yakitori)))))
         (else (say "{wrong}"))))
     ("{crab}"
-      (code "The crab's code?"
+      (code "Crab's code?"
         ((up left left down left)
           (if tomorrow:mailbox-crab
             (say "{empty}")
@@ -30,7 +30,7 @@
               (one-of (give (worms 3)) (give turnip-seeds) (give carrot-seeds) (give cabbage-seeds)))))
         (else (say "{wrong}"))))
     ("{sailor}"
-      (code "The sailor's code?"
+      (code "Sailor's code?"
         ((x down down y left)
           (if tomorrow:mailbox-sailor
             (say "{empty}")

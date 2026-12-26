@@ -45,6 +45,19 @@ fn guarded_arms(
     Ok((arms, guards))
 }
 
+/// `args` without the `(else commands…)` they may end with, and its commands:
+/// what's done with nothing picked.
+fn split_else(args: &[Expr]) -> (&[Expr], Option<&[Expr]>) {
+    match args.split_last() {
+        Some((Expr::List(parts, _), rest))
+            if parts.first().is_some_and(|head| symbol(head) == Ok("else")) =>
+        {
+            (rest, Some(&parts[1..]))
+        }
+        _ => (args, None),
+    }
+}
+
 /// Whether `guards` can go as `offered`: one that's there twice, maybe once
 /// as `unless`, holds in both or in neither.
 fn possible(guards: &[(&Expr, bool)], offered: &[bool]) -> bool {
@@ -106,14 +119,7 @@ impl<'a> Compiler<'a> {
             }
             _ => (false, args),
         };
-        let (body, otherwise) = match args.split_last() {
-            Some((Expr::List(parts, _), body))
-                if parts.first().is_some_and(|head| symbol(head) == Ok("else")) =>
-            {
-                (body, Some(&parts[1..]))
-            }
-            _ => (args, None),
-        };
+        let (body, otherwise) = split_else(args);
         let wares: Vec<(u16, u16)> = (self.items.iter().zip(0..))
             .filter_map(|(item, n)| {
                 let gold = item.forged.as_ref()?.gold;
@@ -352,16 +358,9 @@ impl<'a> Compiler<'a> {
         arity("ask", args, line, 3..=usize::MAX)?;
         let question = self.question(&args[0])?;
         // What B does, if it doesn't pick the last choice.
-        let otherwise = args.last().and_then(|last| match last {
-            Expr::List(parts, _) => {
-                let (head, body) = parts.split_first()?;
-                (symbol(head) == Ok("else")).then_some(body)
-            }
-            _ => None,
-        });
+        let (choices, otherwise) = split_else(&args[1..]);
         let none = otherwise.map(|_| self.label());
         // Each choice, maybe offered only (when …) or (unless …).
-        let choices = &args[1..args.len() - usize::from(otherwise.is_some())];
         let (arms, guards) = guarded_arms(choices)?;
         let end = self.label();
         let (mut branches, mut choices) = (Vec::new(), Vec::new());
@@ -413,6 +412,36 @@ impl<'a> Compiler<'a> {
             self.run(body)?;
         }
         self.place(end);
+        Ok(())
+    }
+
+    /// `(ask-money "Question?" least usual most (else commands…))`.
+    pub(super) fn ask_money(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        let (amounts, otherwise) = split_else(args);
+        let [text, least, usual, most] = amounts else {
+            return Err(format!(
+                "line {line}: expected (ask-money \"text\" least usual most)"
+            ));
+        };
+        let prompt = self.boxed(text)?;
+        self.box_full(prompt, 1, line);
+        let most = int(most, 1..=9999)?;
+        let usual = int(usual, 1..=most)?;
+        let none = otherwise.map(|_| self.label());
+        self.ops.push(Op::AskMoney {
+            text: prompt,
+            least: int(least, 1..=usual)? as u32,
+            usual: usual as u32,
+            most: most as u32,
+            otherwise: none,
+        });
+        if let (Some(none), Some(body)) = (none, otherwise) {
+            let end = self.label();
+            self.ops.push(Op::Jump(end));
+            self.place(none);
+            self.run(body)?;
+            self.place(end);
+        }
         Ok(())
     }
 

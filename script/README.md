@@ -612,14 +612,17 @@ one tells, or a hint of a code no lock has.
 
 ```
 (ask-money "text" least usual most)
+(ask-money "text" least usual most (else …))
 ```
 
 Map. Asks for an amount of money, in the text's box: from `least` to
 `most`, or to what there is, `usual` to begin with. Left and right change
 it by `least`, up and down by five times that; it's always a multiple of
 it. A picks it, `(offered-money)` then (see Numbers); it takes nothing by
-itself. B ends the script, as walking away from `ask` does. With less than
-`least` it isn't asked, the script ends and it traps: ask `(money)` first.
+itself. B runs what's after `else`, `(offered-money)` being 0, and the
+script goes on after; without one it ends, as walking away from `ask` does.
+With less than `least` it isn't asked, the script ends and it traps: ask
+`(money)` first.
 
 ```lisp
 (if (< (money) 10)

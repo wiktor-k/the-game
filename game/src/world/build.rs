@@ -461,6 +461,13 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     }
                     break;
                 }
+                Op::AskMoney { otherwise, .. } => {
+                    if let Some(o) = otherwise {
+                        jump(o, None, picked);
+                    }
+                    jump(pc as u16 + 1, None, picked);
+                    break;
+                }
                 Op::Ask(_, otherwise) => {
                     if let Some(o) = otherwise {
                         jump(o, None, picked);

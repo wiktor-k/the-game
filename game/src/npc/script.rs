@@ -60,7 +60,7 @@ pub(super) enum Wait {
     /// Until our question is answered; the `Ask` op's index.
     Ask(u16),
     /// Until an amount of money's picked.
-    Money,
+    Money(u16),
     /// Until a code's entered; the `Code` op's index.
     Code(u16),
     /// Showing buttons to repeat, this one, for so many ticks more.
@@ -283,12 +283,20 @@ impl Npc {
                 }
                 Fight::None => {}
             },
-            Wait::Money => match world.dialogue.as_ref() {
+            Wait::Money(at) => match world.dialogue.as_ref() {
                 Some(d) if d.speaker == Some(me) => {
                     let Some(offered) = d.offered() else {
                         return Waits::Still;
                     };
                     (*world.offered, *world.dialogue) = (offered, None);
+                    if let Op::AskMoney {
+                        otherwise: Some(target),
+                        ..
+                    } = self.def.ops[usize::from(at)]
+                        && offered == 0
+                    {
+                        thread.pc = target;
+                    }
                 }
                 // None offered: nothing's run.
                 _ => {
@@ -736,6 +744,7 @@ impl Npc {
                     least,
                     usual,
                     most,
+                    otherwise,
                 } => {
                     if world.dialogue.is_some() {
                         thread.pc -= 1;
@@ -748,8 +757,11 @@ impl Npc {
                         break;
                     }
                     let offer = Dialogue::offer(text, Some(me), (least, usual, most));
-                    *world.dialogue = Some(offer);
-                    thread.wait = Wait::Money;
+                    *world.dialogue = Some(match otherwise {
+                        Some(_) => offer.or_none(),
+                        None => offer,
+                    });
+                    thread.wait = Wait::Money(thread.pc - 1);
                 }
                 Op::Simon { text, count, keys } => {
                     let signals = Signals {

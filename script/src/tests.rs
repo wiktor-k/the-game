@@ -2939,8 +2939,21 @@ fn asking_for_money() {
         least: 10,
         usual: 50,
         most: 100,
+        otherwise: None,
     };
     assert_eq!(script.ops[..2], [asked, Op::TakeGold(Num::Offered)]);
+    // B's, past what's done with it.
+    let src = r#"(on interact (ask-money "How much?" 10 50 100 (else (say "Pity."))) (end))"#;
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let Op::AskMoney {
+        otherwise: Some(none),
+        ..
+    } = script.ops[0]
+    else {
+        panic!("{:?}", script.ops);
+    };
+    assert_eq!(script.ops[usize::from(none)], Op::Say("Pity."));
+    assert_eq!(script.ops[1], Op::Jump(none + 1));
     assert!(script.warnings.is_empty(), "{:?}", script.warnings);
     assert!(err(r#"(on interact (ask-money "How much?" 10 100))"#).contains("least usual most"));
     assert!(err(r#"(on interact (ask-money "How much?" 50 10 100))"#).contains("1..=10"));

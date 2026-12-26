@@ -421,12 +421,12 @@ fn a_wall_ends_a_walk() {
 }
 
 /// A question with an end of its own for B: closed, it goes on there, and
-/// a choice picked goes on at its own.
+/// a choice picked goes on at its own; asked for money too.
 #[test]
 fn b_closes_a_question() {
     use crate::fixtures::{drawn, leak};
     use crate::tests::{press, tap};
-    let ops: &[Op] = &[
+    let choices: &[Op] = &[
         Op::Ask("Well?", Some(5)),
         Op::Choice("Yes", 3),
         Op::Choice("No", 3),
@@ -435,8 +435,22 @@ fn b_closes_a_question() {
         Op::Set(1),
         Op::End,
     ];
+    let money: &[Op] = &[
+        Op::AskMoney {
+            text: "Well?",
+            least: 10,
+            usual: 50,
+            most: 100,
+            otherwise: Some(3),
+        },
+        Op::Set(0),
+        Op::End,
+        Op::Set(1),
+        Op::End,
+    ];
     let b = Buttons { b: true, ..NONE };
-    for (button, picked) in [(A, true), (b, false)] {
+    let ways = [choices, money].map(|ops| [(ops, A, true), (ops, b, false)]);
+    for (ops, button, picked) in ways.into_iter().flatten() {
         let asker = NpcDef {
             ops,
             feet: Point::new(24, 30),
@@ -447,7 +461,7 @@ fn b_closes_a_question() {
             ..drawn(&[&["#####", "#...#", "#...#", "#####"]])
         };
         let mut game = Game::with_map(Map::new(leak(map)), Point::new(24, 38));
-        game.player.dir = Dir::Up;
+        (game.player.dir, game.gold) = (Dir::Up, 100);
         tap(&mut game, A);
         press(&mut game, NONE, 60);
         assert!(game.dialogue.is_some());
