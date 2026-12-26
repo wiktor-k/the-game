@@ -1177,8 +1177,8 @@ Three players (`BENCH_PLAYER`, all by default), each a set of strategies
 
 - simple: the weapon with the most attack, the strongest strike of their own at
   the weakest foe, buys gear; a first strike 10 times in a hundred (`sneak`).
-- casual: weapons with slots first, never fights twice, buys gear and keeps 3
-  things healing HP; does doubles and mastered spells too, counting all they
+- casual: weapons with slots first, for whoever has the most MP, never fights
+  twice, buys gear and keeps 3 things healing HP; does doubles and mastered spells too, counting all they
   reach; blows on time 30 times in a hundred (`timing`), first strikes 30.
 - expert: slotted weapons on the way, the most attack for bosses, everything
   fought twice, the strike and foe that hurt most for the time it takes,
@@ -1192,6 +1192,14 @@ keeps once they've met, as the card bench's bot does (below), and visit the
 snake from home (`barter`), once they have what getting there takes, Fire for
 the bush: spare cards and full rows for Scales, but for a few to call with the
 Call Scroll, and for those a scroll of each kind nobody has.
+
+They fish, too (`fishing/bot.rs`): the rod for something to eat, then once
+in each water they come to, from its banks as they can be walked to, 3 and 6
+bites at most, as long as there are worms, none bought. It's the real thing,
+cast where a shadow is, but seen and done as late as a person would, about 22
+and 14 ticks (`slow`): a bite missed, or a fish let thrash too long. What's
+caught is eaten, or a card. `bites=10,slow=30` in `BENCH_TWEAK` changes it.
+
 `BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).
@@ -1218,7 +1226,7 @@ BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --no
 a monster of each stretch (Skull, Bear, Cyclops, Kagemaru, Lizard, Yeti)
 and each player, how many of a hundred win, in how many turns, with what
 HP left, how often they were beaten before, the spells, gold and cards
-they have, and how many they call. The first time it's kept (`target/balance.txt`); after a change to
+they have, how many they call and the fish they caught. The first time it's kept (`target/balance.txt`); after a change to
 the data what's different is shown as `was > is`, the rest as it was, the
 same seeds playing the same. `just balance keep` compares with now from
 then on.

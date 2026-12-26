@@ -37,7 +37,8 @@ use crate::assets::{self, CARD_COUNT, CARDS, ITEM_COUNT, ITEMS, MONSTERS, ROW_SC
 use crate::battle::{self, Battle, Choice, Fighter};
 use crate::card_bench;
 use crate::cards::{Card, Collection, HAND, Skill};
-use crate::items::{Effect, Party, Slot, Stat, Stats};
+use crate::fishing::bot;
+use crate::items::{Effect, Gain, Party, Slot, Stat, Stats};
 use crate::map::Map;
 use crate::save::Save;
 use crate::skills::Kind;
@@ -109,6 +110,10 @@ struct Player {
     sneak: u32,
     /// How they fight.
     tactics: Tactics,
+    /// How many bites they fish for in each water met on the way, and how
+    /// many ticks it takes them to see and do something, about.
+    bites: u32,
+    slow: u32,
 }
 
 /// What a player makes of a fight, each knowing what those before do.
@@ -136,6 +141,8 @@ impl Player {
             timing: 0,
             sneak: 10,
             tactics: Tactics::Plain,
+            bites: 0,
+            slow: 30,
         },
         Player {
             name: "casual",
@@ -149,6 +156,8 @@ impl Player {
             timing: 30,
             sneak: 30,
             tactics: Tactics::Together,
+            bites: 3,
+            slow: 22,
         },
         Player {
             name: "expert",
@@ -162,6 +171,8 @@ impl Player {
             timing: 70,
             sneak: 60,
             tactics: Tactics::Clever,
+            bites: 6,
+            slow: 14,
         },
     ];
     const CASUAL: Player = Player::ALL[1];
@@ -170,7 +181,8 @@ impl Player {
     /// `weak=1` (weaknesses), `gear=power|slots|swap`, `call=1` or `0`
     /// (see [`Player::call`]), `games=3` (of cards, against each),
     /// `timing=50` (blows on time, in a hundred), `sneak=50` (first strikes),
-    /// `tactics=0` to `2`, see [`Tactics`],
+    /// `tactics=0` to `2`, see [`Tactics`], `bites=6` (fished for in each
+    /// water), `slow=20` (ticks to see and do something),
     /// `without=item` (no shop sells it).
     fn tweaked(mut self) -> Player {
         for tweak in std::env::var("BENCH_TWEAK")
@@ -199,6 +211,8 @@ impl Player {
                 "games" => self.games = usize::from(n()),
                 "timing" => self.timing = n().into(),
                 "sneak" => self.sneak = n().into(),
+                "bites" => self.bites = n().into(),
+                "slow" => self.slow = n().into(),
                 "tactics" => {
                     self.tactics = match n() {
                         0 => Tactics::Plain,
@@ -259,6 +273,10 @@ struct Kit {
     searched: usize,
     /// Whom they've played all their games of cards with.
     played: Vec<&'static str>,
+    /// The maps they've fished on; how many bit, and were caught.
+    fished: Vec<usize>,
+    bites: u32,
+    caught: u32,
     /// Gold spent.
     spent: u32,
     /// What makes each card found its own.
@@ -276,6 +294,9 @@ impl Kit {
             rows: [false; ROW_SCALES.len()],
             searched: 0,
             played: Vec::new(),
+            fished: Vec::new(),
+            bites: 0,
+            caught: 0,
             spent: 0,
             rng: 1,
         }
@@ -891,7 +912,7 @@ fn shop(kit: &mut Kit, wares: &[(u16, u16)], player: Player) {
     };
     for (keep, mp_too) in [(heal, false), (mp, true)] {
         let of = |i: usize| match ITEMS[i].effect {
-            Effect::Heal(n) | Effect::HealAll(n) if !mp_too => n,
+            Effect::Heal(n) | Effect::HealAll(n) if !mp_too && i != assets::BAIT => n,
             Effect::Mp(n) if mp_too => n,
             _ => 0,
         };
@@ -928,6 +949,42 @@ fn play_cards(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
         }
     }
     kit.cards = game.cards;
+}
+
+/// `player`'s fishing at each water met by round `now` and not fished yet,
+/// while there's bait; the rod first, from whoever gives it for something
+/// to eat, the cheapest there is.
+fn go_fishing(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
+    let food = |&i: &usize| kit.bag[i] > 0 && matches!(ITEMS[i].effect, Effect::Heal(_));
+    if let Some((_, given)) = way.rod.as_ref().filter(|rod| rod.0 <= now)
+        && kit.bag[assets::FISHING_ROD] == 0
+        && let Some(food) = (0..ITEM_COUNT).filter(food).min_by_key(|&i| ITEMS[i].price)
+    {
+        kit.bag[food] -= 1;
+        for &item in given {
+            crate::items::add(&mut kit.bag, item.into(), 1);
+        }
+    }
+    let case = kit.bag[assets::CARD_CASE] > 0;
+    for bank in way.banks.iter().filter(|bank| bank.round <= now) {
+        let bites = player.bites.min(kit.bag[assets::BAIT].into());
+        if kit.bag[assets::FISHING_ROD] == 0 || bites == 0 || kit.fished.contains(&bank.map) {
+            continue;
+        }
+        kit.fished.push(bank.map);
+        let seed = seed.wrapping_add(bank.map as u32);
+        let fished = bot::fish(bank, bites, player.slow, case, seed);
+        kit.bag[assets::BAIT] -= fished.bites as u8;
+        kit.bites += fished.bites;
+        kit.caught += fished.caught.len() as u32;
+        for gain in fished.caught {
+            match gain {
+                Gain::Item(i) => _ = crate::items::add(&mut kit.bag, i, 1),
+                Gain::Card(card) => kit.cards.add(Card::new(card, &mut kit.rng)),
+                Gain::Cards => {}
+            }
+        }
+    }
 }
 
 /// The snake's trade: Scales for the cards set free before, then spare
@@ -1168,9 +1225,13 @@ fn steps(way: &Way, laps: usize) -> Vec<(usize, Step<'_>)> {
 }
 
 /// A night at home in round `now`: everyone's HP and MP back, and what
-/// `player` does there: cards, shops, the snake, a look round with Scan★.
+/// `player` does there: fishing, cards, shops, the snake, a look round with
+/// Scan★.
 fn home(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
     sleep(&mut kit.party);
+    if player.bites > 0 {
+        go_fishing(kit, way, now, player, seed);
+    }
     let had = kit.gold;
     shop(kit, &by_now(&way.wares, now), player);
     kit.spent += had - kit.gold;
@@ -1375,10 +1436,12 @@ fn journeys() {
             };
             let _ = writeln!(
                 out,
-                "beaten on the way: {}; gold at the boss: {}; cards: {}",
+                "beaten on the way: {}; gold at the boss: {}; cards: {}; caught {} of {} bites",
                 median(results.iter().map(|j| j.beaten).collect()),
                 median(results.iter().map(|j| j.kit.gold).collect()),
-                median((results.iter().map(|j| j.kit.cards.total() as u32)).collect())
+                median((results.iter().map(|j| j.kit.cards.total() as u32)).collect()),
+                median(results.iter().map(|j| j.kit.caught).collect()),
+                median(results.iter().map(|j| j.kit.bites).collect())
             );
             let mut stuck: Vec<(usize, &str)> = Vec::new();
             for m in results.iter().filter_map(|j| j.stuck) {
@@ -1442,7 +1505,7 @@ fn journeys() {
 type Measure = (&'static str, fn(&[Journey]) -> u32);
 
 /// What [`balance`] shows.
-const MEASURES: [Measure; 10] = [
+const MEASURES: [Measure; 11] = [
     ("won %", |all| {
         let won = all.iter().filter(|j| j.fight.won == Some(true)).count();
         (won * 100 / all.len().max(1)) as u32
@@ -1464,6 +1527,7 @@ const MEASURES: [Measure; 10] = [
     ("gold left", |all| middle(all, |j| j.kit.gold)),
     ("cards", |all| middle(all, |j| j.kit.cards.total() as u32)),
     ("called", |all| middle(all, |j| j.fight.called)),
+    ("fish", |all| middle(all, |j| j.kit.caught)),
 ];
 
 /// The median of `of` over all journeys.
@@ -1635,6 +1699,8 @@ fn a_journey_goes_step_by_step() {
         scale_wares: Vec::new(),
         scales_take: Vec::new(),
         games: Vec::new(),
+        banks: Vec::new(),
+        rod: None,
     };
     let easy = way(weakest.unwrap());
     let gold = |step: &Step| match step {

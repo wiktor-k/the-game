@@ -1,6 +1,8 @@
 //! The way to a boss, for the battle bench, and the games of cards met.
 
 use super::*;
+use crate::actor::Dir;
+use crate::fishing::{Fishing, bot::Bank};
 
 /// What's on the way to monster `boss`, for the boss bench's journey. What
 /// comes in a round can be had once the rounds before are over.
@@ -35,6 +37,11 @@ pub(crate) struct Way {
     pub scales_take: Vec<usize>,
     /// The games of cards for keeps met by then.
     pub games: Vec<CardGame>,
+    /// Where there's fishing by then, a map each.
+    pub banks: Vec<Bank>,
+    /// From which round on the Fishing Rod can be had for something to
+    /// eat, and all that's given with it.
+    pub rod: Option<(usize, Vec<u16>)>,
 }
 
 /// Something got on the way, once.
@@ -107,17 +114,12 @@ fn finds(world: &World, have: &Have, round: usize) -> Vec<Find> {
             *n += 1;
         }
     }
-    // Cards no one gives are fished. Whoever joins is along for the fights
-    // that come with them.
-    let given: BTreeSet<Found> = found.values().map(|f| f.what).collect();
-    let fished = (have.cards.iter())
-        .map(|(&c, &got)| (Found::Card(c), got))
-        .filter(|(what, _)| !given.contains(what));
+    // Whoever joins is along for the fights that come with them.
     let joining = (have.members.iter()).map(|(&c, &got)| (Found::Member(c), got.saturating_sub(1)));
     let home = usize::from(assets::SCRIPT_WARPS[assets::NEW_GAME].map);
-    let others = fished.chain(joining).filter(|&(_, got)| got < round);
+    let joining = joining.filter(|&(_, got)| got < round);
     (found.into_values())
-        .chain(others.map(|(what, round)| Find {
+        .chain(joining.map(|(what, round)| Find {
             round,
             map: home,
             hidden: false,
@@ -125,6 +127,73 @@ fn finds(world: &World, have: &Have, round: usize) -> Vec<Find> {
             what,
         }))
         .collect()
+}
+
+/// Where there's fishing before `round`, a map each: the spots by its
+/// waters walked to by the round it's first fished in.
+fn banks_by(world: &World, have: &Have, round: usize) -> Vec<Bank> {
+    let mut banks = Vec::new();
+    for (m, data) in assets::MAPS.iter().enumerate() {
+        if data.fishing.is_empty() {
+            continue;
+        }
+        let map = Map::new(data);
+        let grid = &world.grids[m];
+        let mut spots: Vec<(usize, (Point, Dir))> = Vec::new();
+        for (x, y) in (0..grid.h).flat_map(|y| (0..grid.w).map(move |x| (x, y))) {
+            let c = grid.comp[grid.index(x, y, 0)] as usize;
+            let Some(&got) = have.comps.get(&c).filter(|&&got| got < round) else {
+                continue;
+            };
+            if world.comps[c].class != Class::Free {
+                continue;
+            }
+            let feet = hitbox(x, y).center();
+            let dirs = [Dir::Up, Dir::Down, Dir::Left, Dir::Right];
+            let wet = dirs
+                .into_iter()
+                .filter(|&dir| Fishing::water(&map, feet, dir).is_some());
+            spots.extend(wet.map(|dir| (got, (feet, dir))));
+        }
+        let Some(first) = spots.iter().map(|spot| spot.0).min() else {
+            continue;
+        };
+        banks.push(Bank {
+            round: first,
+            map: m,
+            spots: (spots.into_iter())
+                .filter(|spot| spot.0 == first)
+                .map(|spot| spot.1)
+                .collect(),
+        });
+    }
+    banks.sort_by_key(|bank| bank.round);
+    banks
+}
+
+/// Everywhere there's fishing.
+pub(crate) fn banks() -> Vec<Bank> {
+    let world = build();
+    let have = walk(&world);
+    banks_by(&world, &have, usize::MAX)
+}
+
+/// The Fishing Rod for something to eat, before `round`: from which round
+/// on, and all that's given.
+fn rod(world: &World, have: &Have, round: usize) -> Option<(usize, Vec<u16>)> {
+    let rod = Gain::Item(assets::FISHING_ROD as u16);
+    (world.rules.iter().enumerate())
+        .filter(|(_, rule)| rule.path.gains.contains(&rod))
+        .filter_map(|(r, rule)| Some((*have.ran.get(&r)?, rule)))
+        .filter(|&(got, _)| got < round)
+        .min_by_key(|&(got, _)| got)
+        .map(|(got, rule)| {
+            let given = rule.path.gains.iter().filter_map(|gain| match gain {
+                Gain::Item(i) => Some(*i),
+                _ => None,
+            });
+            (got, given.collect())
+        })
 }
 
 /// A game of cards met on the way, for the card bench.
@@ -457,5 +526,7 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
         games: (games_in(world, have).into_iter())
             .filter(|g| g.round < round && !g.rules.friendly)
             .collect(),
+        banks: banks_by(world, have, round),
+        rod: rod(world, have, round),
     }
 }

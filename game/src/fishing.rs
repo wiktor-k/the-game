@@ -14,6 +14,8 @@
 //! the hook catches on it, no bait taken, and it comes in without a
 //! fight, once. Fish keep away from them.
 
+#[cfg(test)]
+pub(crate) mod bot;
 mod draw;
 mod pond;
 
@@ -216,6 +218,17 @@ impl Fishing {
         if k < CHARGE { k } else { 2 * CHARGE - k }
     }
 
+    /// How far out a cast lands, A held `t` ticks, in pixels: as far as the
+    /// bar was full, where there's water.
+    fn lands(&self, map: &Map, t: u16) -> i32 {
+        let power = i32::from(Self::power(t));
+        let aim = self.near + (FARTHEST - self.near) * power / i32::from(CHARGE);
+        (self.near..=aim)
+            .rev()
+            .find(|&d| map.fishing_at(self.from + self.dir.delta() * d).is_some())
+            .unwrap_or(self.near)
+    }
+
     /// Where the float is, in pixels on the map.
     fn float(&self) -> Point {
         self.from + self.dir.delta() * (self.out / SUB)
@@ -239,13 +252,7 @@ impl Fishing {
                 Step::Nothing
             }
             Phase::Charging(t) => {
-                // Out as far as the bar was full, where there's water.
-                let power = i32::from(Self::power(t));
-                let aim = self.near + (FARTHEST - self.near) * power / i32::from(CHARGE);
-                let lands = (self.near..=aim)
-                    .rev()
-                    .find(|&d| map.fishing_at(self.from + self.dir.delta() * d).is_some());
-                self.out = lands.unwrap_or(self.near) * SUB;
+                self.out = self.lands(map, t) * SUB;
                 self.phase = Phase::Flying(0);
                 Step::Sound(Sfx::Slash)
             }
