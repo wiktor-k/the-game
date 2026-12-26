@@ -104,7 +104,8 @@ struct Player {
     /// way, and how well, as an opponent of that skill.
     games: usize,
     plays: Skill,
-    /// How often they press A just as their blows land, in a hundred.
+    /// How often they press A just as their blows land, or a monster's do,
+    /// to parry, in a hundred.
     timing: u32,
     /// How often they sneak up on monsters for a first strike, the same.
     sneak: u32,
@@ -592,6 +593,8 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         game.strike_first(0, monsters[0], battle::Strike::Attack);
     }
     let mut robbed = 0;
+    // Blows that could be timed so far, and whether one's playing.
+    let (mut blows, mut playing) = (0, false);
     let (mut turns, mut ticks, mut foe, mut called) = (0, 0, 100, 0);
     let most = u32::from(MONSTERS[usize::from(monsters[0])].hp).max(1);
     game.update(Buttons::default());
@@ -618,10 +621,12 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
                 turns += 1;
                 a
             }
-            // A blow takes one press: as it lands, or none.
+            // A blow takes one press, theirs or at them: on time, or none.
             None => match battle.on_time() {
                 Some(now) => {
-                    let luck = (seed.wrapping_add(turns)).wrapping_mul(0x9e37_79b9) >> 16;
+                    blows += u32::from(!playing);
+                    playing = true;
+                    let luck = (seed.wrapping_add(blows)).wrapping_mul(0x9e37_79b9) >> 16;
                     Buttons {
                         a: now && luck % 100 < player.timing,
                         ..Buttons::default()
@@ -633,6 +638,8 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         };
         game.update(pressed);
         ticks += 1;
+        let on_time = game.battle.as_ref().and_then(Battle::on_time);
+        playing &= on_time.is_some();
     }
     let won = match (game.battle.is_some(), game.slots.is_some()) {
         (true, _) => None,

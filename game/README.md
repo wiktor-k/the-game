@@ -388,9 +388,16 @@ the one after, 12 ticks (`ON_TIME`) either way at most. What comes before is
 its rhythm, a weapon raised, a step back, a moment's wait, all in
 `anims.lisp`: a weapon names its own with `(anim name)`, a light one's sooner
 than a big sword's, as techniques do. Nothing to be timed lands within 10
-ticks of its start (a test checks), or pressing A twice would do. Nothing in the game says so: the
-master's strikes are on time (`(timed n)`, how often, in a hundred), when he
-spars.
+ticks of its start (a test checks), or pressing A twice would do. Nothing in
+the game says so: the master's strikes are on time (`(timed n)`, how often, in
+a hundred), when he spars.
+
+A monster's blow is parried the same way, a strike, a technique or a spell:
+A pressed in the 12 ticks before it lands (`Play::parry`), not after, takes a
+quarter off, golden beside the rest, whoever it's at with their weapon up
+against it; not asleep or stunned. All of a blow's hits are, and so is what a
+drain drinks. As what has landed can't be undone, a monster's `(hit)` comes a
+few ticks after it looks to have hit; it draws back first, to be seen coming.
 
 `(rare id n)` makes one of them on a map, n times in a hundred, monster `id`
 instead, looking like it from the start, at most one each time the map is
@@ -1181,8 +1188,9 @@ Three players (`BENCH_PLAYER`, all by default), each a set of strategies
 - simple: the weapon with the most attack, the strongest strike of their own at
   the weakest foe, buys gear; a first strike 10 times in a hundred (`sneak`).
 - casual: weapons with slots first, for whoever has the most MP, never fights
-  twice, buys gear and keeps 3 things healing HP; does doubles and mastered spells too, counting all they
-  reach; blows on time 30 times in a hundred (`timing`), first strikes 30.
+  twice, buys gear and keeps 3 things healing HP; does doubles and mastered
+  spells too, counting all they reach; blows and parries on time 30 times in a
+  hundred (`timing`), first strikes 30.
 - expert: slotted weapons on the way, the most attack for bosses, everything
   fought twice, the strike and foe that hurt most for the time it takes,
   elements and defense counting, a boss after those beside it, keeps 5 things

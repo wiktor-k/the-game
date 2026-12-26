@@ -455,6 +455,7 @@ impl Popup {
             Number::Death => write!(text, "Death"),
             Number::Card => Ok(()),
             Number::Timed => write!(text, "+{}", self.value),
+            Number::Parried => write!(text, "-{}", self.value),
             _ => write!(text, "{}", self.value),
         };
         text
@@ -465,14 +466,16 @@ impl Popup {
 /// Trigger: damage white, HP back green, MP back blue; MP with a small
 /// "MP" after it, as in Final Fantasy X, white if taken; an overkill's
 /// damage with a small "OVERKILL" over it, a first strike's with "SNEAK";
-/// what being on time adds golden, beside the rest, over a star.
+/// what being on time adds, or a parry takes off, golden, beside the rest,
+/// over a star.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Number {
     Damage,
     Overkill,
     Sneak,
-    /// What a blow on time adds.
+    /// What a blow on time adds, and what a parry takes off one.
     Timed,
+    Parried,
     /// A strike that missed: "Miss", no number.
     Miss,
     /// A strike that killed outright: "Death", as in Final Fantasy.
@@ -485,12 +488,17 @@ enum Number {
 }
 
 impl Number {
+    /// Whether it's beside another, about the same blow.
+    fn beside(self) -> bool {
+        matches!(self, Number::Timed | Number::Parried)
+    }
+
     fn color(self) -> Rgb565 {
         match self {
             Number::Damage | Number::Overkill | Number::Sneak | Number::Miss | Number::MpLost => {
                 WHITE
             }
-            Number::Timed => Rgb565::new(31, 48, 6),
+            Number::Timed | Number::Parried => Rgb565::new(31, 48, 6),
             Number::Death => ui::VIOLET,
             Number::Card => WHITE,
             Number::Hp => ui::GREEN,
@@ -1293,16 +1301,16 @@ impl Battle {
         }
         // What being on time adds is beside the one it adds to, as high.
         let mut beside = self.popups.iter().rev().filter(|p| p.at == at);
-        let (up, right) = match beside.next().filter(|_| kind == Number::Timed) {
+        let (up, right) = match beside.next().filter(|_| kind.beside()) {
             Some(hit) => (hit.rise(), hit.text().len() as i32),
             None => (0, 0),
         };
         // Blow after blow, the numbers stack up, the newest at the bottom.
         let mut least = CHAR.height as i32;
         let older = self.popups.iter_mut().rev();
-        for older in older.filter(|p| p.at == at && kind != Number::Timed) {
+        for older in older.filter(|p| p.at == at && !kind.beside()) {
             older.up += (least - older.rise()).max(0);
-            if older.kind != Number::Timed {
+            if !older.kind.beside() {
                 least = older.rise() + CHAR.height as i32;
             }
         }

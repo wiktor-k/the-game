@@ -263,12 +263,24 @@ impl Play {
             .map(move |(s, n)| (s.start, Part { n, of }))
     }
 
+    /// When the first of what it does lands, or cuts.
+    fn lands(&self) -> Option<u16> {
+        let cut = self.cuts().into_iter().filter(|&t| t > 0).min();
+        self.hits().map(|(t, _)| t).min().or(cut)
+    }
+
+    /// When pressing A parries the first of what lands: [`ON_TIME`] before
+    /// it at most, not after.
+    pub fn parry(&self) -> Option<Range<u16>> {
+        let at = self.lands()?;
+        Some(at.saturating_sub(ON_TIME)..at + 1)
+    }
+
     /// When pressing A is on time for the first of what lands: from the start
     /// of the step before it to the end of the one after, or for what cuts,
     /// of the one it's in; at most [`ON_TIME`] either way.
     pub fn window(&self) -> Option<Range<u16>> {
-        let cut = self.cuts().into_iter().filter(|&t| t > 0).min();
-        let at = self.hits().map(|(t, _)| t).min().or(cut)?;
+        let at = self.lands()?;
         let starts = || self.spans().map(|s| s.start).chain([self.end()]);
         let before = starts().filter(|&t| t < at).max().unwrap_or(0);
         let after = starts().filter(|&t| t > at).min().unwrap_or(at + 1);
@@ -434,7 +446,7 @@ fn draw_trail<D: DrawTarget<Color = Rgb565>>(
 mod tests {
     use super::*;
     use crate::{
-        assets::{ANIM_SLASH, ITEMS, SKILLS},
+        assets::{ANIM_SLASH, ITEMS, MONSTERS, SKILLS},
         skills::mends,
     };
     use defs::Kind;
@@ -492,6 +504,12 @@ mod tests {
             Kind::Double { .. } => !mends(s),
             _ => false,
         };
+        let foes = MONSTERS.iter().flat_map(|m| [m.anim, m.drain_anim]);
+        for anim in foes {
+            let play = Play::new(anim, (FROM, TO), heapless::Vec::from_iter([(0, TO)]));
+            let on_time = play.parry().expect("nothing lands");
+            assert!(on_time.start >= 10, "anim {anim}: from {}", on_time.start);
+        }
         let weapons = ITEMS.iter().filter_map(|item| item.anim);
         let skills = (0..SKILLS.len())
             .filter(hurts)

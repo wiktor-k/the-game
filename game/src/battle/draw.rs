@@ -430,8 +430,8 @@ impl Battle {
     /// and always on screen: `d` as for [`Battle::draw_world`].
     pub fn draw_numbers<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
         let screen = d.bounding_box();
-        // A star over whoever's struck on time, under the numbers.
-        for popup in self.popups.iter().filter(|p| p.kind == Number::Timed) {
+        // A star over whoever's struck, or parries, on time, under the numbers.
+        for popup in self.popups.iter().filter(|p| p.kind.beside()) {
             let since = POPUP_TICKS - popup.ticks;
             FX_STAR.draw_paced(d, popup.at + Point::new(8, 6), since, STAR_PACE)?;
         }

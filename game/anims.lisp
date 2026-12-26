@@ -40,7 +40,8 @@
 ; How long it takes from the start to the (hit) is its rhythm: A is on time
 ; from the step before the (hit) to the end of the one after, 12 ticks each
 ; way at most. Give each its own, never under 15 ticks to the (hit), or
-; it's no more than pressing A twice.
+; it's no more than pressing A twice. A monster's is parried from 12 ticks
+; before the (hit) till then, not after.
 ;
 ; Weapons (items.lisp), skills (skills.lisp) and monsters' plain attacks
 ; (monsters.lisp) name theirs with (anim name), and monsters their bite to drain and their sap,
@@ -94,7 +95,9 @@
 (anim slash (pose raise) (step-back) (wait 10) (pose attack) (lunge) (effect slash) (hit) (wait 10) (back))
 (anim thrust (pose raise) (step-back 12) (wait 14) (pose attack) (lunge 6) (effect slash 3) (hit) (wait 10) (back))
 (anim heavy-cut (pose raise) (step-back 14) (wait 16) (pose attack) (lunge 10) (effect slash 5) (shake 5) (hit) (wait 12) (back 12))
-(anim claw (lunge) (effect claw) (hit) (wait 10) (back))
+; A monster's: it draws back first, to be seen coming, and lands a moment
+; after it's there, for a parry a moment late to count.
+(anim claw (step-back 10) (wait 12) (lunge) (effect claw) (wait 4) (hit) (wait 8) (back))
 (anim steal (pose attack) (lunge) (hit) (wait 10) (back))
 ; Faster than the eye, after a long breath.
 (anim quick-draw (pose raise) (wait 24) (pose attack) (run-to 5) (effect slash 2) (hit) (wait 10) (back 6))
@@ -148,25 +151,26 @@
   (throw shard ice glint))
 (anim leaf-wheel (sound slash) (round shuriken petal) (sound heal) (effect spark) (wait 1) (hit) (wait))
 
-; Monsters' own. A slime's whole body; a bat's from above and away; teeth.
-(anim tackle (run-to 3) (shake 3) (hit) (wait 4) (back 10))
-(anim swoop (run-to 5) (effect claw 3) (hit) (wait 6) (back 8))
-(anim bite (run-to 5) (effect bite 3) (hit) (wait 8) (back 8))
-; There and gone.
-(anim dart (run-to 8) (effect bite 3) (hit) (wait 10) (back 4))
-(anim hurl (throw pebble) (wait 10))
-(anim burn (lunge) (sound fire) (effect fire 2) (wait 8) (hit) (wait) (back))
-(anim chill (lunge) (sound ice) (effect ice 2) (wait 8) (hit) (wait) (back))
-(anim puff (lunge 12) (effect spores) (wait 6) (hit) (wait) (back))
+; Monsters' own, as claw. A slime's whole body; a bat's from above and
+; away; teeth.
+(anim tackle (step-back 12) (wait 8) (run-to 3) (wait 3) (shake 3) (hit) (wait 4) (back 10))
+(anim swoop (step-back 18) (run-to 5) (effect claw 3) (wait 3) (hit) (wait 6) (back 8))
+(anim bite (step-back 10) (wait 8) (run-to 5) (effect bite 3) (wait 4) (hit) (wait 8) (back 8))
+; Still, then there and gone.
+(anim dart (wait 26) (run-to 8) (effect bite 3) (wait 3) (hit) (wait 10) (back 4))
+(anim hurl (step-back) (wait 10) (throw pebble) (wait 10) (back))
+(anim burn (step-back) (wait 8) (lunge) (sound fire) (effect fire 2) (wait 8) (hit) (wait) (back))
+(anim chill (step-back 12) (wait 14) (lunge) (sound ice) (effect ice 2) (wait 8) (hit) (wait) (back))
+(anim puff (step-back 14) (wait 4) (lunge 12) (effect spores) (wait 6) (hit) (wait) (back))
 ; One paw, then the teeth.
-(anim maul (walk-to 3) (effect claw 3) (hit) (wait 12) (effect bite 3) (shake 6) (hit) (wait 8) (back))
-(anim palm (run-to 6) (effect star 3) (shake 4) (hit) (wait 10) (back))
-(anim smash (lunge 16) (wait 6) (run-to 6) (effect star) (shake 14) (hit) (wait 14) (back 14))
-(anim squash (run-to 2) (effect spores 4) (shake 18) (hit) (wait 14) (back 16))
-(anim two-cuts (run-to 8) (effect cuts 3) (hit) (wait 8) (hit) (wait 6) (back 6))
+(anim maul (step-back 14) (wait 10) (walk-to 3) (effect claw 3) (wait 4) (hit) (wait 12) (effect bite 3) (shake 6) (hit) (wait 8) (back))
+(anim palm (step-back 12) (wait 16) (run-to 6) (effect star 3) (wait 3) (shake 4) (hit) (wait 10) (back))
+(anim smash (lunge 16) (wait 14) (run-to 6) (effect star) (wait 4) (shake 14) (hit) (wait 14) (back 14))
+(anim squash (step-back 14) (wait 6) (run-to 2) (effect spores 4) (wait 4) (shake 18) (hit) (wait 14) (back 16))
+(anim two-cuts (step-back 6) (wait 24) (run-to 8) (effect cuts 3) (wait 3) (hit) (wait 8) (hit) (wait 6) (back 6))
 ; An octopus's: arm after arm, and ink. A shell brought down on the water.
-(anim arms (lunge) (effect arm) (hit) (wait 9) (effect arm) (hit) (wait 9) (effect arm) (hit) (wait 9) (back))
+(anim arms (step-back 10) (wait 10) (lunge) (effect arm) (wait 3) (hit) (wait 9) (effect arm) (hit) (wait 9) (effect arm) (hit) (wait 9) (back))
 (anim ink (throw ink-ball ink-splash) (wait 28))
-(anim slam (walk-to 2) (effect splash) (shake 10) (hit) (wait) (back 14))
+(anim slam (step-back 12) (wait 10) (walk-to 2) (effect splash) (wait 4) (shake 10) (hit) (wait) (back 14))
 ; MP drawn out.
 (anim wisp (sound ice) (effect wisp) (wait 14) (hit) (wait))

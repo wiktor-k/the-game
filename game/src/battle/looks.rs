@@ -136,6 +136,11 @@ impl Battle {
             }
             _ => {}
         }
+        // Weapon up against it, from the moment A's pressed: no flinching.
+        if self.parries(who, played) && look.pose == Pose::Stand {
+            look.pose = Pose::Raise;
+            return;
+        }
         let landed = || {
             let landed = play.hits().map(|(when, _)| when);
             landed.take_while(|&when| when <= t).last()

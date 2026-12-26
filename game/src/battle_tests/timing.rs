@@ -131,6 +131,70 @@ fn a_monster_on_time() {
     );
 }
 
+/// A monster's `op` at the Hero, A pressed whenever `press` says, given
+/// whether it'd be on time; `ready` sets the battle up. What it took, and
+/// what the numbers said.
+fn struck(
+    op: Op,
+    press: impl Fn(bool) -> bool,
+    ready: impl Fn(&mut battle::Battle),
+) -> (u16, Vec<String>) {
+    let mut game = sparring();
+    game.party[0].attack = 1;
+    let foe = MonsterDef {
+        attack: 60,
+        speed: 60,
+        attacked: None,
+        hit: None,
+        ..*doing(vec![op])
+    };
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_def(0, Box::leak(Box::new(foe)));
+    battle.set_wait(Fighter::Enemy(0), 0);
+    battle.choose(battle::Choice::Defend);
+    press_all(&mut game, &[A]);
+    fight_until(&mut game, &[], |game| {
+        let playing = game.battle.as_ref().unwrap().playing();
+        playing.is_some_and(|(_, lands)| lands.is_some())
+    });
+    ready(game.battle.as_mut().unwrap());
+    let mut said: Vec<String> = Vec::new();
+    for _ in 0..200 {
+        let battle = game.battle.as_ref().unwrap();
+        if battle.playing().is_none() {
+            break;
+        }
+        let now = battle.on_time() == Some(true);
+        game.update(if press(now) { A } else { PRESS_NONE });
+        for text in game.battle.as_ref().unwrap().popup_texts() {
+            if !said.contains(&text) {
+                said.push(text);
+            }
+        }
+    }
+    (999 - game.party[0].hp, said)
+}
+
+/// A monster's blow parried on time takes a quarter less, a spell's too;
+/// too soon or not at all, and asleep, all of it.
+#[test]
+fn a_blow_parried_takes_less() {
+    let fire = skill_index("fire") as u16;
+    for op in [Op::Attack(100), Op::Skill(fire)] {
+        let (all, said) = struck(op, |_| false, |_| {});
+        assert_eq!(said, [format!("{all}")]);
+        let less = all - all.div_ceil(4);
+        let both = [format!("{less}"), format!("-{}", all - less)];
+        let parried = struck(op, |now| now, |_| {});
+        assert_eq!(parried, (less, both.to_vec()));
+        assert_eq!(struck(op, |_| true, |_| {}).0, all, "too soon");
+        let sleeps = |battle: &mut battle::Battle| {
+            battle.give_status(0, defs::Status::Sleep);
+        };
+        assert_eq!(struck(op, |now| now, sleeps).0, all, "asleep");
+    }
+}
+
 /// Two monsters do a double that heals: all of their side, the other's next
 /// turn waiting; alone, its script goes on.
 #[test]

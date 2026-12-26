@@ -111,8 +111,6 @@ What the game can do that no map or list uses yet, to use where it fits:
 
 - Battle:
   - Non-damaging skills master by uses.
-  - Timed blocks: A as a monster's blow lands, for less of it. A late press
-    can't undo what has landed, so it'd have to land late.
   - Weak roaming monsters fleeing from a strong party.
 - Map:
   - Sounds louder near their source, for a waterfall location: an ambient

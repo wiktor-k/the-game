@@ -68,6 +68,9 @@ impl Battle {
         }
         self.timing.lands(false);
         sound = self.add_timed(&played, party).or(sound);
+        if core::mem::take(&mut self.timing.parried) {
+            sound = Some(Sfx::Parry);
+        }
         if ticks < played.end {
             return sound;
         }
@@ -185,7 +188,7 @@ impl Battle {
                     self.weapon_does(weapon, m, target, (damage, part.last()), party);
                 }
                 if drain {
-                    self.drink(who, damage, party);
+                    self.drink(who, damage - self.parried(target, damage), party);
                 }
                 // What a monster's strikes leave, its bite's poison; one
                 // called's too, but on a boss.
@@ -553,7 +556,8 @@ impl Battle {
         0
     }
 
-    /// A strike lands: the damage, its number, its sound.
+    /// A strike lands: the damage, its number, its sound; parried, less, what
+    /// it took off golden beside it.
     pub(super) fn land(
         &mut self,
         who: Fighter,
@@ -561,6 +565,8 @@ impl Battle {
         damage: u16,
         party: &mut Party,
     ) -> Sfx {
+        let parried = self.parried(target, damage);
+        let damage = damage - parried;
         self.timing.landed(target, damage);
         // A Bane Scroll worn: some of a blow at a monster comes back.
         if let (Fighter::Party(m), Fighter::Enemy(_)) = (who, target)
@@ -609,6 +615,10 @@ impl Battle {
                     false => Number::Damage,
                 };
                 self.popup(self.spots[m], damage, kind);
+                if parried > 0 {
+                    self.popup(self.spots[m], parried, Number::Parried);
+                    self.timing.parried = true;
+                }
                 // Struck, Scan★'s holder may lose hold of it.
                 if self.focus == Some(m) && self.roll() % 100 < FOCUS_LOST {
                     self.focus = None;
