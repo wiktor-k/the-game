@@ -667,7 +667,8 @@ are greyed out and can't be picked.
   something in the bag to go with it; an item can't be both alone and in a
   pair.
 - A string first asks with it instead of "Use what?".
-- `food` stands for anything edible (what heals or revives).
+- `food` stands for anything eaten: what heals or revives, but for what's
+  marked `(not-food)` in `items.lisp`, a scroll.
 - A branch may be guarded with `when` or `unless`, as in `ask` (not a
   pair).
 

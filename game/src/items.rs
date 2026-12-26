@@ -66,6 +66,9 @@ pub struct ItemDef {
     pub empty: bool,
     /// An accessory whose slot takes only the Empty Scroll.
     pub catches: bool,
+    /// Whether it's eaten; scripts' `food` is worked out as they're built.
+    #[cfg(test)]
+    pub food: bool,
     /// Bait for fishing, and which fish go for it.
     pub bait: Option<Bait>,
     /// A rod: an accessory whose slot takes only bait, which it fishes

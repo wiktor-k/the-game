@@ -298,14 +298,14 @@ impl<'a> Compiler<'a> {
     }
 
     /// Number of the item named by `expr`.
-    /// An item, or with `food` every edible one.
+    /// An item, or with `food` every one that's eaten.
     fn items_of(&self, expr: &Expr) -> Result<Vec<u16>, String> {
         if symbol(expr) != Ok("food") {
             return Ok(vec![self.item(expr)?]);
         }
-        let edible = self.items.iter().enumerate();
-        Ok(edible
-            .filter(|(_, item)| item.effect.edible())
+        let items = self.items.iter().enumerate();
+        Ok(items
+            .filter(|(_, item)| item.food())
             .map(|(n, _)| n as u16)
             .collect())
     }

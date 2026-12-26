@@ -86,6 +86,8 @@
 ; - (tint "light" "middle" "dark"): for a weapon, the colours of its metal
 ;   and its strike, from light to dark, red, green and blue as "ffecaa": one
 ;   picture, many blades.
+; - (not-food): for what heals but isn't eaten, a scroll: no `food` to
+;   scripts (pick-item, party.lisp's favorites).
 ; - (bait): fishing bait, in a rod's slot; (bait big), only big fish go
 ;   for it, from farther.
 
@@ -340,7 +342,7 @@
 ; Its id stays heal-scroll, for saves.
 (item heal-scroll "Care Scroll" "Object/ScrollPlant.png" (heal 40)
   "Smells of fresh herbs."
-  (price 50) (teaches heal) (passive (hp 10)))
+  (price 50) (teaches heal) (passive (hp 10)) (not-food))
 
 ; Scrolls that only teach, in a weapon's slot: more of a stat for good, as
 ; often as one is learnt. Never sold; monsters drop them.

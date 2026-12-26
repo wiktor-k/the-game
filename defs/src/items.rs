@@ -39,7 +39,8 @@ pub enum Effect {
 }
 
 impl Effect {
-    /// Whether it's eaten: anything that heals or revives, all food.
+    /// Whether it's eaten, unless the item says `(not-food)`: anything that
+    /// heals or revives.
     pub fn edible(&self) -> bool {
         matches!(
             self,

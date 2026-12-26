@@ -73,6 +73,8 @@ pub struct Item {
     /// An accessory whose slot takes only the Empty Scroll, `(accessory
     /// (catches))`.
     pub catches: bool,
+    /// It heals, but isn't eaten, `(not-food)`: a scroll.
+    pub not_food: bool,
     /// Bait for fishing, `(bait)`, and which fish go for it.
     pub bait: Option<Bait>,
     /// A rod, an accessory whose slot takes only bait, `(accessory
@@ -91,6 +93,13 @@ pub struct Item {
     pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
+}
+
+impl Item {
+    /// Whether it's food to scripts.
+    pub fn food(&self) -> bool {
+        self.effect.edible() && !self.not_food
+    }
 }
 
 /// What a weapon is forged from, all of it used up: another, a card, both
@@ -241,7 +250,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  that teaches, what it gives in an accessory, (passive what), hp n, mp n, \
                  resist element, mirror n, boost name or scan, for one only some can learn \
                  from, (only character, girls or boys), for what heals, \
-                 (boost haste|guard|power|regen|focus), and for bait, (bait) or (bait big); \
+                 (boost haste|guard|power|regen|focus) or (not-food), and for bait, (bait) or (bait big); \
                  for a weapon, (tint \"light\" \"middle\" \"dark\"), each like \"ffecaa\", \
                  and (forged weapon card gold) or (finer weapon level); \
                  and (most n), how many the bag holds, 250 at most"
@@ -254,10 +263,12 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut most, mut gives) = (99, Vec::new());
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
         let (mut empty, mut bait, mut only_scroll) = (false, None, None);
+        let mut not_food = false;
         let (mut tint, mut forged, mut finer) = (None, None, None);
         once_each(rest, &[])?;
         for option in rest {
             match form(option)? {
+                ("not-food", [], _) => not_food = true,
                 ("bait", [], _) if bait.is_none() => bait = Some(Bait::Any),
                 ("bait", [which], _) if bait.is_none() && symbol(which)? == "big" => {
                     bait = Some(Bait::Big);
@@ -608,6 +619,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             passive,
             empty,
             catches,
+            not_food,
             bait,
             rod,
             only: only.or(only_scroll),
@@ -616,6 +628,22 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             burned,
             boost,
         });
+    }
+    // Nobody eats a scroll, though it heals.
+    for item in &items {
+        let heals = item.effect.edible();
+        if heals && item.teaches.is_some() && !item.not_food {
+            return Err(format!(
+                "{}: a scroll that heals would be food to scripts: add (not-food)",
+                item.id
+            ));
+        }
+        if item.not_food && !heals {
+            return Err(format!(
+                "{}: (not-food) is for what heals, which is food else",
+                item.id
+            ));
+        }
     }
     // A bad scroll purifies into one that teaches.
     for item in &items {

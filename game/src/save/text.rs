@@ -609,7 +609,7 @@ fn mistakes_in_the_text() {
     ] {
         assert!(said(src).starts_with(what), "{src}: {}", said(src));
     }
-    let food = (0..ITEM_COUNT).find(|&i| ITEMS[i].effect.edible());
+    let food = (0..ITEM_COUNT).find(|&i| ITEMS[i].food);
     let id = ITEM_IDS[food.unwrap()];
     let worn = format!("(away {} (weapon {id}))", CHARACTER_IDS[0]);
     assert!(said(&worn).ends_with("isn't worn there"));

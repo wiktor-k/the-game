@@ -709,7 +709,7 @@ fn burned_into_accessories() {
             (item rock-scroll "R" "r.png" scroll "" (teaches rock))
             (item dark-scroll "D" "d.png" scroll "" (curse (blood 2)))
             (item twice-scroll "T" "t.png" scroll "" (ap-times 2))
-            (item heal-scroll "H" "h.png" (heal 40) "" (teaches rock) (passive (hp 10)))
+            (item heal-scroll "H" "h.png" (heal 40) "" (teaches rock) (passive (hp 10)) (not-food))
             (item leak-scroll "Lk" "l.png" scroll "" (bad (leak 3)) (purifies rock-scroll))
             (item sloth-scroll "S" "s.png" scroll "" (bad (speed -3)) (purifies rock-scroll))"#;
     let gear = |gear: &str| {
@@ -2929,4 +2929,19 @@ fn asking_for_money() {
     assert!(err(r#"(on interact (ask-money "How much?" 10 100))"#).contains("least usual most"));
     assert!(err(r#"(on interact (ask-money "How much?" 50 10 100))"#).contains("1..=10"));
     assert!(err(r#"(on interact (ask-money "How much?" 10 200 100))"#).contains("1..=100"));
+}
+
+/// A scroll that heals is no food, and has to say so; nothing else does
+/// but what heals.
+#[test]
+fn a_healing_scroll_is_no_food() {
+    let read = |rest: &str| items(&format!(r#"(item care "Care" "c.png" {rest})"#));
+    let food = |rest: &str| read(rest).unwrap()[0].food();
+    assert!(food(r#"(heal 9) "Rice.""#));
+    assert!(!food(r#"(heal 9) "A bandage." (not-food)"#));
+    assert!(!food(r#"(heal 9) "A scroll." (teaches care) (not-food)"#));
+    assert!(!food(r#"key "A key.""#));
+    let wrong = |rest: &str| read(rest).unwrap_err();
+    assert!(wrong(r#"(heal 9) "A scroll." (teaches care)"#).contains("add (not-food)"));
+    assert!(wrong(r#"key "A key." (not-food)"#).contains("what heals"));
 }

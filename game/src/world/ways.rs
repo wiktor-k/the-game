@@ -443,11 +443,11 @@ pub(crate) fn takes() -> BTreeMap<Option<usize>, BTreeSet<String>> {
     takes
 }
 
-/// Whether `item` is something to eat or drink, scrolls that heal aside.
+/// Whether `item` is something to eat or drink.
 pub(crate) fn food(item: usize) -> bool {
     let def = &assets::ITEMS[item];
     let drink = matches!(def.effect, crate::items::Effect::Mp(_));
-    def.teaches.is_none() && (def.effect.edible() || drink)
+    def.food || drink
 }
 
 /// All there is to eat, and where each comes from: who sells it, for gold or

@@ -37,7 +37,8 @@ damage to every monster at once, whatever its defense and element, in
 battle only, like the Star Qube) and `key` (never used up; scripts check for it
 with `(has …)`, ask for it with `(pick-item …)` and take it with `(take …)`).
 Healing items are food, with icons from `Items/Food`: `food` in `(pick-item …)`
-means anything that heals or revives. `(seed crop n)` is planted in a
+means anything that heals or revives, but for what's marked `(not-food)`,
+as a scroll that heals has to be. `(seed crop n)` is planted in a
 garden plot and grows n of `crop` overnight (see Garden plots in
 [`maps/README.md`](maps/README.md)); `(random (id n) …)`
 is opened from the menu into one of these items or cards, by weight out of

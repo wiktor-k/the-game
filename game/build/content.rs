@@ -55,7 +55,7 @@ pub fn characters(ctx: &mut Context) -> String {
         }
         let favorite = c.favorite.as_ref().map(|id| {
             let item = ctx.items.iter().position(|i| i.id == *id);
-            let edible = item.filter(|&n| ctx.items[n].effect.edible());
+            let edible = item.filter(|&n| ctx.items[n].food());
             edible.unwrap_or_else(|| panic!("party.lisp: {}'s favorite {id} isn't food", c.id))
         });
         // Scrolls in their weapon's free slots, each one that teaches.
@@ -515,7 +515,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, \
              counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
-             curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, bait: {bait}, rod: {}, \
+             curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
             item.name,
             effect,
@@ -545,6 +545,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 .map_or("None".into(), |p| format!("Some({})", script::rust(&p))),
             item.empty,
             item.catches,
+            item.food(),
             item.rod,
             item.bad.map_or("None".into(), |bad| match bad {
                 script::Bad::Leak(n) => format!("Some(Bad::Leak({n}))"),
