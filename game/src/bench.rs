@@ -930,14 +930,16 @@ fn play_cards(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
     kit.cards = game.cards;
 }
 
-/// The snake's trade: spare cards for Scales, the worst of a kind first,
-/// but for a few to call with the Call Scroll; Scales for full rows, once
-/// each; then a scroll of each kind from `wares` that nobody has, those
+/// The snake's trade: Scales for the cards set free before, then spare
+/// cards for Scales, the worst of a kind first, but for a few to call with
+/// the Call Scroll; Scales for full rows, once each; then a scroll of each kind from `wares` that nobody has, those
 /// worth a slot, the best and then the cheapest first.
 fn barter(kit: &mut Kit, wares: &[(u16, u16)]) {
     if wares.is_empty() {
         return;
     }
+    let freed = std::mem::take(&mut kit.cards.freed);
+    crate::items::add(&mut kit.bag, assets::SCALE, freed);
     let has = |kit: &Kit, scroll: usize, skill: usize| {
         let slotted =
             |s: &Stats| (s.scrolls.iter().flatten()).any(|x| usize::from(x.scroll) == scroll);
@@ -1542,19 +1544,20 @@ fn reach() {
     }
 }
 
-/// The snake takes spare cards, never the last of a kind, and sells one of
-/// what nobody has.
+/// The snake takes spare cards, never the last of a kind, pays for those
+/// set free, and sells one of what nobody has.
 #[test]
 fn spare_cards_buy_scrolls() {
     let mut kit = Kit::of(std::iter::once(Stats::new(0)).collect());
     kit.cards = card_bench::collected(&[0; 4], &mut 1);
+    kit.cards.freed = 2;
     let worth: u8 = kit.cards.all[1..].iter().map(|c| c.strength()).sum();
     let scroll = (0..ITEM_COUNT).find(|&i| rank(i) == 3).unwrap();
     for _ in 0..2 {
         barter(&mut kit, &[(scroll as u16, 1)]);
         assert_eq!(kit.cards.count(0), 1);
         assert_eq!(kit.bag[scroll], 1);
-        assert_eq!(kit.bag[assets::SCALE], worth - 1);
+        assert_eq!(kit.bag[assets::SCALE], 2 + worth - 1);
     }
 }
 

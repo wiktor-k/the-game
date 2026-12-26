@@ -98,6 +98,20 @@ pub(crate) fn table(cards: Collection, seed: u32) -> Game {
     game
 }
 
+/// Sets cards free until there are no more than the player keeps, as the
+/// game asks before anything else: the worst of the kind there's most of.
+/// The snake pays for them later.
+fn set_free(cards: &mut Collection) {
+    while cards.too_many() {
+        let counts = cards.counts();
+        let most = (0..counts.len()).max_by_key(|&card| counts[card]);
+        let Some(spare) = most.and_then(|card| cards.take_worst(card)) else {
+            return;
+        };
+        cards.freed = cards.freed.saturating_add(spare.strength());
+    }
+}
+
 /// One game in `game` against `opponent`, the bot playing at `skill`, from
 /// the hand it picks to the cards changing hands: won, lost or drawn
 /// (`Some(None)`). `None` with too few cards for a hand.
@@ -105,6 +119,7 @@ pub(crate) fn play(game: &mut Game, opponent: &CardGame, skill: Skill) -> Option
     if game.cards.total() < HAND {
         return None;
     }
+    set_free(&mut game.cards);
     game.hand = best_hand(&game.cards);
     game.fight = Fight::Cards {
         who: opponent.who,
@@ -188,6 +203,17 @@ fn row(name: &str, campaigns: &[Campaign]) -> String {
         .fold((0, 0), |(s, e), c| (s + c.cards.0, e + c.cards.1));
     row += &format!("{:>8}%{:>8} → {}", stuck * 100 / n, start / n, end / n);
     row
+}
+
+/// With more cards than the player keeps, some go free before a game.
+#[test]
+fn spare_cards_go_free_before_a_game() {
+    let mut cards = collected(&[0; crate::cards::KEPT + 2], &mut 1);
+    cards.add(Card::plain(1));
+    set_free(&mut cards);
+    assert_eq!(cards.total(), crate::cards::KEPT);
+    assert_eq!(cards.count(1), 1);
+    assert!(cards.freed > 0);
 }
 
 /// Campaigns against every opponent met, `CARDS_RUNS` of them for each
