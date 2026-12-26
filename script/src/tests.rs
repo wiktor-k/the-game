@@ -193,11 +193,11 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
                 value,
                 target,
             } => (cmp.holds(num(left, state), num(right, state)) == *value).then_some(*target),
-            Op::Ask(text) => {
+            Op::Ask(text, otherwise) => {
                 said.push(text.to_string());
-                match &script.ops[pc + 1 + state.answer] {
-                    Op::Choice(_, target) => Some(*target),
-                    other => panic!("expected a choice, got {other:?}"),
+                match (&script.ops[pc + 1 + state.answer], otherwise) {
+                    (Op::Choice(_, target), _) | (_, Some(target)) => Some(*target),
+                    (other, _) => panic!("expected a choice, got {other:?}"),
                 }
             }
             Op::Join(member) => {
@@ -607,6 +607,22 @@ fn ask_branches_and_join() {
     state.party = vec![0, 2, 3];
     assert_eq!(talk(full, &mut state), ["No room."]);
     assert_eq!(state.party, [0, 2, 3]);
+}
+
+/// A question's `else` is what B does, picking none of the choices; what
+/// they do is fine then, the last one's too.
+#[test]
+fn ask_closed_by_b() {
+    let src = r#"(on interact
+            (ask "Pay?" ("Yes" (say "Paid.")) ("Half" (give key)) (else (say "Hm.")))
+            (say "Bye."))"#;
+    let mut state = State {
+        answer: 2,
+        ..State::default()
+    };
+    assert_eq!(talk(src, &mut state), ["Pay?", "Hm.", "Bye."]);
+    state.answer = 0;
+    assert_eq!(talk(src, &mut state), ["Pay?", "Paid.", "Bye."]);
 }
 
 /// Money given and taken, and compared, as are items' counts.
@@ -2582,7 +2598,7 @@ fn warns_of_habits() {
         (
             "B picks the last choice to back out, but \"Pay\" does something, (when",
             "(on interact (ask \"Well?\" (\"No\") (\"Pay\" (when (>= (money) 5) (take-money 5)))))",
-            "(on interact (ask \"Well?\" (\"Yes\" (join rin)) (\"No\" (say \"Oh.\"))))",
+            "(on interact (ask \"Well?\" (\"No\") (\"Yes\" (join rin)) (else (say \"Oh.\"))))",
         ),
         (
             "is cut off: a choice shows 16 letters, this is 17",

@@ -420,6 +420,44 @@ fn a_wall_ends_a_walk() {
     assert_eq!(walked(None, Some(0))[..], ["walk: into a wall"]);
 }
 
+/// A question with an end of its own for B: closed, it goes on there, and
+/// a choice picked goes on at its own.
+#[test]
+fn b_closes_a_question() {
+    use crate::fixtures::{drawn, leak};
+    use crate::tests::{press, tap};
+    let ops: &[Op] = &[
+        Op::Ask("Well?", Some(5)),
+        Op::Choice("Yes", 3),
+        Op::Choice("No", 3),
+        Op::Set(0),
+        Op::End,
+        Op::Set(1),
+        Op::End,
+    ];
+    let b = Buttons { b: true, ..NONE };
+    for (button, picked) in [(A, true), (b, false)] {
+        let asker = NpcDef {
+            ops,
+            feet: Point::new(24, 30),
+            ..NPC_MAP.npcs[0]
+        };
+        let map = MapData {
+            npcs: leak([asker]),
+            ..drawn(&[&["#####", "#...#", "#...#", "#####"]])
+        };
+        let mut game = Game::with_map(Map::new(leak(map)), Point::new(24, 38));
+        game.player.dir = Dir::Up;
+        tap(&mut game, A);
+        press(&mut game, NONE, 60);
+        assert!(game.dialogue.is_some());
+        tap(&mut game, button);
+        press(&mut game, NONE, 3);
+        assert!(game.dialogue.is_none(), "still up");
+        assert_eq!((game.flags[0], game.flags[1]), (picked, !picked));
+    }
+}
+
 /// The number of the tests' only place, on tile (5, 1), facing up.
 const PLACE: u16 = assets::SCRIPT_WARPS.len() as u16;
 

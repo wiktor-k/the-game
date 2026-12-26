@@ -168,8 +168,9 @@ pub enum Op {
     Jump(u16),
     End,
     /// Shows the text with a choice of the `Choice`s right after it, then
-    /// jumps to the chosen one's target.
-    Ask(&'static str),
+    /// jumps to the chosen one's target; with one of its own, B picks none
+    /// of them and jumps there.
+    Ask(&'static str, Option<u16>),
     Choice(&'static str, u16),
     /// Shows the text with a keypad for a code this long, then jumps to the
     /// target of the `Key` right after it that's entered, or goes on past
@@ -501,7 +502,8 @@ impl Op {
             | Op::JumpIfOver { target, .. }
             | Op::JumpIfCalm { target, .. }
             | Op::JumpIfQuiet { target, .. } => Some(target),
-            Op::Use { otherwise, .. }
+            Op::Ask(_, otherwise)
+            | Op::Use { otherwise, .. }
             | Op::AskCast { otherwise, .. }
             | Op::Forge { otherwise, .. } => otherwise.as_mut(),
             _ => None,

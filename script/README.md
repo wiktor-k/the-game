@@ -532,12 +532,14 @@ there is, and traps.
 ## `ask`
 
 ```
-(ask "text" ("choice" …) …)
+(ask "text" ("choice" …) … (else …))
 ```
 
 Map. A question with 2 to 4 choices below it, one to a line, in the same
 box; runs the commands after the one picked. The last choice backs out: B
-picks it. Walking away answers nothing and ends the script.
+picks it. With an `else`, optional, all are to choose from: B closes the
+question, and what's after `else` runs, or nothing. Walking away answers
+nothing and ends the script.
 
 The box is as tall as for `say`, 3 lines, or a line more if the question
 and its choices take it; past 4 it still grows, with a warning. What
@@ -577,10 +579,11 @@ they go, so each way needs 1 to 4 choices.
 ```
 
 Map. Asks for a code on the buttons, a row of keys under the text filling
-as they're pressed, each sounding its note on the Pan Flute (`hum`): `up`, `down`,
-`left`, `right`, `a`, `x` and `y`, up to 8 of them, every code here as many (the empty keys show how many). Runs the commands
-after the one entered, or after `else`. B puts it away at once and ends
-the script, as walking away from `ask` does.
+as they're pressed, each sounding its note on the Pan Flute (`hum`): `up`,
+`down`, `left`, `right`, `a`, `x` and `y`, up to 8 of them, every code here
+as many (the empty keys show how many). Runs the commands after the one
+entered, or after `else`. B puts it away at once and ends the script, as
+walking away from `ask` does.
 
 ```lisp
 (code "The door has a keypad."

@@ -347,12 +347,22 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// `(ask "Question?" ("Choice" commands…) …)`.
+    /// `(ask "Question?" ("Choice" commands…) … (else commands…))`.
     pub(super) fn ask(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
         arity("ask", args, line, 3..=usize::MAX)?;
         let question = self.question(&args[0])?;
+        // What B does, if it doesn't pick the last choice.
+        let otherwise = args.last().and_then(|last| match last {
+            Expr::List(parts, _) => {
+                let (head, body) = parts.split_first()?;
+                (symbol(head) == Ok("else")).then_some(body)
+            }
+            _ => None,
+        });
+        let none = otherwise.map(|_| self.label());
         // Each choice, maybe offered only (when …) or (unless …).
-        let (arms, guards) = guarded_arms(&args[1..])?;
+        let choices = &args[1..args.len() - usize::from(otherwise.is_some())];
+        let (arms, guards) = guarded_arms(choices)?;
         let end = self.label();
         let (mut branches, mut choices) = (Vec::new(), Vec::new());
         for &(option, _) in &arms {
@@ -370,7 +380,7 @@ impl<'a> Compiler<'a> {
             branches.push((text, self.label(), body));
         }
         let guard_of: Vec<_> = arms.iter().map(|&(_, guard)| guard).collect();
-        self.choices(&choices, &guard_of);
+        self.choices(&choices, &guard_of, otherwise.is_some());
         // The question and the choices offered right after it, one
         // copy for each way the guards can go, then the branches.
         let mut most = 0;
@@ -386,7 +396,7 @@ impl<'a> Compiler<'a> {
             if possible(&guards, offered) {
                 most = most.max(choices.len());
             }
-            c.ops.push(Op::Ask(question));
+            c.ops.push(Op::Ask(question, none));
             for (text, label) in choices {
                 c.ops.push(Op::Choice(text, label));
             }
@@ -397,6 +407,10 @@ impl<'a> Compiler<'a> {
             self.place(label);
             self.run(body)?;
             self.ops.push(Op::Jump(end));
+        }
+        if let (Some(none), Some(body)) = (none, otherwise) {
+            self.place(none);
+            self.run(body)?;
         }
         self.place(end);
         Ok(())

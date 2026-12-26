@@ -236,7 +236,8 @@ fn together(text: &mut Text, list: &[Expr], n: usize) -> Option<String> {
 }
 
 /// B picks a question's last choice, `list[n]`, which does something: one
-/// that doesn't goes last, or there's one more.
+/// that doesn't goes last, or there's one more; with no room for it, B
+/// closes the question.
 fn back_out(text: &mut Text, list: &[Expr], n: usize) -> Option<String> {
     if symbol(list.first()) != Some("ask") {
         return None;
@@ -258,7 +259,10 @@ fn back_out(text: &mut Text, list: &[Expr], n: usize) -> Option<String> {
             text.put(end, "\n(\"No\")");
             Some("Add \"No\" last".into())
         }
-        None => None,
+        None => {
+            text.put(end, "\n(else)");
+            Some("Let B close it".into())
+        }
     }
 }
 

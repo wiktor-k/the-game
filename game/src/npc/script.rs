@@ -362,7 +362,11 @@ impl Npc {
                         return Waits::Still;
                     };
                     *world.dialogue = None;
-                    if let Op::Choice(_, target) = self.def.ops[usize::from(at) + 1 + answer] {
+                    let ops = &self.def.ops[usize::from(at)..];
+                    // Past the choices: none of them.
+                    if let Some(&Op::Choice(_, target)) = ops.get(1 + answer) {
+                        thread.pc = target;
+                    } else if let Op::Ask(_, Some(target)) = ops[0] {
                         thread.pc = target;
                     }
                 }
@@ -698,7 +702,7 @@ impl Npc {
                 }
                 Op::Jump(target) => thread.pc = target,
                 Op::End => thread.wait = Wait::Done,
-                Op::Ask(text) => {
+                Op::Ask(text, otherwise) => {
                     if world.dialogue.is_some() {
                         thread.pc -= 1;
                         break;
@@ -712,7 +716,11 @@ impl Npc {
                         })
                         .take(MAX_CHOICES)
                         .collect();
-                    *world.dialogue = Some(Dialogue::ask(text, Some(me), choices));
+                    let ask = Dialogue::ask(text, Some(me), choices);
+                    *world.dialogue = Some(match otherwise {
+                        Some(_) => ask.or_none(),
+                        None => ask,
+                    });
                     thread.wait = Wait::Ask(at);
                 }
                 Op::Code(text, length) => {

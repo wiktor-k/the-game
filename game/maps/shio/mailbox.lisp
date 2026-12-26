@@ -10,9 +10,9 @@
 (const wrong "Nothing clicks.")
 
 (on interact "open"
-  (ask "Whose drawer?"
+  (ask "Which mailbox?"
     ("{musician}"
-      (code "Musician's code?"
+      (code "The musician's code?"
         ((a a x a right)
           (if tomorrow:mailbox-musician
             (say "{empty}")
@@ -21,7 +21,7 @@
               (one-of (give apple) (give cookie) (give onigiri) (give yakitori)))))
         (else (say "{wrong}"))))
     ("{crab}"
-      (code "Crab's code?"
+      (code "The crab's code?"
         ((up left left down left)
           (if tomorrow:mailbox-crab
             (say "{empty}")
@@ -30,7 +30,7 @@
               (one-of (give (worms 3)) (give turnip-seeds) (give carrot-seeds) (give cabbage-seeds)))))
         (else (say "{wrong}"))))
     ("{sailor}"
-      (code "Sailor's code?"
+      (code "The sailor's code?"
         ((x down down y left)
           (if tomorrow:mailbox-sailor
             (say "{empty}")
@@ -38,7 +38,7 @@
               (sound door)
               (one-of (give smoke-bomb) (give spring-water) (give heal-scroll)))))
         (else (say "{wrong}"))))
-    ("Leave")))
+    (else)))
 
 (test "each drawer once a day, by its own code"
   (join rin)

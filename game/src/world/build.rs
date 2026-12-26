@@ -461,7 +461,10 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     }
                     break;
                 }
-                Op::Ask(_) => {
+                Op::Ask(_, otherwise) => {
+                    if let Some(o) = otherwise {
+                        jump(o, None, picked);
+                    }
                     for op in &ops[pc + 1..] {
                         match *op {
                             Op::Choice(_, target) => jump(target, None, picked),

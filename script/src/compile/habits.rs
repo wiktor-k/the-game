@@ -223,11 +223,13 @@ impl Compiler<'_> {
 
     /// A question's choices, their texts and what they do, and the number of
     /// the guard on each: one that doesn't fit, one that's there twice, and
-    /// a last one, which B picks to back out, that does something.
+    /// a last one, which B picks to back out unless it `closes` the question
+    /// itself, that does something.
     pub(super) fn choices(
         &mut self,
         choices: &[(&'static str, Pos, &[Expr])],
         guards: &[Option<usize>],
+        closes: bool,
     ) {
         for (i, &(text, line, _)) in choices.iter().enumerate() {
             // Behind guards of their own, maybe only one at a time.
@@ -247,7 +249,7 @@ impl Compiler<'_> {
                 self.warn(line, "cut-off", None, &what);
             }
         }
-        if let Some(&(text, line, body)) = choices.last()
+        if let Some(&(text, line, body)) = choices.last().filter(|_| !closes)
             && let Some(does) = body.iter().find(|e| has(e, DOES))
         {
             let what = format!(

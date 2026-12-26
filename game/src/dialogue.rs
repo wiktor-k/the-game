@@ -58,6 +58,8 @@ pub struct Dialogue {
     /// Ticks until the last choice, the one that backs out, is picked
     /// after B; 0 when B wasn't pressed.
     cancelling: u8,
+    /// B picks none of the choices instead.
+    closes: bool,
     /// For a code: how long it is, the buttons pressed so far, and ticks
     /// since the last.
     code: Option<usize>,
@@ -131,6 +133,7 @@ impl Dialogue {
             choice: 0,
             answer: None,
             cancelling: 0,
+            closes: false,
             code: None,
             entered: heapless::Vec::new(),
             entered_ticks: 0,
@@ -153,6 +156,15 @@ impl Dialogue {
             choices,
             rows: rows.max(BOX_LINES),
             ..Self::new(text, speaker)
+        }
+    }
+
+    /// The same question, B picking none of its choices: its answer is their
+    /// number then.
+    pub fn or_none(self) -> Self {
+        Self {
+            closes: true,
+            ..self
         }
     }
 
@@ -367,8 +379,8 @@ impl Dialogue {
     }
 
     /// Handles a press of B: like A, but on a question it moves the cursor
-    /// to the last choice, which backs out, and picks it a moment later;
-    /// asked for money, it offers none. Returns `true` when the text is done.
+    /// to the last choice, which backs out, and picks it a moment later, or
+    /// picks none if it may; asked for money, it offers none. Returns `true` when the text is done.
     pub fn cancel(&mut self, width: u32) -> bool {
         if self.offering(width) {
             return true;
@@ -376,7 +388,9 @@ impl Dialogue {
         if !self.choosing(width) {
             return self.advance(width);
         }
-        if self.cancelling == 0 {
+        if self.closes {
+            self.answer = Some(self.choices.len());
+        } else if self.cancelling == 0 {
             self.choice = self.choices.len() - 1;
             self.cancelling = CANCEL_TICKS;
         }
@@ -574,6 +588,12 @@ mod tests {
             d.update();
         }
         assert_eq!(d.answer, Some(2));
+
+        let choices = heapless::Vec::from_slice(&["Yes", "Maybe"]).unwrap();
+        let mut d = Dialogue::ask("Well?", None, choices).or_none();
+        d.shown = usize::MAX;
+        assert!(!d.cancel(120));
+        assert_eq!(d.answer, Some(2), "none of them");
     }
 
     /// A question's box has room for its choices: as tall as a text's, or

@@ -2199,6 +2199,11 @@ mod tests {
                 "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp meadow entrance))\n    (\"Rest\" (sleep))\n    (\"No\")))\n",
             ),
             (
+                "Let B close it",
+                "(on interact\n  (ask \"\"\n    (\"Up\" (sleep))\n    (\"Down\" (sleep))\n    (\"Left\" (sleep))\n    (\"Right\" (sleep))))\n",
+                "(on interact\n  (ask \"\"\n    (\"Up\" (sleep))\n    (\"Down\" (sleep))\n    (\"Left\" (sleep))\n    (\"Right\" (sleep))\n    (else)))\n",
+            ),
+            (
                 "Put (say \"A bed behind the well.\") before",
                 "(on interact\n  (ask \"A bed behind the well. Rest a while?\"\n    (\"Yes\" (sleep))\n    (\"Later\")\n    (\"No\")))\n",
                 "(on interact\n  (say \"A bed behind the well.\")\n  (ask \"Rest a while?\"\n    (\"Yes\" (sleep))\n    (\"Later\")\n    (\"No\")))\n",
