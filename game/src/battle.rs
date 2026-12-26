@@ -735,6 +735,8 @@ pub enum Choice {
     Item(usize, Fighter),
     /// Call, this skill, whoever the best of these cards brings.
     Call(usize, usize),
+    /// The Pan Flute up, to play this song: its notes are the bot's to press.
+    Song(usize),
     Defend,
 }
 

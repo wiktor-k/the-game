@@ -101,7 +101,7 @@ pub(crate) fn table(cards: Collection, seed: u32) -> Game {
 /// Sets cards free until there are no more than the player keeps, as the
 /// game asks before anything else: the worst of the kind there's most of.
 /// The snake pays for them later.
-fn set_free(cards: &mut Collection) {
+pub(crate) fn set_free(cards: &mut Collection) {
     while cards.too_many() {
         let counts = cards.counts();
         let most = (0..counts.len()).max_by_key(|&card| counts[card]);

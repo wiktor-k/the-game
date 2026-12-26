@@ -1206,9 +1206,10 @@ Three players (`BENCH_PLAYER`, all by default), each a set of strategies
 They have the cards given, in chests and on the ground, a copy for each place;
 casual and expert play for more, 3 and 10 games against each who plays for
 keeps once they've met, as the card bench's bot does (below), and visit the
-snake from home (`barter`), once they have what getting there takes, Fire for
-the bush: spare cards and full rows for Scales, but for a few to call with the
-Call Scroll, and for those a scroll of each kind nobody has.
+snake from home (`barter`): spare cards and full rows for Scales, but for a
+few to call with the Call Scroll, and for those a scroll of each kind nobody
+has. Past the cards the player keeps, some go free before a fight, as the game
+asks.
 
 They fish, too (`fishing/bot.rs`): once in each water they come to, from its
 banks as they can be walked to, 3 and 6 bites at most, as long as there are
@@ -1245,9 +1246,18 @@ monsters drop are kept, and with the Call Scroll spent on the boss; as it
 comes after every fight there is, `call=1` gives it and the Cards from the
 start (it's Hana's alone, so there's no calling before she joins).
 `games=5` changes how many games of cards they play against each.
-What only Scan★ shows isn't given: casual and expert buy Scan from the
-snake, and a second scroll to master it with, scan foes till it is, and
-then go round for it (`search`).
+
+What takes a spell, Scan★ or the Pan Flute to get to, things, shops and
+lessons alike (`world::Takes`, from walking the world without each), waits
+until they have it, and then they go round for it (`search`); but for what the
+way to the boss takes itself. For Scan★ casual and expert buy Scan from the
+snake, and a second scroll to master it with, and scan foes till it is.
+
+Songs they learn from whoever teaches them, once they have the flute
+(`Kit::songs`). In a long fight casual and expert have whoever hits weakest
+play the one with the best boost, when nobody has any: its notes are pressed
+as the player would, and right 70 and 95 times in a hundred (`flute`; 0, and
+they never play).
 
 `just reach` shows what's hard to get to in practice: a table of what
 things on the maps take, spells, Scan★, or a code heard from someone, with

@@ -28,13 +28,9 @@ pub(crate) struct Way {
     pub flags: Vec<u16>,
     pub map: usize,
     pub at: Point,
-    /// What shops sell for gold, and for Scales, each from a round on: an
-    /// item and its price.
-    pub wares: Vec<(usize, u16, u16)>,
-    pub scale_wares: Vec<(usize, u16, u16)>,
-    /// The skills there's no getting to any of the shops for Scales
-    /// without, as Fire for the bush at the snake's burrow.
-    pub scales_take: Vec<usize>,
+    /// What shops sell for gold, and for Scales.
+    pub wares: Vec<Ware>,
+    pub scale_wares: Vec<Ware>,
     /// The games of cards for keeps met by then.
     pub games: Vec<CardGame>,
     /// Where there's fishing by then, a map each.
@@ -43,6 +39,39 @@ pub(crate) struct Way {
     pub swaps: Vec<Swap>,
     /// The weapons a forge makes by then, from which round on each.
     pub forges: Vec<(usize, u16)>,
+    /// The songs taught by then: from which round on, which, and what it
+    /// takes to be taught it.
+    pub songs: Vec<(usize, usize, Takes)>,
+}
+
+/// What it takes to get to something, besides walking there: skills, a bit
+/// each by their numbers, and playing the Pan Flute. But for what the way to
+/// the boss takes itself: that's had by then, however long it took to find.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) struct Takes(u64);
+
+const _: () = assert!(Takes::FLUTE < 64);
+
+impl Takes {
+    /// The flute's bit, past the skills'.
+    pub const FLUTE: usize = assets::SKILL_COUNT;
+
+    pub fn nothing(self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn each(self) -> impl Iterator<Item = usize> {
+        (0..64).filter(move |bit| self.0 & 1 << bit != 0)
+    }
+}
+
+/// Something sold, from a round on.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) struct Ware {
+    pub round: usize,
+    pub item: u16,
+    pub price: u16,
+    pub takes: Takes,
 }
 
 /// Items for others: a dish cooked, seeds sown, a worm for the hen, bad gear
@@ -71,8 +100,7 @@ pub(crate) struct Find {
     /// From which round on, and on which map.
     pub round: usize,
     pub map: usize,
-    /// Whether it takes Scan★ to find.
-    pub hidden: bool,
+    pub takes: Takes,
     /// Whom the script has them fight for it, the master for his sword.
     pub beat: Option<u16>,
     pub what: Found,
@@ -89,8 +117,7 @@ pub(crate) enum Found {
 
 /// What's got before `round`, each from whoever gives it or the chest it's
 /// in: as many as come at once; of gold, the most one gives.
-fn finds(world: &World, have: &Have, round: usize) -> Vec<Find> {
-    let plain = walk_lacking(world, scan_star());
+fn finds(world: &World, have: &Have, round: usize, takes: impl Fn(usize) -> Takes) -> Vec<Find> {
     let grown: BTreeSet<u16> = (world.rules.iter())
         .filter_map(|rule| overnight(rule).filter(|_| !rule.path.taken.is_empty()))
         .collect();
@@ -102,7 +129,7 @@ fn finds(world: &World, have: &Have, round: usize) -> Vec<Find> {
         let first = found.entry((find.map, npc, what, nth)).or_insert(find);
         // The soonest and easiest way to it.
         first.round = first.round.min(find.round);
-        first.hidden &= find.hidden;
+        first.takes.0 &= find.takes.0;
         first.beat = first.beat.and(find.beat);
         first.what = first.what.max(find.what);
     };
@@ -120,7 +147,7 @@ fn finds(world: &World, have: &Have, round: usize) -> Vec<Find> {
         let mut find = Find {
             round: got,
             map: rule.map,
-            hidden: !plain.ran.contains_key(&r),
+            takes: takes(r),
             beat: None,
             what: Found::Gold(path.gold),
         };
@@ -151,7 +178,7 @@ fn finds(world: &World, have: &Have, round: usize) -> Vec<Find> {
         .chain(joining.map(|(what, round)| Find {
             round,
             map: home,
-            hidden: false,
+            takes: Takes::default(),
             beat: None,
             what,
         }))
@@ -553,22 +580,20 @@ pub(crate) fn way_through() -> Option<Way> {
     Some(way_by(&world, &have, boss, round, met))
 }
 
-/// The skills without which no shop for Scales opens in the `world`.
-fn scales_take(world: &World) -> Vec<usize> {
-    let asked: BTreeSet<Need> = (world.rules.iter())
-        .flat_map(|rule| rule.path.needs.iter().copied())
-        .filter(|need| matches!(need, Need::Skill(_)))
-        .collect();
-    let closed = |need: &Need| {
-        let ran = walk_lacking(world, *need).ran;
-        let mut rules = ran.keys().map(|&r| &world.rules[r]);
-        !rules.any(|rule| !rule.path.scale_shops.is_empty())
-    };
-    (asked.into_iter().filter(closed))
-        .filter_map(|need| match need {
-            Need::Skill(s) => Some(s.into()),
-            _ => None,
-        })
+/// The `world` walked without each thing scripts and the ground ask for, a
+/// skill or the flute: its bit in [`Takes`], and what's got all the same.
+fn without(world: &World) -> Vec<(usize, Have)> {
+    let asked = (world.rules.iter()).flat_map(|rule| rule.path.needs.iter().copied());
+    let ice = (assets::ICE_SPELLS.iter()).map(|&s| Need::Skill(s));
+    let skills = asked.chain(ice).chain([scan_star()]);
+    let skills = skills.filter_map(|need| match need {
+        Need::Skill(s) => Some((usize::from(s), need)),
+        _ => None,
+    });
+    let flute = (Takes::FLUTE, Need::Item(assets::PAN_FLUTE as u16));
+    let all: BTreeMap<usize, Need> = skills.chain([flute]).collect();
+    (all.into_iter())
+        .map(|(bit, need)| (bit, walk_lacking(world, need)))
         .collect()
 }
 
@@ -582,6 +607,15 @@ fn fights<'w>(world: &'w World, have: &Have) -> impl Iterator<Item = (usize, &'w
 /// The way to `boss`, `met` by that script, with all there is before
 /// `round`.
 fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Way {
+    // What takes what, but for what the boss itself does.
+    let own = |have: &Have| !have.ran.keys().any(|&r| std::ptr::eq(&world.rules[r], met));
+    let lacks: Vec<(usize, Have)> = (without(world).into_iter())
+        .filter(|(_, have)| !own(have))
+        .collect();
+    let takes = |r: usize| {
+        let bits = lacks.iter().filter(|(_, have)| !have.ran.contains_key(&r));
+        Takes(bits.fold(0, |all, (bit, _)| all | 1 << bit))
+    };
     // Those joining by then, and those the fight's own script has join
     // first, through events it triggers on the map (Hana, at the ambush).
     let events: Vec<&str> = (met.path.gains.iter())
@@ -652,16 +686,37 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
         }
     }
     let sold = |shops: fn(&Path) -> &Vec<Wares>| {
-        let mut wares: BTreeSet<(usize, u16, u16)> = BTreeSet::new();
+        let mut wares: BTreeSet<Ware> = BTreeSet::new();
         for (r, rule) in world.rules.iter().enumerate() {
             let there = |&&got: &&usize| got <= round && finished(rule.map);
             if let Some(&got) = have.ran.get(&r).filter(there) {
                 let sold = shops(&rule.path).iter().flat_map(|w| w.iter());
-                wares.extend(sold.map(|&(item, price)| (got, item, price)));
+                wares.extend(sold.map(|&(item, price)| Ware {
+                    round: got,
+                    item,
+                    price,
+                    takes: takes(r),
+                }));
             }
         }
         wares.into_iter().collect()
     };
+    let mut taught: BTreeMap<usize, (usize, Takes)> = BTreeMap::new();
+    for (r, rule) in world.rules.iter().enumerate() {
+        let there = |&&got: &&usize| got < round && finished(rule.map);
+        let Some(&got) = have.ran.get(&r).filter(there) else {
+            continue;
+        };
+        for (n, song) in assets::SONGS.iter().enumerate() {
+            if rule.path.gains.contains(&Gain::Flag(song.flag)) {
+                let first = taught.entry(n).or_insert((got, takes(r)));
+                (first.0, first.1.0) = (first.0.min(got), first.1.0 & takes(r).0);
+            }
+        }
+    }
+    let songs = (taught.into_iter())
+        .map(|(n, (got, takes))| (got, n, takes))
+        .collect();
     let rests: BTreeSet<usize> = (world.rules.iter().enumerate())
         .filter(|(r, rule)| rule.path.rests && have.ran.get(r).is_some_and(|&got| got <= round))
         .map(|(_, rule)| rule.map)
@@ -701,7 +756,8 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
         .map(|(_, feet)| feet);
     Way {
         round,
-        finds: finds(world, have, round),
+        finds: finds(world, have, round, takes),
+        songs,
         late,
         foes,
         boss: boss_group,
@@ -710,7 +766,6 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
         at: spot.unwrap_or(assets::SCRIPT_WARPS[assets::NEW_GAME].to),
         wares: sold(|p| &p.shops),
         scale_wares: sold(|p| &p.scale_shops),
-        scales_take: scales_take(world),
         rest_near,
         games: (games_in(world, have).into_iter())
             .filter(|g| g.round < round && !g.rules.friendly)

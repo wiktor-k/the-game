@@ -370,6 +370,7 @@ impl Battle {
                 self.calling = Some(case::Calling::on(card));
                 Phase::Call(skill)
             }
+            Choice::Song(_) => Phase::Flute,
             Choice::Defend => Phase::Confirm(Command::Defend),
         };
     }

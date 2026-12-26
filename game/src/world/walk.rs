@@ -87,7 +87,7 @@ impl Have {
             _ if tune(e).is_some() => true,
             _ => assets::SONGS.iter().any(|s| s.event == e && learnt(s)),
         };
-        known && self.items.contains_key(&(assets::PAN_FLUTE as u16))
+        known && self.has(Need::Item(assets::PAN_FLUTE as u16))
     }
 }
 

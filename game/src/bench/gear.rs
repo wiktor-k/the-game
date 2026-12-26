@@ -3,7 +3,7 @@
 //! for as long as they last.
 
 use super::*;
-use crate::items::{Bad, Boost, Curse, Passive, cursed};
+use crate::items::{Bad, Curse, Passive, cursed};
 
 /// How a player judges gear: a weapon's free slots first, or not; and by the
 /// number shown only, or by all it does.

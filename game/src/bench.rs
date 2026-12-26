@@ -31,22 +31,25 @@
 mod gear;
 mod kitchen;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::fmt::Write as _;
 use std::string::String;
 use std::vec::Vec;
 use std::{format, println};
 
-use crate::assets::{self, CARD_COUNT, CARDS, ITEM_COUNT, ITEMS, MONSTERS, ROW_SCALES, SKILLS};
+use crate::assets::{
+    self, CARD_COUNT, CARDS, ITEM_COUNT, ITEMS, MONSTERS, ROW_SCALES, SKILLS, SONGS,
+};
 use crate::battle::{self, Battle, Choice, Fighter};
 use crate::card_bench;
 use crate::cards::{Card, Collection, HAND, Skill};
 use crate::fishing::bot;
-use crate::items::{Effect, Gain, Party, Slot, Stat, Stats};
+use crate::flute::SongEffect;
+use crate::items::{Boost, Effect, Gain, Party, Slot, Stat, Stats};
 use crate::map::Map;
 use crate::save::Save;
 use crate::skills::Kind;
-use crate::world::{Find, Found, Way};
+use crate::world::{Find, Found, Takes, Ware, Way};
 use crate::{Buttons, Game};
 use gear::outfit;
 use kitchen::Kitchen;
@@ -64,6 +67,8 @@ const FILLING: u16 = 20;
 const DRINK_BELOW: u32 = 25;
 /// Tries for a monster's card with this many of its HP left in a hundred.
 const CARD_BELOW: u32 = 35;
+/// Ticks between the notes of a song played.
+const NOTE_APART: u32 = 12;
 /// Losing this often to the same monsters, they give up.
 const TRIES: u32 = 3;
 /// Cards of a kind kept back from the snake, to call from with the Call
@@ -127,6 +132,9 @@ struct Player {
     slow: u32,
     /// What they cook and grow.
     kitchen: Kitchen,
+    /// How often they get a song right on the Pan Flute, in a hundred; none,
+    /// they never play it.
+    flute: u32,
 }
 
 /// What a player makes of a fight, each knowing what those before do.
@@ -157,6 +165,7 @@ impl Player {
             bites: 0,
             slow: 30,
             kitchen: Kitchen::Never,
+            flute: 0,
         },
         Player {
             name: "casual",
@@ -173,6 +182,7 @@ impl Player {
             bites: 3,
             slow: 22,
             kitchen: Kitchen::AtHand,
+            flute: 70,
         },
         Player {
             name: "expert",
@@ -189,6 +199,7 @@ impl Player {
             bites: 6,
             slow: 14,
             kitchen: Kitchen::Keen,
+            flute: 95,
         },
     ];
     const CASUAL: Player = Player::ALL[1];
@@ -199,7 +210,7 @@ impl Player {
     /// `timing=50` (blows on time, in a hundred), `sneak=50` (first strikes),
     /// `tactics=0` to `2`, see [`Tactics`], `bites=6` (fished for in each
     /// water), `slow=20` (ticks to see and do something), `cook=0` to `2`,
-    /// see [`Kitchen`],
+    /// see [`Kitchen`], `flute=70` (songs played right, in a hundred),
     /// `without=item` (no shop sells it).
     fn tweaked(mut self) -> Player {
         for tweak in std::env::var("BENCH_TWEAK")
@@ -230,6 +241,7 @@ impl Player {
                 "sneak" => self.sneak = n().into(),
                 "bites" => self.bites = n().into(),
                 "slow" => self.slow = n().into(),
+                "flute" => self.flute = n().into(),
                 "cook" => {
                     self.kitchen = match n() {
                         0 => Kitchen::Never,
@@ -293,8 +305,12 @@ struct Kit {
     cards: Collection,
     /// The rows of cards the snake has paid for.
     rows: [bool; ROW_SCALES.len()],
-    /// Up to which round they've been round for what Scan★ shows.
-    searched: usize,
+    /// Which of the way's finds that take more than walking there they've
+    /// got.
+    sought: Vec<bool>,
+    /// Whether they play the Pan Flute, and the songs they've learnt.
+    plays: bool,
+    songs: Vec<usize>,
     /// Whom they've played all their games of cards with.
     played: Vec<&'static str>,
     /// The maps they've fished on; how many bit, and were caught.
@@ -322,7 +338,9 @@ impl Kit {
             gold: 0,
             cards: Collection::default(),
             rows: [false; ROW_SCALES.len()],
-            searched: 0,
+            sought: Vec::new(),
+            plays: false,
+            songs: Vec::new(),
             played: Vec::new(),
             fished: Vec::new(),
             bites: 0,
@@ -541,6 +559,27 @@ fn decide(
             return Choice::Skill(steal, Fighter::Enemy(e));
         }
     }
+    // Or a song for everyone, played by whoever hits the least, while nobody
+    // has a boost.
+    if player.tactics > Tactics::Plain && all > strength * LONG_FIGHT && battle.flute && bag {
+        let standing = || (0..party.len()).filter(|&i| party[i].hp > 0);
+        let least = standing().min_by_key(|&i| party[i].get(Stat::Attack));
+        let boosted = standing().any(|i| battle.boost(Fighter::Party(i)).is_some());
+        let helps = |s: &usize| match SONGS[*s].battle {
+            Some(SongEffect::Boost(Boost::Haste)) => 3,
+            Some(SongEffect::Boost(Boost::Power)) => 2,
+            Some(SongEffect::Boost(_)) => 1,
+            _ => 0,
+        };
+        let learnt = |s: &usize| game.flags[usize::from(SONGS[*s].flag)];
+        let song = (0..SONGS.len()).filter(learnt).max_by_key(helps);
+        if let Some(song) = song.filter(|s| helps(s) > 0)
+            && least == Some(m)
+            && !boosted
+        {
+            return Choice::Song(song);
+        }
+    }
     // Someone to call.
     let call = known(|kind| kind == Kind::Call).filter(|&s| spend && battle.allows(s));
     if let Some(call) = call {
@@ -643,6 +682,11 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
     let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
     (game.party, game.inventory, game.gold) = (kit.party.clone(), kit.bag, kit.gold);
     (game.cards, game.rng) = (kit.cards.clone(), seed | 1);
+    // The game asks before anything else, and the fight would never begin.
+    card_bench::set_free(&mut game.cards);
+    for &song in &kit.songs {
+        game.flags[usize::from(SONGS[song].flag)] = true;
+    }
     let a = Buttons {
         a: true,
         ..Buttons::default()
@@ -653,12 +697,22 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         game.strike_first(0, monsters[0], battle::Strike::Attack);
     }
     let mut robbed = 0;
+    let mut notes: VecDeque<Buttons> = VecDeque::new();
     // Tries at timing blows so far, and which of a blow's one is on.
     let (mut tries, mut at) = (0, None);
     let (mut turns, mut ticks, mut foe, mut called) = (0, 0, 100, 0);
     let most = u32::from(MONSTERS[usize::from(monsters[0])].hp).max(1);
     game.update(Buttons::default());
+    assert!(game.battle.is_some(), "the fight never began");
     while ticks < MAX_TICKS {
+        // A song, note by note, a moment apart.
+        if game.flute.is_some() {
+            let press = ticks % NOTE_APART == 0;
+            let next = press.then(|| notes.pop_front()).flatten();
+            game.update(next.unwrap_or_default());
+            ticks += 1;
+            continue;
+        }
         let Some(battle) = game.battle.as_ref() else {
             break;
         };
@@ -677,6 +731,10 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
                     );
                 }
                 called += u32::from(matches!(choice, Choice::Call(..)));
+                if let Choice::Song(song) = choice {
+                    let luck = (seed.wrapping_add(turns)).wrapping_mul(0xc2b2_ae35) >> 16;
+                    notes = song_presses(song, kit.songs.len() > 1, luck % 100 < player.flute);
+                }
                 game.battle.as_mut().unwrap().choose(choice);
                 turns += 1;
                 a
@@ -736,6 +794,34 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         used,
         called,
     }
+}
+
+/// What's pressed to play `song`, picked first if there's a choice; got
+/// `right`, or its last note wrong.
+fn song_presses(song: usize, choice: bool, right: bool) -> VecDeque<Buttons> {
+    let press = |set: fn(&mut Buttons)| {
+        let mut buttons = Buttons::default();
+        set(&mut buttons);
+        buttons
+    };
+    // Low to high, as `flute::note` has them.
+    let note = |n: u8| match n {
+        0 => press(|b| b.down = true),
+        1 => press(|b| b.left = true),
+        2 => press(|b| b.right = true),
+        3 => press(|b| b.up = true),
+        4 => press(|b| b.a = true),
+        5 => press(|b| b.x = true),
+        _ => press(|b| b.y = true),
+    };
+    let pick = choice.then(|| press(|b| b.a = true));
+    let mut notes = SONGS[song].notes.to_vec();
+    if let Some(last) = notes.last_mut().filter(|_| !right) {
+        *last = (*last + 1) % 7;
+    }
+    pick.into_iter()
+        .chain(notes.into_iter().map(note))
+        .collect()
 }
 
 impl Run {
@@ -1099,21 +1185,34 @@ fn barter(kit: &mut Kit, wares: &[(u16, u16)]) {
     }
 }
 
-/// Once someone's mastered Scan, round for what's hidden, all there is by
-/// round `now`.
+/// Round for what they couldn't get to before, by round `now`: behind a
+/// bush, hidden, for a song; and the songs there are to learn.
 fn search(kit: &mut Kit, way: &Way, now: usize) {
-    if !has(kit, scan_star()) {
-        return;
+    kit.sought.resize(way.finds.len(), false);
+    // One thing may open up another: the flute the songs.
+    for _ in 0..2 {
+        for (n, find) in way.finds.iter().enumerate() {
+            let there = !find.takes.nothing() && find.round <= now && find.beat.is_none();
+            if there && !kit.sought[n] && can(kit, find.takes) {
+                kit.sought[n] = true;
+                take(kit, find);
+            }
+        }
+        for &(round, song, takes) in &way.songs {
+            let flute = kit.plays && kit.bag[assets::PAN_FLUTE] > 0;
+            if round <= now && flute && !kit.songs.contains(&song) && can(kit, takes) {
+                kit.songs.push(song);
+            }
+        }
     }
-    let new = kit.searched..=now;
-    for find in way
-        .finds
-        .iter()
-        .filter(|f| f.hidden && new.contains(&f.round))
-    {
-        take(kit, find);
-    }
-    kit.searched = now + 1;
+}
+
+/// Whether `kit`'s party has all it `takes`.
+fn can(kit: &Kit, takes: Takes) -> bool {
+    takes.each().all(|bit| match bit {
+        Takes::FLUTE => kit.plays && kit.bag[assets::PAN_FLUTE] > 0,
+        skill => has(kit, skill),
+    })
 }
 
 /// `find` in the bag, or along.
@@ -1131,7 +1230,7 @@ fn take(kit: &mut Kit, find: &Find) {
     }
 }
 
-/// The skill that shows what's hidden.
+/// Scan★, that shows what's hidden.
 fn scan_star() -> usize {
     usize::from(assets::REVEAL_SPELLS[0])
 }
@@ -1202,7 +1301,7 @@ fn steps(way: &Way, laps: usize) -> Vec<(usize, Step<'_>)> {
         let foes = way.foes.iter().filter(|f| f.0 == round);
         let mut maps: Vec<usize> = foes.clone().map(|f| f.1).collect();
         maps.dedup();
-        let finds = || (way.finds.iter()).filter(|f| f.round == round && !f.hidden);
+        let finds = || (way.finds.iter()).filter(|f| f.round == round && f.takes.nothing());
         let safe = finds().filter(|f| !maps.contains(&f.map));
         steps.extend(safe.map(|f| (round, Step::Find(f))));
         if !maps.is_empty() {
@@ -1241,20 +1340,18 @@ fn home(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
         gear::forge(kit, way, now, taste);
     }
     let had = kit.gold;
-    shop(kit, &by_now(&way.wares, now), player);
+    shop(kit, &by_now(kit, &way.wares, now), player);
     kit.spent += had - kit.gold;
     if player.kitchen > Kitchen::Never {
-        let wares = by_now(&way.wares, now);
+        let wares = by_now(kit, &way.wares, now);
         kitchen::cook(kit, way, &wares, now, player);
         kitchen::sow(kit, way, &wares, now, player);
     }
     if player.games > 0 {
         play_cards(kit, way, now, player, seed);
-        if way.scales_take.iter().all(|&s| has(kit, s)) {
-            barter(kit, &by_now(&way.scale_wares, now));
-        }
-        search(kit, way, now);
+        barter(kit, &by_now(kit, &way.scale_wares, now));
     }
+    search(kit, way, now);
     outfit(kit, taste);
     kit.note();
     if taste.all {
@@ -1263,11 +1360,12 @@ fn home(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
     }
 }
 
-/// What's sold in round `now` of `wares`, each item at its lowest price.
-fn by_now(wares: &[(usize, u16, u16)], now: usize) -> Vec<(u16, u16)> {
+/// What's sold in round `now` of `wares` where `kit`'s party can get to, each
+/// item at its lowest price.
+fn by_now(kit: &Kit, wares: &[Ware], now: usize) -> Vec<(u16, u16)> {
     let mut sold: Vec<(u16, u16)> = (wares.iter())
-        .filter(|&&(round, ..)| round <= now)
-        .map(|&(_, item, price)| (item, price))
+        .filter(|ware| ware.round <= now && can(kit, ware.takes))
+        .map(|ware| (ware.item, ware.price))
         .collect();
     sold.sort_unstable();
     sold.dedup_by_key(|w| w.0);
@@ -1283,6 +1381,7 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
     let mix = |n: usize| seed.wrapping_mul(0x9e37_79b9).wrapping_add(n as u32);
     let mut kit = Kit::of(Party::new());
     kit.rng = mix(0) | 1;
+    kit.plays = player.flute > 0;
     let leader = Stats::new(0);
     let _ = kit.party.push(leader);
     let calls = |&i: &usize| crate::skills::taught(i).is_some_and(|s| SKILLS[s].kind == Kind::Call);
@@ -1352,6 +1451,8 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
         true => sleep(&mut kit.party),
         false => home(&mut kit, way, way.round, player, mix(at) | 1),
     }
+    search(&mut kit, way, way.round);
+    kit.note();
     if player.gear == Gear::SlotsThenPower {
         outfit(&mut kit, player.gear.taste(true));
     }
@@ -1401,7 +1502,7 @@ fn journeys() {
         let met: Vec<String> = met.iter().map(|(n, k)| format!("{n} ×{k}")).collect();
         let mut items: Vec<&str> = (way.finds.iter())
             .filter_map(|find| match find.what {
-                Found::Item(i) if !find.hidden => Some(assets::ITEM_IDS[usize::from(i)]),
+                Found::Item(i) if find.takes.nothing() => Some(assets::ITEM_IDS[usize::from(i)]),
                 _ => None,
             })
             .collect();
@@ -1665,12 +1766,61 @@ fn nowhere() -> Way {
         at: crate::Point::zero(),
         wares: Vec::new(),
         scale_wares: Vec::new(),
-        scales_take: Vec::new(),
         games: Vec::new(),
         banks: Vec::new(),
         forges: Vec::new(),
+        songs: Vec::new(),
         swaps: Vec::new(),
     }
+}
+
+/// Songs played in battle note by note, one of several learnt or the only
+/// one: right, everyone has its boost; a note wrong, nobody.
+#[test]
+fn songs_are_played_note_by_note() {
+    let boosts = |s: &usize| matches!(SONGS[*s].battle, Some(SongEffect::Boost(_)));
+    let learnt: Vec<usize> = (0..SONGS.len()).filter(boosts).collect();
+    for songs in [&learnt[..], &learnt[..1]] {
+        for (song, right) in songs.iter().flat_map(|&s| [(s, true), (s, false)]) {
+            let arena = crate::battle_tests::arena_of(&[0]);
+            let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
+            for &song in songs {
+                game.flags[usize::from(SONGS[song].flag)] = true;
+            }
+            game.inventory[assets::PAN_FLUTE] = 1;
+            game.party[0].speed = 99;
+            let mut notes = song_presses(song, songs.len() > 1, right);
+            let mut chosen = false;
+            let mut boosted = false;
+            for tick in 0..3000 {
+                let pressed = match (&game.flute, &mut game.battle) {
+                    (Some(_), _) if tick % NOTE_APART == 0 => notes.pop_front().unwrap_or_default(),
+                    (None, Some(battle)) if battle.choosing() == Some(0) && !chosen => {
+                        chosen = true;
+                        battle.choose(Choice::Song(song));
+                        Buttons::default()
+                    }
+                    _ => Buttons::default(),
+                };
+                game.update(pressed);
+                let battle = game.battle.as_ref();
+                boosted |= battle.is_some_and(|b| b.boost(Fighter::Party(0)).is_some());
+            }
+            assert!(chosen && notes.is_empty(), "never played");
+            assert_eq!(boosted, right, "{}", SONGS[song].name);
+        }
+    }
+}
+
+/// A fight comes about with more cards than the player keeps, too: some go
+/// free first.
+#[test]
+fn too_many_cards_stop_no_fight() {
+    let mut kit = Kit::of(std::iter::once(Stats::new(0)).collect());
+    kit.cards = card_bench::collected(&[0; crate::cards::KEPT + 1], &mut 1);
+    assert!(kit.cards.too_many());
+    let run = fight(&[0], &mut kit, 1, Player::CASUAL, false);
+    assert!(run.turns > 0 && !kit.cards.too_many());
 }
 
 /// The snake takes spare cards, never the last of a kind, pays for those
@@ -1703,7 +1853,7 @@ fn a_journey_goes_step_by_step() {
     let find = |round, map, what| Find {
         round,
         map,
-        hidden: false,
+        takes: Takes::default(),
         beat: None,
         what,
     };
