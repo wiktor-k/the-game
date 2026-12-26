@@ -526,6 +526,9 @@ struct Played {
     /// A double: who does it with them, and the element they give it.
     partner: Option<Fighter>,
     element: Option<Spell>,
+    /// How much later it makes the next turn of those it hits, see
+    /// [`skills::SkillDef::later`].
+    later: u8,
 }
 
 /// What lands as an animation plays, see [`Battle::strikes`].
@@ -622,6 +625,15 @@ impl Phase {
     fn with(mut self, partner: Fighter, element: Option<Spell>) -> Phase {
         if let Phase::Act(played, _) = &mut self {
             (played.partner, played.element) = (Some(partner), element);
+        }
+        self
+    }
+
+    /// Technique `skill`, just staged: with what it does to the next turn
+    /// of those it hits.
+    fn tripping(mut self, skill: usize) -> Phase {
+        if let Phase::Act(played, _) = &mut self {
+            played.later = SKILLS[skill].later;
         }
         self
     }
@@ -890,6 +902,9 @@ pub struct Battle {
     /// Those defending, a bit each by [`Battle::slot`]: twice the defense
     /// until their next turn.
     guarding: u8,
+    /// Those tripped, a bit each, till the turn that puts off, see
+    /// [`Battle::trip`].
+    tripped: u8,
     /// A dish's boost on each, or a spell's, and for how many more of their
     /// turns. Monsters only have Haste.
     boosts: [Option<(Boost, u8)>; FIGHTERS],
@@ -999,6 +1014,7 @@ impl Battle {
             tick: 0,
             held: [None; FIGHTERS],
             guarding: 0,
+            tripped: 0,
             boosts: [None; FIGHTERS],
             sung: 0,
             with: None,

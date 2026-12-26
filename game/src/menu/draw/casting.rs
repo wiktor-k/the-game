@@ -406,7 +406,12 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
                 _ if reach.zone() => ", a zone",
                 _ => "",
             };
-            write!(does, "{power}% of a hit{reach}, rank {rank}")
+            let _ = write!(does, "{power}% of a hit{reach}");
+            match SKILLS[skill].later {
+                0 => Ok(()),
+                n => write!(does, ", its next turn {n}% later"),
+            }
+            .and_then(|()| write!(does, ", rank {rank}"))
         }
         Kind::Star { .. } if skills::heals(skill) => {
             write!(does, "Heals {power} HP each, rank {rank}")

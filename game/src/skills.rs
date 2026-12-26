@@ -33,6 +33,9 @@ pub struct SkillDef {
     /// How long until the caster's next turn, in thirds of their usual
     /// wait, see `battle::NORMAL_RANK`.
     pub rank: u8,
+    /// A technique: how much later the next turn of whoever it hits comes,
+    /// in a hundred of their usual wait, see `battle::Battle::trip`.
+    pub later: u8,
     /// How it's mastered, and what for.
     pub master: Option<Master>,
     /// How it plays out in battle, see `anims.lisp`; `None` for what isn't

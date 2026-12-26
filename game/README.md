@@ -646,7 +646,10 @@ shuriken)` or `(zone spin)` every foe within 32 px of it (24 for a spin);
 while aiming, a dotted line or circle shows them, a white cursor over the
 one aimed at and faint ones over the rest, as in Chrono Trigger (lit less
 in the turn column too), and each is hit in turn as the dash, stone,
-shuriken or spin passes (`game/src/sweep.rs`). A double
+shuriken or spin passes (`game/src/sweep.rs`). With `(later n)`, Trip's,
+the next turn of whoever it hits comes n in a hundred of their usual wait
+later, a boss's too, once till they've had it (`Battle::trip`); the turn
+column shows it while aiming. A double
 (`(double id "Name" (of tech spell) (hit n) …)`) is in the Skill list of
 either of two party members while one knows the technique (a line or zone
 one) and the other the spell, once for each who'd do it with them

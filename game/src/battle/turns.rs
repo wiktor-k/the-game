@@ -55,6 +55,9 @@ impl Battle {
                 wait[p] += self.delay(other, party) * rank / NORMAL_RANK;
             }
         }
+        for (slot, by) in self.pending_trip(party) {
+            wait[slot] += by;
+        }
         while !order.is_full() {
             let Some(next) = self.first(&wait, party) else {
                 break;
@@ -81,6 +84,46 @@ impl Battle {
             }
         }
         order
+    }
+
+    /// `who`, tripped: their next turn comes later, by `later` in a hundred
+    /// of their usual wait. Once, till that turn comes, or no one would ever
+    /// get up.
+    pub(super) fn trip(&mut self, who: Fighter, later: u8, party: &Party) {
+        let by = self.tripped_by(who, later, party);
+        if by > 0 && self.alive(who, party) {
+            let slot = Self::slot(who);
+            self.wait[slot] += by;
+            self.tripped |= 1 << slot;
+            self.bubbles[slot] = Some((EMOTES[DIZZY], BUBBLE_TICKS));
+        }
+    }
+
+    /// How much longer `who` would wait, tripped so.
+    fn tripped_by(&self, who: Fighter, later: u8, party: &Party) -> u32 {
+        match self.tripped & 1 << Self::slot(who) {
+            0 => self.delay(who, party) * u32::from(later) / 100,
+            _ => 0,
+        }
+    }
+
+    /// Those a technique being aimed would trip, by [`Battle::slot`], and
+    /// how much longer each would wait.
+    fn pending_trip(&self, party: &Party) -> heapless::Vec<(usize, u32), MAX_ENEMIES> {
+        let Phase::Target { skill: Some(s), .. } = self.phase else {
+            return heapless::Vec::new();
+        };
+        let aimed = self.aimed(party);
+        (0..self.enemies.len())
+            .filter(|e| aimed & 1 << e != 0)
+            .map(Fighter::Enemy)
+            .map(|who| {
+                (
+                    Self::slot(who),
+                    self.tripped_by(who, SKILLS[s].later, party),
+                )
+            })
+            .collect()
     }
 
     pub(super) fn next_turn(&mut self, party: &mut Party) {
@@ -159,6 +202,7 @@ impl Battle {
         // moves.
         self.show_status(next);
         self.guarding &= !(1 << slot);
+        self.tripped &= !(1 << slot);
         self.unbrace(next);
         self.phase = match next {
             Fighter::Party(m) => match self.party_endures(m, party) {

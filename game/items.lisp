@@ -430,6 +430,10 @@
   "Ripples drawn in a row."
   (teaches stone-skip))
 
+(item trip-scroll "Trip Scroll" "Object/ScrollWritten.png" scroll
+  "A foot, drawn a little too far out."
+  (teaches trip))
+
 (item wheel-scroll "Wheel Scroll" "Object/ScrollWritten.png" scroll
   "A circle drawn in one turn of the brush."
   (teaches pinwheel))

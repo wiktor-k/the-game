@@ -139,7 +139,9 @@ impl Battle {
                     self.popup(self.over(target), 0, Number::Miss);
                     return None;
                 }
-                Some(self.land(who, target, damage, party))
+                let sound = self.land(who, target, damage, party);
+                self.trip(target, played.later, party);
+                Some(sound)
             }
             Impact::Strike {
                 damage,
@@ -186,6 +188,9 @@ impl Battle {
                 }
                 if let (Some(weapon), Fighter::Party(m)) = (weapon, who) {
                     self.weapon_does(weapon, m, target, (damage, part.last()), party);
+                }
+                if part.last() {
+                    self.trip(target, played.later, party);
                 }
                 if drain {
                     self.drink(who, damage - self.parried(target, damage), party);
@@ -256,6 +261,9 @@ impl Battle {
                             self.spell_lands(element, who, target, (damage, part.last()), party);
                         }
                         None => _ = self.land(who, target, damage, party),
+                    }
+                    if part.last() {
+                        self.trip(target, played.later, party);
                     }
                 }
                 Some(Sfx::Slash)

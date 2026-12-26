@@ -600,7 +600,9 @@ impl Battle {
                     }
                 }
                 let damage = self.damage(attack, self.party_defense(target, party));
-                self.stage_at(anim, (who, at), reached, Impact::strike(damage))
+                let (phase, sound) =
+                    self.stage_at(anim, (who, at), reached, Impact::strike(damage));
+                (phase.tripping(skill), sound)
             }
             // The script crate lets monsters use no others.
             _ => (self.after_act(), None),

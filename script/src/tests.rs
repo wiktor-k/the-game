@@ -1679,6 +1679,10 @@ fn skills_scrolls_slots_and_affinity() {
     assert!(with_heal(r#"(double ch "CH" (of c h) (heal 130) "")"#).is_ok());
     assert!(with_heal(r#"(double ch "CH" (of c h) (hit 130) "")"#).is_err());
     assert!(with_heal(r#"(double cf "CF" (of c f) (heal 130) "")"#).is_err());
+    // A technique may put a turn off, nothing else does.
+    let trips = |what: &str| skills(&format!(r#"({what} (later 50) (mp 1) (learn 1) "")"#));
+    assert_eq!(trips(r#"tech t "T" (hit 80)"#).unwrap()[0].later, 50);
+    assert!(trips(r#"spell t "T" (fire 80)"#).is_err());
     // Mastering: in its place, or beside it.
     let master = |src: &str| skills(src).map(|list| list[0].master);
     let better = master(r#"(tech c "C" (hit 1) (mp 1) (learn 1) (master 4000 (power 150)) "")"#);

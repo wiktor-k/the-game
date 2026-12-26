@@ -31,6 +31,9 @@ pub struct Skill {
     /// For a spell, how long until the caster's next turn, in thirds of
     /// their usual wait: 1 to 8, `NORMAL_RANK` if not given.
     pub rank: u8,
+    /// How much later the next turn of whoever it hits comes, in a hundred
+    /// of their usual wait: a technique's `(later n)`, 0 if not given.
+    pub later: u8,
     /// How it's mastered, and what for.
     pub master: Option<Master>,
     /// How it plays out, `(anim name)`, and where that's said; see
@@ -114,6 +117,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         // A spell's rank, a technique's reach and how a skill's mastered,
         // wherever they are.
         let mut rank = None;
+        let mut later = None;
         let mut reach = None;
         let mut mastery = None;
         let mut anim = None;
@@ -122,6 +126,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         for arg in all {
             match form(arg) {
                 Ok(("rank", [n], _)) => rank = Some(int(n, 1..=8)? as u8),
+                Ok(("later", [n], _)) => later = Some(int(n, 1..=100)? as u8),
                 Ok(("anim", name, line)) => anim = Some(crate::anims::named(name, line)?),
                 Ok(("map", [what], line)) => {
                     map = Some(match symbol(what)? {
@@ -176,6 +181,11 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         if map.is_some() && head != "spell" {
             return Err(format!(
                 "line {line}: only a spell does something on the map"
+            ));
+        }
+        if later.is_some() && head != "tech" {
+            return Err(format!(
+                "line {line}: only a technique makes a foe's turn later"
             ));
         }
         if head == "double" {
@@ -361,6 +371,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             learn,
             about: ascii(string(about)?, about.pos())?.to_owned(),
             rank: rank.unwrap_or(NORMAL_RANK),
+            later: later.unwrap_or(0),
             master,
             anim,
             map,
@@ -454,6 +465,7 @@ pub(crate) fn double(
         learn: 0,
         about: ascii(string(about)?, about.pos())?.to_owned(),
         rank: rank.unwrap_or(NORMAL_RANK),
+        later: 0,
         master: None,
         // Its technique's, or healing's, if it names none.
         anim: anim.or_else(|| {
@@ -510,6 +522,7 @@ pub(crate) fn beside(
         learn: 0,
         about: ascii(string(about)?, about.pos())?.to_owned(),
         rank: rank.unwrap_or(NORMAL_RANK),
+        later: 0,
         master: None,
         anim: None,
         map: None,

@@ -38,6 +38,10 @@
 ;   or (line stone), a stone skips along it. A zone is round the foe aimed
 ;   at: (zone shuriken), a shuriken flies round it, or (zone spin), the
 ;   user spins there in a swirl of petals.
+; - (later n), optional: the next turn of whoever it hits comes n in a
+;   hundred of their usual wait later, a boss's too, as Final Fantasy X's
+;   Delay Attack; once, till they've had that turn. The turn column shows it
+;   while aiming.
 ;
 ; (map what), optional, in a spell: what it does cast on the map where
 ;   nobody takes one: (map freeze), the water ahead to ice; (map light),
@@ -162,6 +166,9 @@
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2)
   (anim quick-draw)
   "A cut faster than the eye.")
+; A trickster's: hardly a scratch, but its turn can wait.
+(tech trip "Trip" (hit 80) (later 50) (mp 2) (learn 140) (master 2000 (rank 2)) (anim trip)
+  "A foot in the way. It takes a while to get up.")
 ; At more than one foe: harder than a plain attack too, as they cost MP and
 ; a longer wait.
 (tech passing-cut "Passing Cut" (hit 160) (line dash) (mp 3) (learn 180) (rank 4)

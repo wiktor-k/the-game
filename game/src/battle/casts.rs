@@ -83,7 +83,9 @@ impl Battle {
             // A technique: a strike, `power` in a hundred of a plain one.
             (Kind::Tech(_, Reach::One), Fighter::Enemy(e)) => {
                 let strike = Impact::strike(self.tech_damage(member, e, power, party));
-                self.begin(anim, Fighter::Party(member), target, strike)
+                let (phase, sound) = self.stage(anim, Fighter::Party(member), target, strike);
+                self.phase = phase.tripping(skill);
+                sound
             }
             (Kind::Drain(_), Fighter::Enemy(e)) => {
                 let bite = Impact::Strike {
@@ -114,7 +116,7 @@ impl Battle {
                 let at = self.reached(member, reach, e);
                 let who = Fighter::Party(member);
                 let (phase, sound) = self.stage_at(anim, (who, target), at, Impact::Tech { power });
-                self.phase = phase;
+                self.phase = phase.tripping(skill);
                 sound
             }
             // Mastered beside its plain one: a spell at a zone, a line or
@@ -400,6 +402,7 @@ impl Battle {
             end: 0,
             partner: None,
             element: None,
+            later: 0,
         };
         let play = self.play(&played);
         (played.cuts, played.end) = (play.cuts(), play.end());

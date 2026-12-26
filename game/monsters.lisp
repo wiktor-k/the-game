@@ -204,7 +204,7 @@
   (on item apple (say "The racoon nibbles it and shares a bite!") (skill heal giver))
   (on item cookie (say "The racoon nibbles it and shares a bite!") (skill heal giver))
   (on turn (when (chance 8) (flee)) (when (chance 12) (skill steal)))
-  (steal dash-scroll 15) (steal honey 40)
+  (steal dash-scroll 15) (steal trip-scroll 35) (steal honey 50)
   (on dead (drop question-seed 1) (drop racoon-card 5) (drop dash-scroll 6) (drop cookie 15) (drop apple 40)))
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
   (about "Shy and shiny, gone in a blink.")

@@ -446,7 +446,11 @@ fn quick_draw_strikes_harder_and_sooner() {
     assert!((low..=high).contains(&lost), "{lost} not in {low}..={high}");
     assert_eq!(game.party[0].mp, 7);
     // Its rank's share of the usual wait, as the column showed.
-    let plain = game.battle.as_ref().unwrap().delay_of(0, &game.party);
+    let plain = game
+        .battle
+        .as_ref()
+        .unwrap()
+        .delay_of(Fighter::Party(0), &game.party);
     let rank = u32::from(game.party[0].rank(draw));
     assert!(rank < 3, "no quicker than a strike");
     assert_eq!(next.unwrap().1, plain * rank / 3);
@@ -601,7 +605,9 @@ fn double_techs_take_both() {
     let waited = game.battle.as_ref().unwrap().turn_and_wait(other).1;
     press(&mut game, A);
     let battle = game.battle.as_ref().unwrap();
-    let held = battle.delay_of(other, &game.party) * u32::from(assets::SKILLS[frost].rank) / 3;
+    let held = battle.delay_of(Fighter::Party(other), &game.party)
+        * u32::from(assets::SKILLS[frost].rank)
+        / 3;
     assert_eq!(
         battle.turn_and_wait(other).1,
         waited + held,
@@ -623,6 +629,53 @@ fn double_techs_take_both() {
         let slowed = battle.status_of(e) == Some(crate::battle::Status::Slow);
         assert_eq!(slowed, reached && !battle.is_boss(e), "monster {e} slowed");
     }
+}
+
+/// Tripped, a boss too, its next turn comes later by half its usual wait,
+/// which the turn column shows while aiming; once, till it's had it.
+#[test]
+fn tripping_puts_a_turn_off() {
+    let trip = (0..assets::SKILL_COUNT)
+        .find(|&s| assets::SKILLS[s].later > 0)
+        .unwrap();
+    let boss = (assets::MONSTERS.iter()).position(|m| m.boss).unwrap() as u16;
+    let mut game = fight(boss);
+    let hero = &mut game.party[0];
+    (hero.max_hp, hero.hp, hero.max_mp, hero.mp, hero.defense) = (9999, 9999, 99, 99, 999);
+    hero.learnt[trip] = 1;
+    let foe = Fighter::Enemy(0);
+    fight_until(&mut game, &DEFEND, |game| {
+        game.battle.as_ref().unwrap().commanding()
+    });
+    game.battle.as_mut().unwrap().set_enemy_most(0, 9999);
+    let wait = |game: &Game| game.battle.as_ref().unwrap().wait_of(foe);
+    let comes = |game: &Game| {
+        let order = game.battle.as_ref().unwrap().turn_order(&game.party);
+        order.iter().find(|(who, _)| *who == foe).unwrap().1
+    };
+    let usual = game.battle.as_ref().unwrap().delay_of(foe, &game.party);
+    let later = usual * u32::from(assets::SKILLS[trip].later) / 100;
+    let before = (wait(&game), comes(&game));
+    // Aimed, not done yet.
+    let battle = game.battle.as_mut().unwrap();
+    battle.choose(battle::Choice::Skill(trip, foe));
+    assert_eq!((wait(&game), comes(&game)), (before.0, before.1 + later));
+    let act = |game: &mut Game| {
+        let battle = game.battle.as_mut().unwrap();
+        battle.try_cast(&mut game.party, 0, trip, foe);
+        while game.battle.as_ref().unwrap().playing().is_some() {
+            game.update(PRESS_NONE);
+        }
+    };
+    act(&mut game);
+    assert_eq!(wait(&game), before.0 + later);
+    act(&mut game);
+    assert_eq!(wait(&game), before.0 + later, "already down");
+    let turns = game.battle.as_ref().unwrap().enemy_turns(0);
+    fight_until(&mut game, &[A, A], |game| {
+        game.battle.as_ref().unwrap().enemy_turns(0) > turns
+    });
+    assert!(!game.battle.as_ref().unwrap().tripped(0), "back up");
 }
 
 /// Every double of a technique and an element: both pay, and each foe

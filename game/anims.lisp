@@ -106,6 +106,9 @@
 ; Faster than the eye, after a long breath.
 (anim quick-draw (pose raise) (wait 24) (pose attack) (run-to 5) (effect slash 2) (hit) (wait 10) (back 6))
 
+; Low, and at the feet.
+(anim trip (pose raise) (wait 8) (step-back 10) (wait 6) (pose attack) (run-to 5) (effect arm 2) (hit) (wait 12) (back))
+
 ; Sheathed till then: a flash, and it's done.
 (anim still-blade (wait 34) (pose attack) (flash) (run-to 14) (effect cuts 3) (shake 6) (hit) (wait 16) (back 10))
 

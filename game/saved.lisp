@@ -502,3 +502,4 @@
 (item 139 cyclops-eye)
 (item 140 Master-Obliterator)
 (item 141 still-scroll)
+(item 142 trip-scroll)

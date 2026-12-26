@@ -149,6 +149,7 @@ impl Battle {
         (self.mirrors[m], self.hearts[m]) = (0, 0);
         self.sung &= !(1 << m);
         self.guarding &= !(1 << m);
+        self.tripped &= !(1 << m);
         self.focus = self.focus.filter(|&holder| holder != m);
         // Called, it acts at once; back, they wait as long as they do.
         self.wait[m] = match party[m].called {

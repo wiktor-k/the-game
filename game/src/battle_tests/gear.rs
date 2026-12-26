@@ -656,7 +656,11 @@ fn dishes_boost_in_battle() {
     while game.battle.is_none() {
         game.update(right);
     }
-    let delay = game.battle.as_ref().unwrap().delay_of(0, &game.party);
+    let delay = game
+        .battle
+        .as_ref()
+        .unwrap()
+        .delay_of(Fighter::Party(0), &game.party);
     let boost = |game: &Game| game.battle.as_ref().unwrap().boost(Fighter::Party(0));
     fight_until(&mut game, &[up, A, A, A], |game| boost(game).is_some());
     assert_eq!(boost(&game), Some(items::Boost::Haste));
@@ -665,7 +669,7 @@ fn dishes_boost_in_battle() {
     let heal = game.party[0].heal_of(sushi).unwrap();
     assert!(game.battle.as_ref().unwrap().numbers()[0].contains(&heal));
     let battle = game.battle.as_ref().unwrap();
-    assert_eq!(battle.delay_of(0, &game.party), delay / 2);
+    assert_eq!(battle.delay_of(Fighter::Party(0), &game.party), delay / 2);
     assert!(battle.message().contains("Haste"), "{}", battle.message());
     fight_until(&mut game, &DEFEND, |game| boost(game).is_none());
     // Regen: a tenth back at the next turn.

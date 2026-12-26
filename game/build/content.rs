@@ -609,13 +609,14 @@ pub fn skills(ctx: &Context) -> String {
         );
         writeln!(
             code,
-            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, master: {}, anim: {:?} }},",
+            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?} }},",
             skill.name,
             script::rust(&skill.kind),
             skill.mp,
             skill.learn,
             skill.about,
             skill.rank,
+            skill.later,
             script::rust(&skill.master),
             skill.anim().map(|name| ctx.anim(name)),
         )

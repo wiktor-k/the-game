@@ -174,6 +174,12 @@ impl Battle {
         self.enemies[e].turns
     }
 
+    /// Whether monster `e` was tripped, and hasn't had the turn that put off.
+    #[cfg(test)]
+    pub fn tripped(&self, e: usize) -> bool {
+        self.tripped & 1 << Self::slot(Fighter::Enemy(e)) != 0
+    }
+
     /// Turns party member `m` has left behind a Mirror.
     #[cfg(test)]
     pub fn mirror(&self, m: usize) -> u8 {
@@ -309,10 +315,10 @@ impl Battle {
         self.enemies[i].def.name
     }
 
-    /// Battle time between party member `m`'s turns.
+    /// Battle time between `who`'s turns.
     #[cfg(test)]
-    pub fn delay_of(&self, m: usize, party: &Party) -> u32 {
-        self.delay(Fighter::Party(m), party)
+    pub fn delay_of(&self, who: Fighter, party: &Party) -> u32 {
+        self.delay(who, party)
     }
 
     #[cfg(test)]

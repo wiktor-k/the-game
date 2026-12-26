@@ -21,7 +21,8 @@
 //! - `BENCH_TWEAK=laps=2,mp=2,without=spring-water`: a strategy changed
 //!   for each player, see [`Player::tweaked`]. `call=1`: the Call Scroll
 //!   and the Cards from the start, not only once they're given; `call=0`:
-//!   never the scroll. `games=10`: games of cards with everyone who plays;
+//!   never the scroll. `with=trip-scroll`: one of it from the start.
+//!   `games=10`: games of cards with everyone who plays;
 //!   `timing=50`: how many of a hundred blows are on time.
 //! - `BENCH_SAVE_OUT=~/.starcube/save3.bin`: the first journey's party at
 //!   the boss, as a save to load and play the fight.
@@ -215,7 +216,7 @@ impl Player {
     /// `tactics=0` to `2`, see [`Tactics`], `bites=6` (fished for in each
     /// water), `slow=20` (ticks to see and do something), `cook=0` to `2`,
     /// see [`Kitchen`], `flute=70` (songs played right, in a hundred),
-    /// `without=item` (no shop sells it).
+    /// `without=item` (no shop sells it), `with=item` (one from the start).
     fn tweaked(mut self) -> Player {
         for tweak in std::env::var("BENCH_TWEAK")
             .unwrap_or_default()
@@ -268,7 +269,7 @@ impl Player {
                         _ => panic!("BENCH_TWEAK: gear=power, slots or swap"),
                     }
                 }
-                "without" => {}
+                "with" | "without" => {}
                 _ => panic!("BENCH_TWEAK: {tweak}?"),
             }
         }
@@ -641,7 +642,14 @@ fn decide(
         match SKILLS[s].kind {
             Kind::Spell(..) if mirrored(e) => 0,
             Kind::Spell(element, power) => magic(element, power, e),
-            Kind::Tech(power, _) => struck(plain, power, e),
+            // Tripping, what the foe would have done meanwhile too.
+            Kind::Tech(power, _) => {
+                let later = match battle.tripped(e) || player.tactics == Tactics::Plain {
+                    true => 0,
+                    false => u32::from(SKILLS[s].later),
+                };
+                struck(plain, power, e) + u32::from(battle.foe(e).attack) * later / 100
+            }
             Kind::Charge { hit, .. } => struck(plain, hit, e),
             Kind::Star { of, power, .. } if player.tactics >= Tactics::Together => {
                 match SKILLS[of].kind {
@@ -1077,12 +1085,15 @@ fn save_at(way: &Way, kit: &Kit) -> Vec<u8> {
     bytes.to_vec()
 }
 
+/// Whether `BENCH_TWEAK` has `how` with `item`: `without=item`, `with=item`.
+fn tweaks(how: &str, item: usize) -> bool {
+    let tweaks = std::env::var("BENCH_TWEAK").unwrap_or_default();
+    (tweaks.split(',')).any(|t| t.split_once('=') == Some((how, assets::ITEM_IDS[item])))
+}
+
 /// Whether `item` is for sale, `BENCH_TWEAK=without=item` aside.
 fn sold(item: u16) -> bool {
-    let tweaks = std::env::var("BENCH_TWEAK").unwrap_or_default();
-    !tweaks
-        .split(',')
-        .any(|t| t.strip_prefix("without=") == Some(assets::ITEM_IDS[usize::from(item)]))
+    !tweaks("without", item.into())
 }
 
 /// What `player` buys with `kit`'s gold from `wares`, asleep by the shops:
@@ -1445,6 +1456,9 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
     if let (Some(call), Some(scroll)) = (player.call, (0..ITEM_COUNT).find(calls)) {
         kit.bag[scroll] = call.into();
         kit.bag[assets::CARD_CASE] |= u8::from(call);
+    }
+    for item in (0..ITEM_COUNT).filter(|&i| tweaks("with", i)) {
+        kit.bag[item] += 1;
     }
     let steps = steps(way, player.laps);
     // Where they last slept, and how often each step beat them.

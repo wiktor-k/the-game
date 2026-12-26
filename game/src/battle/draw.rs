@@ -244,6 +244,9 @@ impl Battle {
                 let _ = match (SKILLS[skill].kind, partner) {
                     (Kind::Spell(..), _) => write!(second, "{power} damage"),
                     (Kind::Heal(_), _) => write!(second, "Heals {power} HP"),
+                    (Kind::Tech(..), _) if SKILLS[skill].later > 0 => {
+                        write!(second, "{power}% of a hit, its turn later")
+                    }
                     (Kind::Tech(..), _) => write!(second, "{power}% of a hit"),
                     (Kind::Charge { .. }, _) => write!(second, "{power}% of a hit, next turn"),
                     (Kind::Stance(_), _) => write!(second, "Defends, answers at {power}%"),
