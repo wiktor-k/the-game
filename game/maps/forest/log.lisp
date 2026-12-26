@@ -1,19 +1,19 @@
 ; A log across the way to the bridge, three tiles of it, each with this
-; script: Fire on any of them, and it all goes up in smoke, for good.
+; script and `unless log-burnt`: Fire on any of them, and they're all gone,
+; for good, each in smoke.
 (on start
   ; Past it already, in a save from when a puddle lay here.
   (when ambush-done (set log-burnt))
-  (until here:log-lit)
-  (vanish))
+  (unless log-burnt
+    (until log-burnt)
+    (vanish)))
 (on interact
   (unless (can-cast fire)
     (say "A fallen log, right across the path."))
   (take-spell))
 (on cast fire
-  (lock)
-  (set here:log-lit)
-  (wait 30)
-  (set log-burnt))
+  (set log-burnt)
+  (vanish))
 (on cast else)
 
 (test "in the way till Fire burns it, and gone for good"

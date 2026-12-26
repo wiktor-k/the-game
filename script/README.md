@@ -22,7 +22,7 @@ How they're written, the patterns that work: [`STYLE.md`](STYLE.md).
 ## Syntax
 
 A script is S-expressions: lists in parentheses, symbols (`met-old-man`,
-`here:log-lit`), whole numbers and strings in double quotes (`\"` for
+`here:water-evaporated`), whole numbers and strings in double quotes (`\"` for
 a quote, `\n` to break a line). `;` starts a comment, to the end of the
 line. Text is ASCII only for now.
 
