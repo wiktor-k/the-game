@@ -358,6 +358,7 @@
 ; bridge's scene goes on with him.
 (monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (attack 24) (defense 4) (speed 10) (ap 500) (gold 500)
   (about "Quick hands; spells bounce off his mirror.")
+  (timed 50)
   (anim two-cuts) (anim sap wisp)
   (music "17 - Fight") (boss) (weak-point kagemaru-heart)
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)

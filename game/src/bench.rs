@@ -1068,15 +1068,29 @@ fn worth(item: Option<usize>, slots_first: bool) -> (u8, u16) {
 }
 
 /// Puts on the best gear in the bag, never anything cursed, the Hero
-/// first: weapons with more slots first if `slots_first`; fills empty
-/// weapon slots with scrolls, best first, a second Scan Scroll only for
-/// whoever knows Scan, to master it.
+/// first; if `slots_first`, weapons with more slots first, and whoever has
+/// the most MP for the scrolls' spells picks first, a weapon someone after
+/// them wears too. Fills empty weapon slots with scrolls, best first, a
+/// second Scan Scroll only for whoever knows Scan, to master it.
 fn outfit(Kit { party, bag, .. }: &mut Kit, slots_first: bool) {
     let bonus = |item: Option<usize>| worth(item, slots_first);
     let scans = |i: usize| crate::skills::taught(i).filter(|&s| SKILLS[s].kind == Kind::Scan);
     let known = (0..ITEM_COUNT).filter_map(scans).next();
     let knows = known.and_then(|s| party.iter().position(|stats| stats.learnt[s] > 0));
-    for (m, stats) in party.iter_mut().enumerate() {
+    let mut order: Vec<usize> = (0..party.len()).collect();
+    if slots_first {
+        order.sort_by_key(|&m| std::cmp::Reverse(party[m].most_mp()));
+    }
+    for (k, &m) in order.iter().enumerate() {
+        let weapon = |m: usize| party[m].worn(Slot::Weapon);
+        let better = (order[k + 1..].iter().copied())
+            .filter(|&o| weapon(o).is_some_and(|i| ITEMS[i].fits(party[m].character)))
+            .max_by_key(|&o| bonus(weapon(o)))
+            .filter(|&o| slots_first && bonus(weapon(o)) > bonus(weapon(m)));
+        if let Some(o) = better {
+            party[o].unequip(bag, Slot::Weapon);
+        }
+        let stats = &mut party[m];
         for i in 0..ITEM_COUNT {
             if let Effect::Equip(slot, ..) = ITEMS[i].effect
                 && bag[i] > 0
@@ -1558,6 +1572,31 @@ fn spare_cards_buy_scrolls() {
         assert_eq!(kit.cards.count(0), 1);
         assert_eq!(kit.bag[scroll], 1);
         assert_eq!(kit.bag[assets::SCALE], 2 + worth - 1);
+    }
+}
+
+/// The weapon for scrolls goes to whoever has the most MP, from someone
+/// who wears it too, and the scroll in it; picked for its attack, it stays.
+#[test]
+fn scrolls_go_to_whoever_has_the_mp() {
+    let slotted = |&i: &usize| {
+        let weapon = matches!(ITEMS[i].effect, Effect::Equip(Slot::Weapon, ..));
+        weapon && ITEMS[i].slots > 0 && ITEMS[i].only.is_none() && !crate::items::cursed(i)
+    };
+    let sword = (0..ITEM_COUNT)
+        .filter(slotted)
+        .max_by_key(|&i| worth(Some(i), false))
+        .unwrap();
+    let scroll = (0..ITEM_COUNT).find(|&i| rank(i) == 3).unwrap();
+    for (slots_first, wearer) in [(false, 0), (true, 1)] {
+        let mut kit = Kit::of([0, 0].map(Stats::new).into_iter().collect());
+        kit.party[1].max_mp += 10;
+        (kit.bag[sword], kit.bag[scroll]) = (1, 1);
+        kit.party[0].use_item(&mut kit.bag, sword);
+        outfit(&mut kit, slots_first);
+        assert_eq!(kit.party[wearer].worn(Slot::Weapon), Some(sword));
+        let first = kit.party[wearer].scrolls[0].map(|s| usize::from(s.scroll));
+        assert_eq!(first, Some(scroll));
     }
 }
 
