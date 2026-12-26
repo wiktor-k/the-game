@@ -6,41 +6,17 @@ pub(super) fn flag(f: u16) -> &'static str {
     assets::FLAG_NAMES[usize::from(f)]
 }
 
-/// Items nothing anywhere gives, reached or not: no script, chest or
-/// shop, no monster's drop or steal, no catch; not in a box opened, nor a
-/// card's Card★, nor what a bad scroll purifies into, nor burned into
-/// one of those or worn from the start.
-pub(super) fn unused(world: &World) -> Vec<u16> {
+/// Items there's no getting, whatever one does: none that's reached gives
+/// them, no script, chest or shop, no monster's drop or steal, no catch;
+/// nor are they in a box opened, a card's Card★, what a bad scroll purifies
+/// into, burned into one of those or worn by who joins.
+pub(super) fn unobtainable(have: &Have) -> Vec<u16> {
     use crate::items::{Effect, Gain as Got};
-    let mut given: BTreeSet<u16> = (world.rules.iter())
-        .flat_map(|r| r.path.gains.iter())
-        .filter_map(|g| match g {
-            Gain::Item(i) => Some(*i),
-            _ => None,
-        })
-        .collect();
-    for def in assets::MONSTERS {
-        given.extend(def.steals.iter().map(|&(i, _)| i));
-        given.extend(def.ops.iter().filter_map(|op| match *op {
-            Op::Drop { item, .. } => Some(item),
-            _ => None,
-        }));
-    }
-    for map in assets::MAPS {
-        given.extend(map.lying.iter().filter_map(|lying| match lying.catch {
-            Got::Item(i) => Some(i as u16),
-            _ => None,
-        }));
-        for water in map.fishing {
-            given.extend(water.catches.iter().filter_map(|(catch, _)| match *catch {
-                Got::Item(i) => Some(i as u16),
-                _ => None,
-            }));
-        }
-    }
+    let mut given: BTreeSet<u16> = have.items.keys().copied().collect();
     given.extend(assets::CARDS.iter().flat_map(|c| c.becomes));
-    for c in assets::CHARACTERS {
-        given.extend(c.gear.iter().flatten());
+    // The leader's there from the start.
+    for c in have.members.keys().copied().chain([0]) {
+        given.extend(assets::CHARACTERS[usize::from(c)].gear.iter().flatten());
     }
     // And what those hold, and what that holds, …
     loop {
@@ -347,10 +323,10 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
             );
         }
     }
-    for i in unused(world) {
+    for i in unobtainable(have) {
         find(
-            format!("unused {}", item(i)),
-            format!("item {}: nothing gives it", item(i)),
+            format!("unobtainable {}", item(i)),
+            format!("item {}: nothing that's reached gives it", item(i)),
         );
     }
     // Needed somewhere, got nowhere: things; flags no script sets.

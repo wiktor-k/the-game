@@ -1130,9 +1130,9 @@ gives) it opens up in
 rounds, each item with where it first comes from, and reports what's never
 reached (maps, warps, chests and NPCs), things needed but never got, gates with a way around (not
 switches, whose flag another script reads), things given for nothing
-again and again, and items nothing gives at all (`unused`: no script,
-chest, shop, drop, steal, catch, box, Card★, purifying, burning in or
-starting gear); scenes where someone of the party speaks (`Rin: …`) who
+again and again, and items there's no getting (`unobtainable`: nothing
+that's reached gives them, no script, chest, shop, drop, steal, catch, box,
+Card★, purifying, burning in or gear of whoever joins); scenes where someone of the party speaks (`Rin: …`) who
 may not be along, not joined yet or gone again (an `(in-party …)` in the
 script settles it); who walks into a wall, everyone watched going about
 for a while; what a shop sells for less than shops pay; and loose ends (`loose.rs`), by the scripts alone:

@@ -288,6 +288,17 @@ fn a_code_is_told_first() {
     assert!(have.has(need));
 }
 
+/// An item is obtainable once something that's reached gives it, not only as
+/// some script does.
+#[test]
+fn an_item_nothing_gives_is_found() {
+    let item = assets::CARD_CASE as u16;
+    let mut have = Have::default();
+    assert!(unobtainable(&have).contains(&item));
+    have.got(Need::Item(item), 0, Src::Start);
+    assert!(!unobtainable(&have).contains(&item));
+}
+
 /// Fails on findings `world.lisp` doesn't allow, and on what it allows
 /// that's no longer found.
 #[test]
