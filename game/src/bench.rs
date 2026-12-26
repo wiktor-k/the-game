@@ -28,6 +28,9 @@
 //!
 //! The same seed with the same party and game data plays out the same.
 
+mod kitchen;
+
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::string::String;
 use std::vec::Vec;
@@ -44,6 +47,7 @@ use crate::save::Save;
 use crate::skills::Kind;
 use crate::world::{Find, Found, Way};
 use crate::{Buttons, Game};
+use kitchen::Kitchen;
 
 /// Heals whoever's below this many in a hundred of their HP.
 const HEAL_BELOW: u32 = 40;
@@ -52,6 +56,8 @@ const HEAL_ALL_BELOW: u32 = 60;
 /// A fight's long if the foes' HP is more than this many rounds of plain
 /// strikes: worth some preparing.
 const LONG_FIGHT: u32 = 5;
+/// Healing less than this isn't what anyone stocks up on: a turnip, worms.
+const FILLING: u16 = 20;
 /// Drinks for MP below this many in a hundred of theirs.
 const DRINK_BELOW: u32 = 25;
 /// Losing this often to the same monsters, they give up.
@@ -115,6 +121,8 @@ struct Player {
     /// many ticks it takes them to see and do something, about.
     bites: u32,
     slow: u32,
+    /// What they cook and grow.
+    kitchen: Kitchen,
 }
 
 /// What a player makes of a fight, each knowing what those before do.
@@ -144,6 +152,7 @@ impl Player {
             tactics: Tactics::Plain,
             bites: 0,
             slow: 30,
+            kitchen: Kitchen::Never,
         },
         Player {
             name: "casual",
@@ -159,6 +168,7 @@ impl Player {
             tactics: Tactics::Together,
             bites: 3,
             slow: 22,
+            kitchen: Kitchen::AtHand,
         },
         Player {
             name: "expert",
@@ -174,6 +184,7 @@ impl Player {
             tactics: Tactics::Clever,
             bites: 6,
             slow: 14,
+            kitchen: Kitchen::Keen,
         },
     ];
     const CASUAL: Player = Player::ALL[1];
@@ -183,7 +194,8 @@ impl Player {
     /// (see [`Player::call`]), `games=3` (of cards, against each),
     /// `timing=50` (blows on time, in a hundred), `sneak=50` (first strikes),
     /// `tactics=0` to `2`, see [`Tactics`], `bites=6` (fished for in each
-    /// water), `slow=20` (ticks to see and do something),
+    /// water), `slow=20` (ticks to see and do something), `cook=0` to `2`,
+    /// see [`Kitchen`],
     /// `without=item` (no shop sells it).
     fn tweaked(mut self) -> Player {
         for tweak in std::env::var("BENCH_TWEAK")
@@ -214,6 +226,13 @@ impl Player {
                 "sneak" => self.sneak = n().into(),
                 "bites" => self.bites = n().into(),
                 "slow" => self.slow = n().into(),
+                "cook" => {
+                    self.kitchen = match n() {
+                        0 => Kitchen::Never,
+                        1 => Kitchen::AtHand,
+                        _ => Kitchen::Keen,
+                    }
+                }
                 "tactics" => {
                     self.tactics = match n() {
                         0 => Tactics::Plain,
@@ -278,6 +297,12 @@ struct Kit {
     fished: Vec<usize>,
     bites: u32,
     caught: u32,
+    /// The swaps there are only once that they've made: with whom, for what.
+    swapped: Vec<((usize, usize), Vec<u16>)>,
+    /// What's growing till they're next home, and where.
+    growing: Vec<((usize, usize), Vec<u16>)>,
+    /// What they've ever had in the bag.
+    had: Vec<bool>,
     /// Gold spent.
     spent: u32,
     /// What makes each card found its own.
@@ -298,8 +323,18 @@ impl Kit {
             fished: Vec::new(),
             bites: 0,
             caught: 0,
+            swapped: Vec::new(),
+            growing: Vec::new(),
+            had: vec![false; ITEM_COUNT],
             spent: 0,
             rng: 1,
+        }
+    }
+
+    /// Notes what's in the bag as had.
+    fn note(&mut self) {
+        for (had, &n) in self.had.iter_mut().zip(&self.bag) {
+            *had |= n > 0;
         }
     }
 }
@@ -449,7 +484,7 @@ fn decide(
     if let Some(scan) = scan {
         return Choice::Skill(scan, Fighter::Enemy(weakest));
     }
-    // In a long fight: Haste for whoever hits hardest, a Mirror for the
+    // In a long fight: Haste or a dish for whoever hits hardest, a Mirror for the
     // weakest of them against one who casts spells; and whatever a foe has.
     let all: u32 = foes.iter().map(|f| u32::from(f.1)).sum();
     let strength: u32 = party.iter().map(|s| u32::from(s.get(Stat::Attack))).sum();
@@ -460,6 +495,13 @@ fn decide(
             .max_by_key(|&i| party[i].get(Stat::Attack));
         if let (Some(haste), Some(i)) = (known(|kind| matches!(kind, Kind::Boost(_))), slow) {
             return Choice::Skill(haste, Fighter::Party(i));
+        }
+        let boosts = |&item: &usize| bag && inventory[item] > 0 && ITEMS[item].boost.is_some();
+        // One for everyone over one for whoever hits hardest.
+        let shared = |&item: &usize| matches!(ITEMS[item].effect, Effect::HealAll(_));
+        let dish = (0..ITEM_COUNT).filter(boosts).max_by_key(shared);
+        if let (Some(dish), Some(i)) = (dish, slow) {
+            return Choice::Item(dish, Fighter::Party(i));
         }
         let casts = |e: usize| {
             let mut skills = battle.foe(e).skills.iter();
@@ -921,7 +963,7 @@ fn shop(kit: &mut Kit, wares: &[(u16, u16)], player: Player) {
     };
     for (keep, mp_too) in [(heal, false), (mp, true)] {
         let of = |i: usize| match ITEMS[i].effect {
-            Effect::Heal(n) | Effect::HealAll(n) if !mp_too && i != assets::BAIT => n,
+            Effect::Heal(n) | Effect::HealAll(n) if !mp_too && n >= FILLING => n,
             Effect::Mp(n) if mp_too => n,
             _ => 0,
         };
@@ -961,19 +1003,8 @@ fn play_cards(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
 }
 
 /// `player`'s fishing at each water met by round `now` and not fished yet,
-/// while there's bait; the rod first, from whoever gives it for something
-/// to eat, the cheapest there is.
+/// with the rod, while there's bait.
 fn go_fishing(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
-    let food = |&i: &usize| kit.bag[i] > 0 && matches!(ITEMS[i].effect, Effect::Heal(_));
-    if let Some((_, given)) = way.rod.as_ref().filter(|rod| rod.0 <= now)
-        && kit.bag[assets::FISHING_ROD] == 0
-        && let Some(food) = (0..ITEM_COUNT).filter(food).min_by_key(|&i| ITEMS[i].price)
-    {
-        kit.bag[food] -= 1;
-        for &item in given {
-            crate::items::add(&mut kit.bag, item.into(), 1);
-        }
-    }
     let case = kit.bag[assets::CARD_CASE] > 0;
     for bank in way.banks.iter().filter(|bank| bank.round <= now) {
         let bites = player.bites.min(kit.bag[assets::BAIT].into());
@@ -1234,16 +1265,25 @@ fn steps(way: &Way, laps: usize) -> Vec<(usize, Step<'_>)> {
 }
 
 /// A night at home in round `now`: everyone's HP and MP back, and what
-/// `player` does there: fishing, cards, shops, the snake, a look round with
-/// Scan★.
+/// `player` does there: the garden, fishing, cards, shops, cooking, the
+/// snake, a look round with Scan★.
 fn home(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
     sleep(&mut kit.party);
+    kitchen::pick(kit);
+    if player.kitchen > Kitchen::Never {
+        kitchen::trade(kit, way, now);
+    }
     if player.bites > 0 {
         go_fishing(kit, way, now, player, seed);
     }
     let had = kit.gold;
     shop(kit, &by_now(&way.wares, now), player);
     kit.spent += had - kit.gold;
+    if player.kitchen > Kitchen::Never {
+        let wares = by_now(&way.wares, now);
+        kitchen::cook(kit, way, &wares, now, player);
+        kitchen::sow(kit, way, &wares, now, player);
+    }
     if player.games > 0 {
         play_cards(kit, way, now, player, seed);
         if way.scales_take.iter().all(|&s| has(kit, s)) {
@@ -1337,6 +1377,7 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
                 outfit(&mut kit, slots_first);
             }
         }
+        kit.note();
         at += 1;
     }
     match way.rest_near.contains(&way.map) {
@@ -1597,7 +1638,8 @@ fn balance() {
 
 /// How many of a hundred of each kind of player have what things on the maps
 /// take, in the end, or by the time they get to `BENCH_MONSTER`: a table, a
-/// skill a row, and where it opens something.
+/// skill a row, and where it opens something; and another of what they've had
+/// to eat, and where it comes from.
 #[test]
 #[ignore = "a benchmark: just reach"]
 fn reach() {
@@ -1614,20 +1656,48 @@ fn reach() {
     for player in &players {
         let _ = write!(head, "{:>8}", player.name);
     }
-    println!("{head}  opens");
-    for (skill, places) in crate::world::takes() {
-        let mut row = match skill {
-            Some(s) if s == scan_star() => format!("{:<12}", "Scan*"),
-            Some(s) => format!("{:<12}", SKILLS[s].name),
-            None => format!("{:<12}", "a code heard"),
-        };
+    let row = |name: &str, has: &dyn Fn(&Kit) -> bool, places: BTreeSet<String>| {
+        let mut row = format!("{name:<12}");
         for all in &journeys {
-            let able = |j: &&Journey| skill.is_none_or(|s| has(&j.kit, s));
-            let n = all.iter().filter(able).count();
+            let n = all.iter().filter(|j| has(&j.kit)).count();
             let _ = write!(row, "{:>7}%", n * 100 / all.len().max(1));
         }
         let places: Vec<String> = places.into_iter().collect();
         println!("{row}  {}", places.join(", "));
+    };
+    println!("{head}  opens");
+    for (skill, places) in crate::world::takes() {
+        let name = match skill {
+            Some(s) if s == scan_star() => "Scan*",
+            Some(s) => SKILLS[s].name,
+            None => "a code heard",
+        };
+        row(name, &|kit| skill.is_none_or(|s| has(kit, s)), places);
+    }
+    println!("\n{head}  comes from");
+    for (food, places) in crate::world::foods() {
+        row(ITEMS[food].name, &|kit| kit.had[food], places);
+    }
+}
+
+/// A way with nothing on it, for tests.
+fn nowhere() -> Way {
+    Way {
+        round: 0,
+        finds: Vec::new(),
+        late: Vec::new(),
+        foes: Vec::new(),
+        rest_near: Default::default(),
+        boss: Vec::new(),
+        flags: Vec::new(),
+        map: 0,
+        at: crate::Point::zero(),
+        wares: Vec::new(),
+        scale_wares: Vec::new(),
+        scales_take: Vec::new(),
+        games: Vec::new(),
+        banks: Vec::new(),
+        swaps: Vec::new(),
     }
 }
 
@@ -1697,19 +1767,10 @@ fn a_journey_goes_step_by_step() {
             find(1, safe, Found::Gold(20)),
             find(0, safe, Found::Gold(100)),
         ],
-        late: Vec::new(),
         foes: vec![(1, wild, vec![foe as u16])],
-        rest_near: Default::default(),
         boss: vec![weakest.unwrap() as u16],
-        flags: Vec::new(),
         map: wild,
-        at: crate::Point::zero(),
-        wares: Vec::new(),
-        scale_wares: Vec::new(),
-        scales_take: Vec::new(),
-        games: Vec::new(),
-        banks: Vec::new(),
-        rod: None,
+        ..nowhere()
     };
     let easy = way(weakest.unwrap());
     let gold = |step: &Step| match step {

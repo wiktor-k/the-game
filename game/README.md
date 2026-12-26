@@ -1209,12 +1209,22 @@ snake from home (`barter`), once they have what getting there takes, Fire for
 the bush: spare cards and full rows for Scales, but for a few to call with the
 Call Scroll, and for those a scroll of each kind nobody has.
 
-They fish, too (`fishing/bot.rs`): the rod for something to eat, then once
-in each water they come to, from its banks as they can be walked to, 3 and 6
-bites at most, as long as there are worms, none bought. It's the real thing,
-cast where a shadow is, but seen and done as late as a person would, about 22
-and 14 ticks (`slow`): a bite missed, or a fish let thrash too long. What's
-caught is eaten, or a card. `bites=10,slow=30` in `BENCH_TWEAK` changes it.
+They fish, too (`fishing/bot.rs`): once in each water they come to, from its
+banks as they can be walked to, 3 and 6 bites at most, as long as there are
+worms, none bought. It's the real thing, cast where a shadow is, but seen and
+done as late as a person would, about 22 and 14 ticks (`slow`): a bite missed,
+or a fish let thrash too long. What's caught is eaten, or a card.
+`bites=10,slow=30` in `BENCH_TWEAK` changes it.
+
+At home they cook and garden (`bench/kitchen.rs`). What's made of what is read
+from the scripts (`world::Swap`): whatever gives food for items, a dish, or
+leaves it for the next day, a garden square sown, the hen's worm; or only
+once, the fisher's rod for something to eat. Casual cooks and sows what's in
+the bag; expert makes every dish once, buying and growing what's missing, and
+tries whatever else there is to eat (`cook=0` to `2`). What grew is there when
+they're next home, a night each. Dishes that make one stronger for good are
+the leader's; the others are eaten as any food, and by the expert in a long
+fight, for the boost.
 
 `BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
@@ -1232,7 +1242,9 @@ then go round for it (`search`).
 `just reach` shows what's hard to get to in practice: a table of what
 things on the maps take, spells, Scan★, or a code heard from someone, with
 how many of a hundred of each player have it in the end (`just reach Bear`:
-by then), and where it opens something. Grod's left out, being unfinished.
+by then), and where it opens something. Then the same of all there is to eat
+and drink: how many ever had it, and where it comes from. Grod's left out,
+being unfinished.
 
 ```
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture

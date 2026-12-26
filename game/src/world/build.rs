@@ -257,6 +257,8 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
     let mut out = Vec::new();
     let mut stack = vec![(pc, Path::default(), None::<u16>, BTreeSet::<usize>::new())];
     while let Some((mut pc, mut path, picked, mut been)) = stack.pop() {
+        // Enough: a script that asks after many things once has more, all
+        // much the same.
         if out.len() > 2000 {
             break;
         }
@@ -282,6 +284,9 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 Op::Set(f) | Op::Teach { flag: f, .. } => {
                     path.gains.push(Gain::Flag(f));
                     path.sets.insert(f);
+                    if !path.taken.is_empty() {
+                        path.sealed.insert(f);
+                    }
                 }
                 Op::Clear(f) => {
                     path.clears.insert(f);
@@ -318,7 +323,15 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     path.gains.extend(made.map(Gain::Item));
                     path.takes = true;
                 }
-                Op::Take(..) | Op::TakeGold(_) | Op::TakePicked => path.takes = true,
+                Op::Take(item, n) => {
+                    path.takes = true;
+                    path.taken.extend(std::iter::repeat_n(item, n.into()));
+                }
+                Op::TakePicked => {
+                    path.takes = true;
+                    path.taken.extend(picked);
+                }
+                Op::TakeGold(_) => path.takes = true,
                 // Cards for scales, on the giving screen or set free.
                 Op::GiveCards | Op::PayFreed => {
                     path.gains.push(Gain::Item(assets::SCALE as u16));
@@ -478,8 +491,18 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 | Op::JumpIfQuiet { target, .. }
                 | Op::JumpIfFull { target, .. }
                 | Op::JumpIfCursed { target, .. }
-                | Op::JumpIfChance { target, .. }
                 | Op::JumpIfCompare { target, .. } => jump(target, None, picked),
+                Op::JumpIfChance {
+                    percent,
+                    value,
+                    target,
+                } => {
+                    let there = if value { percent } else { 100 - percent };
+                    let mut path_there = path.clone();
+                    path_there.luck.push(there);
+                    path.luck.push(100 - there);
+                    stack.push((usize::from(target), path_there, picked, been.clone()));
+                }
                 Op::Jump(target) => {
                     pc = usize::from(target);
                     continue;

@@ -97,8 +97,16 @@ struct Path {
     /// Whether it takes something (gold, an item) on the way: a trade; not
     /// what its shops do, see [`Path::costs`].
     takes: bool,
+    /// The items it takes, one by one.
+    taken: Vec<u16>,
+    /// How often luck lets it come this way, `(chance n)` after another, in
+    /// a hundred each.
+    luck: Vec<u8>,
     /// The flags it sets or hides its NPC: whether it can run again.
     sets: BTreeSet<u16>,
+    /// Those of them set once it has taken something: what a swap done
+    /// leaves.
+    sealed: BTreeSet<u16>,
     clears: BTreeSet<u16>,
     hides: bool,
     /// The shops it opens: wares and prices; and those for Scales.
