@@ -141,7 +141,8 @@ const HOLD_TICKS: u16 = 72;
 const FOLLOW_GAP: usize = 16;
 /// Asleep, ticks the screen takes to fade out, and back in.
 const FADE: u16 = 30;
-/// Ticks a hop takes, and how high it goes, see [`npc::Op::Hop`].
+/// Ticks a hop takes, and how high it goes: see [`npc::Op::Hop`], and
+/// monsters casting.
 const HOP_TICKS: u8 = 16;
 const HOP: i32 = 6;
 /// A game loaded starts dark and silent: ticks the screen takes to light
@@ -260,6 +261,12 @@ impl Note {
             }
         }
     }
+}
+
+/// How high someone hopping is, `t` ticks in.
+fn hop(t: u16) -> i32 {
+    let (t, all) = (i32::from(t), i32::from(HOP_TICKS));
+    (4 * HOP * t * (all - t) / (all * all)).max(0)
 }
 
 /// Room for a line's text in a note on a view `width` wide.

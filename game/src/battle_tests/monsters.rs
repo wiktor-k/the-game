@@ -1164,8 +1164,8 @@ fn a_monster_defends() {
     assert_eq!((plain, ringed), (0, 1));
 }
 
-/// Haste goes to a friend before its own, once each; then there's nobody
-/// to help, and the script goes on.
+/// Haste goes to a friend before its own, once each, whoever casts it
+/// hopping; then there's nobody to help, and the script goes on.
 #[test]
 fn a_monster_hastes_its_friends() {
     use crate::{items::Boost, npc::Op};
@@ -1178,6 +1178,13 @@ fn a_monster_hastes_its_friends() {
     };
     fight_until(&mut game, &DEFEND, |game| !hasted(game).is_empty());
     assert_ne!(hasted(&game), [0], "itself first");
+    let hopping = |game: &Game| {
+        let battle = game.battle.as_ref().unwrap();
+        let hops = |e: &usize| battle.look(Fighter::Enemy(*e), &game.party).hop > 0;
+        (0..foes).filter(hops).collect::<Vec<_>>()
+    };
+    fight_until(&mut game, &[], |game| !hopping(game).is_empty());
+    assert_eq!(hopping(&game), [0]);
     let said = |game: &Game| game.battle.as_ref().unwrap().message() == "Hm.";
     fight_until(&mut game, &DEFEND, said);
     assert_eq!(hasted(&game).len(), foes);

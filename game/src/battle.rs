@@ -717,6 +717,8 @@ impl Played {
 pub struct Look {
     /// From where it stands, in pixels.
     pub offset: Point,
+    /// How high off the ground, in a hop.
+    pub hop: i32,
     pub visible: bool,
     pub pose: Pose,
     /// Facing, if not the usual.

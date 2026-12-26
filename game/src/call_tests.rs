@@ -122,6 +122,22 @@ fn a_monster_called_and_sent_home() {
     assert_eq!(game.cards.count(card), 1, "it's used up");
 }
 
+/// A monster called hops as it casts, as those it's up against do.
+#[test]
+fn a_monster_called_hops_to_cast() {
+    let card = callable(|_| true);
+    let mut game = caller(card, &[Card::plain(card); 2]);
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    let (heal, me) = (skill_index("heal"), Fighter::Party(0));
+    (game.party[0].learnt[heal], game.party[0].mp) = (1, 99);
+    let battle = game.battle.as_mut().unwrap();
+    battle.try_cast(&mut game.party, 0, heal, me);
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().look(me, &game.party).hop > 0
+    });
+}
+
 /// A copy that points more ways is quicker, and better guarded; no
 /// stronger.
 #[test]

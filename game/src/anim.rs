@@ -345,6 +345,20 @@ impl Play {
         Some(Wash { colour, by })
     }
 
+    /// How long ago whoever does it raised their arms or weapon, `t` ticks
+    /// in, or the other of a double, their `partner`; if it moves nobody.
+    pub fn raised(&self, t: u16, partner: bool) -> Option<u16> {
+        let raises = |beat| match beat {
+            Beat::Partner(pose) if partner => matches!(pose, Pose::Cheer | Pose::Raise),
+            Beat::Pose(pose) if !partner => matches!(pose, Pose::Cheer | Pose::Raise),
+            _ => false,
+        };
+        let still = self.spans().all(|s| s.after == s.before);
+        let raised = self.spans().take_while(|s| s.start <= t);
+        let last = raised.filter(|s| raises(s.beat)).last()?;
+        still.then_some(t - last.start)
+    }
+
     /// How the other of a double holds themselves, `t` ticks in.
     pub fn partner(&self, t: u16) -> Pose {
         let poses = self.spans().take_while(|s| s.start <= t);

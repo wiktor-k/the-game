@@ -44,11 +44,12 @@ impl Battle {
             .collect()
     }
 
-    /// How to draw a fighter now: stepping in to strike, arms up casting,
-    /// blinking from a hit, down, cheering.
+    /// How to draw a fighter now: stepping in to strike, arms up casting, or
+    /// a monster hopping, blinking from a hit, down, cheering.
     pub fn look(&self, who: Fighter, party: &Party) -> Look {
         let mut look = Look {
             offset: Point::zero(),
+            hop: 0,
             visible: true,
             pose: Pose::Stand,
             face: None,
@@ -90,6 +91,15 @@ impl Battle {
         }
         if let Phase::Act(played, t) = self.phase {
             self.look_playing(&mut look, who, &played, t);
+            // Monsters have no arms to raise: standing still, they hop.
+            let monster = match who {
+                Fighter::Party(m) => party.get(m).is_some_and(|s| s.called.is_some()),
+                Fighter::Enemy(_) => true,
+            };
+            let partner = played.partner == Some(who);
+            if monster && (partner || who == played.who) {
+                look.hop = self.play(&played).raised(t, partner).map_or(0, crate::hop);
+            }
         }
         look
     }

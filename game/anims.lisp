@@ -10,7 +10,9 @@
 ; time, the next waits for them.
 ; - (sound name): a sound effect, as scripts' (sound …).
 ; - (pose raise), the weapon up, (pose attack), (pose cheer), arms up, or
-;   (pose stand): the party's; most monsters have none. (pose cheer
+;   (pose stand): the party's; monsters have none, and hop at (pose cheer)
+;   and (pose raise), a quarter of a second, if nothing else here moves them.
+;   So one that moves nobody needs a pose, to show who does it. (pose cheer
 ;   partner): the other of a double's.
 ; - (step-back [n])*: a small step away from the target, in n ticks (8);
 ;   (lunge [n])*: one in toward it.
@@ -134,7 +136,7 @@
 (anim mirror (pose cheer) (sound ice) (effect shield) (wait))
 (anim boost (pose cheer) (sound heal) (effect spark) (wait))
 (anim rise (wait 8) (sound revive) (effect ring) (wait 16) (hit) (effect spark) (wait))
-(anim revive (sound revive) (effect ring) (wait 24))
+(anim revive (pose cheer) (sound revive) (effect ring) (wait 24))
 
 ; One bouncing on to the next, and the next.
 (anim bounce (sound thunder) (effect thunder 3) (wait 18) (hit) (wait 8))
@@ -146,7 +148,7 @@
 (anim call (pose cheer) (sound revive) (effect ring) (wait 24) (sound door) (effect smoke) (wait 8) (hit) (wait))
 
 (anim charge (sound revive) (effect ring 5) (wait 24))
-(anim stare (sound encounter) (effect ring 6) (wait 40))
+(anim stare (pose cheer) (sound encounter) (effect ring 6) (wait 40))
 
 ; Techniques at a line or a zone.
 (anim dash (pose raise) (wait 14) (dash slash) (wait 10) (back))
@@ -176,7 +178,8 @@
 ; Off the mirror, then on from whoever it hits: a beat to press A to.
 (anim mirror-bolt (pose cheer) (pose cheer partner) (sound ice) (effect shield 3 self) (wait 16) (sound thunder)
   (effect thunder 3) (wait 14) (hit) (wait 8))
-(anim leaf-wheel (sound slash) (round shuriken petal) (sound heal) (effect spark) (wait 1) (hit) (wait))
+(anim leaf-wheel (pose cheer) (pose cheer partner) (wait 16) (sound slash) (round shuriken petal) (sound heal)
+  (effect spark) (wait 1) (hit) (wait))
 
 ; Monsters' own, as claw. A slime's whole body; a bat's from above and
 ; away; teeth.
@@ -201,7 +204,7 @@
 ; Its last arm waits.
 (anim arms (step-back 10) (wait 10) (lunge) (effect arm) (wait 3) (hit) (wait 8) (step-back 6) (lunge 6) (effect arm) (wait 3) (hit)
   (wait 8) (step-back 6) (wait 12) (lunge 6) (effect arm) (wait 3) (hit) (wait 9) (back))
-(anim ink (throw ink-ball ink-splash) (wait 28))
+(anim ink (pose cheer) (throw ink-ball ink-splash) (wait 28))
 (anim slam (step-back 12) (wait 10) (walk-to 2) (effect splash) (wait 4) (shake 10) (hit) (wait) (back 14))
 ; MP drawn out.
-(anim wisp (sound ice) (effect wisp) (wait 14) (hit) (wait))
+(anim wisp (pose cheer) (sound ice) (effect wisp) (wait 14) (hit) (wait))

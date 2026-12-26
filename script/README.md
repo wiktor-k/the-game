@@ -1455,8 +1455,10 @@ takes no more than from any other.
 
 Battle action. A skill from `game/skills.lisp`, by its id, as strong as the
 party's just learnt, for no MP; its rank says how far away the monster's
-next turn is, as for the party. Called by its card, the monster knows those
-its script uses anywhere, and no others. What each kind does:
+next turn is, as for the party. Doing one where it stands, a monster hops
+where the party raise their arms or weapon (`(pose …)` in
+`game/anims.lisp`). Called by its card, the monster knows those its script
+uses anywhere, and no others. What each kind does:
 
 - A spell: at one of the party, whatever the defense, varying by `SPREAD`.
 - `sap`: MP, no more than they have, from whoever in the party has most
@@ -1481,7 +1483,8 @@ its script uses anywhere, and no others. What each kind does:
 
 - A double that heals (`leaf-wheel`): all of its side, together with another
   there whose own script uses the other half of it, Care to its Pinwheel or
-  the other way round. That one's next turn waits as if it had done it alone.
+  the other way round; both hop. That one's next turn waits as if it had
+  done it alone.
 
 Healing, `haste`, `mirror` and doubles only with someone to help, and to do
 it with; else the script goes on. The build refuses the rest: doubles that

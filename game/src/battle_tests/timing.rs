@@ -341,8 +341,8 @@ fn a_technique_on_time_is_for_all_it_cuts() {
     assert!(several > 0, "none cut more than one");
 }
 
-/// Two monsters do a double that heals: all of their side, the other's next
-/// turn waiting; alone, its script goes on.
+/// Two monsters do a double that heals: all of their side, both hopping, the
+/// other's next turn waiting; alone, its script goes on.
 #[test]
 fn a_double_of_monsters() {
     let double = (0..assets::SKILL_COUNT)
@@ -381,16 +381,21 @@ fn a_double_of_monsters() {
             game.battle.as_ref().unwrap().enemy_turns(0) >= 1
         });
         let before = game.battle.as_ref().unwrap().wait_of(Fighter::Enemy(1));
+        let mut hopped = [false; 2];
         for _ in 0..150 {
+            let battle = game.battle.as_ref().unwrap();
+            for (e, hopped) in hopped.iter_mut().enumerate() {
+                *hopped |= battle.look(Fighter::Enemy(e), &game.party).hop > 0;
+            }
             game.update(PRESS_NONE);
         }
         let battle = game.battle.as_ref().unwrap();
-        ([0, 1].map(|e| battle.enemy_hp(e)), before)
+        ([0, 1].map(|e| battle.enemy_hp(e)), hopped, before)
     };
     let mended = 400 + (u32::from(heals) * u32::from(hit) / 100) as u16;
-    let (healed, waits) = pair(vec![spell as u16].leak());
-    assert_eq!(healed, [mended; 2]);
-    let (alone, usual) = pair(&[]);
-    assert_eq!(alone, [400; 2], "done alone");
+    let (healed, hopped, waits) = pair(vec![spell as u16].leak());
+    assert_eq!((healed, hopped), ([mended; 2], [true; 2]));
+    let (alone, hopped, usual) = pair(&[]);
+    assert_eq!((alone, hopped), ([400; 2], [false; 2]), "done alone");
     assert!(waits > usual, "the other didn't wait: {waits}, {usual}");
 }

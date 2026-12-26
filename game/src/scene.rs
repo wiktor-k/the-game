@@ -9,8 +9,7 @@ use embedded_graphics::{
 };
 
 use crate::{
-    Game, HOLD_TICKS, HOP, HOP_TICKS, Note, REVEAL, SCALES, SCAN_RAMP, TICKS_PER_SECOND,
-    TRANSITION,
+    Game, HOLD_TICKS, Note, REVEAL, SCALES, SCAN_RAMP, TICKS_PER_SECOND, TRANSITION,
     actor::{self, Actor, Dir, Sprite, overlaps},
     assets,
     battle::{self, Fighter, Pose},
@@ -125,10 +124,7 @@ impl Game {
             .hops
             .iter()
             .find(|&&(who, _)| self.bubbling(who).is_some_and(|a| core::ptr::eq(a, actor)));
-        hop.map_or(0, |&(_, t)| {
-            let (t, all) = (i32::from(t), i32::from(HOP_TICKS));
-            4 * HOP * t * (all - t) / (all * all)
-        })
+        hop.map_or(0, |&(_, t)| crate::hop(t.into()))
     }
 
     /// Who's meant, if they're there.
@@ -220,7 +216,7 @@ impl Game {
         if !look.visible {
             return Ok(());
         }
-        shown.pos += look.offset * actor::SUBPX;
+        shown.pos += (look.offset - Point::new(0, look.hop)) * actor::SUBPX;
         shown.dir = turned(look.face.unwrap_or(actor.dir));
         if look.walk > 0 {
             shown.walk = look.walk;
