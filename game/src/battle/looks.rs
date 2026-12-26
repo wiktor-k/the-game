@@ -149,7 +149,7 @@ impl Battle {
             true => played.cut(who).or_else(landed),
             false => None,
         };
-        if let Some(when) = hit {
+        if let Some(when) = hit.filter(|&when| self.flinches(who, played, when)) {
             self.flinch(look, who, t, when);
         }
     }

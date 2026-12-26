@@ -68,7 +68,7 @@ impl Battle {
         }
         self.timing.lands(false);
         sound = self.add_timed(&played, party).or(sound);
-        if core::mem::take(&mut self.timing.parried) {
+        if self.timing.spared == Some(ticks) {
             sound = Some(Sfx::Parry);
         }
         if ticks < played.end {
@@ -617,7 +617,9 @@ impl Battle {
                 self.popup(self.spots[m], damage, kind);
                 if parried > 0 {
                     self.popup(self.spots[m], parried, Number::Parried);
-                    self.timing.parried = true;
+                    if let Phase::Act(_, ticks) = self.phase {
+                        self.timing.spared = Some(ticks);
+                    }
                 }
                 // Struck, Scan★'s holder may lose hold of it.
                 if self.focus == Some(m) && self.roll() % 100 < FOCUS_LOST {

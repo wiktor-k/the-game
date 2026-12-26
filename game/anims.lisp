@@ -41,7 +41,9 @@
 ; from the step before the (hit) to the end of the one after, 12 ticks each
 ; way at most. Give each its own, never under 15 ticks to the (hit), or
 ; it's no more than pressing A twice. A monster's is parried from 12 ticks
-; before the (hit) till then, not after.
+; before the (hit) till then, not after. Every (hit) is a try of its own, for
+; its own share, if it's 16 ticks or more after the one before; closer, it's
+; the same try. What a technique cuts along its way is one.
 ;
 ; Weapons (items.lisp), skills (skills.lisp) and monsters' plain attacks
 ; (monsters.lisp) name theirs with (anim name), and monsters their bite to drain and their sap,
@@ -167,9 +169,13 @@
 (anim palm (step-back 12) (wait 16) (run-to 6) (effect star 3) (wait 3) (shake 4) (hit) (wait 10) (back))
 (anim smash (lunge 16) (wait 14) (run-to 6) (effect star) (wait 4) (shake 14) (hit) (wait 14) (back 14))
 (anim squash (step-back 14) (wait 6) (run-to 2) (effect spores 4) (wait 4) (shake 18) (hit) (wait 14) (back 16))
-(anim two-cuts (step-back 6) (wait 24) (run-to 8) (effect cuts 3) (wait 3) (hit) (wait 8) (hit) (wait 6) (back 6))
+; Two cuts, there and back in between.
+(anim two-cuts (step-back 6) (wait 24) (run-to 8) (effect slash 3) (wait 3) (hit) (wait 4) (back 8) (wait 4)
+  (run-to 8) (effect cuts 3) (wait 3) (hit) (wait 6) (back 6))
 ; An octopus's: arm after arm, and ink. A shell brought down on the water.
-(anim arms (step-back 10) (wait 10) (lunge) (effect arm) (wait 3) (hit) (wait 9) (effect arm) (hit) (wait 9) (effect arm) (hit) (wait 9) (back))
+; Its last arm waits.
+(anim arms (step-back 10) (wait 10) (lunge) (effect arm) (wait 3) (hit) (wait 8) (step-back 6) (lunge 6) (effect arm) (wait 3) (hit)
+  (wait 8) (step-back 6) (wait 12) (lunge 6) (effect arm) (wait 3) (hit) (wait 9) (back))
 (anim ink (throw ink-ball ink-splash) (wait 28))
 (anim slam (step-back 12) (wait 10) (walk-to 2) (effect splash) (wait 4) (shake 10) (hit) (wait) (back 14))
 ; MP drawn out.

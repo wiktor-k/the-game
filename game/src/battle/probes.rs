@@ -1,5 +1,8 @@
 //! What tests look at, and set, in a battle.
 
+#[cfg(test)]
+use core::ops::Range;
+
 use super::*;
 
 impl Battle {
@@ -425,6 +428,18 @@ impl Battle {
             .iter()
             .map(|p| p.text().as_str().into())
             .collect()
+    }
+
+    /// From where to where those numbers are, from the middle of whoever
+    /// they're over, the oldest first.
+    #[cfg(test)]
+    pub fn popup_spans(&self) -> Vec<Range<i32>> {
+        let span = |p: &Popup| {
+            let width = p.text().len() as i32 * CHAR.width as i32;
+            let start = if p.right > 0 { p.right } else { -width / 2 };
+            start..start + width
+        };
+        self.popups.iter().map(span).collect()
     }
 
     /// How far up those numbers are, the oldest first.

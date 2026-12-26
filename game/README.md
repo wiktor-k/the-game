@@ -380,24 +380,29 @@ hundred.
 
 Timed hits, as in Super Mario RPG (`battle/timing.rs`): A pressed as a
 strike, technique or spell of the party's lands adds a quarter of the damage
-(`EXTRA`), its own golden number, with a star and a `ding`. Only the first of
-what lands counts, on everyone it lands on at once, and only the first press:
-too soon, and mashing doesn't help. When it's on time is by the animation
-(`Play::window`): from the start of the step before the `(hit)` to the end of
-the one after, 12 ticks (`ON_TIME`) either way at most. What comes before is
-its rhythm, a weapon raised, a step back, a moment's wait, all in
-`anims.lisp`: a weapon names its own with `(anim name)`, a light one's sooner
-than a big sword's, as techniques do. Nothing to be timed lands within 10
-ticks of its start (a test checks), or pressing A twice would do. Nothing in
-the game says so: the master's strikes are on time (`(timed n)`, how often, in
-a hundred), when he spars.
+(`EXTRA`), its own golden number, with a star and a `ding`. When it's on time
+is by the animation (`Play::window`): from the start of the step before the
+`(hit)` to the end of the one after, 12 ticks (`ON_TIME`) either way at most.
+What comes before is its rhythm, a weapon raised, a step back, a moment's
+wait, all in `anims.lisp`: a weapon names its own with `(anim name)`, a light
+one's sooner than a big sword's, as techniques do. Nothing to be timed lands
+within 10 ticks of its start (a test checks), or pressing A twice would do.
+Nothing in the game says so: the master's strikes are on time (`(timed n)`,
+how often, in a hundred), when he spars.
+
+Each `(hit)` is a try of its own (`Play::try_at`), adding to its own share of
+the damage, and only a try's first press counts: too soon for one, there's
+still the next, and mashing helps with none. After a hit, a third of the way
+to the next is still late for it, the next third too soon for the other. Hits
+under 16 ticks apart (`APART`) are one try, for all of them, and so is all that
+a technique cuts along a line or in a zone.
 
 A monster's blow is parried the same way, a strike, a technique or a spell:
-A pressed in the 12 ticks before it lands (`Play::parry`), not after, takes a
-quarter off, golden beside the rest, whoever it's at with their weapon up
-against it; not asleep or stunned. All of a blow's hits are, and so is what a
-drain drinks. As what has landed can't be undone, a monster's `(hit)` comes a
-few ticks after it looks to have hit; it draws back first, to be seen coming.
+A pressed in the 12 ticks before a hit lands (`Play::parry`), not after, takes
+a quarter off, golden beside the rest, whoever it's at with their weapon up
+against it; not asleep or stunned. A drain drinks as much less. As what has
+landed can't be undone, a monster's `(hit)` comes a few ticks after it looks
+to have hit; it draws back first, to be seen coming.
 
 `(rare id n)` makes one of them on a map, n times in a hundred, monster `id`
 instead, looking like it from the start, at most one each time the map is

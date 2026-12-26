@@ -131,12 +131,13 @@ fn a_monster_on_time() {
     );
 }
 
-/// A monster's `op` at the Hero, A pressed whenever `press` says, given
-/// whether it'd be on time; `ready` sets the battle up. What it took, and
-/// what the numbers said.
+/// A monster's `op` at the Hero, its strikes playing as `anim` if given, A
+/// pressed whenever `press` says, given which try it's for and whether it'd
+/// be on time; `ready` sets the battle up. What it took, and what the
+/// numbers said.
 fn struck(
-    op: Op,
-    press: impl Fn(bool) -> bool,
+    (op, anim): (Op, Option<usize>),
+    press: impl Fn(usize, bool) -> bool,
     ready: impl Fn(&mut battle::Battle),
 ) -> (u16, Vec<String>) {
     let mut game = sparring();
@@ -146,6 +147,7 @@ fn struck(
         speed: 60,
         attacked: None,
         hit: None,
+        anim: anim.unwrap_or(assets::MONSTERS[0].anim),
         ..*doing(vec![op])
     };
     let battle = game.battle.as_mut().unwrap();
@@ -159,13 +161,16 @@ fn struck(
     });
     ready(game.battle.as_mut().unwrap());
     let mut said: Vec<String> = Vec::new();
+    let mut held = false;
     for _ in 0..200 {
         let battle = game.battle.as_ref().unwrap();
         if battle.playing().is_none() {
             break;
         }
-        let now = battle.on_time() == Some(true);
-        game.update(if press(now) { A } else { PRESS_NONE });
+        let (n, now) = (battle.nth_try(), battle.on_time() == Some(true));
+        // Let go again before the next press.
+        held = !held && n.is_some_and(|n| press(n, now));
+        game.update(if held { A } else { PRESS_NONE });
         for text in game.battle.as_ref().unwrap().popup_texts() {
             if !said.contains(&text) {
                 said.push(text);
@@ -181,18 +186,149 @@ fn struck(
 fn a_blow_parried_takes_less() {
     let fire = skill_index("fire") as u16;
     for op in [Op::Attack(100), Op::Skill(fire)] {
-        let (all, said) = struck(op, |_| false, |_| {});
+        let op = (op, None);
+        let (all, said) = struck(op, |_, _| false, |_| {});
         assert_eq!(said, [format!("{all}")]);
         let less = all - all.div_ceil(4);
         let both = [format!("{less}"), format!("-{}", all - less)];
-        let parried = struck(op, |now| now, |_| {});
+        let parried = struck(op, |_, now| now, |_| {});
         assert_eq!(parried, (less, both.to_vec()));
-        assert_eq!(struck(op, |_| true, |_| {}).0, all, "too soon");
+        assert_eq!(struck(op, |_, _| true, |_| {}).0, all, "too soon");
         let sleeps = |battle: &mut battle::Battle| {
             battle.give_status(0, defs::Status::Sleep);
         };
-        assert_eq!(struck(op, |now| now, sleeps).0, all, "asleep");
+        assert_eq!(struck(op, |_, now| now, sleeps).0, all, "asleep");
     }
+}
+
+/// Parried and on time at once, a monster's blow is less, then a quarter of
+/// that more: a number each, side by side.
+#[test]
+fn parrying_a_blow_on_time() {
+    let mut game = sparring();
+    let foe = MonsterDef {
+        attack: 60,
+        speed: 60,
+        timed: 100,
+        attacked: None,
+        hit: None,
+        ..*doing(vec![Op::Attack(100)])
+    };
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_def(0, Box::leak(Box::new(foe)));
+    battle.set_wait(Fighter::Enemy(0), 0);
+    battle.choose(battle::Choice::Defend);
+    press_all(&mut game, &[A]);
+    for _ in 0..200 {
+        let battle = game.battle.as_ref().unwrap();
+        let press = battle.on_time() == Some(true);
+        game.update(if press { A } else { PRESS_NONE });
+        if game.battle.as_ref().unwrap().popup_texts().len() == 3 {
+            break;
+        }
+    }
+    let battle = game.battle.as_ref().unwrap();
+    let (texts, spans) = (battle.popup_texts(), battle.popup_spans());
+    assert!(
+        texts[1].starts_with('-') && texts[2].starts_with('+'),
+        "{texts:?}"
+    );
+    assert!(
+        spans.windows(2).all(|s| s[0].end <= s[1].start),
+        "{spans:?}"
+    );
+}
+
+/// How many hits animation `anim` has, if they're more than one, and a try
+/// each.
+fn combo(anim: usize) -> Option<u16> {
+    let (from, to) = (Point::new(0, 0), Point::new(40, 0));
+    let play = crate::anim::Play::new(anim, (from, to), heapless::Vec::from_iter([(0, to)]));
+    let (tries, hits) = (play.try_at(play.end())?.n + 1, play.hits().count());
+    (tries > 1 && tries == hits).then_some(hits as u16)
+}
+
+/// A blow of several hits is a try for each: every one of a monster's can
+/// be parried, and one missed isn't the end of it.
+#[test]
+fn a_combo_is_parried_blow_by_blow() {
+    let mut anims = (assets::MONSTERS.iter()).filter_map(|m| Some((m.anim, combo(m.anim)?)));
+    // No monster of the game's has one, there's nothing to try.
+    let Some((anim, hits)) = anims.next() else {
+        return;
+    };
+    let blow = (Op::Attack(100), Some(anim));
+    let all = struck(blow, |_, _| false, |_| {}).0;
+    // As much each, the last what's left; a quarter off those parried.
+    let less = |parried: fn(u16) -> bool| -> u16 {
+        let each = all / hits;
+        let shares = (0..hits).map(|n| match n + 1 == hits {
+            true => (n, all - each * n),
+            false => (n, each),
+        });
+        shares
+            .map(|(n, hp)| if parried(n) { hp - hp.div_ceil(4) } else { hp })
+            .sum()
+    };
+    assert_eq!(struck(blow, |_, now| now, |_| {}).0, less(|_| true));
+    let late = struck(blow, |n, now| n == 0 || now, |_| {}).0;
+    assert_eq!(late, less(|n| n > 0), "the first too soon");
+    let first = struck(blow, |n, now| n == 0 && now, |_| {}).0;
+    assert_eq!(first, less(|n| n == 0), "only the first");
+    assert_eq!(struck(blow, |_, _| true, |_| {}).0, all, "mashing");
+}
+
+/// A technique at more than one, timed: a quarter more on each it cuts,
+/// one after another, by the one press.
+#[test]
+fn a_technique_on_time_is_for_all_it_cuts() {
+    let reaches = |s: &usize| match assets::SKILLS[*s].kind {
+        Kind::Tech(_, reach) => reach != defs::Reach::One,
+        _ => false,
+    };
+    let mut several = 0;
+    for tech in (0..assets::SKILL_COUNT).filter(reaches) {
+        let cut = |timed: bool| {
+            let slimes = [monster("Slime"); 3];
+            let mut game = Game::with_map(Map::new(arena_of(&slimes)), Point::new(46, 46));
+            game.update(PRESS_NONE);
+            gather(&mut game);
+            let hero = &mut game.party[0];
+            (hero.attack, hero.mp, hero.max_mp, hero.learnt[tech]) = (40, 99, 99, 1);
+            let foe = MonsterDef {
+                attacked: None,
+                hit: None,
+                casts: [None; 4],
+                element: None,
+                ..*doing(vec![Op::Pass])
+            };
+            let foe: &'static MonsterDef = Box::leak(Box::new(foe));
+            let battle = game.battle.as_mut().unwrap();
+            for e in 0..3 {
+                battle.set_def(e, foe);
+                battle.set_enemy_most(e, 999);
+            }
+            battle.reseed(5);
+            // At whoever has the most others in reach.
+            let reached = |&e: &usize| battle.would_reach(&game.party, 0, tech, e).count_ones();
+            let at = (0..3).max_by_key(reached).unwrap();
+            battle.try_cast(&mut game.party, 0, tech, Fighter::Enemy(at));
+            for _ in 0..200 {
+                let battle = game.battle.as_ref().unwrap();
+                if battle.playing().is_none() {
+                    break;
+                }
+                let press = timed && battle.on_time() == Some(true);
+                game.update(if press { A } else { PRESS_NONE });
+            }
+            [0, 1, 2].map(|e| 999 - game.battle.as_ref().unwrap().enemy_hp(e))
+        };
+        let (plain, timed) = (cut(false), cut(true));
+        let name = assets::SKILLS[tech].name;
+        several += u32::from(plain.iter().filter(|&&hp| hp > 0).count() > 1);
+        assert_eq!(timed, plain.map(|hp| hp + hp.div_ceil(4)), "{name}");
+    }
+    assert!(several > 0, "none cut more than one");
 }
 
 /// Two monsters do a double that heals: all of their side, the other's next

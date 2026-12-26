@@ -843,7 +843,7 @@ pub struct Battle {
     bubbles: [Option<(&'static Sheet, u16)>; FIGHTERS],
     turn: Fighter,
     phase: Phase,
-    popups: heapless::Vec<Popup, 6>,
+    popups: heapless::Vec<Popup, { 2 * MAX_ENEMIES }>,
     message: Message,
     /// Where each party member stands, and where they stepped there from.
     spots: [Point; MAX_PARTY],
@@ -1299,10 +1299,18 @@ impl Battle {
         if self.popups.is_full() {
             self.popups.remove(0);
         }
-        // What being on time adds is beside the one it adds to, as high.
+        // What being on time adds, or a parry takes off, is beside the one
+        // it's about, as high, one after another.
         let mut beside = self.popups.iter().rev().filter(|p| p.at == at);
         let (up, right) = match beside.next().filter(|_| kind.beside()) {
-            Some(hit) => (hit.rise(), hit.text().len() as i32),
+            Some(hit) => {
+                let width = hit.text().len() as i32 * CHAR.width as i32;
+                let end = match hit.right {
+                    0 => width / 2,
+                    right => right + width,
+                };
+                (hit.rise(), end)
+            }
             None => (0, 0),
         };
         // Blow after blow, the numbers stack up, the newest at the bottom.
@@ -1320,7 +1328,7 @@ impl Battle {
             kind,
             ticks: POPUP_TICKS,
             up,
-            right: right * CHAR.width as i32 / 2,
+            right,
         });
     }
 

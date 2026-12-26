@@ -1,6 +1,7 @@
 //! Timed hits, as in Super Mario RPG: A pressed just as a blow of the
 //! party's lands makes it land harder; just before a monster's does, it's
-//! parried, and takes less.
+//! parried, and takes less. A blow of several hits is a try for each,
+//! [`Play::try_at`].
 
 use core::ops::Range;
 
@@ -10,23 +11,25 @@ use super::*;
 /// what lands.
 const EXTRA: u16 = 4;
 
-/// How the blow that's playing is timed, from its start.
+/// How the blow that's playing is timed, in the try it's in.
 #[derive(Default)]
 pub(super) struct Timing {
+    /// Which try, from 0.
+    pub(super) n: usize,
     press: Press,
-    /// Whether what lands now is the first of it.
+    /// Whether a monster's own blow is on time, once that's rolled.
+    lucky: Option<bool>,
+    /// Whether what lands now is the blow's.
     landing: bool,
-    /// Whom the first of it landed on, and how hard.
+    /// Whom it landed on, and how hard, nothing added yet.
     landed: heapless::Vec<(Fighter, u16), FIGHTERS>,
-    /// Whether what lands now is what being on time adds; and whether it
-    /// has, or won't.
+    /// Whether what lands now is what being on time adds.
     adding: bool,
-    added: bool,
-    /// Whether some of what lands now was parried.
-    pub(super) parried: bool,
+    /// When what was parried last landed, in this try or one before.
+    pub(super) spared: Option<u16>,
 }
 
-/// The one press a blow takes.
+/// The one press a try takes.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Press {
     #[default]
@@ -36,13 +39,12 @@ enum Press {
 }
 
 impl Timing {
-    /// The first of a blow lands from now, or doesn't any more.
+    /// The blow lands from now, or doesn't any more.
     pub(super) fn lands(&mut self, landing: bool) {
-        self.landing = landing && self.landed.is_empty();
+        self.landing = landing;
     }
 
-    /// A blow landed on `target` for `damage`: remembered if it's the first
-    /// of what's playing.
+    /// `damage` landed on `target`: remembered if it's the blow's.
     pub(super) fn landed(&mut self, target: Fighter, damage: u16) {
         if self.landing && !self.adding && damage > 0 {
             let _ = self.landed.push((target, damage));
@@ -80,19 +82,34 @@ impl Battle {
         }
     }
 
-    /// When A is on time in `played`, if it's a blow that can be timed.
-    fn window(&self, played: &Played) -> Option<Range<u16>> {
+    /// Which try `played` is in, `ticks` in, and when A is on time for it, if
+    /// it's a blow that can be timed.
+    fn window(&self, played: &Played, ticks: u16) -> Option<(usize, Range<u16>)> {
         let play = self.play(played);
-        match Self::timed(played)? {
-            Side::Party => play.window(),
-            Side::Foe => play.parry(),
-        }
+        let side = Self::timed(played)?;
+        let one = play.try_at(ticks)?;
+        let window = match side {
+            Side::Party => play.window(&one),
+            Side::Foe => play.parry(&one),
+        };
+        Some((one.n, window))
     }
 
-    /// A pressed `ticks` into `played`: on time or not, once.
-    pub(super) fn press(&mut self, played: &Played, ticks: u16) {
-        if self.timing.press == Press::None
-            && let Some(window) = self.window(played)
+    /// `played` is `ticks` in, A `pressed` or not: on time or off, once a
+    /// try, a new one beginning afresh.
+    pub(super) fn time(&mut self, played: &Played, ticks: u16, pressed: bool) {
+        let window = self.window(played, ticks);
+        let n = window.as_ref().map_or(0, |(n, _)| *n);
+        if ticks == 1 || n != self.timing.n {
+            self.timing = Timing {
+                n,
+                spared: self.timing.spared.filter(|_| ticks > 1),
+                ..Timing::default()
+            };
+        }
+        if let Some((_, window)) = window
+            && pressed
+            && self.timing.press == Press::None
         {
             self.timing.press = match window.contains(&ticks) {
                 true => Press::OnTime,
@@ -101,11 +118,22 @@ impl Battle {
         }
     }
 
-    /// Whether `who`, one of the party, parries `played`: not asleep or
-    /// stunned.
+    /// Whether `who`, one of the party, parries what lands of `played` in
+    /// the try it's in.
     pub(super) fn parries(&self, who: Fighter, played: &Played) -> bool {
-        self.timing.press == Press::OnTime
-            && Self::timed(played) == Some(Side::Foe)
+        self.timing.press == Press::OnTime && self.may_parry(who, played)
+    }
+
+    /// Whether `who` flinches from what landed of `played` at tick `at`, not
+    /// having parried it.
+    pub(super) fn flinches(&self, who: Fighter, played: &Played, at: u16) -> bool {
+        self.timing.spared != Some(at) || !self.may_parry(who, played)
+    }
+
+    /// Whether `played` is a blow at `who`, one of the party, for them to
+    /// parry: not asleep or stunned.
+    fn may_parry(&self, who: Fighter, played: &Played) -> bool {
+        Self::timed(played) == Some(Side::Foe)
             && matches!(who, Fighter::Party(_))
             && played.reaches(who)
             && !matches!(self.status(who), Some(Status::Sleep | Status::Stun))
@@ -122,26 +150,28 @@ impl Battle {
     }
 
     /// Once a blow of `who`'s that's on time has landed: a quarter more on
-    /// whoever the first of it landed on, a golden number each, and its
-    /// sound. A monster's strikes are by its own `(timed n)`.
+    /// whoever it landed on, a golden number each, and its sound. A
+    /// monster's strikes are by its own `(timed n)`.
     pub(super) fn add_timed(&mut self, played: &Played, party: &mut Party) -> Option<Sfx> {
-        if self.timing.landed.is_empty() || self.timing.added {
+        if self.timing.landed.is_empty() {
             return None;
         }
-        match (played.who, played.impact) {
-            (Fighter::Party(_), _) if self.timing.press != Press::OnTime => return None,
-            (Fighter::Party(_), _) => {}
+        let on_time = match (played.who, played.impact) {
+            (Fighter::Party(_), _) => self.timing.press == Press::OnTime,
             (Fighter::Enemy(e), Impact::Strike { .. }) => {
                 let often = u32::from(self.enemies[e].def.timed);
-                self.timing.added = often == 0 || self.roll() % 100 >= often;
+                let lucky =
+                    (self.timing.lucky).unwrap_or_else(|| often > 0 && self.roll() % 100 < often);
+                self.timing.lucky = Some(lucky);
+                lucky
             }
-            _ => self.timing.added = true,
-        }
-        if self.timing.added {
+            _ => false,
+        };
+        if !on_time {
             return None;
         }
-        (self.timing.added, self.timing.adding) = (true, true);
-        for (target, damage) in self.timing.landed.clone() {
+        self.timing.adding = true;
+        for (target, damage) in core::mem::take(&mut self.timing.landed) {
             self.land(played.who, target, damage.div_ceil(EXTRA), party);
         }
         self.timing.adding = false;
@@ -155,8 +185,17 @@ impl Battle {
         let Phase::Act(played, ticks) = &self.phase else {
             return None;
         };
-        let open = *ticks == 0 || self.timing.press == Press::None;
-        let window = self.window(played).filter(|_| open)?;
-        Some(window.contains(&(ticks + 1)))
+        let (n, window) = self.window(played, ticks + 1)?;
+        let open = *ticks == 0 || n != self.timing.n || self.timing.press == Press::None;
+        open.then(|| window.contains(&(ticks + 1)))
+    }
+
+    /// For a bot: which try [`Battle::on_time`] is about.
+    #[cfg(test)]
+    pub fn nth_try(&self) -> Option<usize> {
+        let Phase::Act(played, ticks) = &self.phase else {
+            return None;
+        };
+        Some(self.window(played, ticks + 1)?.0)
     }
 }

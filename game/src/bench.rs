@@ -593,8 +593,8 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         game.strike_first(0, monsters[0], battle::Strike::Attack);
     }
     let mut robbed = 0;
-    // Blows that could be timed so far, and whether one's playing.
-    let (mut blows, mut playing) = (0, false);
+    // Tries at timing blows so far, and which of a blow's one is on.
+    let (mut tries, mut at) = (0, None);
     let (mut turns, mut ticks, mut foe, mut called) = (0, 0, 100, 0);
     let most = u32::from(MONSTERS[usize::from(monsters[0])].hp).max(1);
     game.update(Buttons::default());
@@ -621,12 +621,13 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
                 turns += 1;
                 a
             }
-            // A blow takes one press, theirs or at them: on time, or none.
+            // A try takes one press, for a blow of theirs or at them: on
+            // time, or none.
             None => match battle.on_time() {
                 Some(now) => {
-                    blows += u32::from(!playing);
-                    playing = true;
-                    let luck = (seed.wrapping_add(blows)).wrapping_mul(0x9e37_79b9) >> 16;
+                    tries += u32::from(at != battle.nth_try());
+                    at = battle.nth_try();
+                    let luck = (seed.wrapping_add(tries)).wrapping_mul(0x9e37_79b9) >> 16;
                     Buttons {
                         a: now && luck % 100 < player.timing,
                         ..Buttons::default()
@@ -638,8 +639,9 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         };
         game.update(pressed);
         ticks += 1;
-        let on_time = game.battle.as_ref().and_then(Battle::on_time);
-        playing &= on_time.is_some();
+        if game.battle.as_ref().is_none_or(|b| b.on_time().is_none()) {
+            at = None;
+        }
     }
     let won = match (game.battle.is_some(), game.slots.is_some()) {
         (true, _) => None,

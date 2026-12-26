@@ -89,6 +89,11 @@ impl Fx {
 
 /// The most ticks A may come early or late to be on time.
 const ON_TIME: u16 = 12;
+/// Hits so many ticks apart or more are a try each for A; closer, nobody
+/// could press for each, and they share one.
+const APART: u16 = 16;
+/// The most hits an animation's tries are told by.
+const MAX_HITS: usize = 16;
 /// How long something thrown takes round them all, in ticks.
 const ROUND_TICKS: u16 = 40;
 
@@ -124,6 +129,19 @@ impl Part {
             false => each,
         }
     }
+}
+
+/// One try at pressing A, for one hit or some close together.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Try {
+    /// Which of the animation's, from 0.
+    pub n: usize,
+    /// When its first hit lands.
+    at: u16,
+    /// Where on time may be at all. A third of the way from the try before
+    /// is still that one's, the next too soon for this one, or mashing would
+    /// do.
+    within: Range<u16>,
 }
 
 /// One of the party, or a monster, in the middle of an animation.
@@ -263,28 +281,50 @@ impl Play {
             .map(move |(s, n)| (s.start, Part { n, of }))
     }
 
-    /// When the first of what it does lands, or cuts.
-    fn lands(&self) -> Option<u16> {
-        let cut = self.cuts().into_iter().filter(|&t| t > 0).min();
-        self.hits().map(|(t, _)| t).min().or(cut)
+    /// Which try pressing A `t` ticks in is for, if anything lands: each hit
+    /// is one, unless it's too close to the one before ([`APART`]); all that
+    /// a technique cuts along its way is one.
+    pub fn try_at(&self, t: u16) -> Option<Try> {
+        let mut hits: heapless::Vec<u16, MAX_HITS> = self.hits().map(|h| h.0).collect();
+        if hits.is_empty() {
+            let _ = hits.push(self.cuts().into_iter().filter(|&t| t > 0).min()?);
+        }
+        let mut tries = hits.chunk_by(|a, b| b - a < APART).enumerate().peekable();
+        let mut start = 0;
+        while let Some((n, hits)) = tries.next() {
+            let third = match (hits.last(), tries.peek()) {
+                (Some(last), Some((_, next))) => (last, (next[0] - last) / 3),
+                _ => (&u16::MAX, 0),
+            };
+            let end = third.0 + third.1;
+            if t < end {
+                return Some(Try {
+                    n,
+                    at: hits[0],
+                    within: start..end,
+                });
+            }
+            start = end + third.1;
+        }
+        None
     }
 
-    /// When pressing A parries the first of what lands: [`ON_TIME`] before
-    /// it at most, not after.
-    pub fn parry(&self) -> Option<Range<u16>> {
-        let at = self.lands()?;
-        Some(at.saturating_sub(ON_TIME)..at + 1)
+    /// When pressing A parries what lands in `one`: [`ON_TIME`] before it at
+    /// most, not after.
+    pub fn parry(&self, one: &Try) -> Range<u16> {
+        one.at.saturating_sub(ON_TIME).max(one.within.start)..one.at + 1
     }
 
-    /// When pressing A is on time for the first of what lands: from the start
-    /// of the step before it to the end of the one after, or for what cuts,
-    /// of the one it's in; at most [`ON_TIME`] either way.
-    pub fn window(&self) -> Option<Range<u16>> {
-        let at = self.lands()?;
+    /// When pressing A is on time for what lands in `one`: from the start of
+    /// the step before it to the end of the one after, or for what cuts, of
+    /// the one it's in; at most [`ON_TIME`] either way.
+    pub fn window(&self, one: &Try) -> Range<u16> {
+        let at = one.at;
         let starts = || self.spans().map(|s| s.start).chain([self.end()]);
         let before = starts().filter(|&t| t < at).max().unwrap_or(0);
         let after = starts().filter(|&t| t > at).min().unwrap_or(at + 1);
-        Some(at - (at - before).min(ON_TIME)..after.min(at + ON_TIME))
+        let start = before.max(at.saturating_sub(ON_TIME));
+        start.max(one.within.start)..after.min(at + ON_TIME).min(one.within.end)
     }
 
     /// What starts `t` ticks in: sounds, shakes, flashes.
@@ -507,7 +547,8 @@ mod tests {
         let foes = MONSTERS.iter().flat_map(|m| [m.anim, m.drain_anim]);
         for anim in foes {
             let play = Play::new(anim, (FROM, TO), heapless::Vec::from_iter([(0, TO)]));
-            let on_time = play.parry().expect("nothing lands");
+            let first = play.try_at(0).expect("nothing lands");
+            let on_time = play.parry(&first);
             assert!(on_time.start >= 10, "anim {anim}: from {}", on_time.start);
         }
         let weapons = ITEMS.iter().filter_map(|item| item.anim);
@@ -516,7 +557,8 @@ mod tests {
             .filter_map(|s| SKILLS[s].anim);
         for anim in weapons.chain(skills).chain([ANIM_SLASH]) {
             let play = Play::new(anim, (FROM, TO), heapless::Vec::from_iter([(0, TO)]));
-            let on_time = play.window().expect("nothing lands");
+            let first = play.try_at(0).expect("nothing lands");
+            let on_time = play.window(&first);
             assert!(on_time.start >= 10, "anim {anim}: from {}", on_time.start);
         }
     }
@@ -534,17 +576,60 @@ mod tests {
             each: None,
             trail: None,
         }];
-        assert_eq!(play(LONG).window(), Some(60 - ON_TIME..60 + ON_TIME));
-        assert_eq!(play(LAST).window(), Some(0..7));
-        assert_eq!(play(&[Beat::Wait(Some(6))]).window(), None);
+        let window = |play: &Play| Some(play.window(&play.try_at(0)?));
+        let long = play(LONG);
+        assert_eq!(window(&long), Some(60 - ON_TIME..60 + ON_TIME));
+        assert_eq!(long.parry(&long.try_at(0).unwrap()), 60 - ON_TIME..61);
+        assert_eq!(window(&play(LAST)), Some(0..7));
+        assert_eq!(window(&play(&[Beat::Wait(Some(6))])), None);
         let mut cuts = play(CUTS);
         cuts.foes = heapless::Vec::from_iter([(0, TO)]);
         let first = cuts.cuts()[0];
-        let window = cuts.window().unwrap();
+        let window = window(&cuts).unwrap();
         assert!(
             window.contains(&first) && window.end <= cuts.end(),
             "{window:?}"
         );
+    }
+
+    /// Hits are a try each, a press for the one it's nearest to; those close
+    /// together share one, and so does all that's cut along the way.
+    #[test]
+    fn a_try_for_each_hit() {
+        const HITS: &[Beat] = &[
+            Beat::Wait(Some(30)),
+            Beat::Hit,
+            Beat::Wait(Some(APART as u8)),
+            Beat::Hit,
+            Beat::Wait(Some(APART as u8 - 1)),
+            Beat::Hit,
+            Beat::Wait(Some(40)),
+        ];
+        let blow = play(HITS);
+        let (second, third) = (30 + APART, APART / 3);
+        let tries = [0, 30 + third - 1, 30 + third, second, blow.end()];
+        let tries = tries.map(|t| blow.try_at(t).unwrap());
+        assert_eq!(tries.each_ref().map(|t| t.n), [0, 0, 1, 1, 1]);
+        assert_eq!(
+            tries.each_ref().map(|t| t.at),
+            [30, 30, second, second, second]
+        );
+        // Late for the first, then too soon for the second, for a while.
+        assert_eq!(blow.window(&tries[0]), 30 - ON_TIME..30 + third);
+        let early = second - third;
+        assert!(early.abs_diff(30 + 2 * third) <= 2);
+        assert_eq!(blow.window(&tries[2]).start, 30 + 2 * third);
+        assert_eq!(blow.parry(&tries[2]), 30 + 2 * third..second + 1);
+        let mut cuts = play(&[Beat::Cut {
+            reach: defs::Reach::Dash,
+            thrown: None,
+            each: None,
+            trail: None,
+        }]);
+        cuts.foes = heapless::Vec::from_iter([(0, TO), (1, TO + Point::new(90, 0))]);
+        let (first, last) = (cuts.cuts()[0], cuts.cuts()[1]);
+        assert!(last - first >= APART, "not far enough: {first}, {last}");
+        assert_eq!(cuts.try_at(last).unwrap().n, 0);
     }
 
     /// Two hits split the damage, the last taking what's left; running up,

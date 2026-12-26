@@ -101,12 +101,11 @@ fn an_octopus_strikes_arm_after_arm() {
     // Till a blow lands: its ink takes MP, not HP.
     fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 9999);
     let mut left = std::vec![9999, game.party[0].hp];
-    for _ in 0..24 {
-        game.update(Buttons::default());
+    blow_over(&mut game, |game| {
         if left.last() != Some(&game.party[0].hp) {
             left.push(game.party[0].hp);
         }
-    }
+    });
     let blows: Vec<u16> = left.windows(2).map(|w| w[0] - w[1]).collect();
     assert_eq!(blows.len(), 3, "{blows:?}");
     assert!(blows[0] == blows[1] && blows[2] < blows[0] + 3, "{blows:?}");
