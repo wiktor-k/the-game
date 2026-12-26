@@ -515,7 +515,7 @@ animation's first effect.
 (spell heal "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
 (spell quake "Quake" (rock 120) (mp 20) (learn 400) (rank 6) "Shakes the earth.")
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) "A cut faster than the eye.")
-(tech pinwheel "Pinwheel" (hit 110) (zone shuriken) (mp 6) (learn 180) (rank 4) "…")
+(tech pinwheel "Pinwheel" (hit 150) (zone shuriken) (mp 3) (learn 180) (rank 4) "…")
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 ```
 

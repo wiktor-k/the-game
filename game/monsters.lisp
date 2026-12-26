@@ -227,7 +227,7 @@
 ; Shiohama's: the sea cave and the smugglers' way.
 ; An octopus inks the party's minds dark; rock slides off it, so thunder
 ; hurts it twice.
-(monster octopus "Octopus" "GreenOctopus" (hp 110) (attack 23) (defense 7) (speed 10) (ap 65) (gold 35)
+(monster octopus "Octopus" "GreenOctopus" (hp 110) (attack 21) (defense 7) (speed 10) (ap 65) (gold 35)
   (about "Eight arms, and ink that clouds the mind.")
   (anim arms) (anim sap ink)
   (routine (wander 2) (wait 60) (one-of (dance 160) (doze 200) (wait 80)) (wander 2))
@@ -375,7 +375,7 @@
 ; scrolls teach; Sap now and then. Long rather than hard, so there's some
 ; wind left for what he does after. Beaten, he's still on his feet: the
 ; bridge's scene goes on with him.
-(monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (attack 24) (defense 4) (speed 10) (ap 500) (gold 500)
+(monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (attack 19) (defense 4) (speed 10) (ap 500) (gold 500)
   (about "Quick hands; spells bounce off his mirror.")
   (timed 50)
   (anim two-cuts) (anim sap wisp)

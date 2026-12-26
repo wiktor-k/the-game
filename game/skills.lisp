@@ -164,18 +164,18 @@
   "A cut faster than the eye.")
 ; At more than one foe: harder than a plain attack too, as they cost MP and
 ; a longer wait.
-(tech passing-cut "Passing Cut" (hit 120) (line dash) (mp 6) (learn 180) (rank 4)
+(tech passing-cut "Passing Cut" (hit 160) (line dash) (mp 3) (learn 180) (rank 4)
   (master 4000 (power 150)) "A dash through a line of foes, cutting each.")
-(tech stone-skip "Stone Skip" (hit 100) (line stone) (mp 4) (learn 150)
+(tech stone-skip "Stone Skip" (hit 130) (line stone) (mp 2) (learn 150)
   (master 4000 (power 150)) "A stone skipped down a line of foes.")
-(tech pinwheel "Pinwheel" (hit 110) (zone shuriken) (mp 6) (learn 180) (rank 4)
+(tech pinwheel "Pinwheel" (hit 150) (zone shuriken) (mp 3) (learn 180) (rank 4)
   (master 4000 (power 150)) "A big shuriken flung round a foe and those near.")
-(tech falling-petals "Falling Petals" (hit 130) (zone spin) (mp 8) (learn 240) (rank 5)
+(tech falling-petals "Falling Petals" (hit 220) (zone spin) (mp 4) (learn 240) (rank 5)
   (master 4000 (rank 3)) "A spinning cut in a swirl of petals.")
 ; Doubles: harder than the technique alone, as they cost both their turns.
-(double flame-cut "Flame Cut" (of passing-cut fire) (hit 150) (rank 4) (anim flame-cut)
+(double flame-cut "Flame Cut" (of passing-cut fire) (hit 200) (rank 4) (anim flame-cut)
   "Passing Cut through a trail of fire.")
-(double frost-skip "Frost Skip" (of stone-skip ice) (hit 130) (anim frost-skip)
+(double frost-skip "Frost Skip" (of stone-skip ice) (hit 170) (anim frost-skip)
   "Stone Skip with a stone of ice.")
 ; Healing: the shuriken round the party instead, everyone healed by 130 in a
 ; hundred of the partner's Care.
