@@ -1139,10 +1139,10 @@ dot -Tsvg world.dot > world.svg
 ## Boss bench
 
 `src/bench.rs` (an ignored test) fights a monster again and again in a
-bare arena, a bot choosing for the party (heal whoever's below 40%, raise
-the fallen, drink below 25% MP, call the strongest monster there's a
-spare card of, else the strongest strike they can pay for, no spell at a
-mirror), each run its own seed, and sums up: won,
+bare arena, a bot choosing for the party (`decide`: finish the last foe if a
+strike will, heal whoever's below 40%, raise the fallen, drink below 25% MP,
+call the strongest monster there's a spare card of, else what does the most
+harm they can pay for, no spell at a mirror), each run its own seed, and sums up: won,
 lost, turns, HP and MP left, items used. Same seed, party and data, same
 fight.
 
@@ -1175,12 +1175,16 @@ they're stuck, the journey over (`stuck %`, and by whom).
 Three players (`BENCH_PLAYER`, all by default), each a set of strategies
 (`Player` in `bench.rs`):
 
-- simple: the weapon with the most attack, the strongest strike, buys gear.
+- simple: the weapon with the most attack, the strongest strike of their own at
+  the weakest foe, buys gear; a first strike 10 times in a hundred (`sneak`).
 - casual: weapons with slots first, never fights twice, buys gear and keeps 3
-  things healing HP; blows on time 30 times in a hundred.
-- expert: slotted weapons on the way, the most attack for the boss, everything
-  fought twice, the strike and foe that hurt most, elements counting, keeps 5
-  things healing HP and 5 MP; on time 70 times in a hundred.
+  things healing HP; does doubles and mastered spells too, counting all they
+  reach; blows on time 30 times in a hundred (`timing`), first strikes 30.
+- expert: slotted weapons on the way, the most attack for bosses, everything
+  fought twice, the strike and foe that hurt most for the time it takes,
+  elements and defense counting, a boss after those beside it, keeps 5 things
+  healing HP and 5 MP; in long fights Haste, a Mirror against spells and a try
+  at Steal, Sap when out of MP (`Tactics`); on time 70, first strikes 60.
 
 They have the cards given, in chests and on the ground, a copy for each place;
 casual and expert play for more, 3 and 10 games against each who plays for
@@ -1191,7 +1195,7 @@ Call Scroll, and for those a scroll of each kind nobody has.
 `BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).
-`BENCH_TWEAK=laps=2,mp=2,without=spring-water` changes a strategy for
+`BENCH_TWEAK=laps=2,sneak=0,without=spring-water` changes a strategy for
 each player (`Player::tweaked`), to see what one's worth. The cards
 monsters drop are kept, and with the Call Scroll spent on the boss; as it
 comes after every fight there is, `call=1` gives it and the Cards from the

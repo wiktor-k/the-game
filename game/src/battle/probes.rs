@@ -310,6 +310,17 @@ impl Battle {
         }
     }
 
+    /// The monsters (a bit mask) party member `m` doing `skill` at monster
+    /// `target` would reach, for a bot.
+    #[cfg(test)]
+    pub fn would_reach(&self, party: &Party, m: usize, skill: usize, target: usize) -> u8 {
+        match self.aim_of(party, m, skill) {
+            Aim::One => 1 << target,
+            Aim::All => self.targets().fold(0, |mask, e| mask | 1 << e),
+            Aim::Reach(doer, reach) => self.reached(doer, reach, target),
+        }
+    }
+
     /// The foes standing: which, their HP and most HP, and whether a
     /// mirror would turn a spell back.
     #[cfg(test)]

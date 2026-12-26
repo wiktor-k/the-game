@@ -718,7 +718,7 @@ enum Phase {
 
 /// What a bot has a party member do, see [`Battle::choose`].
 #[cfg(test)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     Attack(usize),
     /// A skill at a foe, or one of the party.

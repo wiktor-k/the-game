@@ -98,9 +98,11 @@ impl Battle {
         if blasts(item) {
             return Aim::All;
         }
-        let Some(s) = skill else {
-            return Aim::One;
-        };
+        skill.map_or(Aim::One, |s| self.aim_of(party, m, s))
+    }
+
+    /// What party member `m` doing skill `s` aims.
+    pub(super) fn aim_of(&self, party: &Party, m: usize, s: usize) -> Aim {
         match SKILLS[s].kind {
             Kind::Tech(_, reach) => Aim::Reach(m, reach),
             Kind::Double { tech, .. } => {

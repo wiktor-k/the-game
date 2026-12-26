@@ -46,6 +46,11 @@ use crate::{Buttons, Game};
 
 /// Heals whoever's below this many in a hundred of their HP.
 const HEAL_BELOW: u32 = 40;
+/// Heals everyone at once with two or more below this many.
+const HEAL_ALL_BELOW: u32 = 60;
+/// A fight's long if the foes' HP is more than this many rounds of plain
+/// strikes: worth some preparing.
+const LONG_FIGHT: u32 = 5;
 /// Drinks for MP below this many in a hundred of theirs.
 const DRINK_BELOW: u32 = 25;
 /// Losing this often to the same monsters, they give up.
@@ -100,6 +105,21 @@ struct Player {
     plays: Skill,
     /// How often they press A just as their blows land, in a hundred.
     timing: u32,
+    /// How often they sneak up on monsters for a first strike, the same.
+    sneak: u32,
+    /// How they fight.
+    tactics: Tactics,
+}
+
+/// What a player makes of a fight, each knowing what those before do.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Tactics {
+    /// The strongest strike or spell of their own, over and over.
+    Plain,
+    /// Doubles and mastered spells too, at as many as they reach.
+    Together,
+    /// Haste, a Mirror against spells, Steal, and Sap for MP.
+    Clever,
 }
 
 impl Player {
@@ -114,6 +134,8 @@ impl Player {
             games: 0,
             plays: 1,
             timing: 0,
+            sneak: 10,
+            tactics: Tactics::Plain,
         },
         Player {
             name: "casual",
@@ -125,6 +147,8 @@ impl Player {
             games: 3,
             plays: 1,
             timing: 30,
+            sneak: 30,
+            tactics: Tactics::Together,
         },
         Player {
             name: "expert",
@@ -136,6 +160,8 @@ impl Player {
             games: 10,
             plays: 3,
             timing: 70,
+            sneak: 60,
+            tactics: Tactics::Clever,
         },
     ];
     const CASUAL: Player = Player::ALL[1];
@@ -143,7 +169,8 @@ impl Player {
     /// `BENCH_TWEAK`'s changes to a strategy: `laps=2`, `heal=3`, `mp=2`,
     /// `weak=1` (weaknesses), `gear=power|slots|swap`, `call=1` or `0`
     /// (see [`Player::call`]), `games=3` (of cards, against each),
-    /// `timing=50` (blows on time, in a hundred),
+    /// `timing=50` (blows on time, in a hundred), `sneak=50` (first strikes),
+    /// `tactics=0` to `2`, see [`Tactics`],
     /// `without=item` (no shop sells it).
     fn tweaked(mut self) -> Player {
         for tweak in std::env::var("BENCH_TWEAK")
@@ -171,6 +198,14 @@ impl Player {
                 "call" => self.call = Some(n() > 0),
                 "games" => self.games = usize::from(n()),
                 "timing" => self.timing = n().into(),
+                "sneak" => self.sneak = n().into(),
+                "tactics" => {
+                    self.tactics = match n() {
+                        0 => Tactics::Plain,
+                        1 => Tactics::Together,
+                        _ => Tactics::Clever,
+                    }
+                }
                 "gear" => {
                     self.gear = match value {
                         "power" => Gear::Power,
@@ -267,41 +302,83 @@ struct Run {
     called: u32,
 }
 
-/// What party member `m` does: heal whoever's low (a spell, else
-/// something to eat), raise the fallen, drink when out of MP; call the
-/// strongest monster there's a spare card of, in a fight to `spend` them
-/// on; else the strongest strike they can pay for at the weakest foe, no
-/// spell at a mirror. A monster called does the same, but for the bag.
-fn decide(game: &Game, battle: &Battle, m: usize, player: Player, spend: bool) -> Choice {
+/// What party member `m` does: finish the last foe if a strike will; heal
+/// whoever's low (a spell, else something to eat), raise the fallen, drink
+/// when out of MP; what's clever, if they are; call the strongest monster
+/// there's a spare card of, in a fight to `spend` them on; else what does
+/// the most harm for the time it takes, no spell at a mirror. A monster
+/// called does the same, but for the bag. `robbed`: the foes they've tried
+/// to steal from, a bit each.
+fn decide(
+    game: &Game,
+    battle: &Battle,
+    m: usize,
+    player: Player,
+    spend: bool,
+    robbed: &mut u8,
+) -> Choice {
     let (party, inventory) = (&game.party, &game.inventory);
     let me = &party[m];
     let foes: Vec<(usize, u16, u16, bool)> = battle.foes().collect();
-    let Some(&(weakest, ..)) = foes.iter().min_by_key(|f| f.1) else {
+    let Some(&(weakest, least, ..)) = foes.iter().min_by_key(|f| f.1) else {
         return Choice::Defend;
     };
     let skills: Vec<usize> = (battle::skill_list(party, m).into_iter())
         .filter(|&listed| battle::affordable(party, m, listed))
         .map(|(s, ..)| s)
         .collect();
+    let known = |wanted: fn(Kind) -> bool| skills.iter().copied().find(|&s| wanted(SKILLS[s].kind));
+    let bag = me.called.is_none();
     let has = |effect: fn(&Effect) -> bool| {
-        let bag = me.called.is_none();
         (0..ITEM_COUNT).find(|&i| bag && inventory[i] > 0 && effect(&ITEMS[i].effect))
     };
     let share = |a: u16, b: u16| u32::from(a) * 100 / u32::from(b.max(1));
+    let expert = player.weaknesses;
+    // A plain strike's damage, `power` in a hundred of it; an expert knows
+    // how much gets through.
+    let plain = u32::from(me.get(Stat::Attack));
+    let struck = |attack: u32, power: u16, e: usize| {
+        let stopped = if expert {
+            u32::from(battle.foe(e).defense) / 2
+        } else {
+            0
+        };
+        (attack * u32::from(power) / 100)
+            .saturating_sub(stopped)
+            .max(1)
+    };
+    if foes.len() == 1 && struck(plain, 80, weakest) >= u32::from(least) {
+        return Choice::Attack(weakest);
+    }
+    // Several hurt: what heals all of them.
+    let hurt = |below: u32| {
+        (0..party.len())
+            .filter(move |&i| party[i].hp > 0 && share(party[i].hp, party[i].most_hp()) < below)
+    };
+    if player.tactics >= Tactics::Together
+        && hurt(HEAL_ALL_BELOW).count() > 1
+        && let Some(&s) = skills.iter().find(|&&s| crate::skills::heals_all(s))
+    {
+        return Choice::Skill(s, Fighter::Party(m));
+    }
     // Someone low.
-    let low = (0..party.len())
-        .filter(|&i| party[i].hp > 0 && share(party[i].hp, party[i].most_hp()) < HEAL_BELOW)
-        .min_by_key(|&i| share(party[i].hp, party[i].most_hp()));
+    let low = hurt(HEAL_BELOW).min_by_key(|&i| share(party[i].hp, party[i].most_hp()));
     if let Some(i) = low {
-        if let Some(&s) = skills
-            .iter()
-            .find(|&&s| matches!(SKILLS[s].kind, Kind::Heal(_)))
-        {
+        if let Some(s) = known(|kind| matches!(kind, Kind::Heal(_))) {
             return Choice::Skill(s, Fighter::Party(i));
         }
-        if let Some(item) =
-            has(|e| matches!(e, Effect::Heal(_) | Effect::HealFull | Effect::HealAll(_)))
-        {
+        // What fits best what they lack.
+        let lacks = party[i].most_hp() - party[i].hp;
+        let heals = |item: usize| match ITEMS[item].effect {
+            Effect::Heal(n) | Effect::HealAll(n) => Some(n),
+            Effect::HealFull => Some(party[i].most_hp()),
+            _ => None,
+        };
+        let food = (0..ITEM_COUNT)
+            .filter(|&item| bag && inventory[item] > 0)
+            .filter_map(|item| Some((heals(item)?.abs_diff(lacks), item)))
+            .min();
+        if let Some((_, item)) = food {
             return Choice::Item(item, Fighter::Party(i));
         }
     }
@@ -320,7 +397,7 @@ fn decide(game: &Game, battle: &Battle, m: usize, player: Player, spend: bool) -
             _ => None,
         }
     });
-    if let Some((e, hit, element)) = held.filter(|_| player.weaknesses) {
+    if let Some((e, hit, element)) = held.filter(|_| expert) {
         let breaks = |s: &&usize| matches!(SKILLS[**s].kind, Kind::Spell(spell, _) if Some(spell) == element);
         if let Some(&s) = skills.iter().find(breaks) {
             return Choice::Skill(s, Fighter::Enemy(e));
@@ -331,12 +408,15 @@ fn decide(game: &Game, battle: &Battle, m: usize, player: Player, spend: bool) -
             return Choice::Defend;
         }
     }
-    // Out of MP.
-    if me.most_mp() > 0
-        && share(me.mp, me.most_mp()) < DRINK_BELOW
-        && let Some(item) = has(|e| matches!(e, Effect::Mp(_)))
-    {
-        return Choice::Item(item, Fighter::Party(m));
+    // Out of MP: something to drink, or some of theirs.
+    let clever = player.tactics >= Tactics::Clever;
+    if me.most_mp() > 0 && share(me.mp, me.most_mp()) < DRINK_BELOW {
+        if let Some(item) = has(|e| matches!(e, Effect::Mp(_))) {
+            return Choice::Item(item, Fighter::Party(m));
+        }
+        if let Some(sap) = known(|kind| matches!(kind, Kind::Sap(_))).filter(|_| clever) {
+            return Choice::Skill(sap, Fighter::Enemy(weakest));
+        }
     }
     // Scan, as long as it gets them nearer to mastering it.
     let scan = (0..me.slots()).find_map(|n| {
@@ -347,11 +427,41 @@ fn decide(game: &Game, battle: &Battle, m: usize, player: Player, spend: bool) -
     if let Some(scan) = scan {
         return Choice::Skill(scan, Fighter::Enemy(weakest));
     }
+    // In a long fight: Haste for whoever hits hardest, a Mirror for the
+    // weakest of them against one who casts spells; and whatever a foe has.
+    let all: u32 = foes.iter().map(|f| u32::from(f.1)).sum();
+    let strength: u32 = party.iter().map(|s| u32::from(s.get(Stat::Attack))).sum();
+    if clever && all > strength * LONG_FIGHT {
+        let standing = || (0..party.len()).filter(|&i| party[i].hp > 0);
+        let slow = standing()
+            .filter(|&i| battle.boost(Fighter::Party(i)).is_none())
+            .max_by_key(|&i| party[i].get(Stat::Attack));
+        if let (Some(haste), Some(i)) = (known(|kind| matches!(kind, Kind::Boost(_))), slow) {
+            return Choice::Skill(haste, Fighter::Party(i));
+        }
+        let casts = |e: usize| {
+            let mut skills = battle.foe(e).skills.iter();
+            skills.any(|&s| matches!(SKILLS[usize::from(s)].kind, Kind::Spell(..)))
+        };
+        let behind = standing().any(|i| battle.mirror(i) > 0);
+        let frail = standing().min_by_key(|&i| party[i].hp);
+        if let (Some(mirror), Some(i)) = (known(|kind| matches!(kind, Kind::Mirror(_))), frail)
+            && !behind
+            && foes.iter().any(|f| casts(f.0))
+        {
+            return Choice::Skill(mirror, Fighter::Party(i));
+        }
+        let rich = (foes.iter())
+            .map(|f| f.0)
+            .find(|&e| *robbed & 1 << e == 0 && !battle.steal_list(e).is_empty());
+        if let (Some(steal), Some(e)) = (known(|kind| kind == Kind::Steal), rich) {
+            *robbed |= 1 << e;
+            return Choice::Skill(steal, Fighter::Enemy(e));
+        }
+    }
     // Someone to call.
-    let call = skills
-        .iter()
-        .find(|&&s| SKILLS[s].kind == Kind::Call && spend && battle.allows(s));
-    if let Some(&call) = call {
+    let call = known(|kind| kind == Kind::Call).filter(|&s| spend && battle.allows(s));
+    if let Some(call) = call {
         let most = (0..CARD_COUNT)
             .filter(|&c| game.cards.count(c) > 1)
             .filter_map(|c| Some((c, Stats::called(me, game.cards.best(c)?)?)))
@@ -360,44 +470,92 @@ fn decide(game: &Game, battle: &Battle, m: usize, player: Player, spend: bool) -
             return Choice::Call(call, card);
         }
     }
-    // The strongest strike: a spell's damage (an expert's, its element
-    // counting at the foe), a technique's share of a plain one; at the
-    // weakest foe, or for an expert whichever it hurts most.
-    let plain = u32::from(me.get(Stat::Attack));
-    let expert = player.weaknesses;
-    let strike = |s: usize, &(e, _, _, mirrored): &(usize, u16, u16, bool)| match SKILLS[s].kind {
-        Kind::Spell(_, _) if mirrored => 0,
-        Kind::Spell(element, power) if expert => {
-            match battle::elemental(battle.foe(e), element, power) {
-                (_, true) => 0,
-                (damage, false) => u32::from(damage),
+    // What does the most harm for its time: a spell's damage (an expert's,
+    // its element counting at the foe), a technique's share of a plain
+    // strike, on each foe it reaches; at the weakest foe, or for an expert
+    // whichever it hurts most, a boss last.
+    let magic =
+        |element, power: u16, e: usize| match battle::elemental(battle.foe(e), element, power) {
+            (_, true) if expert => 0,
+            (damage, _) if expert => u32::from(damage),
+            _ => u32::from(power),
+        };
+    let mirrored = |e: usize| foes.iter().any(|f| f.0 == e && f.3);
+    let harm = |s: usize, e: usize| -> u32 {
+        match SKILLS[s].kind {
+            Kind::Spell(..) if mirrored(e) => 0,
+            Kind::Spell(element, power) => magic(element, power, e),
+            Kind::Tech(power, _) => struck(plain, power, e),
+            Kind::Charge { hit, .. } => struck(plain, hit, e),
+            Kind::Star { of, power, .. } if player.tactics >= Tactics::Together => {
+                match SKILLS[of].kind {
+                    Kind::Spell(element, plain) if !mirrored(e) => magic(
+                        element,
+                        (u32::from(plain) * u32::from(power) / 100) as u16,
+                        e,
+                    ),
+                    _ => 0,
+                }
             }
+            Kind::Double { hit, spell, .. } if player.tactics >= Tactics::Together => {
+                let doer = crate::skills::pair(party, m, s, None).map(|(doer, _)| doer);
+                match (SKILLS[spell].kind, doer) {
+                    (Kind::Spell(element, _), Some(doer)) => {
+                        let attack = u32::from(party[doer].get(Stat::Attack));
+                        magic(element, struck(attack, hit, e) as u16, e)
+                    }
+                    _ => 0,
+                }
+            }
+            _ => 0,
         }
-        Kind::Spell(_, power) => u32::from(power),
-        Kind::Tech(power, _) => plain * u32::from(power) / 100,
-        // By how long it takes, its wait and the turn it lands.
-        Kind::Charge { hit, .. } => {
-            let turns = u32::from(SKILLS[s].rank) + 3;
-            plain * u32::from(hit) * 3 / 100 / turns
+    };
+    // How long until their next turn, in thirds of a plain strike's; a
+    // charge's turn it lands on besides, a double's for both.
+    let takes = |s: usize| {
+        let rank = u32::from(me.rank(s)).max(1);
+        match SKILLS[s].kind {
+            Kind::Charge { .. } => rank + 3,
+            Kind::Double { .. } => rank * 2,
+            _ => rank,
         }
-        _ => 0,
     };
-    let at: Vec<&(usize, u16, u16, bool)> = match expert {
-        true => foes.iter().collect(),
-        false => foes.iter().filter(|f| f.0 == weakest).collect(),
+    let total = |s: usize, at: usize| -> u32 {
+        let reached = battle.would_reach(party, m, s, at);
+        (foes.iter())
+            .filter(|f| reached & 1 << f.0 != 0)
+            .map(|f| harm(s, f.0))
+            .sum()
     };
-    let best = (skills.iter().copied())
-        .flat_map(|s| at.iter().map(move |&f| (s, f)))
-        .max_by_key(|&(s, f)| (strike(s, f), std::cmp::Reverse(f.1)));
-    match best {
-        Some((s, f)) if strike(s, f) > plain => Choice::Skill(s, Fighter::Enemy(f.0)),
-        _ => Choice::Attack(weakest),
+    let mut best = (0, Choice::Attack(weakest));
+    let guarded = foes.iter().any(|f| !battle.foe(f.0).boss);
+    let mut at: Vec<(u16, usize)> = (foes.iter())
+        .filter(|f| match expert {
+            true => !(guarded && battle.foe(f.0).boss),
+            false => f.0 == weakest,
+        })
+        .map(|f| (f.1, f.0))
+        .collect();
+    // The same harm: on the weaker foe, and for nothing.
+    at.sort_unstable();
+    for (_, e) in at {
+        let mut consider = |harm: u32, rank: u32, choice: Choice| {
+            let value = harm * 300 / rank;
+            if value > best.0 {
+                best = (value, choice);
+            }
+        };
+        consider(struck(plain, 100, e), 3, Choice::Attack(e));
+        for &s in &skills {
+            consider(total(s, e), takes(s), Choice::Skill(s, Fighter::Enemy(e)));
+        }
     }
+    best.1
 }
 
 /// A fight of `kit` against `monsters` together, which it comes out of
 /// changed: AP learnt, drops taken, items used; and cards, if it's one to
-/// `spend` them on.
+/// `spend` them on. Any other but a boss's may begin sneaked up on.
 fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool) -> Run {
     let arena = crate::battle_tests::arena_of(monsters);
     let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
@@ -407,6 +565,12 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         a: true,
         ..Buttons::default()
     };
+    let boss = spend || monsters.iter().any(|&m| MONSTERS[usize::from(m)].boss);
+    let luck = seed.wrapping_mul(0x85eb_ca6b) >> 16;
+    if !boss && luck % 100 < player.sneak {
+        game.strike_first(0, monsters[0], battle::Strike::Attack);
+    }
+    let mut robbed = 0;
     let (mut turns, mut ticks, mut foe, mut called) = (0, 0, 100, 0);
     let most = u32::from(MONSTERS[usize::from(monsters[0])].hp).max(1);
     game.update(Buttons::default());
@@ -418,7 +582,7 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         // A choice when it's theirs; otherwise A now and then, to read on.
         let pressed = match battle.choosing() {
             Some(m) => {
-                let choice = decide(&game, battle, m, player, spend);
+                let choice = decide(&game, battle, m, player, spend, &mut robbed);
                 if std::env::var("BENCH_TRACE").is_ok() {
                     let foes: Vec<(usize, u16, u16, bool)> = battle.foes().collect();
                     let hp: Vec<u16> = game.party.iter().map(|s| s.hp).collect();
@@ -1066,6 +1230,11 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
                     saved = (at, kit.clone());
                 }
                 let seed = mix(at).wrapping_add(beaten * 7919);
+                // The most attack for a boss, if that's how they play.
+                let boss = foes.iter().any(|&m| MONSTERS[usize::from(m)].boss);
+                if boss && player.gear == Gear::SlotsThenPower {
+                    outfit(&mut kit, false);
+                }
                 if fight(foes, &mut kit, seed, player, false).won != Some(true) {
                     (beaten, lost[at]) = (beaten + 1, lost[at] + 1);
                     if lost[at] == TRIES {
@@ -1088,7 +1257,6 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
         true => sleep(&mut kit.party),
         false => home(&mut kit, way, way.round, player, mix(at) | 1),
     }
-    // For the boss, the most attack, if that's how they play.
     if player.gear == Gear::SlotsThenPower {
         outfit(&mut kit, false);
     }
@@ -1441,4 +1609,51 @@ fn a_journey_goes_step_by_step() {
     assert_eq!((hard.beaten, hard.fight.won), (TRIES, Some(false)));
     assert_eq!(hard.stuck, Some(strongest.unwrap() as u16));
     assert!(hard.kit.gold < 127, "found what it was kept from");
+}
+
+/// What bots do in a fight: a foe that's all but beaten is finished rather
+/// than someone fed; what's eaten fits what they lack; a strike goes to
+/// those beside a boss before it.
+#[test]
+fn bots_fight_sensibly() {
+    let expert = Player::ALL[2];
+    let choice = |monsters: &[u16], ready: &dyn Fn(&mut Game)| {
+        let arena = crate::battle_tests::arena_of(monsters);
+        let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
+        let _ = game.party.push(Stats::new(0));
+        game.party.truncate(1);
+        game.update(Buttons::default());
+        while !game.battle.as_ref().unwrap().commanding() {
+            game.update(Buttons::default());
+        }
+        ready(&mut game);
+        let battle = game.battle.as_ref().unwrap();
+        decide(&game, battle, 0, expert, false, &mut 0)
+    };
+    let boss = (0..MONSTERS.len()).find(|&m| MONSTERS[m].boss && MONSTERS[m].weak_point.is_none());
+    let other = (0..MONSTERS.len()).find(|&m| !MONSTERS[m].boss && MONSTERS[m].hp > 60);
+    let (boss, other) = (boss.unwrap() as u16, other.unwrap() as u16);
+    assert_eq!(choice(&[boss, other], &|_| {}), Choice::Attack(1));
+    // By how much they heal, the least first.
+    let mut food: Vec<(u16, usize)> = (0..ITEM_COUNT)
+        .filter_map(|i| match ITEMS[i].effect {
+            Effect::Heal(n) => Some((n, i)),
+            _ => None,
+        })
+        .collect();
+    food.sort_unstable();
+    let (little, much) = (food[0], food[food.len() - 1]);
+    let hurt = |game: &mut Game| {
+        game.inventory[little.1] = 1;
+        game.inventory[much.1] = 1;
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp) = (much.0 * 2, much.0 / 2);
+    };
+    let eats = Choice::Item(much.1, Fighter::Party(0));
+    assert_eq!(choice(&[boss], &hurt), eats);
+    let nearly = |game: &mut Game| {
+        hurt(game);
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 1);
+    };
+    assert_eq!(choice(&[boss], &nearly), Choice::Attack(0));
 }
