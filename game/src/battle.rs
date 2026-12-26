@@ -33,11 +33,12 @@ use crate::{
     actor::{Dir, Sprite},
     anim::{Beat, Fx, Part, Play},
     assets::{
-        ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_CALL, ANIM_CHARGE, ANIM_HEAL, ANIM_REFLECT,
-        ANIM_REVIVE, ANIM_SLASH, ANIM_STARE, ANIM_STEAL, ANIM_VANISH, CARD_COUNT, CARDS,
-        CHARACTERS, CONSUMABLES, DIZZY, EMOTE_BURN, EMOTE_HEART, EMOTE_POISON, EMOTE_SHOCK,
-        EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE,
-        SCROLL_ANIMS, SFX_ALL, SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
+        ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_BOUNCE, ANIM_CALL, ANIM_CHARGE, ANIM_HEAL,
+        ANIM_REFLECT, ANIM_REVIVE, ANIM_RISE, ANIM_SLASH, ANIM_STARE, ANIM_STEAL, ANIM_VANISH,
+        CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, DIZZY, EMOTE_BURN, EMOTE_HEART, EMOTE_POISON,
+        EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS,
+        PAN_FLUTE, SCROLL_ANIMS, SFX_ALL, SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx,
+        Sheet,
     },
     cards, case,
     dialogue::lines,
@@ -48,7 +49,7 @@ use crate::{
     },
     menu::{Action, Menu},
     npc::{Aim as Aimed, Npc, Num, Op},
-    skills::{self, Kind, MAX_SLOTS, Price, Progress, Reach, Spread, heals, heals_all},
+    skills::{self, Duet, Kind, MAX_SLOTS, Price, Progress, Reach, Spread, at_all, heals},
     sweep::{self, Course},
     ui::{self, CHAR, GREY, WHITE},
     weather::Wash,
@@ -243,6 +244,10 @@ const BUBBLE_TICKS: u16 = 60;
 const RING_BLINK: u16 = 10;
 /// The ring around one of the party behind a Mirror.
 const MIRROR_RING: Rgb565 = Rgb565::new(31, 63, 31);
+/// The ring around the party while a Second Wind blows.
+const WIND_RING: Rgb565 = Rgb565::new(18, 54, 12);
+/// How often a spell off a Mirror bounces on, at most.
+const BOUNCES: u8 = 4;
 /// The ring around someone holding a blow back.
 const HELD_RING: Rgb565 = Rgb565::new(31, 44, 2);
 /// The ring around someone a monster stares at.
@@ -526,9 +531,21 @@ struct Played {
     /// A double: who does it with them, and the element they give it.
     partner: Option<Fighter>,
     element: Option<Spell>,
-    /// How much later it makes the next turn of those it hits, see
-    /// [`skills::SkillDef::later`].
-    later: u8,
+    /// What it does besides to those it hits.
+    also: Also,
+}
+
+/// What an act does besides, to whoever it hits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Also {
+    Nothing,
+    /// Their next turn comes so much later, see [`skills::SkillDef::later`].
+    Trip(u8),
+    /// They're shocked, but a boss: Steam.
+    Shock,
+    /// On time, it bounces to the next of them, so many times more: Mirror
+    /// Bolt.
+    Bounce(u8),
 }
 
 /// What lands as an animation plays, see [`Battle::strikes`].
@@ -629,13 +646,21 @@ impl Phase {
         self
     }
 
-    /// Technique `skill`, just staged: with what it does to the next turn
-    /// of those it hits.
-    fn tripping(mut self, skill: usize) -> Phase {
+    /// What was just staged does `also` besides.
+    fn also(mut self, also: Also) -> Phase {
         if let Phase::Act(played, _) = &mut self {
-            played.later = SKILLS[skill].later;
+            played.also = also;
         }
         self
+    }
+
+    /// Technique `skill` just staged, with what it does to the next turn of
+    /// those it hits.
+    fn tripping(self, skill: usize) -> Phase {
+        match SKILLS[skill].later {
+            0 => self,
+            later => self.also(Also::Trip(later)),
+        }
     }
 }
 
@@ -905,6 +930,9 @@ pub struct Battle {
     /// Those tripped, a bit each, till the turn that puts off, see
     /// [`Battle::trip`].
     tripped: u8,
+    /// The HP the next of the party to fall gets back up with, once: Second
+    /// Wind.
+    wind: Option<u16>,
     /// A dish's boost on each, or a spell's, and for how many more of their
     /// turns. Monsters only have Haste.
     boosts: [Option<(Boost, u8)>; FIGHTERS],
@@ -1015,6 +1043,7 @@ impl Battle {
             held: [None; FIGHTERS],
             guarding: 0,
             tripped: 0,
+            wind: None,
             boosts: [None; FIGHTERS],
             sung: 0,
             with: None,
@@ -1228,11 +1257,13 @@ impl Battle {
     }
 
     /// Whether `skill` can be used here, the MP aside: Card only with the
-    /// Cards, to keep a card in; and Call, one monster at a time.
+    /// Cards, to keep a card in; Call, one monster at a time; and Second
+    /// Wind till it's used up.
     pub(crate) fn allows(&self, skill: usize) -> bool {
         match SKILLS[skill].kind {
             Kind::Card | Kind::Redeem { .. } => self.cards,
             Kind::Call => self.cards && self.away.is_none(),
+            Kind::Double { .. } => self.wind.is_none() || skills::duet(skill) != Some(Duet::Wind),
             _ => true,
         }
     }

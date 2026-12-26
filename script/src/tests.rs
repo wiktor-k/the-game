@@ -1679,6 +1679,23 @@ fn skills_scrolls_slots_and_affinity() {
     assert!(with_heal(r#"(double ch "CH" (of c h) (heal 130) "")"#).is_ok());
     assert!(with_heal(r#"(double ch "CH" (of c h) (hit 130) "")"#).is_err());
     assert!(with_heal(r#"(double cf "CF" (of c f) (heal 130) "")"#).is_err());
+    // And what else goes together, one way round, each (hit n) or (heal n).
+    let more = r#"(spell i "I" (ice 1) (mp 1) (learn 1) "")
+                  (spell m "M" (mirror 3) (mp 1) (learn 1) "")
+                  (spell g "G" (boost guard) (mp 1) (learn 1) "")
+                  (spell s "S" (boost haste) (mp 1) (learn 1) "")
+                  (charge b "B" (hit 1) (broken 1) (mp 1) (learn 1) "")"#;
+    let of = |both: &str, how: &str| {
+        let double = format!(r#"(double x "X" (of {both}) ({how} 90) "")"#);
+        skills(&format!("{src} {heal} {more} {double}")).is_ok()
+    };
+    for both in ["f i", "b s", "m f"] {
+        assert!(of(both, "hit") && !of(both, "heal"), "{both}");
+    }
+    assert!(of("h m", "heal") && !of("h m", "hit"));
+    for both in ["f f", "b g", "f m", "m h", "q h"] {
+        assert!(!of(both, "hit") && !of(both, "heal"), "{both}");
+    }
     // A technique may put a turn off, nothing else does.
     let trips = |what: &str| skills(&format!(r#"({what} (later 50) (mp 1) (learn 1) "")"#));
     assert_eq!(trips(r#"tech t "T" (hit 80)"#).unwrap()[0].later, 50);

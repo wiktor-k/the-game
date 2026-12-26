@@ -9,7 +9,7 @@ mod tests;
 
 pub use draw::*;
 
-pub use defs::{Kind, Master, Reach, Spread};
+pub use defs::{Duet, Kind, Master, Reach, Spread};
 
 use core::fmt::Write as _;
 
@@ -798,32 +798,48 @@ pub fn scroll_of(skill: usize) -> usize {
         .unwrap_or(0)
 }
 
-/// Whether `skill` is cast at one of the party: healing, or a Mirror.
+/// Whether `skill` is cast at the party: healing, or a Mirror.
 pub fn on_party(skill: usize) -> bool {
     heals(skill)
-        || mends(skill)
+        || at_all(skill)
         || matches!(
             SKILLS[skill].kind,
             Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_)
         )
 }
 
-/// Whether `skill` is a double technique healing the party, in battle.
-pub fn mends(skill: usize) -> bool {
-    matches!(SKILLS[skill].kind, Kind::Double { spell, .. } if matches!(SKILLS[spell].kind, Kind::Heal(_)))
-}
-
-/// What healing double `skill` heals each of the party by, done with
-/// party member `m`: its `(heal n)` in a hundred of what its healing
-/// heals as the one giving it casts it.
-pub fn mend_hp(party: &[Stats], m: usize, skill: usize, with: Option<usize>) -> Option<u16> {
-    let (Kind::Double { hit, spell, .. }, Some((_, giver))) =
-        (SKILLS[skill].kind, pair(party, m, skill, with))
-    else {
+/// What `skill` does, if it's a double technique.
+pub fn duet(skill: usize) -> Option<Duet> {
+    let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
         return None;
     };
-    let plain = u32::from(party[giver].power(spell, None));
-    Some((plain * u32::from(hit) / 100).max(1) as u16)
+    Duet::of(SKILLS[tech].kind, SKILLS[spell].kind)
+}
+
+/// Whether `skill` is a double technique healing the party, in battle.
+pub fn mends(skill: usize) -> bool {
+    duet(skill) == Some(Duet::Heal)
+}
+
+/// How much double `skill` does, done with party member `m`: the damage of
+/// its spells, or the HP of its healing, as those giving them cast them; or
+/// so many in a hundred of a plain attack, or of the doer's.
+pub fn duet_power(party: &[Stats], m: usize, skill: usize, with: Option<usize>) -> Option<u16> {
+    let Kind::Double { hit, tech, spell } = SKILLS[skill].kind else {
+        return None;
+    };
+    let (doer, giver) = pair(party, m, skill, with)?;
+    let (one, other) = (
+        party[doer].power(tech, None),
+        party[giver].power(spell, None),
+    );
+    let of = match duet(skill)? {
+        Duet::Element(..) | Duet::Hurry => return Some(hit),
+        Duet::Heal | Duet::Bounce(_) => other,
+        Duet::Wind => one,
+        Duet::Steam => one + other,
+    };
+    Some((u32::from(of) * u32::from(hit) / 100).max(1) as u16)
 }
 
 /// Whether `skill` heals: one of the party, or mastered, everyone.
@@ -846,6 +862,11 @@ pub fn heals_all(skill: usize) -> bool {
                     ..
                 }
             )
+}
+
+/// Whether `skill` is at the whole party.
+pub fn at_all(skill: usize) -> bool {
+    heals_all(skill) || duet(skill).is_some_and(Duet::helps)
 }
 
 /// Who does double technique `skill` with party member `m`: the one doing

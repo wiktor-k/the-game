@@ -51,6 +51,11 @@ impl Timing {
         }
     }
 
+    /// Whether the try just gone was on time.
+    pub(super) fn on_time(&self) -> bool {
+        self.press == Press::OnTime
+    }
+
     /// Whether what lands now is what being on time adds.
     pub(super) fn adding(&self) -> bool {
         self.adding
@@ -72,7 +77,8 @@ impl Battle {
         let hurts = match played.impact {
             Impact::Strike { .. } | Impact::Tech { .. } => true,
             Impact::Spell { sap, .. } => !sap,
-            Impact::Blast { spell, .. } => spell.is_some(),
+            // No bomb: a mastered spell, or a double.
+            Impact::Blast { spell, .. } => spell.is_some() || played.partner.is_some(),
             _ => false,
         };
         match (played.who, played.target) {
@@ -121,7 +127,7 @@ impl Battle {
     /// Whether `who`, one of the party, parries what lands of `played` in
     /// the try it's in.
     pub(super) fn parries(&self, who: Fighter, played: &Played) -> bool {
-        self.timing.press == Press::OnTime && self.may_parry(who, played)
+        self.timing.on_time() && self.may_parry(who, played)
     }
 
     /// Whether `who` flinches from what landed of `played` at tick `at`, not
@@ -157,7 +163,7 @@ impl Battle {
             return None;
         }
         let on_time = match (played.who, played.impact) {
-            (Fighter::Party(_), _) => self.timing.press == Press::OnTime,
+            (Fighter::Party(_), _) => self.timing.on_time(),
             (Fighter::Enemy(e), Impact::Strike { .. }) => {
                 let often = u32::from(self.enemies[e].def.timed);
                 let lucky =

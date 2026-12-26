@@ -487,7 +487,7 @@ mod tests {
     use super::*;
     use crate::{
         assets::{ANIM_SLASH, ITEMS, MONSTERS, SKILLS},
-        skills::mends,
+        skills::duet,
     };
     use defs::Kind;
 
@@ -541,7 +541,7 @@ mod tests {
         let hurts = |&s: &usize| match SKILLS[s].kind {
             Kind::Spell(..) | Kind::Tech(..) => true,
             Kind::Star { of, .. } => matches!(SKILLS[of].kind, Kind::Spell(..)),
-            Kind::Double { .. } => !mends(s),
+            Kind::Double { .. } => duet(s).is_some_and(|duet| !duet.helps()),
             _ => false,
         };
         let foes = MONSTERS.iter().flat_map(|m| [m.anim, m.drain_anim]);

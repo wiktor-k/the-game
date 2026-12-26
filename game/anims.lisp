@@ -133,7 +133,11 @@
 (anim heal (pose cheer) (sound heal) (effect spark) (wait 1) (hit) (wait))
 (anim mirror (pose cheer) (sound ice) (effect shield) (wait))
 (anim boost (pose cheer) (sound heal) (effect spark) (wait))
+(anim rise (wait 8) (sound revive) (effect ring) (wait 16) (hit) (effect spark) (wait))
 (anim revive (sound revive) (effect ring) (wait 24))
+
+; One bouncing on to the next, and the next.
+(anim bounce (sound thunder) (effect thunder 3) (wait 18) (hit) (wait 8))
 
 ; A spell turned back; monsters going, and coming.
 (anim reflect (sound ice) (effect shield) (wait))
@@ -162,6 +166,16 @@
   (throw boulder rock) (shake 8))
 (anim first-snow (pose cheer partner) (sound ice) (effect ice 2 self) (wait) (pose stand partner)
   (step-back) (wait 8) (spin snow ice glint) (back))
+; Both at once, then a cloud of it.
+(anim steam (pose cheer) (pose cheer partner) (sound fire) (effect fire 3) (wait 14) (sound ice) (effect ice 3) (wait 18)
+  (sound boom) (effect smoke 5) (shake 6) (hit) (wait))
+; Hurried by the partner, there and through before the glint's gone.
+(anim one-breath (pose raise) (pose cheer partner) (sound heal) (effect spark 3 self) (wait 26) (pose attack) (flash)
+  (run-to 16) (effect cuts 3) (shake 8) (hit) (wait 16) (back 10))
+(anim second-wind (pose cheer) (pose cheer partner) (sound ice) (effect shield) (wait 18) (sound heal) (effect spark) (wait))
+; Off the mirror, then on from whoever it hits: a beat to press A to.
+(anim mirror-bolt (pose cheer) (pose cheer partner) (sound ice) (effect shield 3 self) (wait 16) (sound thunder)
+  (effect thunder 3) (wait 14) (hit) (wait 8))
 (anim leaf-wheel (sound slash) (round shuriken petal) (sound heal) (effect spark) (wait 1) (hit) (wait))
 
 ; Monsters' own, as claw. A slime's whole body; a bat's from above and

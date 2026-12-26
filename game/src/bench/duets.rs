@@ -9,12 +9,14 @@ const TIMES: u32 = 11;
 /// What `m` of `party` doing `skill`, or without one their Attack, does to
 /// `foes` of `monster`: the harm, the middle one of [`TIMES`] (a rare blow
 /// that fells outright would count for thousands), and how long until their
-/// next turns, in thirds of a plain strike's, for all it takes.
+/// next turns, in thirds of a plain strike's, for all it takes; blows on
+/// time `timing` times in a hundred.
 fn harm(
     party: &Party,
     m: usize,
     skill: Option<usize>,
     (monster, foes): (u16, usize),
+    timing: u32,
 ) -> (f64, u32) {
     let monsters = vec![monster; foes];
     let arena: &'static _ = crate::battle_tests::arena_of(&monsters);
@@ -45,8 +47,14 @@ fn harm(
             }
             None => battle.try_attack(&game.party, m, 0),
         }
+        // Timed as the player would.
+        let mut taps = Taps::new(seed, timing);
         while game.battle.as_ref().unwrap().playing().is_some() {
-            game.update(Buttons::default());
+            let pressed = taps
+                .press(game.battle.as_ref().unwrap())
+                .unwrap_or_default();
+            game.update(pressed);
+            taps.done(&game);
         }
         let battle = game.battle.as_ref().unwrap();
         let harm = (0..foes).map(|e| 9999 - u32::from(battle.enemy_hp(e)));
@@ -92,7 +100,7 @@ fn doubles() {
                 let Kind::Double { tech, spell, .. } = def.kind else {
                     continue;
                 };
-                if crate::skills::mends(double) {
+                if crate::skills::duet(double).is_none_or(Duet::helps) {
                     continue;
                 }
                 let mut row = format!("{:<12}", def.name);
@@ -115,13 +123,13 @@ fn doubles() {
                         }
                         let at = (foe, foes);
                         let rate = |m: usize, s: Option<usize>| {
-                            let (harm, thirds) = harm(&party, m, s, at);
+                            let (harm, thirds) = harm(&party, m, s, at, player.timing);
                             harm / f64::from(thirds)
                         };
-                        let (done, thirds) = harm(&party, doer, Some(double), at);
+                        let (done, thirds) = harm(&party, doer, Some(double), at, player.timing);
                         both += done;
-                        let (a, first) = harm(&party, doer, Some(tech), at);
-                        let (b, second) = harm(&party, giver, Some(spell), at);
+                        let (a, first) = harm(&party, doer, Some(tech), at, player.timing);
+                        let (b, second) = harm(&party, giver, Some(spell), at, player.timing);
                         apart += done / f64::from(thirds) / ((a + b) / f64::from(first + second));
                         let alone = |m: usize| {
                             let single = |s: &usize| {

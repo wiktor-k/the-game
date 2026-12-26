@@ -53,16 +53,24 @@
 ;   element or what it helps with, or how it reaches; a double's, its
 ;   technique's.
 ;
-; (double id "Name" (of tech spell) (hit n) "About.")
-; - a double technique, as in Chrono Trigger: one does the technique, a
-;   line or a zone one, and another gives it the spell's element; both
-;   listed before. n in a hundred of a plain attack's damage to each foe
-;   reached, the element counting as for the spell, its status too. With
-;   a healing spell and (heal n) in place of (hit n), it's for the party:
-;   everyone standing healed n in a hundred of what the spell heals as the
-;   partner casts it. Never learnt: in the Skill list of either while one
-;   knows the technique and the other the spell. Each pays the MP of
-;   theirs, and both wait (rank too) as if each had done it.
+; (double id "Name" (of one other) (hit n) "About.")
+; - a double technique, as in Chrono Trigger: two do it together, each their
+;   half, both listed before. Never learnt: in the Skill list of either while
+;   each knows theirs. Each pays the MP of theirs, and both wait (rank too)
+;   as if each had done it. What it does goes by what it's of:
+;   - a technique at a line or a zone, and a spell: n in a hundred of a plain
+;     attack's damage to each foe reached, the spell's element counting, its
+;     status too;
+;   - such a technique and a healing spell, (heal n) in place of (hit n):
+;     everyone standing healed n in a hundred of what the spell heals;
+;   - two spells: n in a hundred of both to one foe, with no element for it to
+;     resist; and it's shocked, unless it's a boss;
+;   - a charge and Haste: the blow lands at once, n in a hundred of their
+;     attack, nothing to break it;
+;   - a healing spell and a Mirror, (heal n): the next of the party to fall
+;     gets back up, once, with n in a hundred of what the spell heals;
+;   - a Mirror and a spell: n in a hundred of the spell to one foe, then to
+;     the next, and round again, for as long as A is on time, five at most.
 ;
 ; (charge id "Name" (hit n) (broken what …) (mp n) "About.")
 ; - a blow held back: chosen, whoever does it is ringed in yellow, and it
@@ -204,6 +212,16 @@
 (charge still-blade "Still Blade" (hit 500) (broken 1) (mp 8) (learn 240)
   (master 4000 (rank 2)) (anim still-blade)
   "Sheathed and still, then one cut. A scratch breaks it.")
+
+; Two spells, a blow hurried, and what a Mirror's good for.
+(double steam "Steam" (of fire ice) (hit 90) (anim steam)
+  "Fire and ice at once. No armor likes that.")
+(double one-breath "One Breath" (of still-blade haste) (hit 400) (anim one-breath)
+  "All that waiting, in one breath.")
+(double second-wind "Second Wind" (of heal mirror) (heal 150) (anim second-wind)
+  "Care, kept in a Mirror till someone falls.")
+(double mirror-bolt "Mirror Bolt" (of mirror bolt) (hit 65) (anim mirror-bolt)
+  "Lightning off a Mirror, and off again, in time.")
 
 ; Monsters'.
 (charge slam "Slam" (hit 250) (broken rock 8) (mp 5)

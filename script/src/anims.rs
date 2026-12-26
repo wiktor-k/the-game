@@ -1,7 +1,7 @@
 //! `anims.lisp`: how blows, spells and techniques play out in battle, and
 //! the effects they play.
 
-use defs::{Beat, Kind, Pose, Reach};
+use defs::{Beat, Duet, Kind, Pose, Reach};
 
 use crate::{Expr, Item, Monster, Pos, SFX, Skill, form, int, read, string, symbol};
 
@@ -39,7 +39,7 @@ pub struct Anims {
 /// monster, and what helps: healing, food too, a Mirror, a boost, and
 /// coming back from the fallen; a Mirror turning a spell back; monsters
 /// going and coming, and staring at someone; and a blow held back.
-pub const ANIMS: [&str; 21] = [
+pub const ANIMS: [&str; 23] = [
     "slash",
     "claw",
     "steal",
@@ -56,6 +56,8 @@ pub const ANIMS: [&str; 21] = [
     "mirror",
     "boost",
     "revive",
+    "rise",
+    "bounce",
     "reflect",
     "vanish",
     "appear",
@@ -113,10 +115,13 @@ impl Anims {
                     _ => For::One,
                 };
                 let what = match skill.kind {
-                    Kind::Double { spell, .. } if matches!(skills[spell].kind, Kind::Heal(_)) => {
-                        For::One
+                    Kind::Double { tech, spell, .. } => {
+                        match Duet::of(skills[tech].kind, skills[spell].kind) {
+                            Some(Duet::Element(reach, _)) => For::Reach(reach),
+                            Some(Duet::Wind) => For::Show,
+                            _ => For::One,
+                        }
                     }
-                    Kind::Double { tech, .. } => reaching(&skills[tech]),
                     Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_) => For::Show,
                     _ => reaching(skill),
                 };

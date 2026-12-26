@@ -29,12 +29,8 @@ impl Battle {
         skill: usize,
         target: Fighter,
     ) -> Option<Sfx> {
-        match (SKILLS[skill].kind, target) {
-            (Kind::Double { .. }, Fighter::Enemy(e)) => {
-                return self.double(party, member, skill, e);
-            }
-            (Kind::Double { .. }, Fighter::Party(_)) => return self.wheel(party, member, skill),
-            _ => {}
+        if let Kind::Double { .. } = SKILLS[skill].kind {
+            return self.double(party, member, skill, target);
         }
         let spells = party[member].spells();
         let (_, progress) = *spells.iter().find(|&&(s, _)| s == skill)?;
@@ -287,72 +283,68 @@ impl Battle {
         }
     }
 
-    /// Party member `member` does double technique `skill` at monster
-    /// `target` with whoever does it with them: both pay their MP, and the
-    /// other's next turn waits as if they'd done it alone.
-    pub(super) fn double(
+    /// Party member `member` does double technique `skill` at `target` with
+    /// whoever does it with them: both pay their MP, and the other's next
+    /// turn waits as if they'd done it alone.
+    fn double(
         &mut self,
         party: &mut Party,
         member: usize,
         skill: usize,
-        target: usize,
+        target: Fighter,
     ) -> Option<Sfx> {
-        let Kind::Double { hit, tech, spell } = SKILLS[skill].kind else {
-            return None;
-        };
-        let (Kind::Tech(_, reach), Kind::Spell(element, _)) =
-            (SKILLS[tech].kind, SKILLS[spell].kind)
-        else {
-            return None;
-        };
-        let (doer, giver) = skills::pair(party, member, skill, self.with)?;
-        let (theirs, own) = (
-            party[doer].price(tech, None),
-            party[giver].price(spell, None),
-        );
-        self.pay(party, doer, theirs);
-        self.pay(party, giver, own);
-        party[giver].lean(element, skills::CAST_STEP);
-        let other = Fighter::Party(if doer == member { giver } else { doer });
-        let rank = u32::from(SKILLS[skill].rank);
-        self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
-        let at = self.reached(doer, reach, target);
-        let (phase, sound) = self.stage_at(
-            SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
-            (Fighter::Party(doer), Fighter::Enemy(target)),
-            at,
-            Impact::Tech { power: hit },
-        );
-        self.phase = phase.with(Fighter::Party(giver), Some(element));
-        sound
-    }
-
-    /// Party member `member` does healing double `skill` with whoever
-    /// does it with them, for the party: both pay their MP, the other
-    /// waits, as for [`Self::double`].
-    pub(super) fn wheel(&mut self, party: &mut Party, member: usize, skill: usize) -> Option<Sfx> {
         let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
             return None;
         };
-        let hp = skills::mend_hp(party, member, skill, self.with)?;
+        let duet = skills::duet(skill)?;
+        let power = skills::duet_power(party, member, skill, self.with)?;
         let (doer, giver) = skills::pair(party, member, skill, self.with)?;
-        let (theirs, own) = (
-            party[doer].price(tech, None),
-            party[giver].price(spell, None),
-        );
-        self.pay(party, doer, theirs);
-        self.pay(party, giver, own);
-        party[giver].lean_with(spell, skills::CAST_STEP);
+        let shares = [(doer, tech), (giver, spell)];
+        for (m, price) in shares.map(|(m, s)| (m, party[m].price(s, None))) {
+            self.pay(party, m, price);
+        }
+        for (m, s) in shares {
+            party[m].lean_with(s, skills::CAST_STEP);
+        }
         let other = Fighter::Party(if doer == member { giver } else { doer });
         let rank = u32::from(SKILLS[skill].rank);
         self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
-        let (phase, sound) = self.stage_at(
-            SKILLS[skill].anim.unwrap_or(ANIM_HEAL),
-            (Fighter::Party(doer), Fighter::Party(doer)),
-            standing(party),
-            Impact::Heal { hp },
-        );
-        self.phase = phase.with(Fighter::Party(giver), None);
+        let (who, partner) = (Fighter::Party(doer), Fighter::Party(giver));
+        let anim = SKILLS[skill].anim.unwrap_or(ANIM_SLASH);
+        let blast = |spell| Impact::Blast {
+            damage: power,
+            spell,
+        };
+        let (mut element, mut also) = (None, Also::Nothing);
+        let (phase, sound) = match (duet, target) {
+            (Duet::Element(reach, spell), Fighter::Enemy(e)) => {
+                element = Some(spell);
+                let at = self.reached(doer, reach, e);
+                self.stage_at(anim, (who, target), at, Impact::Tech { power })
+            }
+            (Duet::Steam, Fighter::Enemy(_)) => {
+                also = Also::Shock;
+                self.stage(anim, who, target, blast(None))
+            }
+            (Duet::Hurry, Fighter::Enemy(_)) => {
+                let at = None;
+                self.strike_with(who, Held { skill, power, at }, target, party)
+            }
+            (Duet::Bounce(spell), Fighter::Enemy(_)) => {
+                also = Also::Bounce(BOUNCES);
+                self.stage(anim, who, target, blast(Some(spell)))
+            }
+            (Duet::Heal, Fighter::Party(_)) => {
+                let heal = Impact::Heal { hp: power };
+                self.stage_at(anim, (who, who), standing(party), heal)
+            }
+            (Duet::Wind, Fighter::Party(_)) => {
+                self.wind = Some(power);
+                self.stage_at(anim, (who, who), standing(party), Impact::Aid)
+            }
+            _ => return None,
+        };
+        self.phase = phase.with(partner, element).also(also);
         sound
     }
 
@@ -402,7 +394,7 @@ impl Battle {
             end: 0,
             partner: None,
             element: None,
-            later: 0,
+            also: Also::Nothing,
         };
         let play = self.play(&played);
         (played.cuts, played.end) = (play.cuts(), play.end());

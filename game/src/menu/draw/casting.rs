@@ -1,6 +1,7 @@
 //! The Skills tab, a skill in detail, and who casts what on the map.
 
 use super::*;
+use defs::Duet;
 
 /// The spells to cast, in `body`: for each one in the party who knows any,
 /// a line with their name, dots, and their MP; their spells under it as in
@@ -375,7 +376,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     let columns = ((width - 12) / CHAR.width) as usize;
     let about = || dialogue::lines(def.about, columns);
     // What it does for them, then its rank: none for a gain.
-    let mut does = heapless::String::<32>::new();
+    let mut does = heapless::String::<64>::new();
     let learning = progress.filter(|p| !p.mastery);
     let power = stats.power(skill, learning);
     let rank = stats.rank(skill);
@@ -425,23 +426,24 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             write!(does, "{} +{n}", growth.short())
         }
         Kind::Gain(growth, n) => write!(does, "Learn {} +{n}", growth.short()),
-        // Healing everyone: how much, as their partner heals.
-        Kind::Double { .. } if skills::mends(skill) => match shares {
-            Some((_, partner, _)) => {
-                let hp = skills::mend_hp(party, member, skill, with).unwrap_or(power);
-                write!(does, "Heals {hp} HP each, with {}", party[partner].name)
-            }
-            None => write!(does, "Heals each, rank {rank}"),
-        },
-        Kind::Double { spell, .. } => {
-            let element = SKILLS[spell].element().map_or("", items::Spell::name);
+        // How much, as those doing it are.
+        Kind::Double { .. } => {
+            let n = skills::duet_power(party, member, skill, with).unwrap_or(power);
+            let _ = match skills::duet(skill) {
+                Some(Duet::Element(_, spell)) => write!(does, "{n}% {}", spell.name()),
+                Some(Duet::Heal) => write!(does, "Heals {n} HP each"),
+                Some(Duet::Steam) => write!(does, "{n} damage no element stops, shocks"),
+                Some(Duet::Hurry) => write!(does, "{n}% of a hit, now"),
+                Some(Duet::Wind) => write!(does, "The next to fall is back up at {n} HP"),
+                Some(Duet::Bounce(spell)) => {
+                    write!(does, "{n} {}, and on, with A on time", spell.name())
+                }
+                None => Ok(()),
+            };
+            let _ = write!(does, ", rank {rank}");
             match shares {
-                Some((_, partner, _)) => write!(
-                    does,
-                    "{power}% {element}, rank {rank}, with {}",
-                    party[partner].name
-                ),
-                None => write!(does, "{power}% {element}, rank {rank}"),
+                Some((_, partner, _)) => write!(does, ", with {}", party[partner].name),
+                None => Ok(()),
             }
         }
     };

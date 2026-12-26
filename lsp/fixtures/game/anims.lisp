@@ -17,6 +17,8 @@
 (anim mirror (effect slash))
 (anim boost (effect slash))
 (anim revive (effect slash))
+(anim rise (wait 16) (hit))
+(anim bounce (wait 16) (hit))
 (anim reflect (effect slash))
 (anim vanish (effect slash) (wait 8) (hit))
 (anim appear (effect slash) (wait 8) (hit))

@@ -99,7 +99,10 @@ impl Battle {
                 return sound;
             }
             Impact::Blast { .. } | Impact::Tech { .. } => {
-                let (phase, sound) = self.next_fall(who, party, npcs);
+                let (phase, sound) = match self.bounces(&played) {
+                    Some(next) => next,
+                    None => self.next_fall(who, party, npcs),
+                };
                 self.phase = phase;
                 return sound;
             }
@@ -140,7 +143,7 @@ impl Battle {
                     return None;
                 }
                 let sound = self.land(who, target, damage, party);
-                self.trip(target, played.later, party);
+                self.does_also(played.also, target, party);
                 Some(sound)
             }
             Impact::Strike {
@@ -190,7 +193,7 @@ impl Battle {
                     self.weapon_does(weapon, m, target, (damage, part.last()), party);
                 }
                 if part.last() {
-                    self.trip(target, played.later, party);
+                    self.does_also(played.also, target, party);
                 }
                 if drain {
                     self.drink(who, damage - self.parried(target, damage), party);
@@ -250,6 +253,9 @@ impl Battle {
                     }
                     None => _ = self.land(who, target, damage, party),
                 }
+                if part.last() {
+                    self.does_also(played.also, target, party);
+                }
                 Some(Sfx::Hit)
             }
             Impact::Tech { power } => {
@@ -263,7 +269,7 @@ impl Battle {
                         None => _ = self.land(who, target, damage, party),
                     }
                     if part.last() {
-                        self.trip(target, played.later, party);
+                        self.does_also(played.also, target, party);
                     }
                 }
                 Some(Sfx::Slash)
@@ -284,6 +290,40 @@ impl Battle {
             | Impact::Appear
             | Impact::Trade => None,
         }
+    }
+
+    /// What an act does besides to `target`, having hit it.
+    fn does_also(&mut self, also: Also, target: Fighter, party: &Party) {
+        match (also, target) {
+            (Also::Trip(later), _) => self.trip(target, later, party),
+            (Also::Shock, Fighter::Enemy(e))
+                if self.enemies[e].hp > 0 && !self.enemies[e].def.boss =>
+            {
+                self.afflict(target, Status::Shock);
+            }
+            _ => {}
+        }
+    }
+
+    /// What `played` does next, if it bounces and A was on time: the same at
+    /// the next monster standing, or the same one, alone.
+    fn bounces(&self, played: &Played) -> Option<(Phase, Option<Sfx>)> {
+        let (Also::Bounce(left), Fighter::Enemy(from)) = (played.also, played.target) else {
+            return None;
+        };
+        let left = left.checked_sub(1).filter(|_| self.timing.on_time())?;
+        let next = (self.targets().find(|&e| e > from)).or_else(|| self.targets().next())?;
+        let target = Fighter::Enemy(next);
+        let (phase, sound) = self.stage(ANIM_BOUNCE, played.who, target, played.impact);
+        Some((phase.also(Also::Bounce(left)), sound))
+    }
+
+    /// Whoever of the party a Second Wind gets back up now, and with how
+    /// much HP: it's gone then.
+    pub(super) fn risen(&mut self, party: &Party) -> Option<(Fighter, Impact)> {
+        let fallen = party.iter().position(|s| s.hp == 0)?;
+        let hp = self.wind.take()?;
+        Some((Fighter::Party(fallen), Impact::Heal { hp }))
     }
 
     /// What party member `m`'s `weapon` does besides, its Attack having

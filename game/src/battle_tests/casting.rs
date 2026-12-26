@@ -2,6 +2,7 @@
 //! doubles, Steal, Scan, Card, songs; and learning and mastering them.
 
 use super::*;
+use defs::{Duet, Kind};
 
 /// Steal takes what a monster has, rarest first, each its chance (by
 /// default what it may drop, never what it always does), off its list:
@@ -683,7 +684,7 @@ fn tripping_puts_a_turn_off() {
 #[test]
 fn doubles_bring_their_elements() {
     use crate::battle::Status;
-    use defs::Kind;
+
     for (double, def) in assets::SKILLS.iter().enumerate() {
         let Kind::Double { tech, spell, .. } = def.kind else {
             continue;
@@ -737,6 +738,139 @@ fn doubles_bring_their_elements() {
     }
 }
 
+/// A battle of two who can do the double doing `duet` against `foes`, with
+/// plenty of HP and MP, the first choosing; and the double.
+fn duet(wanted: impl Fn(Duet) -> bool, foes: &[u16]) -> (Game, usize) {
+    let double = (0..assets::SKILL_COUNT)
+        .find(|&s| skills::duet(s).is_some_and(&wanted))
+        .unwrap();
+    let Kind::Double { tech, spell, .. } = assets::SKILLS[double].kind else {
+        unreachable!()
+    };
+    let mut game = Game::with_map(Map::new(arena_of(foes)), Point::new(46, 46));
+    let _ = game.party.push(crate::items::Stats::new(1));
+    for (stats, skill) in game.party.iter_mut().zip([tech, spell]) {
+        (stats.max_hp, stats.hp, stats.max_mp, stats.mp) = (999, 999, 50, 50);
+        stats.learnt[skill] = 1;
+    }
+    game.update(PRESS_NONE);
+    gather(&mut game);
+    let battle = game.battle.as_mut().unwrap();
+    for e in 0..foes.len() {
+        battle.set_enemy_most(e, 9999);
+    }
+    (game, double)
+}
+
+/// Party member 0 does `skill` at `target`, A pressed when it's on time if
+/// `timed`; how often it was pressed.
+fn act_out(game: &mut Game, skill: usize, target: Fighter, timed: bool) -> usize {
+    let battle = game.battle.as_mut().unwrap();
+    battle.try_cast(&mut game.party, 0, skill, target);
+    let mut pressed = 0;
+    while let Some(battle) = game.battle.as_ref().filter(|b| b.playing().is_some()) {
+        let now = timed && battle.on_time() == Some(true);
+        pressed += usize::from(now);
+        game.update(if now { A } else { PRESS_NONE });
+    }
+    pressed
+}
+
+/// Steam, of two spells: both their damage, whatever the foe takes less or
+/// more from, and it's shocked, but never a boss.
+#[test]
+fn steam_has_no_element() {
+    let boss = assets::MONSTERS.iter().position(|m| m.boss).unwrap() as u16;
+    for (foe, shocked) in [
+        (monster("Flam"), true),
+        (monster("Slime"), true),
+        (boss, false),
+    ] {
+        let (mut game, steam) = duet(|d| d == Duet::Steam, &[foe]);
+        let power = skills::duet_power(&game.party, 0, steam, None).unwrap();
+        game.battle.as_mut().unwrap().set_steady(true);
+        act_out(&mut game, steam, Fighter::Enemy(0), false);
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.enemy_hp(0), 9999 - power, "{foe}");
+        let status = battle.status_of(0);
+        assert_eq!(
+            status == Some(crate::battle::Status::Shock),
+            shocked,
+            "{foe}"
+        );
+    }
+}
+
+/// One Breath: a blow held back lands there and then, nothing held after.
+#[test]
+fn a_held_blow_hurried() {
+    let (mut game, breath) = duet(|d| d == Duet::Hurry, &[monster("Slime")]);
+    game.battle.as_mut().unwrap().set_steady(true);
+    let attack = game.battle.as_ref().unwrap().attack_now(0, &game.party);
+    act_out(&mut game, breath, Fighter::Enemy(0), false);
+    let battle = game.battle.as_ref().unwrap();
+    assert!(
+        battle.enemy_hp(0) + attack * 3 < 9999,
+        "{}",
+        battle.enemy_hp(0)
+    );
+    assert_eq!(battle.holding(Fighter::Party(0)), None);
+}
+
+/// Second Wind: the next to fall gets back up, once; till then there's no
+/// other.
+#[test]
+fn the_next_to_fall_gets_back_up() {
+    let (mut game, wind) = duet(|d| d == Duet::Wind, &[monster("Slime")]);
+    let hp = skills::duet_power(&game.party, 0, wind, None).unwrap();
+    assert!(game.battle.as_ref().unwrap().allows(wind));
+    act_out(&mut game, wind, Fighter::Party(0), false);
+    assert!(!game.battle.as_ref().unwrap().allows(wind), "still blowing");
+    // Down to one HP each, defending, till someone falls.
+    let falls = |game: &mut Game| {
+        for stats in game.party.iter_mut() {
+            (stats.hp, stats.defense) = (1, 0);
+        }
+        // Past Attack and Skill, to Defend.
+        let defend = [&DEFEND[..1], &DEFEND].concat();
+        fight_until(game, &defend, |game| game.party.iter().any(|s| s.hp == 0));
+        game.party.iter().position(|s| s.hp == 0).unwrap()
+    };
+    let fell = falls(&mut game);
+    for _ in 0..150 {
+        game.update(PRESS_NONE);
+    }
+    assert_eq!(game.party[fell].hp, hp);
+    assert!(game.battle.as_ref().unwrap().allows(wind), "used up");
+    let fell = falls(&mut game);
+    for _ in 0..150 {
+        game.update(PRESS_NONE);
+    }
+    assert_eq!(game.party[fell].hp, 0, "only once");
+}
+
+/// Mirror Bolt: once, unless A is on time; then on to the next foe, and
+/// round again, but not for ever.
+#[test]
+fn a_bolt_off_a_mirror_bounces_in_time() {
+    let foes = [monster("Slime"); 3];
+    let bounce = |d| matches!(d, Duet::Bounce(_));
+    let hurt = |timed| {
+        let (mut game, bolt) = duet(bounce, &foes);
+        let times = act_out(&mut game, bolt, Fighter::Enemy(1), timed);
+        let battle = game.battle.as_ref().unwrap();
+        (times, [0, 1, 2].map(|e| 9999 - battle.enemy_hp(e)))
+    };
+    let (_, once) = hurt(false);
+    assert!(once[1] > 0 && once[0] == 0 && once[2] == 0, "{once:?}");
+    let (times, all) = hurt(true);
+    assert_eq!(times, 5);
+    assert!(
+        all.iter().all(|&hurt| hurt > once[1]),
+        "twice each: {all:?}"
+    );
+}
+
 /// A healing double, Leaf Wheel: aimed at the party, both pay, and
 /// after the shuriken's whirl round them everyone standing heals by
 /// its share of the partner's Care.
@@ -763,7 +897,7 @@ fn leaf_wheel_heals_everyone() {
     let Fighter::Party(m) = game.battle.as_ref().unwrap().turn_and_wait(0).0 else {
         panic!("a monster's turn");
     };
-    let hp = skills::mend_hp(&game.party, m, wheel, None).unwrap();
+    let hp = skills::duet_power(&game.party, m, wheel, None).unwrap();
     assert!(hp > 30, "{hp}");
     let list = battle::skill_list(&game.party, m);
     let at = list.iter().position(|&(s, ..)| s == wheel).expect("listed");

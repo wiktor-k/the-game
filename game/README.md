@@ -650,13 +650,25 @@ shuriken or spin passes (`game/src/sweep.rs`). With `(later n)`, Trip's,
 the next turn of whoever it hits comes n in a hundred of their usual wait
 later, a boss's too, once till they've had it (`Battle::trip`); the turn
 column shows it while aiming. A double
-(`(double id "Name" (of tech spell) (hit n) …)`) is in the Skill list of
-either of two party members while one knows the technique (a line or zone
-one) and the other the spell, once for each who'd do it with them
-(`skills::partners`; the one picked is `Battle::with`): each pays the MP of theirs ("6+4", grey if
-either is short), both their next turns wait by its rank (both lit in the
-turn column while choosing), and the element and its status count on each
-foe hit, as for the spell. While
+(`(double id "Name" (of one other) (hit n) …)`) is in the Skill list of
+either of two party members while each knows one of the two skills it's of,
+once for each who'd do it with them (`skills::partners`; the one picked is
+`Battle::with`): each pays the MP of theirs ("6+4", grey if either is
+short), and both their next turns wait by its rank (both lit in the turn
+column while choosing). What it does goes by its halves (`Duet::of`):
+
+- a line or zone technique and a spell: the technique, the element and its
+  status counting on each foe hit; with healing, `(heal n)`, the party
+  healed instead;
+- two spells, Steam: n in a hundred of both at one foe, no element in it, and
+  it's shocked, but a boss;
+- a charge and Haste, One Breath: the blow lands there and then;
+- healing and a Mirror, Second Wind: the next of the party to fall gets back
+  up (`Battle::risen`), once; green rings meanwhile, and no other;
+- a Mirror and a spell, Mirror Bolt: pressed on time, it goes on to the next
+  foe, up to four times more (`Battle::bounces`).
+
+While
 being learnt, at progress p from 0 to 1, it can
 already be cast: MP × (2 − p), power × (½ + ½p), and it works (40 +
 60p)% of the time, else "The spell fizzles!", the MP gone. A gain

@@ -55,10 +55,9 @@ pub enum Kind {
     /// Scan skill `of` mastered, beside it: on the map, what's hidden
     /// around revealed (Scan★). Never learnt: there once `of` is mastered.
     Reveal { of: usize },
-    /// A double technique, as in Chrono Trigger: one does technique `tech`
-    /// and another gives it spell `spell`'s element, `hit` in a hundred of
-    /// a plain attack's damage. Never learnt: there whenever both know
-    /// theirs, see [`pair`].
+    /// A double technique, as in Chrono Trigger: one does `tech` and
+    /// another `spell`, together, `hit` in a hundred of what [`Duet`] says.
+    /// Never learnt: there whenever both know theirs, see [`pair`].
     Double { hit: u16, tech: usize, spell: usize },
     /// Spell `of` mastered, beside it: the same, reaching more, for its
     /// own MP. Never learnt: there once `of` is mastered.
@@ -69,6 +68,50 @@ pub enum Kind {
         spread: Spread,
         power: u16,
     },
+}
+
+/// What a double technique does, by what its two halves are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Duet {
+    /// A technique at a line or a zone, a spell's element in it: so many in
+    /// a hundred of a plain attack's damage to each.
+    Element(Reach, Spell),
+    /// The same with healing: the whole party, so many in a hundred of what
+    /// that heals.
+    Heal,
+    /// Two spells at one foe: so many in a hundred of both, with no element
+    /// for it to resist, and it's shocked, never a boss.
+    Steam,
+    /// A blow held back, hurried: it lands now, so many in a hundred of
+    /// their attack.
+    Hurry,
+    /// Healing kept by a Mirror for the next of the party to fall: they get
+    /// back up, with so many in a hundred of what it heals.
+    Wind,
+    /// A spell off a Mirror: so many in a hundred of it, and again at the
+    /// next foe, for as long as A is on time.
+    Bounce(Spell),
+}
+
+impl Duet {
+    /// What `first` and `second` do together, if anything.
+    pub fn of(first: Kind, second: Kind) -> Option<Self> {
+        Some(match (first, second) {
+            (Kind::Tech(_, Reach::One), _) => return None,
+            (Kind::Tech(_, reach), Kind::Spell(spell, _)) => Self::Element(reach, spell),
+            (Kind::Tech(..), Kind::Heal(_)) => Self::Heal,
+            (Kind::Spell(one, _), Kind::Spell(other, _)) if one != other => Self::Steam,
+            (Kind::Charge { .. }, Kind::Boost(Boost::Haste)) => Self::Hurry,
+            (Kind::Heal(_), Kind::Mirror(_)) => Self::Wind,
+            (Kind::Mirror(_), Kind::Spell(spell, _)) => Self::Bounce(spell),
+            _ => return None,
+        })
+    }
+
+    /// Whether it's for the party; the rest are at foes.
+    pub fn helps(self) -> bool {
+        matches!(self, Self::Heal | Self::Wind)
+    }
 }
 
 /// How a technique is done, and so whom it reaches.

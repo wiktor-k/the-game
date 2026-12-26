@@ -51,7 +51,7 @@ use crate::flute::SongEffect;
 use crate::items::{Boost, Effect, Gain, Party, Slot, Stat, Stats};
 use crate::map::Map;
 use crate::save::Save;
-use crate::skills::Kind;
+use crate::skills::{Duet, Kind};
 use crate::world::{Find, Found, Takes, Ware, Way};
 use crate::{Buttons, Game};
 use gear::{Taste, outfit};
@@ -426,7 +426,7 @@ fn decide(
         return Choice::Defend;
     };
     let skills: Vec<usize> = (battle::skill_list(party, m).into_iter())
-        .filter(|&listed| battle::affordable(party, m, listed))
+        .filter(|&listed| battle::affordable(party, m, listed) && battle.allows(listed.0))
         .map(|(s, ..)| s)
         .collect();
     let known = |wanted: fn(Kind) -> bool| skills.iter().copied().find(|&s| wanted(SKILLS[s].kind));
@@ -559,6 +559,11 @@ fn decide(
         if let (Some(dish), Some(i)) = (dish, slow) {
             return Choice::Item(dish, Fighter::Party(i));
         }
+        // Someone to get back up, before anyone's down.
+        let wind = |&&s: &&usize| crate::skills::duet(s) == Some(Duet::Wind);
+        if let Some(&wind) = skills.iter().find(wind) {
+            return Choice::Skill(wind, Fighter::Party(m));
+        }
         let casts = |e: usize| {
             let mut skills = battle.foe(e).skills.iter();
             skills.any(|&s| matches!(SKILLS[usize::from(s)].kind, Kind::Spell(..)))
@@ -617,7 +622,7 @@ fn decide(
         }
     }
     // Someone to call.
-    let call = known(|kind| kind == Kind::Call).filter(|&s| spend && battle.allows(s));
+    let call = known(|kind| kind == Kind::Call).filter(|_| spend);
     if let Some(call) = call {
         let most = (0..CARD_COUNT)
             .filter(|&c| game.cards.count(c) > 1)
@@ -661,12 +666,21 @@ fn decide(
                     _ => 0,
                 }
             }
-            Kind::Double { hit, spell, .. } if player.tactics >= Tactics::Together => {
-                let doer = crate::skills::pair(party, m, s, None).map(|(doer, _)| doer);
-                match (SKILLS[spell].kind, doer) {
-                    (Kind::Spell(element, _), Some(doer)) => {
-                        let attack = u32::from(party[doer].get(Stat::Attack));
-                        magic(element, struck(attack, hit, e) as u16, e)
+            Kind::Double { .. } if player.tactics >= Tactics::Together => {
+                let doer = crate::skills::pair(party, m, s, None).map_or(m, |(doer, _)| doer);
+                let attack = u32::from(party[doer].get(Stat::Attack));
+                let power = crate::skills::duet_power(party, m, s, None).unwrap_or(0);
+                match crate::skills::duet(s) {
+                    Some(Duet::Element(_, element)) => {
+                        magic(element, struck(attack, power, e) as u16, e)
+                    }
+                    Some(Duet::Steam) => power.into(),
+                    Some(Duet::Hurry) => struck(attack, power, e),
+                    // As often as their timing lets it.
+                    Some(Duet::Bounce(element)) => {
+                        let often = f64::from(player.timing.min(95)) / 100.0;
+                        let times = (1.0 - often.powi(5)) / (1.0 - often);
+                        (f64::from(magic(element, power, e)) * times) as u32
                     }
                     _ => 0,
                 }
@@ -717,6 +731,47 @@ fn decide(
     best.1
 }
 
+/// Timing blows with A, on time `often` in a hundred.
+struct Taps {
+    seed: u32,
+    often: u32,
+    /// Tries so far, and which of a blow's one is on.
+    tries: u32,
+    at: Option<usize>,
+}
+
+impl Taps {
+    fn new(seed: u32, often: u32) -> Self {
+        let (tries, at) = (0, None);
+        Self {
+            seed,
+            often,
+            tries,
+            at,
+        }
+    }
+
+    /// What to press now, while a blow that can be timed plays in `battle`:
+    /// a try takes one press.
+    fn press(&mut self, battle: &Battle) -> Option<Buttons> {
+        let now = battle.on_time()?;
+        self.tries += u32::from(self.at != battle.nth_try());
+        self.at = battle.nth_try();
+        let luck = (self.seed.wrapping_add(self.tries)).wrapping_mul(0x9e37_79b9) >> 16;
+        Some(Buttons {
+            a: now && luck % 100 < self.often,
+            ..Buttons::default()
+        })
+    }
+
+    /// `game` went on a tick: once a blow's over the next is a try anew.
+    fn done(&mut self, game: &Game) {
+        if (game.battle.as_ref()).is_none_or(|b| b.on_time().is_none()) {
+            self.at = None;
+        }
+    }
+}
+
 /// A fight of `kit` against `monsters` together, which it comes out of
 /// changed: AP learnt, drops taken, items used; and cards, if it's one to
 /// `spend` them on. Any other but a boss's may begin sneaked up on.
@@ -742,8 +797,7 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
     // Whom they're stealing from, and what they had before.
     let mut robbing: Option<(usize, Vec<(u16, u8)>)> = None;
     let mut notes: VecDeque<Buttons> = VecDeque::new();
-    // Tries at timing blows so far, and which of a blow's one is on.
-    let (mut tries, mut at) = (0, None);
+    let mut taps = Taps::new(seed, player.timing);
     let (mut turns, mut ticks, mut foe, mut called) = (0, 0, 100, 0);
     let most = u32::from(MONSTERS[usize::from(monsters[0])].hp).max(1);
     game.update(Buttons::default());
@@ -796,25 +850,15 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
             }
             // A try takes one press, for a blow of theirs or at them: on
             // time, or none.
-            None => match battle.on_time() {
-                Some(now) => {
-                    tries += u32::from(at != battle.nth_try());
-                    at = battle.nth_try();
-                    let luck = (seed.wrapping_add(tries)).wrapping_mul(0x9e37_79b9) >> 16;
-                    Buttons {
-                        a: now && luck % 100 < player.timing,
-                        ..Buttons::default()
-                    }
-                }
+            None => match taps.press(battle) {
+                Some(pressed) => pressed,
                 None if ticks % 2 == 0 => a,
                 None => Buttons::default(),
             },
         };
         game.update(pressed);
         ticks += 1;
-        if game.battle.as_ref().is_none_or(|b| b.on_time().is_none()) {
-            at = None;
-        }
+        taps.done(&game);
         if let (Some((e, had)), Some(battle)) = (&robbing, &game.battle)
             && let Some(&(item, _)) = had.iter().find(|i| !battle.steal_list(*e).contains(i))
         {

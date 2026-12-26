@@ -237,7 +237,7 @@ impl Battle {
                 self.phase = Phase::SkillTarget { skill, member: who };
                 if pressed.b {
                     self.phase = Phase::Skill(self.skill_cursor(party, member, skill));
-                } else if pressed.a && party[who].hp == 0 && !heals_all(skill) {
+                } else if pressed.a && party[who].hp == 0 && !at_all(skill) {
                     // Healing doesn't reach the fallen.
                     sound = Some(Sfx::Denied);
                 } else if pressed.a {
@@ -504,6 +504,8 @@ impl Battle {
                 // Weak points needn't be beaten.
                 if !self.enemies.iter().any(|e| e.hp > 0 && !e.weak) {
                     sound = Some(self.win(party, gold, inventory));
+                } else if let Some((who, up)) = self.risen(party) {
+                    sound = self.begin(ANIM_RISE, who, who, up);
                 } else if party.iter().all(|s| s.hp == 0) {
                     self.say(format_args!("The party has fallen..."));
                     self.phase = Phase::Lost;

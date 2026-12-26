@@ -1,7 +1,7 @@
 //! `skills.lisp`: spells, techniques, doubles and the rest, and how they're
 //! mastered.
 
-use defs::{Boost, Growth, Kind, Master, NORMAL_RANK, Reach, Spell, Spread, Stat};
+use defs::{Boost, Duet, Growth, Kind, Master, NORMAL_RANK, Reach, Spell, Spread, Stat};
 
 use crate::read::{Expr, Pos, ascii, form, int, read, string, symbol};
 
@@ -409,9 +409,9 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
     Ok(skills)
 }
 
-/// A double technique, from what's in its form but its rank: a technique
-/// reaching a line or a zone, and an elemental spell, `(hit n)`, or
-/// healing, `(heal n)`, both listed before.
+/// A double technique, from what's in its form but its rank: two skills
+/// that do something together, see [`Duet::of`], both listed before, and
+/// how much, `(hit n)`, or `(heal n)` for what helps the party.
 pub(crate) fn double(
     skills: &[Skill],
     args: &[Expr],
@@ -420,7 +420,7 @@ pub(crate) fn double(
 ) -> Result<Skill, String> {
     let usage = || {
         format!(
-            "line {line}: expected (double id \"Name\" (of tech spell) (hit n) \"About.\"), or (heal n)"
+            "line {line}: expected (double id \"Name\" (of one other) (hit n) \"About.\"), or (heal n)"
         )
     };
     let [id, name, of, hit, about] = args else {
@@ -438,16 +438,13 @@ pub(crate) fn double(
             .ok_or(format!("line {line}: no skill {id} before it"))
     };
     let (tech, spell) = (find(tech)?, find(spell)?);
-    match (skills[tech].kind, skills[spell].kind, how) {
-        (Kind::Tech(_, reach), Kind::Spell(..), "hit")
-        | (Kind::Tech(_, reach), Kind::Heal(_), "heal")
-            if reach != Reach::One => {}
-        _ => {
-            return Err(format!(
-                "line {line}: a double is a technique reaching a line or a zone, and a spell \
-                 (hit n) or healing (heal n)"
-            ));
-        }
+    let duet = Duet::of(skills[tech].kind, skills[spell].kind);
+    if duet.is_none_or(|duet| duet.helps() != (how == "heal")) {
+        return Err(format!(
+            "line {line}: a double is a technique reaching a line or a zone and a spell, two \
+             spells, a charge and Haste, or a Mirror and a spell, (hit n); or such a technique \
+             and healing, or healing and a Mirror, (heal n)"
+        ));
     }
     let id = symbol(id)?;
     if skills.iter().any(|s| s.id == id) {

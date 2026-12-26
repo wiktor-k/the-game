@@ -215,11 +215,14 @@ impl Battle {
         let width = note.size.width - 10;
         let ticks = u32::from(self.tick);
         ui::marquee(d, SKILLS[skill].about, at, width, ticks, WHITE)?;
-        let mut second = heapless::String::<32>::new();
+        let mut second = heapless::String::<48>::new();
         let partner = skills::shares(party, member, skill, with);
         let color = match (affordable(party, member, (skill, progress, with)), progress) {
             _ if !self.allows(skill) => {
-                let _ = second.push_str("Needs the Cards");
+                let _ = second.push_str(match SKILLS[skill].kind {
+                    Kind::Double { .. } => "It's blowing already",
+                    _ => "Needs the Cards",
+                });
                 GREY
             }
             (false, _) => {
@@ -260,13 +263,20 @@ impl Battle {
                     (Kind::Boost(boost), _) => {
                         write!(second, "{} for {BOOST_TURNS} turns", boost.name())
                     }
-                    (Kind::Double { .. }, Some((_, p, _))) if skills::mends(skill) => {
-                        let hp = skills::mend_hp(party, member, skill, with).unwrap_or(power);
-                        write!(second, "Heals {hp} each, with {}", party[p].name)
-                    }
-                    (Kind::Double { spell, .. }, Some((_, p, _))) => {
-                        let element = SKILLS[spell].element().map_or("", Spell::name);
-                        write!(second, "{power}% {element}, with {}", party[p].name)
+                    (Kind::Double { .. }, Some((_, p, _))) => {
+                        let n = skills::duet_power(party, member, skill, with).unwrap_or(power);
+                        let _ = match skills::duet(skill) {
+                            Some(Duet::Element(_, spell)) => {
+                                write!(second, "{n}% {}", spell.name())
+                            }
+                            Some(Duet::Heal) => write!(second, "Heals {n} each"),
+                            Some(Duet::Steam) => write!(second, "{n} damage, shocks"),
+                            Some(Duet::Hurry) => write!(second, "{n}% of a hit, now"),
+                            Some(Duet::Wind) => write!(second, "Back up at {n} HP"),
+                            Some(Duet::Bounce(_)) => write!(second, "{n} a bounce"),
+                            None => Ok(()),
+                        };
+                        write!(second, ", with {}", party[p].name)
                     }
                     (Kind::Steal, _) => second.write_str("Takes an item a foe has"),
                     (Kind::Card, _) => second.write_str("Its card, likelier weak"),
@@ -360,7 +370,7 @@ impl Battle {
             } => ui::cursor(d, above(self.spots[member]), true)?,
             Phase::ItemTarget { who, .. } => ui::cursor(d, above(self.over(who)), true)?,
             // Healing everyone: everyone standing, blinking.
-            Phase::SkillTarget { skill, .. } if heals_all(skill) => {
+            Phase::SkillTarget { skill, .. } if at_all(skill) => {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
                         ui::cursor(d, above(self.spots[m]), true)?;
@@ -535,7 +545,7 @@ impl Battle {
                     pointed_at(item, party).contains(&m).then_some(CHOSEN_TAG)
                 }
                 (Phase::ItemTarget { who, .. }, _) => (fighter == who).then_some(CHOSEN_TAG),
-                (Phase::SkillTarget { skill, .. }, Fighter::Party(m)) if heals_all(skill) => {
+                (Phase::SkillTarget { skill, .. }, Fighter::Party(m)) if at_all(skill) => {
                     (party[m].hp > 0).then_some(CHOSEN_TAG)
                 }
                 (Phase::SkillTarget { member, .. }, _) => {
@@ -608,7 +618,7 @@ impl Battle {
                 }
             }
             Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
-            Phase::SkillTarget { skill, .. } if heals_all(skill) => {
+            Phase::SkillTarget { skill, .. } if at_all(skill) => {
                 self.message_box(d, "Everyone", false)?
             }
             Phase::SkillTarget { skill, member } => {
