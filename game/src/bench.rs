@@ -911,7 +911,9 @@ fn journey(way: &crate::world::Way, seed: u32, player: Player) -> Journey {
             let had = kit.gold;
             shop(kit, &way.wares, player);
             if player.games > 0 {
-                barter(kit, &way.scale_wares);
+                if way.scales_take.iter().all(|&s| has(kit, s)) {
+                    barter(kit, &way.scale_wares);
+                }
                 search(kit, way);
                 outfit(kit, slots_first);
             }

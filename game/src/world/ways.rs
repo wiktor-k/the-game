@@ -31,6 +31,9 @@ pub(crate) struct Way {
     pub wares: Vec<(u16, u16)>,
     /// What's sold for Scales by then, or as the boss is met, the same.
     pub scale_wares: Vec<(u16, u16)>,
+    /// The skills there's no getting to any of those shops without, as Fire
+    /// for the bush at the snake's burrow.
+    pub scales_take: Vec<usize>,
     /// Gold given by then, each giving once.
     pub gold: u32,
     /// The cards had by then, see [`cards_by`].
@@ -220,6 +223,25 @@ pub(crate) fn way_through() -> Option<Way> {
     Some(way_by(&world, &have, boss, round, met))
 }
 
+/// The skills without which no shop for Scales opens in the `world`.
+fn scales_take(world: &World) -> Vec<usize> {
+    let asked: BTreeSet<Need> = (world.rules.iter())
+        .flat_map(|rule| rule.path.needs.iter().copied())
+        .filter(|need| matches!(need, Need::Skill(_)))
+        .collect();
+    let closed = |need: &Need| {
+        let ran = walk_lacking(world, *need).ran;
+        let mut rules = ran.keys().map(|&r| &world.rules[r]);
+        !rules.any(|rule| !rule.path.scale_shops.is_empty())
+    };
+    (asked.into_iter().filter(closed))
+        .filter_map(|need| match need {
+            Need::Skill(s) => Some(s.into()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The scripts with a fight in them that ran, and in which round first.
 fn fights<'w>(world: &'w World, have: &Have) -> impl Iterator<Item = (usize, &'w Rule)> {
     (world.rules.iter().enumerate())
@@ -388,6 +410,7 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
         at: spot.unwrap_or(assets::SCRIPT_WARPS[assets::NEW_GAME].to),
         wares: sold(round, |p| &p.shops),
         scale_wares: sold(round + 1, |p| &p.scale_shops),
+        scales_take: scales_take(world),
         gold,
         rest_near,
         cards,

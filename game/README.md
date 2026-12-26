@@ -1165,7 +1165,8 @@ elements counting, keeps 5 things healing HP and 5 MP). They have the
 cards given, in chests and on the ground by then, a copy for each place;
 casual and expert play for more, before setting out, 3 and 10 games
 against everyone met who plays for keeps, as the card bench's bot does
-(below), and visit the snake from home (`barter`): spare cards and full
+(below), and visit the snake from home (`barter`), once they have what getting there
+takes, Fire for the bush: spare cards and full
 rows for Scales, but for a few to call with the Call Scroll, and for
 those a scroll of each kind nobody has. Monsters come in groups as the game makes them: touching one,
 those within `JOIN_DISTANCE` join (the boss's too).
