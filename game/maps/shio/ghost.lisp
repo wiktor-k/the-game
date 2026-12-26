@@ -11,7 +11,7 @@
       (say "Ghost: You can see me? Eighty years, and nobody ever looks at the stones."
            "Ghost: Fish? What would I do with fish? I like to watch the boats come in."
            "Ghost: A gull left me this. You'll get more use out of it.")
-      (give gull-feather)))
+      (give gull-plume)))
   (face down))
 
 (test "seen with Scan★ in his ring, and his feather once"
@@ -24,6 +24,6 @@
   (walk-to ghost)
   (interact)
   (expect (said "You can see me"))
-  (expect (= (count gull-feather) 1))
+  (expect (= (count gull-plume) 1))
   (interact)
-  (expect (= (count gull-feather) 1)))
+  (expect (= (count gull-plume) 1)))

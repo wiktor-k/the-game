@@ -634,7 +634,7 @@
   "Light as spray."
   (price 700))
 
-(item sailor-tunic "Sailor Tunic" "Equipment/Cloth/Tunic.png" (armor (defense 8) (attack 2) (only boys))
+(item sailor-coat "Sailor Coat" "Equipment/Cloth/Tunic.png" (armor (defense 8) (attack 2) (only boys))
   "Sleeves made for hauling ropes."
   (price 700))
 
@@ -678,7 +678,7 @@
   "You can see yourself in it, waving back."
   (price 200))
 
-(item gull-feather "Gull Feather" "Resource/feather.png" (accessory (burned haste-scroll))
+(item gull-plume "Gull Plume" "Resource/feather.png" (accessory (burned haste-scroll))
   "First to the fish, every time."
   (price 200))
 

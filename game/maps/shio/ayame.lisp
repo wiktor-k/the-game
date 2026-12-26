@@ -8,7 +8,7 @@
       (say "I tie a bell into every net. All week it's rung at night, over by the cliff.")
       (say "A hole's just a net that changed its mind.")))
   (say "Between nets, I sew. Try something on.")
-  (shop rain-poncho sea-kimono sailor-tunic)
+  (shop rain-poncho sea-kimono sailor-coat)
   (face down))
 
 (on cast scan

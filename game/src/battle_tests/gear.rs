@@ -141,7 +141,7 @@ fn a_worn_glass_scroll_bounces_some_spells() {
 fn a_worn_haste_scroll_starts_hasted() {
     let boost = |game: &Game| game.battle.as_ref().unwrap().boost(Fighter::Party(0));
     assert_eq!(boost(&burnt_wearing(None)), None);
-    let mut game = burnt_wearing(Some("gull-feather"));
+    let mut game = burnt_wearing(Some("gull-plume"));
     assert_eq!(boost(&game), Some(crate::items::Boost::Haste));
     fight_until(&mut game, &DEFEND, |game| boost(game).is_none());
 }
