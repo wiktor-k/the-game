@@ -28,6 +28,7 @@
 //!
 //! The same seed with the same party and game data plays out the same.
 
+mod gear;
 mod kitchen;
 
 use std::collections::BTreeSet;
@@ -47,6 +48,7 @@ use crate::save::Save;
 use crate::skills::Kind;
 use crate::world::{Find, Found, Way};
 use crate::{Buttons, Game};
+use gear::outfit;
 use kitchen::Kitchen;
 
 /// Heals whoever's below this many in a hundred of their HP.
@@ -60,6 +62,8 @@ const LONG_FIGHT: u32 = 5;
 const FILLING: u16 = 20;
 /// Drinks for MP below this many in a hundred of theirs.
 const DRINK_BELOW: u32 = 25;
+/// Tries for a monster's card with this many of its HP left in a hundred.
+const CARD_BELOW: u32 = 35;
 /// Losing this often to the same monsters, they give up.
 const TRIES: u32 = 3;
 /// Cards of a kind kept back from the snake, to call from with the Call
@@ -331,8 +335,11 @@ impl Kit {
         }
     }
 
-    /// Notes what's in the bag as had.
+    /// Notes what's in the bag, or on anyone, as had.
     fn note(&mut self) {
+        for worn in self.party.iter().flat_map(|s| s.gear).flatten() {
+            self.had[usize::from(worn)] = true;
+        }
         for (had, &n) in self.had.iter_mut().zip(&self.bag) {
             *had |= n > 0;
         }
@@ -404,6 +411,17 @@ fn decide(
             .saturating_sub(stopped)
             .max(1)
     };
+    // One weak enough to go in its card: till that's mastered, or a card
+    // they've none of.
+    if let Some(card) = known(|kind| kind == Kind::Card).filter(|_| player.tactics > Tactics::Plain)
+        && let Some(e) = foes.iter().map(|f| f.0).find(|&e| {
+            let new = (battle.card_of(e)).is_some_and(|c| game.cards.count(c.into()) == 0);
+            let weak = share(battle.enemy_hp(e), battle.foe(e).hp) <= CARD_BELOW;
+            weak && battle.card_of(e).is_some() && (new || !me.mastered(card))
+        })
+    {
+        return Choice::Skill(card, Fighter::Enemy(e));
+    }
     if foes.len() == 1 && struck(plain, 80, weakest) >= u32::from(least) {
         return Choice::Attack(weakest);
     }
@@ -935,28 +953,24 @@ fn shop(kit: &mut Kit, wares: &[(u16, u16)], player: Player) {
     if player.buying == Buying::Nothing {
         return;
     }
-    let slots_first = player.gear != Gear::Power;
+    let taste = player.gear.taste(false);
     let wares: Vec<(u16, u16)> = wares.iter().copied().filter(|&(i, _)| sold(i)).collect();
     // Gear: the best upgrade anyone gets, until none's left to afford.
     loop {
         let upgrade = (wares.iter().copied())
-            .filter(|&(i, price)| {
-                u32::from(price) <= kit.gold && !crate::items::cursed(usize::from(i))
+            .filter(|&(_, price)| u32::from(price) <= kit.gold)
+            .filter_map(|(i, price)| {
+                let whose = (kit.party.iter()).filter(|s| gear::better(s, i.into(), taste));
+                let most = whose.map(|s| gear::worth(s, Some(i.into()), taste)).max();
+                Some((most?, i, price))
             })
-            .filter(|&(i, _)| {
-                let Effect::Equip(slot, ..) = ITEMS[usize::from(i)].effect else {
-                    return false;
-                };
-                let i = Some(usize::from(i));
-                kit.party
-                    .iter()
-                    .any(|s| worth(i, slots_first) > worth(s.worn(slot), slots_first))
-            })
-            .max_by_key(|&(i, _)| worth(Some(usize::from(i)), slots_first));
-        let Some((item, price)) = upgrade else { break };
+            .max_by_key(|&(most, ..)| most);
+        let Some((_, item, price)) = upgrade else {
+            break;
+        };
         kit.gold -= u32::from(price);
         crate::items::add(&mut kit.bag, item.into(), 1);
-        outfit(kit, slots_first);
+        outfit(kit, taste);
     }
     let Buying::Supplies { heal, mp } = player.buying else {
         return;
@@ -1029,8 +1043,9 @@ fn go_fishing(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
 
 /// The snake's trade: Scales for the cards set free before, then spare
 /// cards for Scales, the worst of a kind first, but for a few to call with
-/// the Call Scroll; Scales for full rows, once each; then a scroll of each kind from `wares` that nobody has, those
-/// worth a slot, the best and then the cheapest first.
+/// the Call Scroll, or one for the forge; Scales for full rows, once each;
+/// then a scroll of each kind from `wares` that nobody has, those worth a
+/// slot, the best and then the cheapest first.
 fn barter(kit: &mut Kit, wares: &[(u16, u16)]) {
     if wares.is_empty() {
         return;
@@ -1052,8 +1067,10 @@ fn barter(kit: &mut Kit, wares: &[(u16, u16)]) {
         crate::skills::taught(i).is_some_and(|s| SKILLS[s].kind == Kind::Call && has(kit, i, s))
     });
     for (card, def) in CARDS.iter().enumerate() {
+        let forged = |i: &crate::items::ItemDef| i.forged.as_ref().is_some_and(|r| r.card == card);
         let keep = match calls && def.calls.is_some() {
             true => CALLS_KEPT,
+            false if ITEMS.iter().any(forged) => 2,
             false => 1,
         };
         while kit.cards.count(card) > keep
@@ -1143,72 +1160,14 @@ fn sleep(party: &mut Party) {
 }
 
 /// How a scroll ranks for an empty slot: Call, strikes and Scan, then Care,
-/// then stats.
+/// then stats and Card.
 fn rank(scroll: usize) -> u8 {
     match crate::skills::taught(scroll).map(|s| SKILLS[s].kind) {
         Some(Kind::Call) => 4,
         Some(Kind::Spell(..) | Kind::Tech(..) | Kind::Scan) => 3,
         Some(Kind::Heal(_)) => 2,
-        Some(Kind::Gain(..)) => 1,
+        Some(Kind::Gain(..) | Kind::Card) => 1,
         _ => 0,
-    }
-}
-
-/// How good gear `item` is to wear: its bonus, a weapon's slots first if
-/// `slots_first`.
-fn worth(item: Option<usize>, slots_first: bool) -> (u8, u16) {
-    match item.map(|i| (ITEMS[i].effect, ITEMS[i].slots)) {
-        Some((Effect::Equip(Slot::Weapon, _, n), slots)) if slots_first => (slots, n),
-        Some((Effect::Equip(_, _, n), _)) => (0, n),
-        _ => (0, 0),
-    }
-}
-
-/// Puts on the best gear in the bag, never anything cursed, the Hero
-/// first; if `slots_first`, weapons with more slots first, and whoever has
-/// the most MP for the scrolls' spells picks first, a weapon someone after
-/// them wears too. Fills empty weapon slots with scrolls, best first, a
-/// second Scan Scroll only for whoever knows Scan, to master it.
-fn outfit(Kit { party, bag, .. }: &mut Kit, slots_first: bool) {
-    let bonus = |item: Option<usize>| worth(item, slots_first);
-    let scans = |i: usize| crate::skills::taught(i).filter(|&s| SKILLS[s].kind == Kind::Scan);
-    let known = (0..ITEM_COUNT).filter_map(scans).next();
-    let knows = known.and_then(|s| party.iter().position(|stats| stats.learnt[s] > 0));
-    let mut order: Vec<usize> = (0..party.len()).collect();
-    if slots_first {
-        order.sort_by_key(|&m| std::cmp::Reverse(party[m].most_mp()));
-    }
-    for (k, &m) in order.iter().enumerate() {
-        let weapon = |m: usize| party[m].worn(Slot::Weapon);
-        let better = (order[k + 1..].iter().copied())
-            .filter(|&o| weapon(o).is_some_and(|i| ITEMS[i].fits(party[m].character)))
-            .max_by_key(|&o| bonus(weapon(o)))
-            .filter(|&o| slots_first && bonus(weapon(o)) > bonus(weapon(m)));
-        if let Some(o) = better {
-            party[o].unequip(bag, Slot::Weapon);
-        }
-        let stats = &mut party[m];
-        for i in 0..ITEM_COUNT {
-            if let Effect::Equip(slot, ..) = ITEMS[i].effect
-                && bag[i] > 0
-                && !crate::items::cursed(i)
-                && bonus(Some(i)) > bonus(stats.worn(slot))
-            {
-                stats.use_item(bag, i);
-            }
-        }
-        for n in 0..stats.slots() {
-            if stats.scrolls[n].is_some() {
-                continue;
-            }
-            let best = (0..ITEM_COUNT)
-                .filter(|&i| bag[i] > 0 && crate::skills::taught(i).is_some() && stats.takes(i))
-                .filter(|&i| scans(i).is_none() || knows.is_none_or(|k| k == m))
-                .max_by_key(|&i| rank(i));
-            if let Some(scroll) = best {
-                stats.socket(bag, n, Some(scroll));
-            }
-        }
     }
 }
 
@@ -1265,8 +1224,8 @@ fn steps(way: &Way, laps: usize) -> Vec<(usize, Step<'_>)> {
 }
 
 /// A night at home in round `now`: everyone's HP and MP back, and what
-/// `player` does there: the garden, fishing, cards, shops, cooking, the
-/// snake, a look round with Scan★.
+/// `player` does there: the garden, fishing, the forge, cards, shops,
+/// cooking, the snake, a look round with Scan★, and what's not worn sold.
 fn home(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
     sleep(&mut kit.party);
     kitchen::pick(kit);
@@ -1275,6 +1234,11 @@ fn home(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
     }
     if player.bites > 0 {
         go_fishing(kit, way, now, player, seed);
+    }
+    let taste = player.gear.taste(false);
+    if taste.all {
+        gear::redeem(kit, taste);
+        gear::forge(kit, way, now, taste);
     }
     let had = kit.gold;
     shop(kit, &by_now(&way.wares, now), player);
@@ -1291,7 +1255,12 @@ fn home(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
         }
         search(kit, way, now);
     }
-    outfit(kit, player.gear != Gear::Power);
+    outfit(kit, taste);
+    kit.note();
+    if taste.all {
+        gear::clear_out(kit, way, now, taste);
+        outfit(kit, taste);
+    }
 }
 
 /// What's sold in round `now` of `wares`, each item at its lowest price.
@@ -1321,7 +1290,6 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
         kit.bag[scroll] = call.into();
         kit.bag[assets::CARD_CASE] |= u8::from(call);
     }
-    let slots_first = player.gear != Gear::Power;
     let steps = steps(way, player.laps);
     // Where they last slept, and how often each step beat them.
     let mut saved = (0, kit.clone());
@@ -1359,7 +1327,7 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
                 // The most attack for a boss, if that's how they play.
                 let boss = foes.iter().any(|&m| MONSTERS[usize::from(m)].boss);
                 if boss && player.gear == Gear::SlotsThenPower {
-                    outfit(&mut kit, false);
+                    outfit(&mut kit, player.gear.taste(true));
                 }
                 if fight(foes, &mut kit, seed, player, false).won != Some(true) {
                     (beaten, lost[at]) = (beaten + 1, lost[at] + 1);
@@ -1374,7 +1342,7 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
                     (at, kit) = saved.clone();
                     continue;
                 }
-                outfit(&mut kit, slots_first);
+                outfit(&mut kit, player.gear.taste(false));
             }
         }
         kit.note();
@@ -1385,7 +1353,7 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
         false => home(&mut kit, way, way.round, player, mix(at) | 1),
     }
     if player.gear == Gear::SlotsThenPower {
-        outfit(&mut kit, false);
+        outfit(&mut kit, player.gear.taste(true));
     }
     // Those joining just before it, as they come.
     for &c in &way.late {
@@ -1638,8 +1606,8 @@ fn balance() {
 
 /// How many of a hundred of each kind of player have what things on the maps
 /// take, in the end, or by the time they get to `BENCH_MONSTER`: a table, a
-/// skill a row, and where it opens something; and another of what they've had
-/// to eat, and where it comes from.
+/// skill a row, and where it opens something; and two more of what they've
+/// ever had, gear and food, and where it comes from.
 #[test]
 #[ignore = "a benchmark: just reach"]
 fn reach() {
@@ -1674,9 +1642,12 @@ fn reach() {
         };
         row(name, &|kit| skill.is_none_or(|s| has(kit, s)), places);
     }
-    println!("\n{head}  comes from");
-    for (food, places) in crate::world::foods() {
-        row(ITEMS[food].name, &|kit| kit.had[food], places);
+    let gear = |i: usize| matches!(ITEMS[i].effect, Effect::Equip(..));
+    for wanted in [&gear as &dyn Fn(usize) -> bool, &crate::world::food] {
+        println!("\n{head}  comes from");
+        for (item, places) in crate::world::sources(wanted) {
+            row(ITEMS[item].name, &|kit| kit.had[item], places);
+        }
     }
 }
 
@@ -1697,6 +1668,7 @@ fn nowhere() -> Way {
         scales_take: Vec::new(),
         games: Vec::new(),
         banks: Vec::new(),
+        forges: Vec::new(),
         swaps: Vec::new(),
     }
 }
@@ -1715,31 +1687,6 @@ fn spare_cards_buy_scrolls() {
         assert_eq!(kit.cards.count(0), 1);
         assert_eq!(kit.bag[scroll], 1);
         assert_eq!(kit.bag[assets::SCALE], 2 + worth - 1);
-    }
-}
-
-/// The weapon for scrolls goes to whoever has the most MP, from someone
-/// who wears it too, and the scroll in it; picked for its attack, it stays.
-#[test]
-fn scrolls_go_to_whoever_has_the_mp() {
-    let slotted = |&i: &usize| {
-        let weapon = matches!(ITEMS[i].effect, Effect::Equip(Slot::Weapon, ..));
-        weapon && ITEMS[i].slots > 0 && ITEMS[i].only.is_none() && !crate::items::cursed(i)
-    };
-    let sword = (0..ITEM_COUNT)
-        .filter(slotted)
-        .max_by_key(|&i| worth(Some(i), false))
-        .unwrap();
-    let scroll = (0..ITEM_COUNT).find(|&i| rank(i) == 3).unwrap();
-    for (slots_first, wearer) in [(false, 0), (true, 1)] {
-        let mut kit = Kit::of([0, 0].map(Stats::new).into_iter().collect());
-        kit.party[1].max_mp += 10;
-        (kit.bag[sword], kit.bag[scroll]) = (1, 1);
-        kit.party[0].use_item(&mut kit.bag, sword);
-        outfit(&mut kit, slots_first);
-        assert_eq!(kit.party[wearer].worn(Slot::Weapon), Some(sword));
-        let first = kit.party[wearer].scrolls[0].map(|s| usize::from(s.scroll));
-        assert_eq!(first, Some(scroll));
     }
 }
 

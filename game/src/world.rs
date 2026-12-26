@@ -99,6 +99,8 @@ struct Path {
     takes: bool,
     /// The items it takes, one by one.
     taken: Vec<u16>,
+    /// Whether it lifts a curse from what the party wears.
+    lifts: bool,
     /// How often luck lets it come this way, `(chance n)` after another, in
     /// a hundred each.
     luck: Vec<u8>,

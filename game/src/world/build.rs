@@ -332,6 +332,7 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     path.taken.extend(picked);
                 }
                 Op::TakeGold(_) => path.takes = true,
+                Op::LiftCurse => path.lifts = true,
                 // Cards for scales, on the giving screen or set free.
                 Op::GiveCards | Op::PayFreed => {
                     path.gains.push(Gain::Item(assets::SCALE as u16));

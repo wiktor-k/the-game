@@ -290,7 +290,7 @@ impl Battle {
     }
 
     /// Monster `e`'s card, for Card: none for a boss.
-    pub(super) fn card_of(&self, e: usize) -> Option<u16> {
+    pub(crate) fn card_of(&self, e: usize) -> Option<u16> {
         let def = self.enemies[e].def;
         def.card.filter(|_| !def.boss)
     }

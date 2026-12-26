@@ -31,7 +31,8 @@ pub(super) fn pick(kit: &mut Kit) {
 }
 
 /// The swaps there are only once, by round `now`: the rod for something to
-/// eat, a seed for carrots. Each for the cheapest they'd do it for.
+/// eat, a seed for carrots, a charm for a curse lifted. Each for the cheapest
+/// they'd do it for.
 pub(super) fn trade(kit: &mut Kit, way: &Way, now: usize) {
     let mut once: Vec<&Swap> = (way.swaps.iter())
         .filter(|swap| swap.once && swap.round <= now)
@@ -39,9 +40,16 @@ pub(super) fn trade(kit: &mut Kit, way: &Way, now: usize) {
     once.sort_by_key(|swap| cost(&swap.takes));
     for swap in once {
         let done = (swap.who, swap.gives.clone());
-        if !kit.swapped.contains(&done) && missing(kit, &swap.takes).is_empty() {
+        let cursed = |s: &Stats| (s.gear.iter().flatten()).any(|&i| crate::items::cursed(i.into()));
+        let can = !swap.lifts || kit.party.iter().any(cursed);
+        if can && !kit.swapped.contains(&done) && missing(kit, &swap.takes).is_empty() {
             kit.swapped.push(done);
             pay(kit, &swap.takes);
+            if swap.lifts {
+                for stats in &mut kit.party {
+                    stats.lift_curse(&mut kit.bag);
+                }
+            }
             gain(kit, &swap.gives);
         }
     }
@@ -218,6 +226,7 @@ fn cooks_cook_and_gardens_grow() {
         odds: 100,
         once: false,
         overnight,
+        lifts: false,
     };
     let way = Way {
         swaps: vec![swap(&[crop, rice], dish, false), swap(&[seed], crop, true)],

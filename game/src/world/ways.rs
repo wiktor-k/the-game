@@ -41,10 +41,12 @@ pub(crate) struct Way {
     pub banks: Vec<Bank>,
     /// What's made of what, or given for it, by then: dishes, gardens.
     pub swaps: Vec<Swap>,
+    /// The weapons a forge makes by then, from which round on each.
+    pub forges: Vec<(usize, u16)>,
 }
 
-/// Items for others: a dish cooked, seeds sown, a worm for the hen; food,
-/// what it's made of, or what comes with it.
+/// Items for others: a dish cooked, seeds sown, a worm for the hen, bad gear
+/// refined.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Swap {
     /// From which round on.
@@ -59,6 +61,8 @@ pub(crate) struct Swap {
     pub once: bool,
     /// What it gives is there the next day, one at a time.
     pub overnight: bool,
+    /// Only with something cursed on, the curse lifted.
+    pub lifts: bool,
 }
 
 /// Something got on the way, once.
@@ -103,7 +107,8 @@ fn finds(world: &World, have: &Have, round: usize) -> Vec<Find> {
         first.what = first.what.max(find.what);
     };
     for (r, rule) in world.rules.iter().enumerate() {
-        let Some(&got) = have.ran.get(&r).filter(|&&got| got < round) else {
+        let there = |&&got: &&usize| got < round && finished(rule.map);
+        let Some(&got) = have.ran.get(&r).filter(there) else {
             continue;
         };
         let path = &rule.path;
@@ -226,14 +231,30 @@ fn overnight(rule: &Rule) -> Option<u16> {
     })
 }
 
+/// The weapons made at a forge reached before `round`, and in which; the
+/// finer ones come of a better card, instead of these.
+fn forges(world: &World, have: &Have, round: usize) -> Vec<(usize, u16)> {
+    let finer: BTreeSet<u16> = (assets::ITEMS.iter())
+        .filter_map(|item| item.finer.map(|(i, _)| i))
+        .collect();
+    let forged = |i: &u16| assets::ITEMS[usize::from(*i)].forged.is_some() && !finer.contains(i);
+    let mut made: BTreeMap<u16, usize> = BTreeMap::new();
+    for (r, rule) in world.rules.iter().enumerate() {
+        let there = |&&got: &&usize| got < round && finished(rule.map);
+        let Some(&got) = have.ran.get(&r).filter(there) else {
+            continue;
+        };
+        for item in given(&rule.path).into_iter().filter(forged) {
+            let first = made.entry(item).or_insert(got);
+            *first = (*first).min(got);
+        }
+    }
+    made.into_iter().map(|(item, got)| (got, item)).collect()
+}
+
 /// What's made of what before `round`: whatever a script gives for items,
-/// or leaves for the next day, if it's to do with food.
+/// or leaves for the next day.
 fn swaps(world: &World, have: &Have, round: usize) -> Vec<Swap> {
-    let to_eat = |&i: &u16| {
-        use crate::items::Effect::{Random, Seed};
-        let effect = assets::ITEMS[usize::from(i)].effect;
-        food(i.into()) || matches!(effect, Seed(..) | Random(_))
-    };
     // By who, for what, and what: the same another way is no other swap.
     type Key = ((usize, usize), Vec<u16>, Vec<u16>);
     let mut found: BTreeMap<Key, Swap> = BTreeMap::new();
@@ -242,8 +263,7 @@ fn swaps(world: &World, have: &Have, round: usize) -> Vec<Swap> {
         let Some(&got) = have.ran.get(&r).filter(|&&got| got < round) else {
             continue;
         };
-        let away = assets::MAPS[rule.map].id.starts_with(UNFINISHED);
-        if path.taken.is_empty() || away {
+        if path.taken.is_empty() || !finished(rule.map) {
             continue;
         }
         let mut gives = given(path);
@@ -259,7 +279,7 @@ fn swaps(world: &World, have: &Have, round: usize) -> Vec<Swap> {
                 .filter(|gives| !gives.is_empty());
             gives = least.min_by_key(Vec::len).unwrap_or_default();
         }
-        if !gives.iter().any(to_eat) {
+        if gives.is_empty() {
             continue;
         }
         let mut takes = path.taken.clone();
@@ -277,6 +297,7 @@ fn swaps(world: &World, have: &Have, round: usize) -> Vec<Swap> {
                 .fold(100, |odds, &n| odds * u32::from(n) / 100),
             once: tomorrow.is_none() && !path.sealed.iter().all(again),
             overnight: tomorrow.is_some(),
+            lifts: path.lifts,
         };
         let known = found
             .entry((swap.who, takes, gives))
@@ -345,7 +366,7 @@ pub(crate) fn card_games() -> Vec<CardGame> {
 fn games_in(world: &World, have: &Have) -> Vec<CardGame> {
     let mut games: Vec<CardGame> = Vec::new();
     for (r, rule) in world.rules.iter().enumerate() {
-        let Some(&round) = have.ran.get(&r) else {
+        let Some(&round) = have.ran.get(&r).filter(|_| finished(rule.map)) else {
             continue;
         };
         for gain in &rule.path.gains {
@@ -386,6 +407,11 @@ fn games_in(world: &World, have: &Have) -> Vec<CardGame> {
 /// for [`takes`].
 const UNFINISHED: &str = "grod";
 
+/// Whether map `m` counts.
+fn finished(m: usize) -> bool {
+    !assets::MAPS[m].id.starts_with(UNFINISHED)
+}
+
 /// What things on the maps take besides getting there, a skill, a mastered
 /// one for what's hidden: each with the places it opens something at, those
 /// a code locks among what hearing it takes; no need for what only has to
@@ -410,7 +436,7 @@ pub(crate) fn takes() -> BTreeMap<Option<usize>, BTreeSet<String>> {
     let mut takes: BTreeMap<Option<usize>, BTreeSet<String>> = BTreeMap::new();
     for rule in &world.rules {
         let data = assets::MAPS[rule.map];
-        if data.id.starts_with(UNFINISHED) || rule.path.gains.is_empty() {
+        if !finished(rule.map) || rule.path.gains.is_empty() {
             continue;
         }
         let place = format!("{} {}", data.id, who(&data.npcs[rule.npc]));
@@ -450,16 +476,16 @@ pub(crate) fn food(item: usize) -> bool {
     def.food || drink
 }
 
-/// All there is to eat, and where each comes from: who sells it, for gold or
-/// Scales, makes it of something else or gives it, what drops it, and
-/// whether it's fished.
-pub(crate) fn foods() -> Vec<(usize, BTreeSet<String>)> {
+/// The items that are `wanted`, and where each comes from: who sells it, for
+/// gold or Scales, makes it of something else or gives it, what drops it or
+/// has it stolen, which card's Card★, and whether it's fished.
+pub(crate) fn sources(wanted: impl Fn(usize) -> bool) -> Vec<(usize, BTreeSet<String>)> {
     let world = build();
     let have = walk(&world);
     let from = |item: usize| -> BTreeSet<String> {
         let gain = Gain::Item(item as u16);
         let ran = have.ran.keys().map(|&r| &world.rules[r]);
-        let rules = ran.filter(|rule| !assets::MAPS[rule.map].id.starts_with(UNFINISHED));
+        let rules = ran.filter(|rule| finished(rule.map));
         let mut places: BTreeSet<String> = BTreeSet::new();
         for rule in rules {
             let who = || who(&assets::MAPS[rule.map].npcs[rule.npc]);
@@ -478,6 +504,9 @@ pub(crate) fn foods() -> Vec<(usize, BTreeSet<String>)> {
                 if def.ops.iter().any(drops) {
                     places.insert(format!("dropped {}", def.name));
                 }
+                if def.steals.iter().any(|&(i, _)| usize::from(i) == item) {
+                    places.insert(format!("stolen {}", def.name));
+                }
             }
         }
         let caught =
@@ -488,10 +517,15 @@ pub(crate) fn foods() -> Vec<(usize, BTreeSet<String>)> {
         {
             places.insert("fished".into());
         }
+        for card in assets::CARDS {
+            if card.becomes.contains(&(item as u16)) {
+                places.insert(format!("card {}", card.name));
+            }
+        }
         places
     };
     (0..assets::ITEM_COUNT)
-        .filter(|&item| food(item))
+        .filter(|&item| wanted(item))
         .map(|item| (item, from(item)))
         .collect()
 }
@@ -582,7 +616,7 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
             let def = &assets::MAPS[rule.map].npcs[rule.npc];
             def.monster.filter(|_| rule.trigger == Trigger::Touch)?;
             let got = *have.ran.get(&r)?;
-            (got <= round).then_some((got, rule.map, rule.npc))
+            (got <= round && finished(rule.map)).then_some((got, rule.map, rule.npc))
         })
         .collect();
     standing.sort_unstable();
@@ -620,7 +654,8 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
     let sold = |shops: fn(&Path) -> &Vec<Wares>| {
         let mut wares: BTreeSet<(usize, u16, u16)> = BTreeSet::new();
         for (r, rule) in world.rules.iter().enumerate() {
-            if let Some(&got) = have.ran.get(&r).filter(|&&got| got <= round) {
+            let there = |&&got: &&usize| got <= round && finished(rule.map);
+            if let Some(&got) = have.ran.get(&r).filter(there) {
                 let sold = shops(&rule.path).iter().flat_map(|w| w.iter());
                 wares.extend(sold.map(|&(item, price)| (got, item, price)));
             }
@@ -682,5 +717,6 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
             .collect(),
         banks: banks_by(world, have, round),
         swaps: swaps(world, have, round),
+        forges: forges(world, have, round),
     }
 }

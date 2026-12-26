@@ -1191,7 +1191,7 @@ they're stuck, the journey over (`stuck %`, and by whom).
 Three players (`BENCH_PLAYER`, all by default), each a set of strategies
 (`Player` in `bench.rs`):
 
-- simple: the weapon with the most attack, the strongest strike of their own at
+- simple: gear by the number it shows, the weapon with the most attack, the strongest strike of their own at
   the weakest foe, buys gear; a first strike 10 times in a hundred (`sneak`).
 - casual: weapons with slots first, for whoever has the most MP, never fights
   twice, buys gear and keeps 3 things healing HP; does doubles and mastered
@@ -1227,6 +1227,15 @@ they're next home, a night each. Dishes that make one stronger for good are
 the leader's; the others are eaten as any food, and by the expert in a long
 fight, for the boost.
 
+What they wear (`bench/gear.rs`) casual and expert judge by all it does,
+stats, critical hits, what a blow leaves, what's burned in (`worth`), and what
+a curse costs; one they put on stays till the frog lifts it for ginseng, and
+its Lotus Charm purifies their bad scrolls. They have weapons forged when
+there's a card to spare, the best there is of it, refine bad gear and sell
+what nobody wears. They catch weak monsters with Card, till it's mastered or
+for a card they've none of, and with Card★ redeem cards for better gear or
+what they've never had.
+
 `BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).
@@ -1243,9 +1252,9 @@ then go round for it (`search`).
 `just reach` shows what's hard to get to in practice: a table of what
 things on the maps take, spells, Scan★, or a code heard from someone, with
 how many of a hundred of each player have it in the end (`just reach Bear`:
-by then), and where it opens something. Then the same of all there is to eat
-and drink: how many ever had it, and where it comes from. Grod's left out,
-being unfinished.
+by then), and where it opens something. Then the same of all gear, and all
+there is to eat and drink: how many ever had it, and where it comes from.
+Grod's only passed through, nothing there counting, as it's unfinished.
 
 ```
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture
