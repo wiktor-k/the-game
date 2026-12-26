@@ -6,10 +6,12 @@
 ; Keys: unreached map, never-runs map npc, missing item-or-flag,
 ; way-around map flag, repeatable map npc (an NPC without a name:
 ; at-x-y), unreachable-warp map at-x-y, unused item, unread flag (set,
-; never asked about), undone errand, unheard song, absent character map
-; npc (they speak, and may not be along), stuck map npc (walks into a
-; wall), cheap map item (shops pay more for it). The report ends with
-; the people who always say the same, nothing wrong with that.
+; never asked about), untold map npc (a code no (hint code …) tells),
+; idle-hint map npc (told, but no lock's), undone errand, unheard
+; song, absent character map npc (they speak, and may not be along),
+; stuck map npc (walks into a wall), cheap map item (shops pay more
+; for it). The report ends with the people who always say the same,
+; nothing wrong with that.
 
 ; Kagemaru's master has it; the story isn't there yet.
 (allow undone amulet)

@@ -2,7 +2,8 @@
 (on interact
   (one-of
     (say "Awk! Down, down! Up! Left! A! Goodnight, door!")
-    (say "Awk! Down, down! Up! Left! A! Who's a pretty lock?")))
+    (say "Awk! Down, down! Up! Left! A! Who's a pretty lock?"))
+  (hint code down down up left a))
 
 (on cast scan
   (think "He never gives me the A."))

@@ -452,6 +452,21 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// `(hint code up down …)`: that the text before it tells a code, however
+    /// it's worded. Nothing in the game, see [`Script::codes`].
+    pub(super) fn hint(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        let Some((what, buttons)) = args.split_first() else {
+            return Err(format!("line {line}: expected (hint code up down …)"));
+        };
+        if self.monster || symbol(what) != Ok("code") {
+            return Err(format!("line {line}: expected (hint code up down …)"));
+        }
+        let code = code(buttons, line)?;
+        let told = self.ops.len().saturating_sub(1);
+        self.codes.push((told, keep_all(code)));
+        Ok(())
+    }
+
     /// Emits `header` once for each way `guards` can go, under nested ifs:
     /// `offered[n]` says whether guard `n` holds there. A header doesn't
     /// fall through to the next.

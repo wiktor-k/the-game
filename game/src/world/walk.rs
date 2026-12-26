@@ -1,6 +1,7 @@
 //! Walking it: what's had by which round, till nothing more opens up.
 
 use super::*;
+use crate::skills::Kind;
 
 /// What's been got, and in which round first.
 #[derive(Default)]
@@ -9,6 +10,8 @@ pub(super) struct Have {
     pub(super) flags: BTreeMap<u16, usize>,
     pub(super) items: BTreeMap<u16, usize>,
     pub(super) members: BTreeMap<u16, usize>,
+    /// Codes told.
+    pub(super) codes: BTreeMap<&'static [u8], usize>,
     pub(super) fought: BTreeMap<u16, usize>,
     /// Cards, from scripts, chests and fishing: not monsters', by chance.
     pub(super) cards: BTreeMap<u16, usize>,
@@ -17,6 +20,8 @@ pub(super) struct Have {
     pub(super) ran: BTreeMap<usize, usize>,
     /// Where each flag, item and member first came from.
     pub(super) from: BTreeMap<Need, Src>,
+    /// What's never had, whatever's got, see [`walk_lacking`].
+    lacking: Option<Need>,
 }
 
 /// Where something came from.
@@ -40,6 +45,11 @@ impl Have {
             Need::Flag(f) => (&mut self.flags, f),
             Need::Item(i) => (&mut self.items, i),
             Need::Member(c) => (&mut self.members, c),
+            Need::Code(code) => {
+                self.codes.entry(code).or_insert(round);
+                self.from.entry(need).or_insert(src);
+                return;
+            }
             Need::Skill(_) => return,
         };
         // A sure source over a chance one got the same round.
@@ -58,11 +68,12 @@ impl Have {
 
     pub(super) fn has(&self, need: Need) -> bool {
         match need {
+            _ if self.lacking == Some(need) => false,
             Need::Flag(f) => self.flags.contains_key(&f),
             Need::Item(i) => self.items.contains_key(&i),
             Need::Member(c) => self.members.contains_key(&c),
-            Need::Skill(s) => (self.items.keys())
-                .any(|&i| crate::skills::taught(usize::from(i)) == Some(usize::from(s))),
+            Need::Code(code) => self.codes.contains_key(code),
+            Need::Skill(s) => (self.items.keys()).any(|&i| teaches(i, s)),
         }
     }
 
@@ -80,18 +91,47 @@ impl Have {
     }
 }
 
+/// Whether item `i` is a scroll that teaches `skill`; or for one mastered,
+/// its plain one: with time, it's mastered.
+pub(super) fn teaches(i: u16, skill: u16) -> bool {
+    let plain = match assets::SKILLS[usize::from(skill)].kind {
+        Kind::Star { of, .. } | Kind::Reveal { of } | Kind::Redeem { of } => of,
+        _ => skill.into(),
+    };
+    crate::skills::taught(i.into()) == Some(plain)
+}
+
+/// What it takes to see what's hidden.
+pub(super) fn scan_star() -> Need {
+    Need::Skill(assets::REVEAL_SPELLS[0])
+}
+
 pub(super) fn walk(world: &World) -> Have {
     walk_without(world, |_| false)
 }
 
 /// As [`walk`], but for the rules that are `left` out.
 pub(super) fn walk_without(world: &World, left: impl Fn(&Rule) -> bool) -> Have {
-    let mut have = Have::default();
+    walk_on(world, Have::default(), left)
+}
+
+/// As [`walk`], never having `need`.
+pub(super) fn walk_lacking(world: &World, need: Need) -> Have {
+    let lacking = Some(need);
+    let have = Have {
+        lacking,
+        ..Have::default()
+    };
+    walk_on(world, have, |_| false)
+}
+
+/// Walking on from what they `have`, but for the rules that are `left` out.
+fn walk_on(world: &World, mut have: Have, left: impl Fn(&Rule) -> bool) -> Have {
     // A new game: what the start screen's new-game gives, and where it
     // wakes the leader.
     let start = &assets::TITLE.npcs[0];
     let new_game = start.events.iter().find(|&&(e, _)| e == "new-game");
-    for path in new_game.map_or_else(Vec::new, |&(_, pc)| paths(start.ops, usize::from(pc))) {
+    for path in new_game.map_or_else(Vec::new, |&(_, pc)| paths(start, usize::from(pc))) {
         for gain in path.gains {
             match gain {
                 Gain::Flag(f) => have.got(Need::Flag(f), 0, Src::Start),
@@ -121,10 +161,12 @@ pub(super) fn walk_without(world: &World, left: impl Fn(&Rule) -> bool) -> Have 
             have.flags.len(),
             have.items.len(),
             have.members.len(),
+            have.codes.len(),
             have.events.len(),
         );
         // Walk as far as the gates let them, and ice.
         let ice = (assets::ICE_SPELLS.iter()).any(|&s| have.has(Need::Skill(s)));
+        let star = have.has(scan_star());
         let mut queue: VecDeque<usize> = have.comps.keys().copied().collect();
         while let Some(c) = queue.pop_front() {
             let open = |c: usize| match world.comps[c].class {
@@ -146,6 +188,7 @@ pub(super) fn walk_without(world: &World, left: impl Fn(&Rule) -> bool) -> Have 
             for (w, from) in world.warps_from[map].iter().enumerate() {
                 let warp = &assets::MAPS[map].warps[w];
                 if from.contains(&c)
+                    && (!warp.secret || star)
                     && let Some(to) = arrival(world, usize::from(warp.map), warp.to)
                     && !have.comps.contains_key(&to)
                 {
@@ -183,6 +226,7 @@ pub(super) fn walk_without(world: &World, left: impl Fn(&Rule) -> bool) -> Have 
                 Gain::Flag(f) => have.got(Need::Flag(f), round, Src::Rule(r)),
                 Gain::Item(i) => have.got(Need::Item(i), round, Src::Rule(r)),
                 Gain::Member(c) => have.got(Need::Member(c), round, Src::Rule(r)),
+                Gain::Code(code) => have.got(Need::Code(code), round, Src::Rule(r)),
                 Gain::Gold | Gain::Duel(..) => {}
                 Gain::Card(c) => {
                     have.cards.entry(c).or_insert(round);
@@ -268,6 +312,7 @@ pub(super) fn walk_without(world: &World, left: impl Fn(&Rule) -> bool) -> Have 
             have.flags.len(),
             have.items.len(),
             have.members.len(),
+            have.codes.len(),
             have.events.len(),
         );
         if after == before {

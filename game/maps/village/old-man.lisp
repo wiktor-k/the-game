@@ -30,4 +30,5 @@
 
 ; Scanned: his ring, hidden at home (a secret chest there, its code too).
 (on cast scan
-  (think "My Dew Ring's locked away beside the dresser at home. Up, down, A, like hoeing. Safe from the cabbages."))
+  (think "My Dew Ring's locked away beside the dresser at home. Up, down, A, like hoeing. Safe from the cabbages.")
+  (hint code up down a))

@@ -83,7 +83,16 @@ pub(super) fn need(n: Need) -> String {
         Need::Item(i) => item(i).to_string(),
         Need::Skill(s) => format!("can cast {}", assets::SKILL_IDS[usize::from(s)]),
         Need::Member(c) => assets::CHARACTER_IDS[usize::from(c)].to_string(),
+        Need::Code(code) => format!("the code {}", buttons(code)),
     }
+}
+
+/// A code's buttons, as in `(hint code …)`.
+pub(super) fn buttons(code: &[u8]) -> String {
+    let names: Vec<&str> = (code.iter())
+        .map(|&b| script::NOTES[usize::from(b)])
+        .collect();
+    names.join(" ")
 }
 
 /// An NPC's name for a key in `world.lisp`: its name, else where it is.
@@ -171,7 +180,7 @@ pub(super) fn need_src(have: &Have, n: Need) -> Option<(String, Src)> {
     let n = match n {
         Need::Skill(s) => Need::Item(
             *(have.items.iter())
-                .filter(|&(&i, _)| crate::skills::taught(usize::from(i)) == Some(usize::from(s)))
+                .filter(|&(&i, _)| teaches(i, s))
                 .min_by_key(|&(_, &round)| round)?
                 .0,
         ),
@@ -235,6 +244,33 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
     }
     let mut problems: Vec<Finding> = Vec::new();
     let mut find = |key: String, text: String| problems.push(Finding { key, text });
+    // Codes no one tells, as far as the player gets, and those told that
+    // open nothing.
+    let asked = |def: &'static NpcDef| {
+        def.ops.iter().filter_map(|op| match *op {
+            Op::Key(code, _) => Some(code),
+            _ => None,
+        })
+    };
+    let locks: BTreeSet<&[u8]> = (assets::MAPS.iter())
+        .flat_map(|data| data.npcs.iter().flat_map(asked))
+        .collect();
+    for (m, data) in assets::MAPS.iter().enumerate() {
+        for (n, def) in data.npcs.iter().enumerate() {
+            for code in asked(def).filter(|code| !have.codes.contains_key(code)) {
+                find(
+                    format!("untold {} {}", data.id, who(def)),
+                    format!("{}: no one tells its code, {}", place(m, n), buttons(code)),
+                );
+            }
+            for &(_, code) in def.codes.iter().filter(|(_, code)| !locks.contains(code)) {
+                find(
+                    format!("idle-hint {} {}", data.id, who(def)),
+                    format!("{} tells {}, no lock's code", place(m, n), buttons(code)),
+                );
+            }
+        }
+    }
     // Never got to.
     let maps: BTreeSet<usize> = have.comps.keys().map(|&c| world.comps[c].map).collect();
     // Warps no one walks onto.
@@ -402,11 +438,11 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
                 Need::Flag(f) => path.sets.contains(f),
                 Need::Item(i) => path.gains.contains(&Gain::Item(*i)),
                 Need::Member(c) => path.gains.contains(&Gain::Member(*c)),
-                Need::Skill(_) => false,
+                Need::Skill(_) | Need::Code(_) => false,
             });
         // Events are closed, or not, where they're triggered.
         let event = matches!(rule.trigger, Trigger::Event(_) | Trigger::Start);
-        if !free.is_empty() && !path.takes && !closes && !event && def.monster.is_none() {
+        if !free.is_empty() && !path.costs() && !closes && !event && def.monster.is_none() {
             let gains: Vec<String> = free
                 .iter()
                 .map(|g| match g {

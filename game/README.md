@@ -1175,6 +1175,14 @@ monsters drop are kept, and with the Call Scroll spent on the boss; as it
 comes after every fight there is, `call=1` gives it and the Cards from the
 start (it's Hana's alone, so there's no calling before she joins).
 `games=5` changes how many games of cards they play against each.
+What only Scan★ shows isn't given: casual and expert buy Scan from the
+snake, and a second scroll to master it with, scan foes till it is, and
+then go round for it (`search`).
+
+`just reach` shows what's hard to get to in practice: a table of what
+things on the maps take, spells, Scan★, or a code heard from someone, with
+how many of a hundred of each player have it in the end (`just reach Bear`:
+by then), and where it opens something. Grod's left out, being unfinished.
 
 ```
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture

@@ -35,6 +35,8 @@ pub(crate) struct Way {
     pub gold: u32,
     /// The cards had by then, see [`cards_by`].
     pub cards: Vec<u16>,
+    /// The items and cards that take Scan★ to find, not among those above.
+    pub hidden: (Vec<u16>, Vec<u16>),
     /// The games of cards for keeps met by then.
     pub games: Vec<CardGame>,
 }
@@ -124,19 +126,131 @@ fn games_in(world: &World, have: &Have) -> Vec<CardGame> {
     games
 }
 
+/// What's left of `all` without `some` of them, each as often as it's there.
+fn left_after(mut all: Vec<u16>, some: &[u16]) -> Vec<u16> {
+    for x in some {
+        if let Some(at) = all.iter().position(|y| y == x) {
+            all.swap_remove(at);
+        }
+    }
+    all
+}
+
+/// A map only walked through: not finished, so what's on it doesn't count
+/// for [`takes`].
+const UNFINISHED: &str = "grod";
+
+/// What things on the maps take besides getting there, a skill, a mastered
+/// one for what's hidden: each with the places it opens something at, those
+/// a code locks among what hearing it takes; no need for what only has to
+/// be heard, or listened to.
+pub(crate) fn takes() -> BTreeMap<Option<usize>, BTreeSet<String>> {
+    let world = build();
+    let skills = |path: &Path| -> BTreeSet<usize> {
+        let skill = |n: &Need| match *n {
+            Need::Skill(s) => Some(usize::from(s)),
+            _ => None,
+        };
+        path.needs.iter().filter_map(skill).collect()
+    };
+    // What the easiest way to hear a code takes.
+    let hearing = |code: &'static [u8]| {
+        (world.rules.iter())
+            .filter(|rule| rule.path.gains.contains(&Gain::Code(code)))
+            .map(|rule| skills(&rule.path))
+            .min_by_key(BTreeSet::len)
+            .unwrap_or_default()
+    };
+    let mut takes: BTreeMap<Option<usize>, BTreeSet<String>> = BTreeMap::new();
+    for rule in &world.rules {
+        let data = assets::MAPS[rule.map];
+        if data.id.starts_with(UNFINISHED) || rule.path.gains.is_empty() {
+            continue;
+        }
+        let place = format!("{} {}", data.id, who(&data.npcs[rule.npc]));
+        let mut needs = skills(&rule.path);
+        let codes = rule.path.needs.iter().filter_map(|n| match n {
+            Need::Code(code) => Some(*code),
+            _ => None,
+        });
+        for code in codes {
+            let heard = hearing(code);
+            if heard.is_empty() {
+                takes.entry(None).or_default().insert(place.clone());
+            }
+            needs.extend(heard);
+        }
+        for skill in needs {
+            takes.entry(Some(skill)).or_default().insert(place.clone());
+        }
+    }
+    let Need::Skill(star) = scan_star() else {
+        return takes;
+    };
+    for data in assets::MAPS {
+        for warp in data.warps.iter().filter(|w| w.secret) {
+            let to = assets::MAPS[usize::from(warp.map)].id;
+            let places = takes.entry(Some(usize::from(star))).or_default();
+            places.insert(format!("{} to {to}", data.id));
+        }
+    }
+    takes
+}
+
 /// The way to `boss`, if it's ever fought.
 pub(crate) fn way_to(boss: u16) -> Option<Way> {
     let world = build();
     let have = walk(&world);
-    let (round, met) = (world.rules.iter().enumerate())
+    let (round, met) = fights(&world, &have)
         .filter(|(_, rule)| rule.path.gains.contains(&Gain::Fight(boss)))
-        .filter_map(|(r, rule)| Some((*have.ran.get(&r)?, rule)))
         .min_by_key(|&(round, _)| round)?;
-    let given = |i: &u16| matches!(have.from.get(&Need::Item(*i)), Some(Src::Rule(r)) if !world.rules[*r].path.takes);
-    let items = (have.items.iter())
-        .filter(|&(i, &got)| got < round && given(i))
-        .map(|(&i, _)| i)
-        .collect();
+    Some(way_by(&world, &have, boss, round, met))
+}
+
+/// The way through all there is, to whichever monster's met last.
+pub(crate) fn way_through() -> Option<Way> {
+    let world = build();
+    let have = walk(&world);
+    let (_, met) = fights(&world, &have).max_by_key(|&(round, _)| round)?;
+    let boss = met.path.gains.iter().find_map(|gain| match gain {
+        Gain::Fight(monster) => Some(*monster),
+        _ => None,
+    })?;
+    let round = have.ran.values().max()? + 1;
+    Some(way_by(&world, &have, boss, round, met))
+}
+
+/// The scripts with a fight in them that ran, and in which round first.
+fn fights<'w>(world: &'w World, have: &Have) -> impl Iterator<Item = (usize, &'w Rule)> {
+    (world.rules.iter().enumerate())
+        .filter(|(_, rule)| rule.path.gains.iter().any(|g| matches!(g, Gain::Fight(_))))
+        .filter_map(|(r, rule)| Some((*have.ran.get(&r)?, rule)))
+}
+
+/// The way to `boss`, `met` by that script, with all there is before
+/// `round`.
+fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Way {
+    // For sure from someone or a chest by then, dropped earlier or not.
+    let given = |have: &Have| -> Vec<u16> {
+        let items: BTreeSet<u16> = (world.rules.iter().enumerate())
+            .filter(|(r, rule)| !rule.path.takes && have.ran.get(r).is_some_and(|&got| got < round))
+            .flat_map(|(_, rule)| {
+                let sold: BTreeSet<u16> = rule.path.wares().collect();
+                rule.path.gains.iter().filter_map(move |gain| match gain {
+                    Gain::Item(i) if !sold.contains(i) => Some(*i),
+                    _ => None,
+                })
+            })
+            .collect();
+        items.into_iter().collect()
+    };
+    let plain = walk_lacking(world, scan_star());
+    let last = round.saturating_sub(1);
+    let (items, cards) = (given(&plain), cards_by(world, &plain, last));
+    let hidden = (
+        left_after(given(have), &items),
+        left_after(cards_by(world, have, last), &cards),
+    );
     // Those joining by then, and those the fight's own script has join
     // first, through events it triggers on the map (Hana, at the ambush).
     let events: Vec<&str> = (met.path.gains.iter())
@@ -262,7 +376,7 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         .filter(|&(gap, _)| gap >= away)
         .min_by_key(|&(gap, _)| gap)
         .map(|(_, feet)| feet);
-    Some(Way {
+    Way {
         round,
         items,
         members,
@@ -276,9 +390,10 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         scale_wares: sold(round + 1, |p| &p.scale_shops),
         gold,
         rest_near,
-        cards: cards_by(&world, &have, round.saturating_sub(1)),
-        games: (games_in(&world, &have).into_iter())
+        cards,
+        hidden,
+        games: (games_in(world, have).into_iter())
             .filter(|g| g.round < round && !g.rules.friendly)
             .collect(),
-    })
+    }
 }

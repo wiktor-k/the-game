@@ -171,6 +171,10 @@ pub struct NpcDef {
     /// Which line of its script begins at which op.
     #[cfg(debug_assertions)]
     pub lines: &'static [(u16, crate::trace::Line)],
+    /// Codes it tells, by the op that does, `(hint code …)`: for the world
+    /// check.
+    #[cfg(test)]
+    pub codes: &'static [(u16, &'static [u8])],
     /// Where the `start`, `talk` and `touch` sections begin, and each
     /// `(on event name …)`.
     pub start: Option<u16>,
@@ -224,6 +228,7 @@ impl NpcDef {
         ops: &[],
         #[cfg(debug_assertions)]
         lines: &[],
+        codes: &[],
         start: None,
         talk: None,
         touch: None,

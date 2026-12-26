@@ -443,3 +443,12 @@ fn spells_being_learnt_are_weaker() {
     assert!(stats.cost(ice, nearly) > SKILLS[ice].mp);
     assert!(success(nearly) < 100);
 }
+
+/// Each skill has a scroll for its icon, one no scroll teaches a
+/// technique's.
+#[test]
+fn every_skill_looks_like_a_scroll() {
+    for (s, skill) in SKILLS.iter().enumerate() {
+        assert!(taught(scroll_of(s)).is_some(), "{}", skill.name);
+    }
+}

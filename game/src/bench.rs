@@ -209,6 +209,8 @@ struct Kit {
     cards: Collection,
     /// The rows of cards the snake has paid for.
     rows: [bool; ROW_SCALES.len()],
+    /// Whether they've been round for what Scan★ shows.
+    searched: bool,
 }
 
 impl Kit {
@@ -220,6 +222,7 @@ impl Kit {
             gold: 0,
             cards: Collection::default(),
             rows: [false; ROW_SCALES.len()],
+            searched: false,
         }
     }
 }
@@ -314,6 +317,15 @@ fn decide(game: &Game, battle: &Battle, m: usize, player: Player, spend: bool) -
         && let Some(item) = has(|e| matches!(e, Effect::Mp(_)))
     {
         return Choice::Item(item, Fighter::Party(m));
+    }
+    // Scan, as long as it gets them nearer to mastering it.
+    let scan = (0..me.slots()).find_map(|n| {
+        let (skill, progress) = me.mastering(n)?;
+        let more = SKILLS[skill].kind == Kind::Scan && progress.ap < progress.needed;
+        (more && skills.contains(&skill)).then_some(skill)
+    });
+    if let Some(scan) = scan {
+        return Choice::Skill(scan, Fighter::Enemy(weakest));
     }
     // Someone to call.
     let call = skills
@@ -428,6 +440,7 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         gold: game.gold,
         cards: game.cards.clone(),
         rows: kit.rows,
+        searched: kit.searched,
     };
     Run {
         seed,
@@ -454,6 +467,7 @@ fn kit() -> Kit {
             gold: save.gold,
             cards: save.cards,
             rows: [false; ROW_SCALES.len()],
+            searched: false,
         };
     }
     Kit::of(wanted().into_iter().map(Stats::new).collect())
@@ -714,7 +728,12 @@ fn barter(kit: &mut Kit, wares: &[(u16, u16)]) {
     let has = |kit: &Kit, scroll: usize, skill: usize| {
         let slotted =
             |s: &Stats| (s.scrolls.iter().flatten()).any(|x| usize::from(x.scroll) == scroll);
-        let theirs = |s: &Stats| s.learnt[skill] > 0 || slotted(s);
+        // Another Scan Scroll's for mastering it.
+        let knows = |s: &Stats| match SKILLS[skill].kind {
+            Kind::Scan => s.mastered(skill),
+            _ => s.learnt[skill] > 0,
+        };
+        let theirs = |s: &Stats| knows(s) || slotted(s);
         kit.bag[scroll] > 0 || kit.party.iter().any(theirs)
     };
     let calls = (0..ITEM_COUNT).any(|i| {
@@ -751,6 +770,43 @@ fn barter(kit: &mut Kit, wares: &[(u16, u16)]) {
     }
 }
 
+/// Once someone's mastered Scan, round for what's hidden, everything there
+/// is by then.
+fn search(kit: &mut Kit, way: &crate::world::Way) {
+    if kit.searched || !has(kit, scan_star()) {
+        return;
+    }
+    kit.searched = true;
+    let (items, cards) = &way.hidden;
+    for &i in items {
+        crate::items::add(&mut kit.bag, i.into(), 1);
+    }
+    for card in card_bench::collected(cards, &mut 1).all {
+        kit.cards.add(card);
+    }
+}
+
+/// The skill that shows what's hidden.
+fn scan_star() -> usize {
+    usize::from(assets::REVEAL_SPELLS[0])
+}
+
+/// Whether anyone in `kit`'s party can cast `skill` on the map: knowing it,
+/// learning it, or from a scroll in the bag; one beside a mastered one,
+/// having mastered that.
+fn has(kit: &Kit, skill: usize) -> bool {
+    match SKILLS[skill].kind {
+        Kind::Star { of, .. } | Kind::Reveal { of } | Kind::Redeem { of } => {
+            kit.party.iter().any(|s| s.mastered(of))
+        }
+        _ => {
+            let scroll = |i: usize| kit.bag[i] > 0 && crate::skills::taught(i) == Some(skill);
+            let knows = |s: &Stats| s.spells().iter().any(|&(known, _)| known == skill);
+            kit.party.iter().any(knows) || (0..ITEM_COUNT).any(scroll)
+        }
+    }
+}
+
 /// A night's sleep: everyone's HP and MP back.
 fn sleep(party: &mut Party) {
     for stats in party.iter_mut() {
@@ -758,12 +814,12 @@ fn sleep(party: &mut Party) {
     }
 }
 
-/// How a scroll ranks for an empty slot: Call, strikes, then Care, then
-/// stats.
+/// How a scroll ranks for an empty slot: Call, strikes and Scan, then Care,
+/// then stats.
 fn rank(scroll: usize) -> u8 {
     match crate::skills::taught(scroll).map(|s| SKILLS[s].kind) {
         Some(Kind::Call) => 4,
-        Some(Kind::Spell(..) | Kind::Tech(..)) => 3,
+        Some(Kind::Spell(..) | Kind::Tech(..) | Kind::Scan) => 3,
         Some(Kind::Heal(_)) => 2,
         Some(Kind::Gain(..)) => 1,
         _ => 0,
@@ -782,10 +838,14 @@ fn worth(item: Option<usize>, slots_first: bool) -> (u8, u16) {
 
 /// Puts on the best gear in the bag, never anything cursed, the Hero
 /// first: weapons with more slots first if `slots_first`; fills empty
-/// weapon slots with scrolls, best first.
+/// weapon slots with scrolls, best first, a second Scan Scroll only for
+/// whoever knows Scan, to master it.
 fn outfit(Kit { party, bag, .. }: &mut Kit, slots_first: bool) {
     let bonus = |item: Option<usize>| worth(item, slots_first);
-    for stats in party.iter_mut() {
+    let scans = |i: usize| crate::skills::taught(i).filter(|&s| SKILLS[s].kind == Kind::Scan);
+    let known = (0..ITEM_COUNT).filter_map(scans).next();
+    let knows = known.and_then(|s| party.iter().position(|stats| stats.learnt[s] > 0));
+    for (m, stats) in party.iter_mut().enumerate() {
         for i in 0..ITEM_COUNT {
             if let Effect::Equip(slot, ..) = ITEMS[i].effect
                 && bag[i] > 0
@@ -801,6 +861,7 @@ fn outfit(Kit { party, bag, .. }: &mut Kit, slots_first: bool) {
             }
             let best = (0..ITEM_COUNT)
                 .filter(|&i| bag[i] > 0 && crate::skills::taught(i).is_some() && stats.takes(i))
+                .filter(|&i| scans(i).is_none() || knows.is_none_or(|k| k == m))
                 .max_by_key(|&i| rank(i));
             if let Some(scroll) = best {
                 stats.socket(bag, n, Some(scroll));
@@ -851,6 +912,7 @@ fn journey(way: &crate::world::Way, seed: u32, player: Player) -> Journey {
             shop(kit, &way.wares, player);
             if player.games > 0 {
                 barter(kit, &way.scale_wares);
+                search(kit, way);
                 outfit(kit, slots_first);
             }
             spent += had - kit.gold;
@@ -1113,6 +1175,42 @@ fn balance() {
         println!("Kept in {path}, to compare with.");
     } else {
         println!("Was > is, since what's kept in {path}.");
+    }
+}
+
+/// How many of a hundred of each kind of player have what things on the maps
+/// take, in the end, or by the time they get to `BENCH_MONSTER`: a table, a
+/// skill a row, and where it opens something.
+#[test]
+#[ignore = "a benchmark: just reach"]
+fn reach() {
+    let name = std::env::var("BENCH_MONSTER").unwrap_or_default();
+    let way = match (MONSTERS.iter()).position(|m| m.name.eq_ignore_ascii_case(&name)) {
+        Some(boss) => crate::world::way_to(boss as u16),
+        None if name.is_empty() => crate::world::way_through(),
+        None => panic!("no monster {name}"),
+    };
+    let way = way.unwrap_or_else(|| panic!("{name} is never fought"));
+    let players = Player::chosen(&Player::ALL);
+    let journeys: Vec<Vec<Journey>> = players.iter().map(|&p| many(&way, p, 100)).collect();
+    let mut head = format!("{:<12}", "");
+    for player in &players {
+        let _ = write!(head, "{:>8}", player.name);
+    }
+    println!("{head}  opens");
+    for (skill, places) in crate::world::takes() {
+        let mut row = match skill {
+            Some(s) if s == scan_star() => format!("{:<12}", "Scan*"),
+            Some(s) => format!("{:<12}", SKILLS[s].name),
+            None => format!("{:<12}", "a code heard"),
+        };
+        for all in &journeys {
+            let able = |j: &&Journey| skill.is_none_or(|s| has(&j.kit, s));
+            let n = all.iter().filter(able).count();
+            let _ = write!(row, "{:>7}%", n * 100 / all.len().max(1));
+        }
+        let places: Vec<String> = places.into_iter().collect();
+        println!("{row}  {}", places.join(", "));
     }
 }
 

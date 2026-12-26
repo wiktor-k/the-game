@@ -251,8 +251,9 @@ pub(super) fn build_grid(index: usize, data: &'static MapData, world: &mut World
     world.near.push(near);
 }
 
-/// Every way through `ops` from `pc`, as needs and gains.
-pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
+/// Every way through `def`'s script from `pc`, as needs and gains.
+pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
+    let ops = def.ops;
     let mut out = Vec::new();
     let mut stack = vec![(pc, Path::default(), None::<u16>, BTreeSet::<usize>::new())];
     while let Some((mut pc, mut path, picked, mut been)) = stack.pop() {
@@ -264,6 +265,8 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                 out.push(path);
                 break;
             }
+            let told = def.codes.iter().filter(|(op, _)| usize::from(*op) == pc);
+            path.gains.extend(told.map(|&(_, code)| Gain::Code(code)));
             // Jumping there: with `need` if `value`, without it if not.
             let mut jump = |target: u16, need: Option<(Need, bool)>, picked: Option<u16>| {
                 let mut path = path.clone();
@@ -304,7 +307,6 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                         _ => path.scale_shops.push(wares),
                     }
                     path.gains.extend(wares.iter().map(|&(i, _)| Gain::Item(i)));
-                    path.takes = true;
                 }
                 // The weapon picked at the forge, for another and a card.
                 Op::Forged { .. } => {
@@ -451,9 +453,8 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     }
                     break;
                 }
-                // As if any code's known.
-                Op::Key(_, target) => {
-                    jump(target, None, picked);
+                Op::Key(code, target) => {
+                    jump(target, Some((Need::Code(code), true)), picked);
                     jump(pc as u16 + 1, None, picked);
                     break;
                 }
@@ -517,13 +518,15 @@ pub(super) fn build() -> World {
                 sections.push((trigger, pc));
             }
             for (trigger, pc) in sections {
-                for mut path in paths(def.ops, usize::from(pc)) {
+                for mut path in paths(def, usize::from(pc)) {
                     // There only once its flag's set.
                     path.needs.extend(
                         def.when
                             .map(Need::Flag)
                             .filter(|_| trigger != Trigger::Start),
                     );
+                    // Hidden, only Scan★ shows it.
+                    path.needs.extend(def.secret.then(scan_star));
                     world.rules.push(Rule {
                         map: i,
                         npc: n,

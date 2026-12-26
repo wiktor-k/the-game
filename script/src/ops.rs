@@ -51,6 +51,10 @@ pub struct Script {
     /// What A does at it, by the buttons in the corner, if it says,
     /// `(on interact "rest" …)`.
     pub hint: Option<String>,
+    /// Codes told, `(hint code up down a)`: the last op of what tells one,
+    /// and its buttons, as [`Op::Key`]'s. Nothing in the game: for the
+    /// world check.
+    pub codes: Vec<(usize, &'static [u8])>,
 }
 
 impl Script {

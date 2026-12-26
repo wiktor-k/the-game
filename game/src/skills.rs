@@ -788,8 +788,10 @@ pub fn scroll_of(skill: usize) -> usize {
         }
         _ => {}
     }
-    (0..ITEMS.len())
-        .find(|&i| taught(i) == Some(skill))
+    let first = |of: &dyn Fn(usize) -> bool| (0..ITEMS.len()).find(|&i| taught(i).is_some_and(of));
+    // Monsters' own have none: a technique's, a written one.
+    first(&|s| s == skill)
+        .or_else(|| first(&|s| matches!(SKILLS[s].kind, Kind::Tech(..))))
         .unwrap_or(0)
 }
 

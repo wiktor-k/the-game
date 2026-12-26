@@ -1762,6 +1762,7 @@ pub fn errand_name(id: &str) -> String {
 
 /// Which line of a script begins at which op, as `NpcDef`'s field for dev
 /// builds: the script's own are in `file`, or the one it was written in.
+/// And the codes it tells, for tests.
 pub fn lines_code(script: &script::Script, file: &str) -> String {
     let lines: Vec<String> = (script.lines.iter())
         .map(|line| {
@@ -1775,7 +1776,14 @@ pub fn lines_code(script: &script::Script, file: &str) -> String {
             )
         })
         .collect();
-    format!("#[cfg(debug_assertions)] lines: &[{}],", lines.join(", "))
+    let codes: Vec<String> = (script.codes.iter())
+        .map(|(op, code)| format!("({op}, &{code:?})"))
+        .collect();
+    format!(
+        "#[cfg(debug_assertions)] lines: &[{}], #[cfg(test)] codes: &[{}],",
+        lines.join(", "),
+        codes.join(", ")
+    )
 }
 
 /// A script's ops as code, what they name numbered: warps, resolved once

@@ -588,6 +588,23 @@ the script, as walking away from `ask` does.
   (else (say "Nothing happens.")))
 ```
 
+## `hint`
+
+```
+(hint code button …)
+```
+
+Map. Right after the text that tells a code, in however veiled a way: the
+buttons it means, as `code`, or a chest's `code` in Tiled, asks for them.
+Nothing in the game: the world check (`game/src/world.rs`) counts a code as
+known only once a hint of it is reached, and reports a lock whose code no
+one tells, or a hint of a code no lock has.
+
+```lisp
+(think "Up, down, A, like hoeing. Safe from the cabbages.")
+(hint code up down a)
+```
+
 ## `ask-money`
 
 ```

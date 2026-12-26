@@ -5,7 +5,8 @@
 //! From the start it opens up in rounds, until nothing more does.
 //!
 //! Generous on purpose: any branch of a script may run, and what's needed
-//! once can be had again. Gold is never short.
+//! once can be had again. Gold is never short. But a code has to be told
+//! first, `(hint code …)`, and what's hidden takes Scan★.
 //!
 //! `cargo test -p game world -- --nocapture` prints the report;
 //! `WORLD_DOT=world.dot` also writes the graph for Graphviz
@@ -62,6 +63,8 @@ enum Need {
     Item(u16),
     Skill(u16),
     Member(u16),
+    /// A code's buttons, told by someone, `(hint code …)`.
+    Code(&'static [u8]),
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -75,6 +78,8 @@ enum Gain {
     Event(&'static str),
     /// A card for the Cards.
     Card(u16),
+    /// A code told.
+    Code(&'static [u8]),
     /// A game of cards with someone: who, and its rules.
     Duel(&'static str, crate::duel::Rules),
 }
@@ -89,7 +94,8 @@ struct Path {
     gains: Vec<Gain>,
     /// What it needs not to be so: a flag unset, an item not had.
     nots: BTreeSet<Need>,
-    /// Whether it takes something (gold, an item) on the way: a trade.
+    /// Whether it takes something (gold, an item) on the way: a trade; not
+    /// what its shops do, see [`Path::costs`].
     takes: bool,
     /// The flags it sets or hides its NPC: whether it can run again.
     sets: BTreeSet<u16>,
@@ -105,6 +111,19 @@ struct Path {
     gold: u32,
     /// Whether it heals the party, or puts them to bed.
     rests: bool,
+}
+
+impl Path {
+    /// Whether anything on the way costs something: taken, or bought.
+    fn costs(&self) -> bool {
+        self.takes || self.wares().next().is_some()
+    }
+
+    /// What's bought on the way, for gold or Scales.
+    fn wares(&self) -> impl Iterator<Item = u16> + '_ {
+        let shops = self.shops.iter().chain(&self.scale_shops);
+        shops.flat_map(|wares| wares.iter().map(|&(item, _)| item))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -158,7 +177,7 @@ fn npc_hitbox(map: &Map, def: &NpcDef) -> Rectangle {
 /// section hides it on, like the cave's rubble.
 fn opens(def: &NpcDef) -> Option<u16> {
     def.unless.or_else(|| {
-        let start = paths(def.ops, usize::from(def.start?));
+        let start = paths(def, usize::from(def.start?));
         let member = |n: &Need| matches!(n, Need::Member(_));
         start
             .iter()
@@ -222,6 +241,43 @@ fn songs_wait_for_the_flute() {
     assert!(!have.plays(other), "not learnt");
     have.flags.clear();
     assert!(!have.plays(SONG_ELSE), "no song at all");
+}
+
+/// What a code locks opens only once it's told, by a way through a script
+/// that goes by the hint.
+#[test]
+fn a_code_is_told_first() {
+    let def = |ops: &'static [Op], codes| NpcDef {
+        ops,
+        codes,
+        ..NpcDef::PROBE
+    };
+    let lock = def(&[Op::Key(&[3, 0], 2), Op::End, Op::Set(0), Op::End], &[]);
+    let opened: Vec<Path> = (paths(&lock, 0).into_iter())
+        .filter(|p| p.gains == [Gain::Flag(0)])
+        .collect();
+    assert_eq!(opened.len(), 1);
+    let need = Need::Code(&[3, 0]);
+    assert_eq!(opened[0].needs, BTreeSet::from([need]));
+    let teller = def(
+        &[
+            Op::JumpIfChance {
+                percent: 50,
+                value: true,
+                target: 3,
+            },
+            Op::Heal,
+            Op::End,
+            Op::End,
+        ],
+        &[(1, &[3, 0])],
+    );
+    let told = |p: &Path| p.gains.contains(&Gain::Code(&[3, 0]));
+    assert!(paths(&teller, 0).iter().all(|p| told(p) == p.rests));
+    let mut have = Have::default();
+    assert!(!have.has(need));
+    have.got(need, 0, Src::Start);
+    assert!(have.has(need));
 }
 
 /// Fails on findings `world.lisp` doesn't allow, and on what it allows

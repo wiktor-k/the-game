@@ -87,6 +87,7 @@ fn compile_with(
         sources: String::new(),
         source: String::new(),
         lines: Vec::new(),
+        codes: Vec::new(),
         section: String::new(),
         locked: false,
     };
@@ -118,6 +119,7 @@ fn compile_with(
     }
     script.names = c.wanted;
     script.lines = c.lines;
+    script.codes = c.codes;
     Ok(script)
 }
 
@@ -192,6 +194,8 @@ struct Compiler<'a> {
     source: String,
     /// See [`Script::lines`].
     lines: Vec<Line>,
+    /// See [`Script::codes`].
+    codes: Vec<(usize, &'static [u8])>,
     /// The section being compiled, `start`, `event`, and whether the
     /// player's locked in it.
     section: String,
@@ -1315,6 +1319,11 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Done(done));
             }
             "code" => self.code(args, line)?,
+            "hint" => {
+                return Err(format!(
+                    "line {line}: (hint …) goes right after the text that tells it"
+                ));
+            }
             "ask-money" => {
                 let [text, least, usual, most] = args else {
                     return Err(format!(
@@ -1435,7 +1444,11 @@ impl<'a> Compiler<'a> {
     /// Commands one after another.
     fn run(&mut self, body: &[Expr]) -> Result<(), String> {
         for (i, stmt) in body.iter().enumerate() {
-            self.stmt(stmt)?;
+            match form(stmt) {
+                // About what's just before it: nothing of its own.
+                Ok(("hint", args, line)) if i > 0 => self.hint(args, line)?,
+                _ => self.stmt(stmt)?,
+            }
             self.torn(&body[..=i]);
         }
         self.never_runs(body);

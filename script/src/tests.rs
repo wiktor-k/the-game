@@ -272,6 +272,20 @@ fn waiting_for_something() {
     assert!(err("(on start (until))").contains("wrong number"));
 }
 
+/// A code told, for the world check: by the last op of the text before it,
+/// and nothing of its own.
+#[test]
+fn a_code_told() {
+    let told = |src| compile(src, &mut Flags::default(), defs());
+    let plain = told(r#"(on interact (say "Up, down."))"#).unwrap();
+    let hinted = told(r#"(on interact (say "Up, down.") (hint code up down))"#).unwrap();
+    assert_eq!(hinted.ops, plain.ops);
+    assert_eq!(hinted.codes, [(0, &[3, 0][..])]);
+    let first = told(r#"(on interact (hint code up down) (say "Up, down."))"#).unwrap_err();
+    assert!(first.contains("right after the text"), "{first}");
+    assert!(told(r#"(on interact (say "Up.") (hint code north))"#).is_err());
+}
+
 /// What A does at it, a word after the section's name; Y's is always the
 /// same.
 #[test]
