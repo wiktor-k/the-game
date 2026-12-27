@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     assets::{ITEM_COUNT, ITEMS, Level, MapData},
-    fixtures::BARE,
+    fixtures::{BARE, drawn, game_on, on},
     items::{Effect, Slot, Stat},
     npc::{NpcDef, Op},
     tests::item_index,
@@ -382,6 +382,42 @@ fn cards_change_hands() {
     let cards = game.cards.clone();
     end(&mut game, duel::Outcome::Quit);
     assert_eq!((game.fight, game.cards), (Fight::Fought(None), cards));
+}
+
+/// Someone behind a counter is talked to across it; a chest behind a wall
+/// isn't opened through it, nor is a dot picked up.
+#[test]
+fn no_chest_opens_through_a_wall() {
+    let across = |npc: NpcDef| {
+        let map = MapData {
+            npcs: crate::fixtures::leak([NpcDef {
+                feet: on(1, 0),
+                talk: Some(0),
+                ops: &[Op::End],
+                ..npc
+            }]),
+            ..drawn(&[&["...", "###", "..."]])
+        };
+        let mut game = game_on(map, 1, 2);
+        // Right up to it.
+        game.player.pos = Actor::pos_for(on(1, 2) - Point::new(0, 6));
+        game.player.dir = Dir::Up;
+        game.npc_in_front().is_some()
+    };
+    let someone = NpcDef {
+        sprite: Sprite::Character(assets::CHARACTERS[0].sprite),
+        ..NpcDef::PROBE
+    };
+    assert!(across(someone));
+    assert!(!across(NpcDef {
+        chest: Some(0),
+        sprite: Sprite::Chest { open: false },
+        ..NpcDef::PROBE
+    }));
+    assert!(!across(NpcDef {
+        sprite: Sprite::Dot,
+        ..NpcDef::PROBE
+    }));
 }
 
 /// Chests with a card on any map stay shut until there's a case to

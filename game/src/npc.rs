@@ -212,6 +212,13 @@ pub struct NpcDef {
 }
 
 impl NpcDef {
+    /// Whether A reaches it across something solid a tile wide, as someone
+    /// behind a counter: not what's to be taken, a chest or a dot, that a
+    /// wall may stand before.
+    pub fn across(&self) -> bool {
+        self.chest.is_none() && !matches!(self.sprite, Sprite::Dot)
+    }
+
     /// A test's own NPC, see [`crate::scripted`]: nothing drawn, nowhere,
     /// its sections the test's script steps. And what other tests make
     /// theirs from.

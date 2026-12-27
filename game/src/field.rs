@@ -651,24 +651,25 @@ impl Game {
         (npc.def.talk.is_some() && !npc.busy()).then_some(i)
     }
 
-    /// NPC the player faces and is close enough to talk to.
     /// Who the player would talk to: right in front, or across something
-    /// solid a tile wide, like a shopkeeper behind a counter.
+    /// solid a tile wide, like a shopkeeper behind a counter. What's to be
+    /// taken only from right before it, not through a wall.
     pub(crate) fn npc_in_front(&self) -> Option<usize> {
         let p = &self.player;
         let ahead = |distance: i32| p.feet() + p.dir.delta() * distance;
-        let at = |reach: Point| {
+        let at = |reach: Point, across: bool| {
             self.npcs.iter().position(|npc| {
                 npc.solid()
+                    && (!across || npc.def.across())
                     && npc.actor.level == p.level
                     && npc.actor.hitbox().offset(4).contains(reach)
             })
         };
-        at(ahead(8)).or_else(|| {
+        at(ahead(8), false).or_else(|| {
             let counter = Rectangle::new(ahead(8), Size::new(1, 1));
             self.map
                 .is_blocked(&counter, p.level)
-                .then(|| at(ahead(8 + map::TILE)))
+                .then(|| at(ahead(8 + map::TILE), true))
                 .flatten()
         })
     }

@@ -226,10 +226,12 @@ pub(super) fn build_grid(index: usize, data: &'static MapData, world: &mut World
                     let dirs = [Dir::Up, Dir::Right, Dir::Down, Dir::Left];
                     let talk = dirs.iter().any(|&dir| {
                         target.contains(ahead(dir, 8))
-                            || map.is_blocked(
-                                &Rectangle::new(ahead(dir, 8), Size::new(1, 1)),
-                                level as u8,
-                            ) && target.contains(ahead(dir, 8 + 16))
+                            || data.npcs[i].across()
+                                && map.is_blocked(
+                                    &Rectangle::new(ahead(dir, 8), Size::new(1, 1)),
+                                    level as u8,
+                                )
+                                && target.contains(ahead(dir, 8 + 16))
                     });
                     let cast = dirs.iter().any(|&dir| {
                         (8..=CAST)

@@ -766,7 +766,12 @@ impl Play {
             seen.len()
         };
         // Nearest first, but not shut in a corner, like behind a counter.
-        let sides: Vec<Point> = (1..=2)
+        let far = if self.game.npcs[who].def.across() {
+            2
+        } else {
+            1
+        };
+        let sides: Vec<Point> = (1..=far)
             .flat_map(|n| {
                 [Dir::Down, Dir::Right, Dir::Left, Dir::Up].map(|d| d.delta() * n * map::TILE)
             })

@@ -301,7 +301,8 @@ played there.
 
 Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under
-the counter. Whoever A would talk to (with a `talk` section, not talking
+the counter. Not a chest or a dot, which a wall may stand before. Whoever
+A would talk to (with a `talk` section, not talking
 yet) has a small bobbing marker over them, as in Sea of Stars, while
 nothing else is up (`Game::actionable`).
 

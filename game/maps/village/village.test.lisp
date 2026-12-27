@@ -105,8 +105,8 @@
   (walk-to 13 27))
 
 (test "no Silver Cup in the chest by the pond, a card for the Cards"
-  (at 3 4)
-  (press up)
+  (at 2 3)
+  (press right)
   (interact)
   (expect (said "no Silver Cup"))
   (expect (not (has-card larva-card)))
