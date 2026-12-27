@@ -1,7 +1,10 @@
 ; Frog, who wants things or doesn't, by its mood that lot.
 (on interact
-  (say "Frog: I don't know what it is. Do you?"))
+  (if here:over
+    (do (face player) (say "Frog: I was never here. Which way is out?"))
+    (say "Frog: I don't know what it is. Do you?")))
 (on cast scan
+  (when here:over (think "Soup.") (end))
   (if (> here:frog-most here:worth)
     (think "Mother isn't here tonight. It's MINE.")
     (if (< here:frog-most (/ (* here:worth 2) 3))

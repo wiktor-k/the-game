@@ -88,6 +88,18 @@
     ; By how much: more, the higher it is. It says nothing of the worth.
     (set here:step (* 5 (+ 1 (/ here:bid 50))))
 
+    ; White, the host's man: only against the player, right after them,
+    ; and only nearly to what it's worth.
+    (when (and (= here:top 4) (not here:white-out))
+      (if (> (+ here:bid here:step) (/ (* here:worth 11) 12))
+        (do (set here:white-out) (say "White: Ahem. Ahem."))
+        (do
+          (set here:bid (+ here:bid here:step))
+          (set here:top 3)
+          (set here:raised)
+          (with White (emote smug) (wait 30) (hop) (bubble here:bid))
+          (wait 40))))
+
     (unless (or here:racoon-out (= here:top 1))
       (if (> (+ here:bid here:step) here:racoon-most)
         (do (set here:racoon-out) (with Racoon (emote cross)))
@@ -109,18 +121,6 @@
           (with Frog (hop) (hop) (bubble here:bid))))
       (wait 15)
       (unless here:out (wait 25)))
-
-    ; White, the host's man: only against the player, and only nearly to
-    ; what it's worth.
-    (when (and (= here:top 4) (not here:white-out))
-      (if (> (+ here:bid here:step) (/ (* here:worth 11) 12))
-        (do (set here:white-out) (say "White: Ahem. Ahem."))
-        (do
-          (set here:bid (+ here:bid here:step))
-          (set here:top 3)
-          (set here:raised)
-          (with White (emote smug) (wait 30) (hop) (bubble here:bid))
-          (wait 40))))
 
     (unless (or here:out (= here:top 4))
       (if (< (money) (+ here:bid here:step))
@@ -203,4 +203,21 @@
   (press b)
   (interact)
   (expect (and here:over tomorrow:auction-held))
-  (expect (= (money) 2000)))
+  (expect (= (money) 2000))
+  (at Racoon)
+  (interact)
+  (expect (said "never met"))
+  (at Frog)
+  (interact)
+  (expect (said "never here"))
+  (at White)
+  (interact)
+  (expect (said "sweep")))
+
+(test "White follows a small raise at once"
+  (give-money 2000)
+  (interact)
+  (at cushion)
+  (interact)
+  (press a)
+  (expect (= here:top 3)))
