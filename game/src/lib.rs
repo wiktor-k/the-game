@@ -934,6 +934,15 @@ impl Game {
                 npc.hidden = true;
             }
             npc.hidden |= npc.beaten;
+            // An item held by name, whichever that is now.
+            if let Some(name) = npc.def.shows {
+                let item = (self.held[usize::from(name)] as usize).checked_sub(1);
+                let gone = npc.hidden && npc.def.when.or(npc.def.unless).is_some();
+                npc.hidden = gone || item.is_none();
+                if let Some(item) = item {
+                    npc.actor.sprite = Sprite::Icon(assets::ITEMS[item].icon);
+                }
+            }
             // Secret: there only while revealed.
             let feet = npc.def.feet;
             let revealed = self.reveal.is_some_and(|at| within(feet, at, REVEAL));

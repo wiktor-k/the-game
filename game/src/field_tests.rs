@@ -415,6 +415,67 @@ fn a_map_script_sets_the_weather() {
     assert_eq!(game.weather.wanted(), (3, false));
 }
 
+/// What a name holds lies there, by its icon, whichever item that is; and
+/// nothing while it holds none, or a flag says so.
+#[test]
+fn what_a_name_holds_is_shown() {
+    let held = NpcDef {
+        sprite: Sprite::Icon(assets::ITEMS[0].icon),
+        feet: fixtures::on(2, 1),
+        shows: Some(0),
+        ..NpcDef::PROBE
+    };
+    let unless = NpcDef {
+        unless: Some(0),
+        feet: fixtures::on(4, 1),
+        ..held
+    };
+    let map = MapData {
+        npcs: fixtures::leak([held, unless]),
+        ..fixtures::drawn(&[&["=====", "=====", "=====", "====="]])
+    };
+    let mut game = fixtures::game_on(map, 2, 3);
+    let there = |game: &mut Game, item: u32| {
+        game.held[0] = item;
+        game.update(Buttons::default());
+        [0, 1].map(|n| match game.npcs[n].actor.sprite {
+            Sprite::Icon(icon) if !game.npcs[n].hidden => Some(std::ptr::from_ref(icon)),
+            _ => None,
+        })
+    };
+    assert_eq!(there(&mut game, 0), [None, None]);
+    for item in [1, 2] {
+        let icon = Some(std::ptr::from_ref(assets::ITEMS[item].icon));
+        assert_eq!(there(&mut game, item as u32 + 1), [icon, icon]);
+    }
+    assert_eq!(there(&mut game, 0), [None, None]);
+    game.flags[0] = true;
+    assert!(there(&mut game, 1)[1].is_none());
+}
+
+/// An object that's a tile plays the tile's animation, like the map's own.
+#[test]
+fn a_tile_objects_animation_plays() {
+    let animation = &assets::ANIMATIONS[0];
+    let npcs = fixtures::leak([NpcDef {
+        sprite: Sprite::Tile(animation.tile),
+        feet: fixtures::on(2, 1),
+        ..NpcDef::PROBE
+    }]);
+    let map = MapData {
+        npcs,
+        ..fixtures::drawn(&[&["=====", "=====", "=====", "====="]])
+    };
+    let mut game = fixtures::game_on(map, 2, 3);
+    let mut shown = Vec::new();
+    for tick in 0..120 {
+        game.tick = tick;
+        shown.push(shots::drawn(&mut game));
+    }
+    shown.dedup();
+    assert!(shown.len() > 1, "it stands still");
+}
+
 /// A dot on the ground glints now and then, and A finds what's there.
 #[test]
 fn dots_glint_and_are_found() {

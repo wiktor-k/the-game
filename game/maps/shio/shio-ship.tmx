@@ -143,7 +143,7 @@
   <object id="6" name="hand" x="88" y="110">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value="(on start (loop (walk right 1) (wait 90) (walk left 1) (wait 60))) (on interact (face player) (say &quot;Swab the deck, she says. It rained this morning.&quot;))&#10;(on cast scan (think &quot;Left, right. If I stop, she'll remember the ropes.&quot;))"/>
+    <property name="script" value="(on start (loop (walk right 1) (wait 90) (walk left 1) (wait 60))) (on interact (face player) (say &quot;Swab the deck, she says. It rained this morning.&quot;))&#10;(on cast scan (one-of (think &quot;Left, right. If I stop, she'll remember the ropes.&quot;) (do (think &quot;Knock. Right, right, up, left, A. If the captain asks, I swab.&quot;) (hint code right right up left a))))"/>
     <property name="sprite" value="SamuraiBlue"/>
    </properties>
    <point/>

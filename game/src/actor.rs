@@ -100,6 +100,11 @@ impl Actor {
         (feet - Point::new(8, 14)) * SUBPX
     }
 
+    /// How long it's been walking, in ms: a tile's animation goes by it.
+    fn walked_ms(&self) -> u32 {
+        (u64::from(self.walk) * 1000 / u64::from(crate::TICKS_PER_SECOND)) as u32
+    }
+
     pub fn px(&self) -> Point {
         Point::new(self.pos.x.div_euclid(SUBPX), self.pos.y.div_euclid(SUBPX))
     }
@@ -237,11 +242,13 @@ impl Actor {
                 CHEST.draw(d, src, self.px() + Point::new(0, 2))
             }
             Sprite::Hidden(_) => Ok(()),
-            Sprite::Tile(n) | Sprite::Flat(n) => crate::assets::draw_tile(d, n, self.px(), 0),
+            Sprite::Tile(n) | Sprite::Flat(n) => {
+                crate::assets::draw_tile(d, n, self.px(), self.walked_ms())
+            }
             Sprite::Tall(tiles) => {
                 for (up, &n) in tiles.iter().enumerate() {
                     let at = self.px() - Point::new(0, 16 * up as i32);
-                    crate::assets::draw_tile(d, n, at, 0)?;
+                    crate::assets::draw_tile(d, n, at, self.walked_ms())?;
                 }
                 Ok(())
             }

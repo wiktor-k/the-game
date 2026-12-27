@@ -1,0 +1,7 @@
+; Racoon, a dealer, who knows what a lot is worth.
+(on interact
+  (say "Racoon: Pretty words. I sell those too."))
+(on cast scan
+  (if here:dark
+    (think "I'm not putting my paws on that.")
+    (think "About two thirds of a shop's price. Then I fold my arms.")))

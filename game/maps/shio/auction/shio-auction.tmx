@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="13">
+ <properties>
+  <property name="music" value="13 - Mystical"/>
+  <property name="name" value="The Back Room"/>
+ </properties>
+ <tileset firstgid="169" source="../../tilesets/element.tsx"/>
+ <tileset firstgid="409" source="../../tilesets/house.tsx"/>
+ <tileset firstgid="1168" source="../../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="1542" source="../../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1652" source="../../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="9" height="8">
+  <data encoding="csv">
+1466,1466,1466,1466,1466,1466,1466,1466,1466,
+1466,1466,1466,1466,1466,1466,1466,1466,1466,
+1466,1466,1466,1466,1466,1466,1466,1466,1466,
+1466,1466,1466,1466,1466,1466,1466,1466,1466,
+1466,1466,1466,1466,1466,1466,1466,1466,1466,
+1466,1466,1466,1466,1466,1466,1466,1466,1466,
+1466,1466,1466,1466,1466,1466,1466,1466,1466,
+1466,1466,1466,1466,1466,1466,1466,1466,1466
+</data>
+ </layer>
+ <layer id="2" name="walls" width="9" height="8">
+  <data encoding="csv">
+1602,1605,1605,1605,1605,1605,1605,1605,1606,
+1612,0,0,0,0,0,0,0,1616,
+1612,0,0,0,0,0,0,0,1616,
+1612,0,0,0,0,0,0,0,1616,
+1612,0,0,0,0,0,0,0,1616,
+1612,0,0,0,0,0,0,0,1616,
+1612,0,0,0,0,0,0,0,1616,
+1642,1645,1645,1643,0,1644,1645,1645,1646
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,169,170,1092,0,1097,173,169,0,
+0,0,0,331,332,333,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,201,0,0,0,0,0,174,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,225,0,0,0,0,0,225,0,
+0,0,0,225,0,225,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,335,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="above" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,1125,0,1130,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="collision" width="9" height="8" opacity="0.5">
+  <data encoding="csv">
+1652,1652,1652,1652,1652,1652,1652,1652,1652,
+1652,1652,1652,1652,1652,1652,1652,1652,1652,
+1652,0,0,1652,1652,1652,0,0,1652,
+1652,0,0,0,0,0,0,0,1652,
+1652,0,0,0,0,0,0,0,1652,
+1652,0,0,0,0,0,0,0,1652,
+1652,1652,0,0,0,0,0,1652,1652,
+1652,1652,1652,1652,0,1652,1652,1652,1652
+</data>
+ </layer>
+ <objectgroup id="8" name="markers">
+  <object id="1" name="entrance" x="72" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="10" name="table" x="72" y="58">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="11" name="seat" x="56" y="78">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="12" name="behind" x="56" y="94">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to the passage" x="64" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shio-passage"/>
+    <property name="to" value="auction-door"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="9" name="npcs">
+  <object id="3" name="Host" x="72" y="30">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="host.lisp"/>
+    <property name="sprite" value="NinjaMageOrange"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="Racoon" x="24" y="62">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="racoon.lisp"/>
+    <property name="sprite" value="MaskGoldRacoon"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="5" name="Frog" x="120" y="62">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="frog.lisp"/>
+    <property name="sprite" value="MaskFrog"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="6" name="White" x="88" y="78">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="white.lisp"/>
+    <property name="sprite" value="NinjaMasked"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="7" name="lot" x="72" y="44">
+   <properties>
+    <property name="icon" value="here:lot"/>
+    <property name="script" type="file" value="lots.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="9" name="cushion" x="48" y="64" width="16" height="16">
+   <properties>
+    <property name="script" type="file" value="cushion.lisp"/>
+    <property name="unless" value="here:sat"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

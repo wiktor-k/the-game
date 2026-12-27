@@ -145,7 +145,8 @@ map. The way in, `entrance`, is for you to join to another map.
   just beyond them, and level 1 collision keeps the player on the deck.
   `cave2.tmx` has ledges on level 1, reached by ladders, with bridges over
   the corridors.
-- Tile animations from Tiled's animation editor work, see `water-ripples.tsx`.
+- Tile animations from Tiled's animation editor work, see
+  `water-ripples.tsx`; on tile objects too, see `door.tsx`.
 - A map property `exit`, a map and a point like `village cave-door`, makes
   it a dungeon: a smoke bomb from the menu takes the party there.
 - Music: a map property `music` names a track in
@@ -250,6 +251,9 @@ someone gets in the way, so nobody waits on it for good.
 
 A point with a `script` and an `icon` property, an item's id, is that item
 lying about, drawn small, like the egg in the hen's pen (`when egg-laid`).
+With a `here:` name as its `icon`, it's whatever item the name holds now
+(see `set` in [`script/README.md`](../../script/README.md)), and gone while
+that's none.
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
 is an NPC drawn as that tile, a prop like a locked door, its `unless`

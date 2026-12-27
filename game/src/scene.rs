@@ -203,6 +203,10 @@ impl Game {
                 shown.walk = self.tick + 1 + (at.x * 7 + at.y * 3) as u32;
                 return shown.draw(d);
             }
+            // A tile's own animation plays, as it does on the map.
+            if let Sprite::Tile(_) | Sprite::Tall(_) = shown.sprite {
+                shown.walk = self.tick;
+            }
             // A monster dancing hops, one eating nibbles.
             let lift = match npc.and_then(|n| n.idle) {
                 Some(npc::Idle::Dance) if (self.tick / 6).is_multiple_of(2) => 2,

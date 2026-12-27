@@ -74,6 +74,8 @@ Drawn or changed for this game, in the pack's style:
 - `Backgrounds/Tilesets/TilesetShio.png`: `TilesetHarbour.png`'s crane
   mirrored, the pack's tub of fish iced, its chest sealed by magic and on a
   rope, a pepper plant, withered and well, drawn in its pot, and a mailbox.
+- `Backgrounds/Tilesets/TilesetDoor.png`: drawn, a door with a hole to
+  peek through: shut, someone looking out (three ways), open.
 - `Backgrounds/Tilesets/TilesetMirror.png`: drawn, a small mirror and a
   tall one.
 - `Actor/Monster/Ryujin`: drawn, for its card; `Seiryu`: recoloured from

@@ -891,8 +891,13 @@ pub fn convert_npc(
                 let sprite = tile_sprite(object, &tile, tile.id(), (flat, frozen), ctx)?;
                 (sprite, None)
             }
-            // An item lying about, like an egg: its icon.
+            // An item lying about, like an egg: its icon; any will do for
+            // one held by name, see `shows` in `npc_def`.
             None if let Some(StringValue(id)) = props.get("icon") => {
+                let id = match ctx.items.first() {
+                    Some(any) if id.starts_with(script::HERE) => &any.id,
+                    _ => id,
+                };
                 if !ctx.items.iter().any(|item| item.id == *id) {
                     return Err(format!("icon: unknown item {id}"));
                 }
@@ -1745,6 +1750,13 @@ pub fn npc_def(
         None => false,
         _ => return Err("push must be a bool, on a tile object".into()),
     };
+    // The item a name holds.
+    let shows = match object.properties.get("icon") {
+        Some(tiled::PropertyValue::StringValue(name)) if name.starts_with(script::HERE) => {
+            Some(ctx.flags.held(name, script::Held::Item)?)
+        }
+        _ => None,
+    };
     let plot = plot.map_or("None".into(), |n| format!("Some(&PLOT_{n})"));
     if monster.is_none() && (defeated.is_some() || reach > 0 || ambush || random) {
         return Err("only monsters can have defeated, reach, ambush or random".into());
@@ -1773,7 +1785,7 @@ pub fn npc_def(
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
-         push: {push}, secret: {secret}, a: {interact:?} }}",
+         push: {push}, secret: {secret}, shows: {shows:?}, a: {interact:?} }}",
         ops.join(", "),
         script.start,
         script.talk,
@@ -1792,7 +1804,7 @@ pub fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> Str
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
          ops: &[{ops}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
          unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
-         push: false, secret: false, a: \"\" }}",
+         push: false, secret: false, shows: None, a: \"\" }}",
         script.start, script.talk, script.touch, script.events,
     )
 }

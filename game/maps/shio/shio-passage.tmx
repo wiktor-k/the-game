@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="36" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="37">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="36" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="41">
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="shiohama cave-mouth"/>
@@ -13,6 +13,7 @@
  <tileset firstgid="651" source="../tilesets/ring.tsx"/>
  <tileset firstgid="660" source="../tilesets/dungeon.tsx"/>
  <tileset firstgid="708" source="../tilesets/shio.tsx"/>
+ <tileset firstgid="723" source="../tilesets/door.tsx"/>
  <layer id="1" name="ground" width="36" height="20">
   <data encoding="csv">
 590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,
@@ -66,8 +67,8 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9,0,0,0,
-0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,20,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9,0,727,0,0,
+0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,20,0,732,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -139,7 +140,7 @@
 650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,
 650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,
 650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,650,
-650,650,650,650,650,650,650,650,0,650,650,650,650,650,650,650,650,650,650,0,0,0,0,0,0,0,0,0,650,650,650,650,0,650,650,650,
+650,650,650,650,650,650,650,650,0,650,650,650,650,650,650,650,650,650,650,0,0,0,0,0,0,0,0,0,650,650,650,0,650,0,650,650,
 650,650,0,0,0,0,0,0,0,0,0,0,0,0,0,650,650,650,650,0,0,0,0,0,0,0,0,0,650,0,0,0,0,0,0,650,
 650,650,0,0,0,0,0,0,0,0,0,0,0,0,0,650,650,650,650,0,0,0,650,650,650,0,0,0,650,0,0,0,0,0,0,650,
 650,650,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,650,650,650,0,0,0,650,0,0,0,0,0,0,650,
@@ -170,17 +171,29 @@
     <property name="to" value="cave-mouth"/>
    </properties>
   </object>
-  <object id="3" name="ladder" x="520" y="94">
+  <object id="3" name="ladder" x="504" y="94">
    <properties>
     <property name="facing" value="down"/>
    </properties>
    <point/>
   </object>
-  <object id="4" name="to the warehouse" x="512" y="64" width="16" height="16">
+  <object id="4" name="to the warehouse" x="496" y="64" width="16" height="16">
    <properties>
     <property name="map" value="shio-store"/>
     <property name="to" value="hatch"/>
    </properties>
+  </object>
+  <object id="37" name="to the auction" x="528" y="64" width="16" height="16">
+   <properties>
+    <property name="map" value="shio-auction"/>
+    <property name="to" value="entrance"/>
+   </properties>
+  </object>
+  <object id="38" name="auction-door" x="536" y="94">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
   </object>
   <object id="5" name="to the Low Tide" x="128" y="64" width="16" height="16">
    <properties>
@@ -361,6 +374,19 @@
     <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>
+  </object>
+  <object id="39" name="door" gid="728" x="528" y="80" width="16" height="16">
+   <properties>
+    <property name="script" type="file" value="auction/door.lisp"/>
+    <property name="tall" type="int" value="2"/>
+    <property name="unless" value="here:open"/>
+   </properties>
+  </object>
+  <object id="40" name="peephole" gid="729" x="528" y="80" width="16" height="16">
+   <properties>
+    <property name="tall" type="int" value="2"/>
+    <property name="when" value="here:peek"/>
+   </properties>
   </object>
  </objectgroup>
 </map>

@@ -359,6 +359,9 @@
 (flag 316 mailbox-crab "Emptied the crab's drawer yesterday.")
 (flag 317 mailbox-sailor "Emptied the sailor's drawer yesterday.")
 (flag 318 log-burnt "The log over the way to the bridge is gone.")
+(flag 319 tomorrow:auction-held "Sat down at the auction today.")
+(flag 320 auction-known "The voice behind the auction's door knows the face.")
+(flag 321 auction-held "Sat down at the auction yesterday.")
 
 ; Items.
 (item 0 onigiri)

@@ -204,6 +204,9 @@ pub struct NpcDef {
     pub push: bool,
     /// There only while Scan★ reveals it, see `Game::reveal`.
     pub secret: bool,
+    /// It's whatever item this name holds, by its icon, see [`Num::Held`];
+    /// gone while that's none.
+    pub shows: Option<u16>,
     /// What A does at it, for the buttons in the corner.
     pub a: &'static str,
 }
@@ -242,6 +245,7 @@ impl NpcDef {
         random: false,
         push: false,
         secret: false,
+        shows: None,
         a: "LOOK",
     };
 }

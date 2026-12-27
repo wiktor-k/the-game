@@ -24,6 +24,9 @@
 (allow way-around shio-passage shio-seal-gone)
 (allow way-around shiohama tomorrow:shio-iced)
 
+; The auction's: a cushion's for sitting down on.
+(allow way-around shio-auction here:sat)
+
 ; The shrine's: hidden in the open, and a gate of a dream that ends at it.
 (allow way-around shrine shrine-suzu)
 (allow way-around shrine-memory here:gate-open)
