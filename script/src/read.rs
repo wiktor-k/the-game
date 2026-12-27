@@ -220,7 +220,7 @@ pub(crate) fn string(expr: &Expr) -> Result<&str, String> {
 }
 
 /// How many lines of `columns` letters `text` takes, broken at spaces, as
-/// `lines` in the game's `dialogue.rs`.
+/// [`defs::lines`].
 pub(crate) fn wrapped(text: &str, columns: usize) -> usize {
     let (mut lines, mut width) = (1, 0);
     for word in text.split(' ') {

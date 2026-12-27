@@ -1,0 +1,17 @@
+[package]
+name = "ui"
+description = "Windows and text boxes, as the game and the scripts' editor draw them"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Pictures read from files, for the game's build script and the editor.
+png = ["dep:png"]
+
+[dependencies]
+defs.workspace = true
+embedded-graphics.workspace = true
+heapless = "0.9"
+png = { version = "0.18", optional = true }

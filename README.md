@@ -27,6 +27,8 @@ them together.
   version.
 - `defs/` – what scripts and items, skills and songs become: commands,
   effects, animations' steps, shared by `script` and `game`.
+- `ui/` – windows and text boxes, and pictures read from the asset files,
+  shared by `game` and the scripts' editor, whose previews they are.
 - `script/` – compiler for NPC and monster scripts, used by
   `game/build.rs`; the language: [`script/README.md`](script/README.md).
 - `lsp/` – language server for the scripts: errors as you type,

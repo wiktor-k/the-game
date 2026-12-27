@@ -254,10 +254,7 @@ pub(crate) fn script_consts(
 /// The names for `{id}` in a script's text, from its `consts`: its own
 /// `(const …)` (their text may name the rest), `consts.lisp`'s, and the
 /// characters'.
-pub(crate) fn names(
-    consts: Vec<(String, String)>,
-    defs: Defs,
-) -> Result<Vec<(String, String)>, String> {
+pub fn names(consts: Vec<(String, String)>, defs: Defs) -> Result<Vec<(String, String)>, String> {
     let globals: Vec<(String, String)> = (defs.consts.iter().cloned())
         .chain((defs.characters.iter()).map(|c| (c.id.clone(), c.name.clone())))
         .collect();
@@ -278,11 +275,7 @@ pub(crate) fn names(
 
 /// `expr` with `{id}` in its text written out as `names` has it, `{icon id}`
 /// as the picture it is, and `{highlight …}`.
-pub(crate) fn fill_all(
-    expr: &Expr,
-    names: &[(String, String)],
-    items: &[Item],
-) -> Result<Expr, String> {
+pub fn fill_all(expr: &Expr, names: &[(String, String)], items: &[Item]) -> Result<Expr, String> {
     let find = |id: &str| {
         let name = names.iter().find(|(n, _)| n == id);
         name.map(|(_, t)| t.clone()).or_else(|| picture(id, items))

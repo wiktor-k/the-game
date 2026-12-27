@@ -59,7 +59,6 @@ mod pastimes;
 mod prints;
 mod rich;
 mod save;
-mod scaled;
 mod scene;
 #[cfg(test)]
 mod scripted;
@@ -72,7 +71,6 @@ mod tests;
 mod title;
 #[cfg(debug_assertions)]
 pub mod trace;
-mod ui;
 mod unseen;
 mod update;
 mod walking;
@@ -102,8 +100,9 @@ use menu::Menu;
 use npc::{Fight, Npc, Pick, Sleep, World};
 pub use save::{SAVE_SIZE, SLOTS};
 use save::{Save, Slots};
-pub use scaled::Scaled;
 use title::Title;
+pub(crate) use ui::{self, scaled};
+pub use ui::{Buttons, scaled::Scaled};
 
 /// Logic updates per second.
 pub const TICKS_PER_SECOND: u32 = 60;
@@ -168,59 +167,6 @@ pub type Log = heapless::String<96>;
 const TRAIL: usize = FOLLOW_GAP * (MAX_PARTY - 1) + 1 + RETREAT;
 /// Length of the fade between maps in ticks; the map changes halfway.
 const TRANSITION: u8 = 24;
-
-/// State of the console buttons.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Buttons {
-    pub up: bool,
-    pub down: bool,
-    pub left: bool,
-    pub right: bool,
-    /// Joystick press.
-    pub center: bool,
-    pub a: bool,
-    pub b: bool,
-    pub x: bool,
-    pub y: bool,
-    /// Set by the game on a direction it presses again while held: lists
-    /// don't go round from one end to the other on those.
-    pub repeat: bool,
-}
-
-impl Buttons {
-    /// Buttons that are down now but weren't in `before`.
-    fn pressed_since(self, before: Buttons) -> Buttons {
-        Buttons {
-            up: self.up && !before.up,
-            down: self.down && !before.down,
-            left: self.left && !before.left,
-            right: self.right && !before.right,
-            center: self.center && !before.center,
-            a: self.a && !before.a,
-            b: self.b && !before.b,
-            x: self.x && !before.x,
-            y: self.y && !before.y,
-            repeat: false,
-        }
-    }
-
-    /// Whether any button is down.
-    fn any(self) -> bool {
-        let Buttons {
-            up,
-            down,
-            left,
-            right,
-            center,
-            a,
-            b,
-            x,
-            y,
-            repeat: _,
-        } = self;
-        up || down || left || right || center || a || b || x || y
-    }
-}
 
 /// A note at the top for a moment, or till A: what was got, as (item or
 /// card, how many); or a line, like what a battle won brought, icons in

@@ -25,11 +25,11 @@ checks: clippy tests scripts typos
 
 [private]
 clippy:
-    cargo clippy -p game -p defs -p script -p replay -p sim -p pi -p script-lsp -p maptool --all-targets -- -D warnings
+    cargo clippy -p game -p defs -p ui -p script -p replay -p sim -p pi -p script-lsp -p maptool --all-targets -- -D warnings
 
 [private]
 tests:
-    cargo test -q -p game -p defs -p script -p replay -p sim -p script-lsp -p maptool
+    cargo test -q -p game -p defs -p ui -p script -p replay -p sim -p script-lsp -p maptool
 
 [private]
 scripts:

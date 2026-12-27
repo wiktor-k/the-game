@@ -67,8 +67,14 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   description, price and what it teaches; a monster's, skill's,
   character's or card's name and numbers, by its id or its name where
   it's defined; for a monster a card calls, how at home it is in each
-  element, by the card new and at its last level. Over what's said, asked or
-  thought: the form from `cast.lisp` of whoever says it, by the name
+  element, by the card new and at its last level. Over what's said, asked,
+  thought or on a page: a picture of it as the game shows it, all its boxes
+  one under another, with the names, icons and highlights in it; a question
+  with its choices, the arrow on the one hovered; money at the usual amount
+  (made up if it's only known as the game's played); a code half entered, at
+  random. Editors that show no pictures in hovers show nothing for it. Not
+  for what monsters say in battle. Then the form from `cast.lisp` of
+  whoever says it, by the name
   before it (`Rin: …`), else by the name of the script's object on a map.
   `just who-said-it` asks about such lines without their names.
   A flag shows what it means, from `saved.lisp`; completion does too.

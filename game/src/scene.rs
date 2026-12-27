@@ -15,6 +15,7 @@ use crate::{
     battle::{self, Fighter, Pose},
     birds::Bird,
     dark,
+    dialogue::LOOK,
     fishing::{self, Fishing},
     flow,
     items::{Gain, MAX_PARTY, Slot, Stats},
@@ -419,7 +420,7 @@ impl Game {
             title.draw_cube(&mut dim, ms)?;
             let mut screen = Scaled::new(target, SCALES[self.scale]);
             return match &self.dialogue {
-                Some(dialogue) => dialogue.draw(&mut screen, false, self.tick),
+                Some(dialogue) => dialogue.draw(&mut screen, false, self.tick, &LOOK),
                 None if self.npcs.iter().any(Npc::busy) => Ok(()),
                 None => title.draw_menu(&mut screen),
             };
@@ -743,7 +744,7 @@ impl Game {
         for &(who, emote, _) in &self.emotes {
             if let Some(actor) = self.bubbling(who) {
                 let sheet = match npc::shown_key(emote) {
-                    Some(key) => crate::dialogue::KEYS[key],
+                    Some(key) => LOOK.note(key),
                     None => assets::EMOTES[usize::from(emote)],
                 };
                 ui::bubble(&mut world, sheet, actor.px() + CROWN)?;
@@ -807,11 +808,7 @@ impl Game {
                 screen.inner().light = 8;
             }
             let top = self.dialogue_top();
-            dialogue.draw(&mut screen, top, self.tick)?;
-            // Asked for money, what A and B do, in the box's corner.
-            if let Some(back) = dialogue.back(size.width) {
-                self.draw_answers(&mut screen, &dialogue.area(size, top), back)?;
-            }
+            dialogue.draw(&mut screen, top, self.tick, &LOOK)?;
         }
         if let Some(battle) = &self.battle {
             battle.draw_ui(&mut screen, &self.party, &self.inventory, &self.cards)?;

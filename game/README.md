@@ -208,7 +208,7 @@ level)` is what comes of a card at that level or up instead of the other
 (`items::makes`), its name in yellow. `(tint "light" "middle" "dark")`
 draws a weapon's metal, on its icon and in the hand, and the slash of its
 Attacks in other colours, done by the build (`tinted` in
-`build/images.rs`): the lightest shade of its own gets the first, the next
+`ui/src/pictures.rs`): the lightest shade of its own gets the first, the next
 the second, the others the third. The five there are, each with a finer
 one, come from Yaki in Shiohama.
 

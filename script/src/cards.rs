@@ -84,7 +84,7 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
 /// of `cards`: in it `{row}` in a name is the row's id, `{cards}` its
 /// cards, one after another, and `{scales}` what the snake gives for it,
 /// in text too.
-pub(crate) fn each_row(forms: &[Expr], cards: &[Card]) -> Result<Vec<Expr>, String> {
+pub fn each_row(forms: &[Expr], cards: &[Card]) -> Result<Vec<Expr>, String> {
     let mut out = Vec::new();
     for expr in forms {
         match expr {

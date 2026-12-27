@@ -12,6 +12,7 @@ embedded-graphics.workspace = true
 heapless = "0.9"
 # Float maths without std, for the start screen's cube.
 libm = "0.2"
+ui.workspace = true
 
 [dev-dependencies]
 # Monsters made for tests, see src/fixtures.rs.
@@ -24,4 +25,5 @@ hound = "3.5.1"
 lewton = "0.10.2"
 png = "0.18"
 script = { version = "0.1.0", path = "../script" }
+ui = { workspace = true, features = ["png"] }
 tiled = { version = "0.16", default-features = false }

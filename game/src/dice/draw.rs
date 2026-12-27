@@ -10,9 +10,8 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use super::*;
 use crate::{
     assets::DICE,
-    field::draw_pad,
     scaled::{self, Dim, Scaled, dim},
-    ui::{CHAR, WHITE},
+    ui::{CHAR, WHITE, draw_pad},
 };
 
 /// The side it's drawn on.

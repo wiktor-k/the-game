@@ -12,6 +12,7 @@
 mod complete;
 mod elsewhere;
 mod fixes;
+mod preview;
 mod quiz;
 mod saved;
 
@@ -329,7 +330,7 @@ fn completions(
 }
 
 /// What the word at `position` in `src` is: a command, or one of the
-/// game's ids.
+/// game's ids; what's said there, as the game shows it, and who says it.
 fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>) -> Option<Hover> {
     let at = offset(src, position);
     let root = path
@@ -337,29 +338,39 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
         .find(|dir| dir.join("items.lisp").is_file())?;
     let files = files(open);
     let data = data(root, &files);
-    let text = match complete::placeholder(src, at) {
-        Some((_, name)) => {
-            let own = own_consts(&script_files(root, path, src, &files));
-            complete::describe_name(name, &own, &data)?
-        }
-        // Whoever says it.
-        None if let Some(person) = complete::said_at(src, at)
-            .and_then(|text| script::speaker(&data.cast, text, &complete::npcs_of(root, path))) =>
-        {
-            person.form()
-        }
-        None if let Some(id) = complete::named_at(src, at) => complete::describe(id, false, &data)?,
-        None => {
-            let (start, word) = complete::word_at(src, at)?;
-            // Where a form starts: a command.
-            let head = src[..start].trim_end().ends_with('(');
-            complete::describe(word, head, &data)?
+    let own = own_consts(&script_files(root, path, src, &files));
+    // In a text only what's in braces is anything but words.
+    let braces = src[..at].rfind(['{', '}', '"']);
+    let braced = braces.is_some_and(|i| src[i..].starts_with('{'));
+    let shown = preview::preview(src, at, own.clone(), &data, root);
+    let about = || -> Option<String> {
+        match complete::placeholder(src, at) {
+            Some((_, name)) => complete::describe_name(name, &own, &data),
+            // Whoever says it.
+            None if let Some(person) = complete::said_at(src, at).and_then(|text| {
+                script::speaker(&data.cast, text, &complete::npcs_of(root, path))
+            }) =>
+            {
+                Some(person.form())
+            }
+            None if let Some(id) = complete::named_at(src, at) => {
+                complete::describe(id, false, &data)
+            }
+            None if shown.is_some() && !braced => None,
+            None => {
+                let (start, word) = complete::word_at(src, at)?;
+                // Where a form starts: a command.
+                let head = src[..start].trim_end().ends_with('(');
+                complete::describe(word, head, &data)
+            }
         }
     };
-    Some(Hover {
+    let about = about();
+    let parts: Vec<String> = shown.into_iter().chain(about).collect();
+    (!parts.is_empty()).then(|| Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::Markdown,
-            value: text,
+            value: parts.join("\n\n"),
         }),
         range: None,
     })
@@ -1844,20 +1855,33 @@ mod tests {
         );
     }
 
+    /// What a hover tells, but for the picture in it.
+    fn told(hover: Option<Hover>) -> String {
+        let Some(HoverContents::Markup(m)) = hover.map(|h| h.contents) else {
+            return String::new();
+        };
+        let parts = m.value.split("\n\n");
+        let told: Vec<&str> = parts.filter(|part| !part.starts_with("![")).collect();
+        told.join("\n\n")
+    }
+
     #[test]
     fn hovers() {
         let path = game("maps/new.lisp");
         let shown = |src: &str, column| {
             let found = hover(&path, src, Position::new(0, column), &HashMap::new());
-            match found.map(|h| h.contents) {
-                Some(HoverContents::Markup(m)) => m.value,
-                _ => String::new(),
-            }
+            told(found)
         };
         assert!(shown("(give apple)", 8).starts_with("**Apple** (item)"));
         assert!(shown("(fight villain kagemaru)", 18).contains("a boss"));
         assert!(shown("(say \"Hi\")", 2).starts_with("## `say`"));
         assert_eq!(shown("(say \"Hi\")", 6), "");
+        // But as a picture.
+        let said = hover(&path, "(say \"Hi\")", Position::new(0, 6), &HashMap::new());
+        let Some(HoverContents::Markup(said)) = said.map(|h| h.contents) else {
+            panic!("nothing over what's said");
+        };
+        assert!(said.value.starts_with("![") && said.value.contains("data:image/png"));
     }
 
     /// Over a monster, how at home it is called, by the same rule as the
@@ -1867,10 +1891,7 @@ mod tests {
         let shown = |src: &str, what: &str| {
             let at = position(src, src.find(what).unwrap() + 1);
             let found = hover(&game("monsters.lisp"), src, at, &HashMap::new());
-            match found.map(|h| h.contents) {
-                Some(HoverContents::Markup(m)) => m.value,
-                _ => String::new(),
-            }
+            told(found)
         };
         let flam =
             "(monster flam \"Flam\" \"Flam\" (hp 10) (mp 4) (speed 5) (on turn (skill fire)))";
@@ -1893,10 +1914,7 @@ mod tests {
         let shown = |file: &str, src: &str, what: &str| {
             let at = position(src, src.find(what).unwrap() + 1);
             let found = hover(&game(file), src, at, &HashMap::new());
-            match found.map(|h| h.contents) {
-                Some(HoverContents::Markup(m)) => m.value,
-                _ => String::new(),
-            }
+            told(found)
         };
         let seller = "maps/meadow/seller.lisp";
         let src = "(on interact (say \"An apple?\" \"Rin: No.\") (ask \"Hm?\" (\"Yes\")))";
@@ -1970,11 +1988,7 @@ mod tests {
         let found = completions(&path, src, Position::new(0, 24), &HashMap::new());
         assert!(found.iter().any(|c| c.label == "leave"), "not completed");
         let src = "(test \"x\" (answer \"{leave}\"))";
-        let shown =
-            match hover(&path, src, Position::new(0, 22), &HashMap::new()).map(|h| h.contents) {
-                Some(HoverContents::Markup(m)) => m.value,
-                _ => String::new(),
-            };
+        let shown = told(hover(&path, src, Position::new(0, 22), &HashMap::new()));
         assert_eq!(shown, "**Leave** (this script)");
         let found = definition(&path, src, Position::new(0, 22), &HashMap::new()).unwrap();
         assert!(
@@ -2043,11 +2057,7 @@ mod tests {
             "{}",
             found.uri
         );
-        let shown =
-            match hover(&path, src, Position::new(0, 13), &HashMap::new()).map(|h| h.contents) {
-                Some(HoverContents::Markup(m)) => m.value,
-                _ => String::new(),
-            };
+        let shown = told(hover(&path, src, Position::new(0, 13), &HashMap::new()));
         assert_eq!(shown, "**Rin** (a character's name)");
         let found = completions(
             &path,

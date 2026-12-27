@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["game", "defs", "script", "replay", "sim", "firmware", "web", "pi", "lsp", "maptool"]
+members = ["game", "defs", "ui", "script", "replay", "sim", "firmware", "web", "pi", "lsp", "maptool"]
 # `cargo build` / `cargo run` in the root builds the host side only.
 # The firmware is built from its own directory, the web version with
 # `--target wasm32-unknown-unknown`, the Raspberry Pi one with `-p pi`
 # (see README).
-default-members = ["game", "defs", "script", "replay", "sim"]
+default-members = ["game", "defs", "ui", "script", "replay", "sim"]
 
 [workspace.package]
 edition = "2024"
@@ -16,6 +16,7 @@ publish = false
 [workspace.dependencies]
 embedded-graphics = "0.8.2"
 defs = { path = "defs" }
+ui = { path = "ui" }
 
 # build.rs resamples audio, slow without optimisations.
 [profile.dev.build-override]

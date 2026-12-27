@@ -1,0 +1,148 @@
+//! Pictures from the asset files, as RGB565 with a colour key: for the game's
+//! build script, which bakes them in, and the editor.
+
+use std::{
+    format,
+    fs::File,
+    io::BufReader,
+    path::{Path, PathBuf},
+    string::String,
+    vec,
+    vec::Vec,
+};
+
+use defs::TRANSPARENT;
+
+/// Our own pictures and sounds, drawn or changed for the game, at the
+/// same paths as in the pack: found first.
+pub const OWN: &str = "assets/starcube";
+/// The Ninja Adventure asset pack, as it comes.
+pub const PACK: &str = "assets/ninja-adventure";
+/// Where items' icons are, and a coin; paths here are in the assets, see
+/// [`asset`].
+pub const ITEM_ICONS: &str = "Items";
+pub const GOLD: &str = "Items/Treasure/GoldCoin.png";
+/// Keys, in text and on a keypad, `(code …)`: those of `defs::BUTTONS`, in
+/// its order, and an empty one.
+pub const KEY_ICONS: [(&str, &str); 9] = [
+    ("KEY_DOWN", "Ui/Input/Keyboard/KeyDown.png"),
+    ("KEY_LEFT", "Ui/Input/Keyboard/KeyLeft.png"),
+    ("KEY_RIGHT", "Ui/Input/Keyboard/KeyRight.png"),
+    ("KEY_UP", "Ui/Input/Keyboard/KeyUp.png"),
+    ("KEY_A", "Ui/Input/Keyboard/KeyA.png"),
+    ("KEY_B", "Ui/Input/Keyboard/KeyB.png"),
+    ("KEY_X", "Ui/Input/Keyboard/KeyX.png"),
+    ("KEY_Y", "Ui/Input/Keyboard/KeyY.png"),
+    ("KEY_EMPTY", "Ui/Input/Keyboard/KeyEmpty.png"),
+];
+/// A colour in the screen's pixels.
+pub const fn rgb565(r: u8, g: u8, b: u8) -> u16 {
+    ((r as u16) >> 3) << 11 | ((g as u16) >> 2) << 5 | (b as u16) >> 3
+}
+
+/// A picture's pixels, RGB565, row by row; [`TRANSPARENT`] where there's
+/// nothing.
+pub struct Image {
+    pub width: u32,
+    pub pixels: Vec<u16>,
+}
+
+/// The PNG at `path`.
+pub fn decode(path: &Path) -> Result<Image, String> {
+    let wrong = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let file = File::open(path).map_err(|e| wrong(&e))?;
+    let mut decoder = png::Decoder::new(BufReader::new(file));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().map_err(|e| wrong(&e))?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or(wrong(&"too big"))?];
+    let info = reader.next_frame(&mut buf).map_err(|e| wrong(&e))?;
+    let channels = match info.color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        other => return Err(wrong(&format!("unsupported color type {other:?}"))),
+    };
+    let pixels = buf[..info.buffer_size()]
+        .chunks_exact(channels)
+        .map(|px| {
+            let opaque = channels == 3 || px[3] >= 128;
+            match (opaque, rgb565(px[0], px[1], px[2])) {
+                (false, _) => TRANSPARENT,
+                (true, TRANSPARENT) => TRANSPARENT ^ 1,
+                (true, c) => c,
+            }
+        })
+        .collect();
+    Ok(Image {
+        width: info.width,
+        pixels,
+    })
+}
+
+/// `path` in the assets of the game in the folder `game`: ours if we have it,
+/// else the pack's.
+pub fn asset(game: &Path, path: impl AsRef<Path>) -> PathBuf {
+    let own = game.join(OWN).join(&path);
+    if own.exists() {
+        own
+    } else {
+        game.join(PACK).join(path)
+    }
+}
+
+/// `image`, or only its `metal`, a blade's, in the colours of `tint`, light,
+/// middle and dark: the lightest of its own gets the first, the next the
+/// second, all others the third.
+pub fn tinted(image: &Image, tint: [u32; 3], metal: bool) -> Image {
+    let rgb = |c: u16| [c >> 11 << 3, (c >> 5 & 63) << 2, (c & 31) << 3].map(i32::from);
+    let spread = |c: u16| {
+        let rgb = rgb(c);
+        rgb.iter().max().unwrap() - rgb.iter().min().unwrap()
+    };
+    let light = |c: u16| rgb(c).iter().sum::<i32>();
+    let mut colors: Vec<u16> = image.pixels.clone();
+    // Metal is grey, and lighter than the outlines.
+    let is_metal = |c: u16| spread(c) <= 32 && light(c) > 3 * 100;
+    colors.retain(|&c| c != TRANSPARENT && (!metal || is_metal(c)));
+    colors.sort_unstable_by_key(|&c| (std::cmp::Reverse(light(c)), c));
+    colors.dedup();
+    let to = tint.map(|c| {
+        let [r, g, b] = [c >> 16, c >> 8 & 255, c & 255].map(|c| c as u16);
+        r >> 3 << 11 | g >> 2 << 5 | b >> 3
+    });
+    let pixels = (image.pixels.iter())
+        .map(|&c| match colors.iter().position(|&own| own == c) {
+            Some(n) => to[n.min(2)],
+            None => c,
+        })
+        .collect();
+    Image {
+        width: image.width,
+        pixels,
+    }
+}
+
+/// `image` cut down to what's drawn in it, if anything is.
+pub fn trimmed(image: &Image) -> Option<Image> {
+    let (width, height) = (image.width, image.pixels.len() as u32 / image.width);
+    let drawn = |x: u32, y: u32| image.pixels[(y * width + x) as usize] != TRANSPARENT;
+    let xs: Vec<u32> = (0..width)
+        .filter(|&x| (0..height).any(|y| drawn(x, y)))
+        .collect();
+    let ys: Vec<u32> = (0..height)
+        .filter(|&y| (0..width).any(|x| drawn(x, y)))
+        .collect();
+    let (left, right) = (*xs.first()?, *xs.last()?);
+    let (top, bottom) = (*ys.first()?, *ys.last()?);
+    let pixels = (top..=bottom)
+        .flat_map(|y| (left..=right).map(move |x| image.pixels[(y * width + x) as usize]))
+        .collect();
+    Some(Image {
+        width: right - left + 1,
+        pixels,
+    })
+}
+
+/// Pixels as a [`Sheet`](crate::Sheet) has them.
+pub fn to_bytes(pixels: &[u16]) -> Vec<u8> {
+    pixels.iter().flat_map(|p| p.to_le_bytes()).collect()
+}

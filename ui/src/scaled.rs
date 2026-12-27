@@ -7,7 +7,7 @@ pub struct Dim<'a, D> {
     pub light: u8,
 }
 
-pub(crate) fn dim(color: Rgb565, light: u8) -> Rgb565 {
+pub fn dim(color: Rgb565, light: u8) -> Rgb565 {
     if light >= 8 {
         return color;
     }
@@ -16,7 +16,7 @@ pub(crate) fn dim(color: Rgb565, light: u8) -> Rgb565 {
 }
 
 /// `share` eighths of `a` mixed with `b`.
-pub(crate) fn mix(a: Rgb565, b: Rgb565, share: u8) -> Rgb565 {
+pub fn mix(a: Rgb565, b: Rgb565, share: u8) -> Rgb565 {
     let part = |a: u8, b: u8| {
         let share = u16::from(share);
         ((u16::from(a) * share + u16::from(b) * (8 - share)) / 8) as u8

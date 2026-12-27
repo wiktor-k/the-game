@@ -19,11 +19,10 @@ use std::{
     rc::Rc,
 };
 
-/// Our own pictures and sounds, drawn or changed for the game, at the
-/// same paths as in the pack: found first.
-const OWN: &str = "assets/starcube";
-/// The Ninja Adventure asset pack, as it comes.
-const PACK: &str = "assets/ninja-adventure";
+use ui::pictures::{
+    self, GOLD, ITEM_ICONS, Image, KEY_ICONS, OWN, PACK, rgb565, tinted, to_bytes, trimmed,
+};
+
 /// Character sprite sheets, by name of the folder. Paths below are in the
 /// assets, see `asset`.
 const CHARACTERS: &str = "Actor/Character";
@@ -72,12 +71,9 @@ const EMOTE_BATTLE: [(&str, &str); 6] = [
     ("EMOTE_POISON", "emote15"),
     ("EMOTE_HEART", "emote27"),
 ];
-/// Item icons.
-const ITEM_ICONS: &str = "Items";
 /// The start screen's script.
 const START_SCRIPT: &str = "start.lisp";
 const CHEST: &str = "Items/Treasure/BigTreasureChest.png";
-const GOLD: &str = "Items/Treasure/GoldCoin.png";
 /// The snake's money, a scale.
 /// Icons for dishes' boosts in battle.
 const BOOST_ICONS: [(&str, &str); 5] = [
@@ -86,18 +82,6 @@ const BOOST_ICONS: [(&str, &str); 5] = [
     ("BOOST_POWER", "Ui/Boost/Power.png"),
     ("BOOST_REGEN", "Ui/Boost/Regen.png"),
     ("BOOST_FOCUS", "Ui/Boost/Focus.png"),
-];
-/// Keys, in text and on a keypad, `(code …)`: there one's empty.
-const KEY_ICONS: [(&str, &str); 9] = [
-    ("KEY_DOWN", "Ui/Input/Keyboard/KeyDown.png"),
-    ("KEY_LEFT", "Ui/Input/Keyboard/KeyLeft.png"),
-    ("KEY_RIGHT", "Ui/Input/Keyboard/KeyRight.png"),
-    ("KEY_UP", "Ui/Input/Keyboard/KeyUp.png"),
-    ("KEY_A", "Ui/Input/Keyboard/KeyA.png"),
-    ("KEY_B", "Ui/Input/Keyboard/KeyB.png"),
-    ("KEY_X", "Ui/Input/Keyboard/KeyX.png"),
-    ("KEY_Y", "Ui/Input/Keyboard/KeyY.png"),
-    ("KEY_EMPTY", "Ui/Input/Keyboard/KeyEmpty.png"),
 ];
 /// Garden plots: dug soil, its front edge over what grows, a sprout and
 /// weeds.

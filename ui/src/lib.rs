@@ -1,4 +1,22 @@
-//! Windows and text, in the style of Chrono Trigger's blue windows.
+//! Windows and text, in the style of Chrono Trigger's blue windows: what the
+//! game draws them with, and the scripts' editor its previews.
+
+#![no_std]
+
+#[cfg(any(test, feature = "png"))]
+extern crate std;
+
+pub mod dialogue;
+mod look;
+mod pad;
+#[cfg(feature = "png")]
+pub mod pictures;
+pub mod scaled;
+mod sheet;
+
+pub use look::{Look, draw_line};
+pub use pad::{HINT_FONT, draw_pad};
+pub use sheet::Sheet;
 
 use core::{
     cmp::Ordering,
@@ -30,6 +48,59 @@ pub const RED: Rgb565 = Rgb565::new(31, 16, 12);
 pub const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 /// Of death and curses.
 pub const VIOLET: Rgb565 = Rgb565::new(22, 16, 31);
+
+/// State of the console buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Buttons {
+    pub up: bool,
+    pub down: bool,
+    pub left: bool,
+    pub right: bool,
+    /// Joystick press.
+    pub center: bool,
+    pub a: bool,
+    pub b: bool,
+    pub x: bool,
+    pub y: bool,
+    /// Set by the game on a direction it presses again while held: lists
+    /// don't go round from one end to the other on those.
+    pub repeat: bool,
+}
+
+impl Buttons {
+    /// Buttons that are down now but weren't in `before`.
+    pub fn pressed_since(self, before: Buttons) -> Buttons {
+        Buttons {
+            up: self.up && !before.up,
+            down: self.down && !before.down,
+            left: self.left && !before.left,
+            right: self.right && !before.right,
+            center: self.center && !before.center,
+            a: self.a && !before.a,
+            b: self.b && !before.b,
+            x: self.x && !before.x,
+            y: self.y && !before.y,
+            repeat: false,
+        }
+    }
+
+    /// Whether any button is down.
+    pub fn any(self) -> bool {
+        let Buttons {
+            up,
+            down,
+            left,
+            right,
+            center,
+            a,
+            b,
+            x,
+            y,
+            repeat: _,
+        } = self;
+        up || down || left || right || center || a || b || x || y
+    }
+}
 
 /// A star on something new.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -343,7 +414,7 @@ pub fn corners<D: DrawTarget<Color = Rgb565>>(
 /// it's for.
 pub fn bubble<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    sheet: &crate::assets::Sheet,
+    sheet: &Sheet,
     tip: Point,
 ) -> Result<(), D::Error> {
     // The tail's in the middle, at the bottom.
