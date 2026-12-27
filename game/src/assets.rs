@@ -195,6 +195,23 @@ fn fit(size: Size, max: Size) -> Size {
     Size::new(size.width * to / from, size.height * to / from)
 }
 
+/// A place on a map that says what to use there, in the corner beside Y.
+pub struct Hint {
+    pub area: Rectangle,
+    pub what: Use,
+    /// Its name, in capitals.
+    pub name: &'static str,
+}
+
+/// What a [`Hint`] says to use: an item of `ITEMS`, or a spell of `SKILLS`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// Not every game's maps have both.
+#[allow(dead_code)]
+pub enum Use {
+    Item(usize),
+    Spell(usize),
+}
+
 /// A Tiled map. Tiles index [`TILES`], 0 is empty.
 pub struct MapData {
     pub width: u32,
@@ -215,8 +232,8 @@ pub struct MapData {
     pub flowing: &'static [(Rectangle, Dir)],
     /// Plates, and the flag each sets while a block pushed is on it.
     pub plates: &'static [(Rectangle, u16)],
-    /// Places to use an item at, into `ITEMS`: Y's hint says so, and Y does.
-    pub hints: &'static [(Rectangle, u16)],
+    /// Places where Y's hint says what to use there.
+    pub hints: &'static [Hint],
     /// Ice painted on the ground, slid on like water Ice froze.
     pub ice: &'static [Rectangle],
     /// Gaps the party jumps over, see [`crate::Game`]'s leaping.

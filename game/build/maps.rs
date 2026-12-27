@@ -34,8 +34,8 @@ pub struct MapParts {
     pub flowing: Vec<(i32, i32, u32, u32, &'static str)>,
     /// `plate` rectangles and the flag each sets while a block's on it.
     pub plates: Vec<(i32, i32, u32, u32, u16)>,
-    /// `hint` rectangles and the item to use there.
-    pub hints: Vec<(i32, i32, u32, u32, usize)>,
+    /// `hint` rectangles, what to use there, a `Use`, and its name.
+    pub hints: Vec<(i32, i32, u32, u32, String, String)>,
     /// `ice` rectangles: slid on.
     pub ice: Vec<(i32, i32, u32, u32)>,
     /// `gap` rectangles: jumped over.
@@ -411,8 +411,11 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
             .join(", ")
     };
     let hints: Vec<String> = (parts.hints.iter())
-        .map(|(x, y, w, h, item)| {
-            format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), {item})")
+        .map(|(x, y, w, h, what, name)| {
+            format!(
+                "Hint {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), \
+                 what: {what}, name: {name:?} }}"
+            )
         })
         .collect();
     let plates: Vec<String> = (parts.plates.iter())
@@ -736,15 +739,21 @@ pub fn add_layer(
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("hint must be a rectangle".into());
                     };
-                    // The flute's the only thing used on a place, not on
-                    // someone there.
-                    let item = match object.properties.get("use") {
-                        Some(tiled::PropertyValue::StringValue(item)) if item == PAN_FLUTE => item,
-                        _ => return Err(format!("hint needs use, a string: {PAN_FLUTE}")),
+                    let Some(tiled::PropertyValue::StringValue(id)) = object.properties.get("use")
+                    else {
+                        return Err("hint needs use, an item or a spell".into());
                     };
-                    let item = ctx.items.iter().position(|i| i.id == *item).unwrap();
+                    let item = ctx.items.iter().position(|i| i.id == *id);
+                    let cast = |s: &script::Skill| s.at_someone() || s.map.is_some();
+                    let spell = (ctx.skills.iter()).position(|s| s.id == *id && cast(s));
+                    let (what, name) = match (item, spell) {
+                        (Some(i), _) => (format!("Use::Item({i})"), &ctx.items[i].name),
+                        (_, Some(s)) => (format!("Use::Spell({s})"), &ctx.skills[s].name),
+                        _ => return Err(format!("hint: no item, nor spell for the map, {id}")),
+                    };
                     let (x, y) = (object.x as i32, object.y as i32);
-                    (parts.hints).push((x, y, width as u32, height as u32, item));
+                    let (w, h) = (width as u32, height as u32);
+                    (parts.hints).push((x, y, w, h, what, name.to_uppercase()));
                 } else if ["gap", "ice", "mirror"].contains(&object.name.as_str()) {
                     only(&[])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {

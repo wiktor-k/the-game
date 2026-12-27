@@ -3,7 +3,7 @@
 
 use crate::{
     Buttons, Game, Note, Opens,
-    assets::{self, Sfx},
+    assets::{self, Sfx, Use},
     battle::Strike,
     case, flute,
     items::Gain,
@@ -15,13 +15,27 @@ use crate::{
 };
 
 impl Game {
-    /// X: the menu, or the bag on what just came.
-    pub(crate) fn open_menu(&mut self) {
+    /// The menu as it is here.
+    fn new_menu(&self) -> Menu {
         let slots = self.map.safe().then(|| Slots::save(&self.saves, self.slot));
         let mut menu = Menu::new(slots);
         menu.escape = self.map.exit().is_some();
         menu.journal = journal::Page::new(self.journal.clone());
         menu.unseen = self.unseen;
+        menu
+    }
+
+    /// Y where a [`Hint`](assets::Hint) says to use `item`: the bag, on it.
+    pub(crate) fn open_bag_at(&mut self, item: usize) {
+        let mut menu = self.new_menu();
+        menu.point_at(item, &self.inventory);
+        self.menu = Some(menu);
+        self.play(Sfx::Open);
+    }
+
+    /// X: the menu, or the bag on what just came.
+    pub(crate) fn open_menu(&mut self) {
+        let mut menu = self.new_menu();
         // Just got something: the bag opens on it, and its note, if
         // still up, goes; the cursor shows what came.
         if let Some((opens, _)) = self.recent.take() {
@@ -267,6 +281,9 @@ impl Game {
             };
             let mut menu = Menu::cast(spells, scrolls, &self.party, need);
             menu.also = self.flute_useful().then_some(assets::PAN_FLUTE);
+            if let Some(Use::Spell(spell)) = self.hint() {
+                menu.point_at_spell(spell, &self.party);
+            }
             self.menu = Some(menu);
             self.play(Sfx::Open);
         }

@@ -275,7 +275,7 @@ impl Dice {
         if let Some(yes) = self.asking {
             return ui::question(d, "Give up?", Point::new(60, 60), yes);
         }
-        draw_pad(screen, corner + Point::new(60, 108), words, 8)
+        draw_pad(screen, corner + Point::new(60, 108), words, false, 8)
     }
 
     /// One of two colours, the second now and then.

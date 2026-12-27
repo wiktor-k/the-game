@@ -9,9 +9,8 @@ mod sure;
 use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
-    Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE,
-    MAX_NOTES, MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules,
-    Spell,
+    Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, MAX_CODE, MAX_NOTES,
+    MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
 };
 
 pub use self::habits::{backs_out, tidy};
@@ -329,19 +328,7 @@ impl<'a> Compiler<'a> {
     fn spell(&self, expr: &Expr) -> Result<u16, String> {
         let id = symbol(expr)?;
         match self.skills.iter().position(|s| s.id == id) {
-            Some(n)
-                if matches!(
-                    self.skills[n].kind,
-                    Kind::Spell(..)
-                        | Kind::Heal(_)
-                        | Kind::Mirror(_)
-                        | Kind::Sap(_)
-                        | Kind::Boost(_)
-                        | Kind::Scan
-                ) =>
-            {
-                Ok(n as u16)
-            }
+            Some(n) if self.skills[n].at_someone() => Ok(n as u16),
             _ => Err(format!("line {}: no spell {id}", expr.pos())),
         }
     }

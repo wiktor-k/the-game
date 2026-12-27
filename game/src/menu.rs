@@ -459,6 +459,15 @@ impl Menu {
         self.journal.show(n);
     }
 
+    /// The cursor on `spell`, if someone can cast it here, see
+    /// [`Menu::cast`].
+    pub fn point_at_spell(&mut self, spell: usize, party: &[Stats]) {
+        let one = |&(m, s): &(usize, usize)| s == spell && self.castable(&party[m], s);
+        if let Some(at) = casts(party, false).iter().position(one) {
+            (self.tab, self.cursor) = (Tab::Cast, at);
+        }
+    }
+
     /// The bag's cursor on `item`, if it's still in the bag: in the list
     /// to pick from, if one's up.
     pub fn point_at(&mut self, item: usize, inventory: &[u8]) {

@@ -1646,7 +1646,7 @@ const SMALL_WEAK: [&str; 5] = [
     "#...#.###.#.#.#.#",
 ];
 const WEAK_WIDTH: i32 = 17;
-const WEAK_COLOR: Rgb565 = Rgb565::new(31, 26, 12);
+const WEAK_COLOR: Rgb565 = Rgb565::new(31, 60, 14);
 
 /// What a party member is aiming at: one monster, all of them, or as far
 /// as a technique done by party member `.0` reaches.

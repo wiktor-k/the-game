@@ -13,10 +13,10 @@ use embedded_graphics::{
 use crate::{
     Game, HINT_FADE, Note, REVEAL,
     actor::overlaps,
-    assets::{self, Sfx, Warp},
+    assets::{self, Sfx, Use, Warp},
     cards,
     fishing::Fishing,
-    items::{self, Gain},
+    items::{self, Gain, Stats},
     map,
     menu::{self, Menu},
     npc::{self, CastAt, Npc, Pick},
@@ -42,6 +42,9 @@ const EDGED: [(Point, Rgb565); 6] = [
 pub(crate) const PLACE_REACH: i32 = 4;
 /// The words by the buttons, smaller than the buttons' letters.
 const HINT_FONT: MonoFont = FONT_5X7;
+/// The word of what can't be done yet: greyer than what can, lighter than
+/// its button, to read on sand too.
+const UNLIT: Rgb565 = Rgb565::new(24, 48, 25);
 /// How fast a spark runs, in pixels a tick, how far apart the glints it
 /// leaves are, in ticks, and how long they last.
 const SPARK_SPEED: i32 = 2;
@@ -58,9 +61,8 @@ pub(crate) enum YDoes {
     Npc(usize),
     /// Ice at water ahead, on this tile.
     Water(Point),
-    /// The Pan Flute, at a place for it: the one item a [`MapData::hints`]
-    /// takes, see the build.
-    Play,
+    /// This item, where a [`Hint`](assets::Hint) says so.
+    Item(usize),
     /// Around the leader: Scan★, if it's known; Fire, on a dark map not
     /// yet lit, if someone can cast it; or the flute.
     Around { reveal: bool, light: bool },
@@ -70,23 +72,25 @@ pub(crate) enum YDoes {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Hints {
     /// What A would do here, if anything, in a word; Y, always the same, as
-    /// it opens what there is to choose from, but where a place is for
-    /// something; and X, open the bag on what just came, see
-    /// [`Game::recent`].
+    /// it opens what there is to choose from, but where a [`Hint`](assets::Hint) names what
+    /// to use, and whether it can be, or is only shown grey; and X, open the
+    /// bag on what just came, see [`Game::recent`].
     pub(crate) a: Option<&'static str>,
-    pub(crate) y: Option<&'static str>,
+    pub(crate) y: Option<(&'static str, bool)>,
     pub(crate) x: Option<&'static str>,
     /// How far it's faded in, to `HINT_FADE`.
     pub(crate) fade: u8,
 }
 
 /// The action buttons round `middle`: X, Y, A and B lit with what each does
-/// beside it in a word, if anything; `light` eighths bright. The words are
-/// in the screen's own pixels, thinner than the game's.
+/// beside it in a word, if anything, Y `grey` if it can't be done yet;
+/// `light` eighths bright. The words are in the screen's own pixels, thinner
+/// than the game's.
 pub(crate) fn draw_pad<D: DrawTarget<Color = Rgb565>>(
     screen: &mut Scaled<D>,
     middle: Point,
     [x, y, a, b]: [Option<&str>; 4],
+    grey: bool,
     light: u8,
 ) -> Result<(), D::Error> {
     use embedded_graphics::primitives::{Circle, PrimitiveStyle};
@@ -112,8 +116,12 @@ pub(crate) fn draw_pad<D: DrawTarget<Color = Rgb565>>(
                 .draw(&mut d)?;
             continue;
         };
+        let (color, said) = match grey && dx < 0 {
+            true => (ui::GREY, UNLIT),
+            false => (ui::WHITE, ui::WHITE),
+        };
         Circle::with_center(centre, 7)
-            .into_styled(PrimitiveStyle::with_fill(ui::WHITE))
+            .into_styled(PrimitiveStyle::with_fill(color))
             .draw(&mut d)?;
         let pixels = (0..5).flat_map(|row| {
             (0..3)
@@ -132,7 +140,7 @@ pub(crate) fn draw_pad<D: DrawTarget<Color = Rgb565>>(
         };
         let up = (HINT_FONT.character_size.height as i32 - scale) / 2;
         let at = centre * scale + Point::new(left, -up);
-        for (off, color) in [(1, Rgb565::BLACK), (0, ui::WHITE)] {
+        for (off, color) in [(1, Rgb565::BLACK), (0, said)] {
             let style = MonoTextStyle::new(&HINT_FONT, color);
             Text::with_baseline(word, at + Point::new_equal(off), style, Baseline::Top)
                 .draw(&mut d)?;
@@ -314,7 +322,7 @@ impl Game {
             a,
             y,
             x,
-            fade: match a.or(y).or(x) {
+            fade: match a.or(y.map(|(word, _)| word)).or(x) {
                 Some(_) => (fade + 1).min(HINT_FADE),
                 None => fade.saturating_sub(1),
             },
@@ -338,10 +346,11 @@ impl Game {
                     at: CastAt::Water(tile),
                 };
             }
-            Some(YDoes::Play) => {
+            Some(YDoes::Item(assets::PAN_FLUTE)) => {
                 self.play(Sfx::Open);
                 self.flute_up(crate::flute::Flute::new());
             }
+            Some(YDoes::Item(item)) => self.open_bag_at(item),
             // A look around for what's hidden; once revealed, Scan★ again
             // lets it go, for nothing, in case it's in the way. And the
             // Pan Flute, first of the items, where it'd do something.
@@ -364,24 +373,27 @@ impl Game {
         }
     }
 
-    /// What Y would do here, see [`Game::cast_ahead`]: nothing unless
+    /// What Y would do here, see [`Game::cast_ahead`]: use the item the
+    /// place is for, if it's in the bag; else nothing unless
     /// someone can cast or has a scroll or the flute's of use; at someone
     /// ahead who takes spells; else at water ahead not yet frozen, for
     /// Ice, if anyone can cast it; else around, with Scan★, Fire on a dark
     /// map not yet lit, or the flute.
     pub(crate) fn y_does(&self) -> Option<YDoes> {
+        if let Some(Use::Item(item)) = self.hint()
+            && self.inventory[item] > 0
+        {
+            return Some(YDoes::Item(item));
+        }
         let scroll = |(item, &n): (usize, &u8)| {
             n > 0 && skills::taught(item).is_some_and(|s| assets::SKILLS[s].cast())
         };
         let flute = self.flute_useful();
-        let hint = (self.map.hint(self.player.feet()))
-            .filter(|&item| self.inventory[item] > 0)
-            .map(|_| YDoes::Play);
         if menu::casts(&self.party, false).is_empty()
             && !self.inventory.iter().enumerate().any(scroll)
             && !flute
         {
-            return hint;
+            return None;
         }
         let p = &self.player;
         let target = (2..=CAST_REACH / 4).find_map(|k| {
@@ -409,9 +421,6 @@ impl Game {
         {
             return Some(YDoes::Water(tile));
         }
-        if hint.is_some() {
-            return hint;
-        }
         let knows = |&s: &u16| {
             let s = usize::from(s);
             (self.party.iter()).any(|m| m.spells().iter().any(|&(k, _)| k == s))
@@ -431,15 +440,46 @@ impl Game {
         }
     }
 
-    /// The Y hint's word, if it's lit: Y would do something here, Scan★ around
-    /// only with a secret thing or way within its reach. A hint, that;
-    /// Scan★ still works anywhere.
-    pub(crate) fn y_hint(&self) -> Option<&'static str> {
+    /// What to use where the leader stands, if a [`Hint`](assets::Hint) there says.
+    pub(crate) fn hint(&self) -> Option<Use> {
+        Some(self.map.hint(self.player.feet())?.what)
+    }
+
+    /// Whether what a hint says can be done now: the item's in the bag; or
+    /// someone knows the spell and has the MP, or there's a scroll of it,
+    /// and Y would cast it at something here.
+    fn can_use(&self, what: Use) -> bool {
+        let spell = match what {
+            Use::Item(item) => return self.inventory[item] > 0,
+            Use::Spell(spell) => spell,
+        };
+        let one = |list: &[u16]| list.contains(&(spell as u16));
+        let scroll = (0..self.inventory.len())
+            .any(|i| self.inventory[i] > 0 && skills::taught(i) == Some(spell));
+        let caster = |m: &Stats| m.knows(spell) && m.mp >= m.cost(spell, None);
+        (scroll || self.party.iter().any(caster))
+            && match self.y_does() {
+                Some(YDoes::Npc(npc)) => self.npcs[npc].takes(&self.flags, |s| s == spell, false),
+                Some(YDoes::Water(_)) => one(assets::ICE_SPELLS),
+                Some(YDoes::Around { reveal, light }) => {
+                    reveal && one(assets::REVEAL_SPELLS) || light && one(assets::LIGHT_SPELLS)
+                }
+                Some(YDoes::Item(_)) | None => false,
+            }
+    }
+
+    /// The Y hint's word, and whether it's lit, not grey: what a [`Hint`](assets::Hint)
+    /// says to use here, lit when it can be; else if Y would do something,
+    /// Scan★ around only with a secret thing or way within its reach. A
+    /// hint, that; Scan★ still works anywhere.
+    pub(crate) fn y_hint(&self) -> Option<(&'static str, bool)> {
         if self.map.played_as().is_some() {
             return None;
         }
+        if let Some(hint) = self.map.hint(self.player.feet()) {
+            return Some((hint.name, self.can_use(hint.what)));
+        }
         let does = match self.y_does() {
-            Some(YDoes::Play) => return Some("PLAY"),
             Some(YDoes::Around {
                 reveal,
                 light: false,
@@ -454,7 +494,7 @@ impl Game {
             }
             does => does.is_some(),
         };
-        does.then_some("USE")
+        does.then_some(("USE", true))
     }
 
     /// What A would do here, if anything: strike a monster ahead first,
@@ -621,12 +661,10 @@ impl Game {
         let letter = HINT_FONT.character_size.width as i32;
         let room = (HINT as i32 * letter + scale - 1) / scale;
         let middle = Point::new(view.width as i32 - room - 13, view.height as i32 - 13);
-        draw_pad(
-            screen,
-            middle,
-            [self.hints.x, self.hints.y, self.hints.a, None],
-            light,
-        )
+        let Hints { a, y, x, .. } = self.hints;
+        let grey = matches!(y, Some((_, false)));
+        let words = [x, y.map(|(word, _)| word), a, None];
+        draw_pad(screen, middle, words, grey, light)
     }
 
     /// The buttons in the lower right corner of a text box, `area`: A lit,
@@ -647,6 +685,7 @@ impl Game {
             screen,
             middle,
             [None, None, Some(""), Some(back)],
+            false,
             HINT_FADE,
         )
     }

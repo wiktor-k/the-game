@@ -84,7 +84,7 @@ An object's properties decide what it is, checked in this order:
 | name `fishing` (rectangle) | Water to fish in |
 | name `flowing` (rectangle), `flow` | Water Ice doesn't freeze, a river's; which way it flows, glints and a leaf showing it |
 | name `ice` (rectangle) | Ice painted there, slid on |
-| name `hint` (rectangle) + `use` | A place for an item, the `pan-flute`: Y's hint is PLAY, and Y has it up |
+| name `hint` (rectangle) + `use` | What to use there, an item or a spell: Y's hint is its name, grey while it can't be |
 | name `plate` (rectangle) + `flag` | Sets `flag` while a pushed block is on it |
 | name `torch`, as a point | A torch on a wall, its flame there, lighting a dark map |
 | name `level N` (rectangle) | Level zone, see above |

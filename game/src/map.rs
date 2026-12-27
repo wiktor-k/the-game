@@ -4,7 +4,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::Dir,
-    assets::{self, Level, Lying, MapData, Warp, Water},
+    assets::{self, Hint, Level, Lying, MapData, Warp, Water},
     flow::{Glints, WATER},
     mirror::GLASS,
     scaled::{SHADOW_LIGHT, Shade, dim},
@@ -132,11 +132,9 @@ impl Map {
         self.data.music
     }
 
-    /// The item to use at `at`, if there's a hint there.
-    pub fn hint(&self, at: Point) -> Option<usize> {
-        let mut hints = self.data.hints.iter();
-        let (_, item) = hints.find(|(area, _)| area.contains(at))?;
-        Some(usize::from(*item))
+    /// The hint at `at`, of what to use there.
+    pub fn hint(&self, at: Point) -> Option<&'static Hint> {
+        self.data.hints.iter().find(|h| h.area.contains(at))
     }
 
     /// Plates, and the flag each sets while a block's on it.

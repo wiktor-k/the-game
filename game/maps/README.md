@@ -128,10 +128,15 @@ map. The way in, `entrance`, is for you to join to another map.
   mark ice painted on the map, slid on the same way: rocks on it are what
   one stops at. Several make up a shape, land left out, to stop on.
   A test slides every way there is, and fails where there's no way back.
-- A rectangle object named `hint` with `use`, an item (the `pan-flute`, the
-  only one used on a place so far), is a place it's for, like a stage: with
-  it in the bag, Y's hint there is PLAY, not USE, and Y has it up at once.
-  Only where that's no secret.
+- A rectangle object named `hint` with `use`, an item's id or a spell's
+  (`pan-flute`, `fire`; mastered Scan is `scan-star`), says what to use
+  there: with the leader on it, Y's hint is its name instead of USE. It's
+  lit when it can be used: the item's in the bag; or someone knows the
+  spell and has the MP, or there's a scroll of it, and there's something
+  ahead (or around) it'd be cast at. Else it's grey, still readable. Y has
+  the Pan Flute up at once, opens the bag on any other item, and for a
+  spell opens the usual choice of spells, on it. Without the item, or for a
+  spell that can't be cast yet, Y does what it does anywhere.
 - Rectangle objects named `mirror` go over a mirror's tiles, from the glass
   down to where the floor starts under it: whoever's before it shows in the
   glass, from their other side, as far behind the rectangle's bottom as

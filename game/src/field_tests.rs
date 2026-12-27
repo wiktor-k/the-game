@@ -3,12 +3,13 @@
 
 use super::*;
 use crate::{
-    assets::{Level, MapData},
+    assets::{Hint, Level, MapData, Use},
     battle::Fighter,
     battle_tests::*,
     field::YDoes,
-    fixtures::{drawn, game_on, leak, monster, tile},
+    fixtures::{drawn, game_on, leak, monster, on, tile},
     npc::NpcDef,
+    tests::PRESS_A,
     walking::JUMP_HEIGHT,
 };
 
@@ -535,25 +536,98 @@ fn dots_glint_and_are_found() {
     assert!(game.flags[0]);
 }
 
-/// At a place for the flute, a `hint` rectangle, Y's hint says PLAY and Y
-/// has it up at once; not without the flute, nor off the place.
+/// `map` with a hint on tile (2, 1) of what to use there, the leader on it.
+fn hinted(what: Use, map: MapData) -> Game {
+    let area = tile(2, 1);
+    let name = "THIS";
+    let hints = leak([Hint { area, what, name }]);
+    game_on(MapData { hints, ..map }, 2, 1)
+}
+
+/// Where a hint says to use an item, Y's hint is its name: grey without it,
+/// lit with it in the bag, when Y has it: the Pan Flute up at once, the bag
+/// open on anything else. Off the place, nothing.
 #[test]
-fn a_place_says_what_its_for() {
-    let map = || MapData {
-        hints: leak([(tile(2, 1), assets::PAN_FLUTE as u16)]),
-        ..drawn(&[&["....", "....", "...."]])
-    };
-    let mut game = game_on(map(), 2, 1);
+fn a_place_says_what_to_use() {
     let y = Buttons {
         y: true,
         ..Buttons::default()
     };
-    assert_eq!(game.y_hint(), None);
-    game.inventory[assets::PAN_FLUTE] = 1;
-    assert_eq!(game.y_hint(), Some("PLAY"));
+    let map = || drawn(&[&["....", "....", "...."]]);
+    let flute = assets::PAN_FLUTE;
+    let mut game = hinted(Use::Item(flute), map());
+    assert_eq!(game.y_hint(), Some(("THIS", false)));
+    game.update(y);
+    assert!(game.flute.is_none() && game.menu.is_none());
+    game.update(Buttons::default());
+    game.inventory[flute] = 1;
+    assert_eq!(game.y_hint(), Some(("THIS", true)));
     game.update(y);
     assert!(game.flute.is_some() && game.menu.is_none());
-    let mut game = game_on(map(), 0, 1);
-    game.inventory[assets::PAN_FLUTE] = 1;
+
+    let scroll = usize::from(assets::ICE_SCROLLS[0]);
+    let mut game = hinted(Use::Item(scroll), map());
+    (game.inventory[flute], game.inventory[scroll]) = (1, 1);
+    game.update(y);
+    let menu = game.menu.as_ref().expect("no bag");
+    assert_eq!(menu.looking(&game.inventory), Some(Gain::Item(scroll)));
+
+    game.menu = None;
+    game.player.pos.x -= game.player.pos.x / 2;
     assert_eq!(game.y_hint(), None);
+}
+
+/// A spell's name is lit where Y would cast it at something, with someone to
+/// cast it and the MP, or a scroll; Y's choice of spells opens on it.
+#[test]
+fn a_place_says_what_to_cast() {
+    let [fire, ice] = ["fire", "ice"].map(skill_index);
+    let ops = leak([
+        npc::Op::AskCast {
+            spells: leak([fire as u16, ice as u16]),
+            scrolls: &[],
+            otherwise: None,
+        },
+        npc::Op::End,
+    ]);
+    let npcs = leak([NpcDef {
+        sprite: Sprite::Hidden(Size::new(16, 16)),
+        feet: on(3, 1),
+        events: &[(npc::CAST_EVENT, 0)],
+        ops,
+        ..NpcDef::PROBE
+    }]);
+    let map = MapData {
+        npcs,
+        ..drawn(&[&["....", "....", "...."]])
+    };
+    let mut game = hinted(Use::Spell(ice), map);
+    game.player.dir = Dir::Right;
+    let lit = |game: &Game| game.y_hint() == Some(("THIS", true));
+    assert!(!lit(&game), "nobody knows it");
+    for spell in [fire, ice] {
+        game.party[0].learnt[spell] = 1;
+    }
+    game.party[0].mp = 0;
+    assert!(!lit(&game), "no MP");
+    game.inventory[usize::from(assets::ICE_SCROLLS[0])] = 1;
+    assert!(lit(&game), "a scroll will do");
+    game.inventory[usize::from(assets::ICE_SCROLLS[0])] = 0;
+    game.party[0].mp = 99;
+    assert!(lit(&game));
+    game.player.dir = Dir::Left;
+    assert!(!lit(&game), "nothing ahead");
+    game.player.dir = Dir::Right;
+    let y = Buttons {
+        y: true,
+        ..Buttons::default()
+    };
+    game.update(y);
+    for _ in 0..10 {
+        game.update(Buttons::default());
+    }
+    assert!(game.menu.is_some(), "no choice of spells");
+    game.update(PRESS_A);
+    let cast = game.spell_fx.map(|(skill, ..)| skill);
+    assert_eq!(cast, Some(ice));
 }

@@ -43,6 +43,22 @@ pub struct Skill {
     pub map: Option<OnMapSpell>,
 }
 
+impl Skill {
+    /// Whether it's cast on the map at someone or something there that takes
+    /// it, see `(on cast …)`.
+    pub fn at_someone(&self) -> bool {
+        matches!(
+            self.kind,
+            Kind::Spell(..)
+                | Kind::Heal(_)
+                | Kind::Mirror(_)
+                | Kind::Sap(_)
+                | Kind::Boost(_)
+                | Kind::Scan
+        )
+    }
+}
+
 /// Reads `(master n what…)`: in its place `(power n)` and `(rank n)`, or
 /// beside it `(zone)`, `(line)` or `(all)` with `(mp n)`. The `(anim name)`
 /// of one beside it is [`skills`]'s.
