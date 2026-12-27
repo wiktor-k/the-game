@@ -393,13 +393,16 @@ impl Game {
 
     /// Whether `actor` goes under something drawn over it: a higher level,
     /// like a bridge over the road, wherever they overlap, so it doesn't
-    /// pop from over the bridge to under it; or a tree top where its feet
-    /// are, so whoever stands in front of the tree isn't cut by it.
+    /// pop from over the bridge to under it; or a tree top at its feet, as
+    /// far as it's wide, so it doesn't pop either as it goes under from the
+    /// side, and whoever stands in front of the tree isn't cut by it.
     pub(crate) fn stands_under(&self, actor: &Actor) -> bool {
-        let feet = Rectangle::new(actor.feet(), Size::new(1, 1));
-        self.map
-            .is_under_level(&actor.bounds_at(actor.px()), actor.level)
-            || self.map.is_under_above(&feet)
+        let body = actor.bounds_at(actor.px());
+        let at_feet = Rectangle::new(
+            Point::new(body.top_left.x, actor.feet().y),
+            Size::new(body.size.width, 1),
+        );
+        self.map.is_under_level(&body, actor.level) || self.map.is_under_above(&at_feet)
     }
 
     pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, target: &mut D) -> Result<(), D::Error> {

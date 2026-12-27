@@ -563,8 +563,8 @@ fn fire_lights_the_dark() {
 }
 
 /// Only whoever stands under a bridge goes under it; beside it, it
-/// doesn't cut anyone in half. A tree top is over those with their feet
-/// under it, not those in front of it.
+/// doesn't cut anyone in half. A tree top is over those as far back as it
+/// is, from where their sprite touches it, not those in front of it.
 #[test]
 fn only_those_under_a_bridge_go_under_it() {
     let ground: [&str; 5] = [".........."; 5];
@@ -594,6 +594,15 @@ fn only_those_under_a_bridge_go_under_it() {
     assert!(!under(edge - Point::new(8, 0)), "clear of the bridge");
     assert!(under(on(7, 2)), "under the tree");
     assert!(!under(on(7, 3)), "in front of the tree");
+    for (side, edge) in [
+        (-1, on(7, 2) - Point::new(8, 0)),
+        (1, on(8, 2) - Point::new(8, 0)),
+    ] {
+        let beside = |clear: i32| edge + Point::new(side * (8 + clear), 0);
+        assert!(under(beside(-1)), "beside the tree, its sprite under it");
+        assert!(!under(beside(1)), "clear of the tree");
+        assert!(!under(beside(-1) + Point::new(0, 16)), "before it, aside");
+    }
     // Under it, the top of the head too.
     let game = Game::with_map(Map::new(leak(map())), on(2, 2));
     let head = Rectangle::new(game.player.px(), Size::new(16, 1));

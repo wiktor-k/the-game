@@ -57,8 +57,8 @@ map. The way in, `entrance`, is for you to join to another map.
   ground it finds that has no name yet.
 - Tile layers are drawn in order below the player, except layers whose name
   starts with `above` (tree tops, roofs), which are drawn over whoever
-  stands under them (feet on one of their tiles); anyone else, standing in
-  front, is drawn over them.
+  stands under them (one of their tiles beside their feet, as far as the
+  sprite is wide); anyone else, standing in front, is drawn over them.
   For a dense forest, put each row of trees a tile lower and a tile to the
   side of the one above: tree tops on `above`, trunks on `objects`, so each
   row's tops cover the trunks behind them. A hidden way through trees: move
@@ -148,7 +148,7 @@ map. The way in, `entrance`, is for you to join to another map.
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
   it, higher ones over any part of it they overlap (`above` layers only
-  once its feet are under them), and only its own level's collision
+  when they're at its feet), and only its own level's collision
   applies. A bridge's tiles, ends included, all belong on its level.
   Rectangle objects named `level 0`, `level 1`, … switch the player to that
   level while its feet are inside. The bridge in `village.tmx` shows the idea:
