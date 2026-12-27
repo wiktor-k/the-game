@@ -62,7 +62,7 @@ impl Battle {
     pub(super) fn decide(&mut self, e: usize, start: Option<u16>) -> Option<(Deed, Option<Aimed>)> {
         let (def, twice) = (self.enemies[e].def, self.enemies[e].overkilled);
         let mut pc = usize::from(start?);
-        let (mut dropped, mut ending) = (false, false);
+        let (mut dropped, mut ending, mut said) = (false, false, false);
         let mut aim = None;
         for _ in 0..MAX_STEPS {
             let op = *def.ops.get(pc)?;
@@ -97,9 +97,12 @@ impl Battle {
                 Op::Pass => Some(Deed::Pass),
                 Op::Flee => Some(Deed::Flee),
                 Op::Retreat => Some(Deed::Retreat),
-                // What helps, only with someone to help; aimed, healing's
-                // for one of the party.
-                Op::Skill(skill) if aimed.is_some() || self.helps(e, skill.into()) => {
+                // For its MP; and what helps, only with someone to help, but
+                // aimed, healing's for one of the party.
+                Op::Skill(skill)
+                    if (aimed.is_some() || self.helps(e, skill.into()))
+                        && self.affords(e, skill.into()) =>
+                {
                     Some(Deed::Skill(skill.into()))
                 }
                 Op::Defend => Some(Deed::Defend),
@@ -174,7 +177,15 @@ impl Battle {
                 Op::Trigger(event) => {
                     let _ = self.events.push(event);
                 }
-                Op::Say(text) => self.say(format_args!("{text}")),
+                Op::Say(text) => {
+                    self.say(format_args!("{text}"));
+                    said = true;
+                }
+                // What it said was for a skill it can't do now.
+                Op::Skill(_) if said => {
+                    self.message.clear();
+                    said = false;
+                }
                 Op::Emote(emote, _) => self.enemies[e].emote = Some(emote),
                 // One thing left behind, the first that comes up (the
                 // rarest), and anything sure on top; cards only with the
@@ -247,6 +258,10 @@ impl Battle {
         npcs: &mut [Npc],
     ) -> (Phase, Option<Sfx>) {
         let who = Fighter::Enemy(e);
+        if let Deed::Skill(skill) = deed {
+            // Copying it, only what that takes.
+            self.spend(e, self.miming.unwrap_or(skill));
+        }
         match deed {
             Deed::Attack(_) => self.did(who, Did::Attack),
             Deed::Defend => self.did(who, Did::Defend),
@@ -470,6 +485,31 @@ impl Battle {
         }
     }
 
+    /// Whose MP monster `e` doing `skill` takes, and how much: its own, or
+    /// for a double each one's for their half.
+    fn costs(&self, e: usize, skill: usize) -> [(usize, u16); 2] {
+        match (SKILLS[skill].kind, self.pair(e, skill)) {
+            (Kind::Double { tech, spell, .. }, Some((doer, giver))) => {
+                [(doer, SKILLS[tech].mp), (giver, SKILLS[spell].mp)]
+            }
+            _ => [(e, SKILLS[skill].mp), (e, 0)],
+        }
+    }
+
+    /// Whether monster `e` has the MP for `skill`.
+    fn affords(&self, e: usize, skill: usize) -> bool {
+        let costs = self.costs(e, skill);
+        costs.iter().all(|&(e, mp)| self.enemies[e].mp >= mp)
+    }
+
+    /// Monster `e` does `skill`: its MP used.
+    fn spend(&mut self, e: usize, skill: usize) {
+        for (e, mp) in self.costs(e, skill) {
+            let has = &mut self.enemies[e].mp;
+            *has = has.saturating_sub(mp);
+        }
+    }
+
     /// Who does double `skill` with monster `e`: the one doing its technique
     /// and the one giving its spell, each using theirs in its own script.
     fn pair(&self, e: usize, skill: usize) -> Option<(usize, usize)> {
@@ -484,7 +524,7 @@ impl Battle {
         })
     }
 
-    /// Monster `e` uses `skill`, as strong as it is just learnt, for no MP:
+    /// Monster `e` uses `skill`, as strong as it is just learnt:
     /// what helps, on its own side, the rest at party member `target`; or
     /// anything, `aimed`, at them.
     fn use_skill(
@@ -605,6 +645,7 @@ impl Battle {
                     drain: true,
                     weapon: None,
                     element: None,
+                    sure: true,
                 };
                 self.stage(anim, who, at, bite)
             }
@@ -628,8 +669,8 @@ impl Battle {
                     }
                 }
                 let damage = self.damage(attack, self.party_defense(target, party));
-                let (phase, sound) =
-                    self.stage_at(anim, (who, at), reached, Impact::strike(damage, None));
+                let strike = Impact::strike(damage, None).sure();
+                let (phase, sound) = self.stage_at(anim, (who, at), reached, strike);
                 (phase.tripping(skill), sound)
             }
             // The script crate lets monsters use no others.
@@ -759,6 +800,7 @@ impl Battle {
         let share = u32::from(enemy.hp) * u32::from(def.hp) / u32::from(enemy.max_hp.max(1));
         enemy.hp = if full { def.hp } else { (share as u16).max(1) };
         (enemy.def, enemy.max_hp, enemy.sprite) = (def, def.hp, def.sprite);
+        enemy.mp = def.mp;
         (enemy.flags, enemy.turns) = (0, 0);
         enemy.steals = def.steals.iter().copied().take(MAX_STEALS).collect();
         npcs[enemy.npc].actor.sprite = def.sprite;
@@ -853,6 +895,7 @@ impl Battle {
             drain: false,
             weapon,
             element,
+            sure: false,
         };
         let anim = Self::strike_anim(&party[member]);
         self.stage(anim, who, at, strike)

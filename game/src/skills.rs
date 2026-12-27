@@ -63,7 +63,7 @@ impl SkillDef {
     pub fn element(&self) -> Option<Spell> {
         match self.kind {
             Kind::Spell(spell, _) => Some(spell),
-            Kind::Mirror(_) | Kind::Sap(_) => Some(Spell::Ice),
+            Kind::Mirror(_) | Kind::Sap(_) | Kind::Mime { .. } => Some(Spell::Ice),
             _ => None,
         }
     }
@@ -450,7 +450,7 @@ impl Stats {
         };
         match SKILLS[skill].kind {
             Kind::Spell(spell, _) => self.lean(spell, by),
-            Kind::Mirror(_) | Kind::Sap(_) => self.lean(Spell::Ice, by),
+            Kind::Mirror(_) | Kind::Sap(_) | Kind::Mime { .. } => self.lean(Spell::Ice, by),
             Kind::Heal(_) | Kind::Boost(_) | Kind::Call => self.lean_home(LEAF, by),
             _ => {}
         }
@@ -805,7 +805,8 @@ pub fn leafy(scroll: usize) -> bool {
 /// The scroll that teaches `skill`, for its icon.
 pub fn scroll_of(skill: usize) -> usize {
     // A double's: its element's; a mastered one's, its plain one's. None
-    // teaches Drain: it looks like Sap, which draws something out too.
+    // teaches Drain: it looks like Sap, which draws something out too; nor
+    // Mime: like a Mirror, giving back what's done.
     match SKILLS[skill].kind {
         Kind::Double { spell, .. } => return scroll_of(spell),
         Kind::Star { of, .. }
@@ -818,6 +819,10 @@ pub fn scroll_of(skill: usize) -> usize {
         Kind::Drain(_) => {
             let sap = (0..SKILL_COUNT).find(|&s| matches!(SKILLS[s].kind, Kind::Sap(_)));
             return sap.map_or(0, scroll_of);
+        }
+        Kind::Mime { .. } => {
+            let mirror = (0..SKILL_COUNT).find(|&s| matches!(SKILLS[s].kind, Kind::Mirror(_)));
+            return mirror.map_or(0, scroll_of);
         }
         _ => {}
     }

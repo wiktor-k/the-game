@@ -140,6 +140,7 @@ pub(crate) fn doing(ops: Vec<crate::npc::Op>) -> &'static crate::battle::Monster
         ops: ops.leak(),
         turn: Some(0),
         dead: None,
+        mp: 999,
         ..*kind_of(monster("Slime"))
     }))
 }

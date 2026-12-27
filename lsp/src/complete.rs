@@ -905,8 +905,8 @@ pub fn describe(word: &str, head: bool, data: &Data) -> Option<String> {
     if let Some(m) = data.monsters.iter().find(|m| m.id == word) {
         let boss = if m.boss { ", a boss" } else { "" };
         return Some(format!(
-            "**{}** (monster{boss})\n\nHP {}, ATK {}, DEF {}, SPD {}; AP {}, gold {}",
-            m.name, m.hp, m.attack, m.defense, m.speed, m.ap, m.gold
+            "**{}** (monster{boss})\n\nHP {}, MP {}, ATK {}, DEF {}, SPD {}; AP {}, gold {}",
+            m.name, m.hp, m.mp, m.attack, m.defense, m.speed, m.ap, m.gold
         ));
     }
     if let Some(s) = data.skills.iter().find(|s| s.id == word) {

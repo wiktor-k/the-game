@@ -212,8 +212,9 @@ the second, the others the third. The five there are, each with a finer
 one, come from Yaki in Shiohama.
 
 Sap and Haste, the spells the bad scrolls purify into: Sap, `(sap n)`,
-ice magic for 0 MP, draws n MP (by the caster's ice affinity) out of a
-foe for the caster, as monsters sap the party's; Haste, `(boost haste)`,
+ice magic for 0 MP, draws n MP (by the caster's ice affinity), no more
+than it has, out of a foe for the caster, as monsters sap the party's for
+themselves; Haste, `(boost haste)`,
 leaf magic, gives one of the party the dish's Haste for its 3 turns,
 bounced by a Mirror as healing is.
 
@@ -431,8 +432,10 @@ did: a small "IMMUNE" over the 0, "WEAK" over what's more, "RESIST" over what
 gear halved (`Number::by_element`), once for a blow in several parts, an
 overkill's word before it. Strikes, the party's and monsters', land the striker's `(luck n)` in a
 hundred of the target's (10 for anyone without), from `MIN_HIT` (25) to
-`MAX_HIT` (95) times in a hundred; a miss shows "Miss". Spells and
-techniques always land. Monsters' HP at the start of a battle and spells' damage vary by
+`MAX_HIT` (95) times in a hundred; a miss shows "Miss". Only plain attacks
+miss: spells, techniques, charges, bites and a stance's answer always land,
+whoever's (`Impact::sure`). A monster's skills take MP too, out of its
+`(mp n)`: without enough, its script goes on (`Battle::affords`). Monsters' HP at the start of a battle and spells' damage vary by
 `SPREAD` (10%) either way; hits already vary with attack.
 
 A spell that hurts someone may leave a status for some of their turns
@@ -596,8 +599,9 @@ magic by 30), is leaf magic: it puts a monster in the caster's place by its card
 (`case/calling.rs`): those with no `(calls …)` in `cards.lisp` dimmed, and
 those there's only one of, as the last is kept; A on another shows its
 copies, best first, the worst chosen, and what comes: its kind's stats and, for each point
-of the copy's strength (its kind's and its level), 20 HP, 3 ATK and 2 MP
-more, and for each of its arrows, 1 SPD and 1 DEF. Its HP is (100 + a)%
+of the copy's strength (its kind's and its level), 20 HP and 3 ATK
+more, and for each of its arrows, 1 SPD and 1 DEF. Of its kind's `(mp n)` it
+has half by a copy just got, a sixth more a level, and all at the last. Its HP is (100 + a)%
 of that, by the caster's leaf affinity. It's at home in its kind's
 element and what it casts, 5 a point, and as far from the opposite one;
 the icons beside its name show in what. A spell or a blow on it counts its element,
@@ -638,7 +642,8 @@ allies)` by someone else on their side: an Attack, Defend or a skill, as
 strong as whoever does it, for no MP but its own, keeping them as long as
 that would. Not doubles, items, or what takes a card. The list says what it
 would be, "Now: Fire". Copied, it's gone till somebody does something else,
-so nobody goes on with the same alone (`Battle::did`). For monsters, called
+so nobody goes on with the same alone (`Battle::did`). It's ice magic, as a
+Mirror is, and looks like it. For monsters, called
 ones too: the Mimic's copies anyone, in its own fight too, Ponta's his side.
 
 Cover, `(cover id "Name" (mp n) "About.")`, is for monsters, called ones

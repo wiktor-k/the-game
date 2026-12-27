@@ -142,14 +142,10 @@ impl Battle {
     ) -> Option<Sfx> {
         let who = played.who;
         match played.impact {
-            // Someone beside the target of a monster's zone technique.
+            // Someone else in the line or the zone of a monster's technique.
             Impact::Strike { .. } if target != played.target => {
                 let beside = |&&(m, _): &&(usize, u16)| target == Fighter::Party(m);
                 let &(_, damage) = self.splash.iter().find(beside)?;
-                if !self.lands(who, target, party) {
-                    self.popup(self.over(target), 0, Number::Miss);
-                    return None;
-                }
                 let sound = self.land(who, target, (damage, None), party);
                 self.does_also(played.also, target, party);
                 Some(sound)
@@ -161,9 +157,10 @@ impl Battle {
                 drain,
                 weapon,
                 element,
+                sure,
             } => {
                 if part.first() {
-                    self.missed = !self.lands(who, target, party);
+                    self.missed = !sure && !self.lands(who, target, party);
                     if self.missed {
                         self.popup(self.over(target), 0, Number::Miss);
                     }
@@ -392,24 +389,31 @@ impl Battle {
         }
     }
 
-    /// `mp` MP drawn out of `target` for `who`: a monster's only taken, the
-    /// party's theirs.
+    /// `mp` MP drawn out of `target` for `who`, no more than they have, nor
+    /// than `who` has room for.
     pub(super) fn saps(&mut self, who: Fighter, target: Fighter, mp: u16, party: &mut Party) {
         match (who, target) {
             (_, Fighter::Party(m)) => {
                 let taken = mp.min(party[m].mp);
                 party[m].mp -= taken;
+                if let Fighter::Enemy(e) = who {
+                    let enemy = &mut self.enemies[e];
+                    enemy.mp = enemy.mp.saturating_add(taken).min(enemy.def.mp);
+                }
                 self.popup(self.over(Fighter::Party(m)), taken, Number::MpLost);
             }
             // A Mirror on it: nothing.
             (Fighter::Party(m), Fighter::Enemy(e)) if self.enemies[e].mirror == 0 => {
+                let enemy = &mut self.enemies[e];
+                let taken = mp.min(enemy.mp);
+                enemy.mp -= taken;
                 let had = party[m].mp;
-                party[m].mp = had.saturating_add(mp).min(party[m].most_mp());
+                party[m].mp = had.saturating_add(taken).min(party[m].most_mp());
                 let drawn = party[m].mp - had;
                 self.practise(party, drawn);
-                self.popup(self.over(Fighter::Party(m)), mp, Number::Mp);
+                self.popup(self.over(Fighter::Party(m)), taken, Number::Mp);
             }
-            // Bounced back to a monster, it has none.
+            // Bounced back at a monster: its own.
             _ => {}
         }
     }

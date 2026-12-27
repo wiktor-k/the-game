@@ -977,6 +977,112 @@ fn sap_takes_mp() {
     assert!(hp.is_empty() && lost.ends_with(&[2]), "{lost:?}");
 }
 
+/// A monster's skills take its MP: without enough for one, it goes on in its
+/// script, and what it said for that is taken back. What it saps is its own,
+/// to its most; and it can't be sapped for more than it has.
+#[test]
+fn a_monsters_skills_take_its_mp() {
+    use crate::npc::Op;
+    let (fire, sap) = (skill_index("fire"), skill_index("sap"));
+    let mp = assets::SKILLS[fire].mp;
+    let shouts = crate::battle::MonsterDef {
+        mp: mp + 1,
+        ..*doing(vec![
+            Op::Say("Burn!"),
+            Op::Skill(fire as u16),
+            Op::Attack(100),
+        ])
+    };
+    let mut game = fight(monster("Slime"));
+    let hero = &mut game.party[0];
+    (hero.max_hp, hero.hp, hero.mp, hero.max_mp) = (9999, 9999, 50, 99);
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_def(0, Box::leak(Box::new(shouts)));
+    battle.set_enemy_hp(0, 9999);
+    fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 9999);
+    let battle = game.battle.as_mut().unwrap();
+    assert_eq!((battle.message(), battle.enemy_mp(0)), ("Burn!", 1));
+    blow_over(&mut game, |_| {});
+    let hp = game.party[0].hp;
+    fight_until(&mut game, &DEFEND, |game| {
+        let battle = game.battle.as_ref().unwrap();
+        assert!(battle.spell_at_party().is_none(), "cast without the MP");
+        game.party[0].hp < hp
+    });
+    let battle = game.battle.as_mut().unwrap();
+    assert_eq!((battle.message(), battle.enemy_mp(0)), ("", 1));
+    fight_until(&mut game, &DEFEND, |game| {
+        game.battle.as_ref().unwrap().commanding()
+    });
+    let battle = game.battle.as_mut().unwrap();
+    game.party[0].learnt[sap] = 1;
+    battle.try_cast(&mut game.party, 0, sap, Fighter::Enemy(0));
+    game.party[0].learnt[sap] = 0;
+    let had = game.party[0].mp;
+    fight_until(&mut game, &[], |game| game.party[0].mp > had);
+    assert_eq!(game.party[0].mp, had + 1, "all it had");
+
+    // Dry, it draws all it can, then only up to its most.
+    let drawn = strength("sap");
+    let thirsty = crate::battle::MonsterDef {
+        mp: drawn + 1,
+        ..*doing(vec![Op::Skill(sap as u16)])
+    };
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_def(0, Box::leak(Box::new(thirsty)));
+    battle.set_enemy_mp(0, 0);
+    for has in [drawn, drawn + 1] {
+        let mp = game.party[0].mp;
+        fight_until(&mut game, &DEFEND, |game| game.party[0].mp < mp);
+        assert_eq!(game.battle.as_ref().unwrap().enemy_mp(0), has);
+    }
+}
+
+/// What's a skill always lands, whoever's, however lucky who it's at; a
+/// plain attack doesn't.
+#[test]
+fn skills_never_miss() {
+    use crate::npc::Op;
+    let trip = skill_index("trip");
+    let missed = |op: Op, tech: bool| {
+        let mut game = fight(monster("Slime"));
+        let lucky = crate::battle::MonsterDef {
+            luck: 1,
+            ..*doing(vec![op])
+        };
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp, hero.mp) = (9999, 9999, 999);
+        hero.learnt[trip] = 1;
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, Box::leak(Box::new(lucky)));
+        battle.set_enemy_hp(0, 9999);
+        battle.set_steady(false);
+        let misses = std::cell::Cell::new(0);
+        for _ in 0..20 {
+            fight_until(&mut game, &[], |game| {
+                game.battle.as_ref().unwrap().commanding()
+            });
+            let battle = game.battle.as_mut().unwrap();
+            match tech {
+                true => _ = battle.try_cast(&mut game.party, 0, trip, Fighter::Enemy(0)),
+                false => battle.skip(),
+            }
+            for _ in 0..200 {
+                let battle = game.battle.as_ref().unwrap();
+                if battle.commanding() {
+                    break;
+                }
+                let miss = battle.popup_texts().iter().any(|text| text == "Miss");
+                misses.set(misses.get() + u32::from(miss));
+                game.update(PRESS_NONE);
+            }
+        }
+        misses.get()
+    };
+    assert!(missed(Op::Attack(100), false) > 0);
+    assert_eq!(missed(Op::Skill(trip as u16), true), 0);
+}
+
 /// Cards monsters leave come in only with the Cards item.
 #[test]
 fn monsters_leave_cards_for_the_case() {

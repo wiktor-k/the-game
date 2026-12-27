@@ -29,6 +29,9 @@ pub struct Monster {
     /// What beating it teaches the scrolls in the party's weapons.
     pub ap: u16,
     pub gold: u16,
+    /// The most MP it has, `(mp n)`, what its skills take: all of it met, by
+    /// its card's level called.
+    pub mp: u16,
     /// What can be stolen from it, `(steal item n)`, n in a hundred; its
     /// chance drops if none.
     pub steals: Vec<(String, u8)>,
@@ -115,7 +118,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
         let (head, args, line) = form(&expr)?;
         let ("monster", [id, name, sprite, stats @ ..]) = (head, args) else {
             return Err(format!(
-                "line {line}: expected (monster id \"Name\" \"Sprite\" (hp n) (attack n) (defense n) (speed n) (ap n) (gold n))"
+                "line {line}: expected (monster id \"Name\" \"Sprite\" (hp n) (mp n) (attack n) (defense n) (speed n) (ap n) (gold n))"
             ));
         };
         let id = symbol(id)?;
@@ -127,6 +130,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             name: ascii(string(name)?, name.pos())?.to_owned(),
             sprite: string(sprite)?.to_owned(),
             hp: 0,
+            mp: 0,
             attack: 0,
             defense: 0,
             speed: 0,
@@ -269,6 +273,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                     continue;
                 }
                 ("hp", [n], _) => (&mut m.hp, n),
+                ("mp", [n], _) => (&mut m.mp, n),
                 ("attack", [n], _) => (&mut m.attack, n),
                 ("defense", [n], _) => (&mut m.defense, n),
                 ("speed", [n], _) => (&mut m.speed, n),
@@ -287,6 +292,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
         monsters.push(m);
         scripts.push(sections);
     }
+    let skills = defs.skills;
     // Scripts last, to name any monster.
     let defs = Defs {
         monsters: &monsters,
@@ -303,6 +309,15 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
         m.script = script;
     }
     for m in &monsters {
+        for n in m.skills(skills) {
+            let skill = &skills[usize::from(n)];
+            if skill.mp > m.mp {
+                return Err(format!(
+                    "{}: (mp n) of {} or more, for its {}",
+                    m.id, skill.mp, skill.id
+                ));
+            }
+        }
         if let Some((kind, _)) = &m.rare
             && !monsters.iter().any(|other| other.id == *kind)
         {

@@ -10,8 +10,8 @@
 ;   a spell cast at them (a monster's, or healing from the rest of the
 ;   party) bounces back to whoever cast it. Spells on everyone, and items,
 ;   go through. Each cast of a Mirror counts 20 towards learning or
-;   mastering it. (sap n), ice magic: n MP drawn out of a foe for the
-;   caster, as monsters sap the party's. (boost name), leaf magic: a
+;   mastering it. (sap n), ice magic: up to n MP drawn out of a foe, what it
+;   has, for the caster, as monsters sap the party's for themselves. (boost name), leaf magic: a
 ;   dish's boost (items.lisp: haste, guard, power, regen or focus) on one
 ;   of the party for 3 of their turns, bounced by a Mirror as healing is;
 ;   each cast counts 20, as a Mirror's.
@@ -100,7 +100,7 @@
 ;   No scroll teaches it: it's for monsters, called ones too.
 ;
 ; Monsters use these too, (skill id) in monsters.lisp: as strong as just
-; learnt, for no MP.
+; learnt, for the same MP out of their own (mp n).
 ;
 ; (steal id "Name" (mp n) (learn n) "About.")
 ; (scan id "Name" (mp n) (learn n) "About."): at a foe, its HP, its

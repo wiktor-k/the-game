@@ -684,6 +684,21 @@ fn its_bite_poisons() {
     assert_eq!(battle.status_of(0), Some(status));
 }
 
+/// Of the MP it has when it's met, it has half by a card just got, more a
+/// level, and all by one at its last.
+#[test]
+fn its_mp_goes_by_the_cards_level() {
+    let card = callable(|c| kind_of(CARDS[c].calls[0]).mp > 5);
+    let most = kind_of(CARDS[card].calls[0]).mp;
+    let mp = |level| {
+        let card = Card::plain(card).raised(level);
+        Stats::called(&Stats::new(0), card).unwrap().mp
+    };
+    let last = LEVELS.len() as u8;
+    assert_eq!((mp(0), mp(last)), (most / 2, most));
+    assert!((0..last).all(|level| mp(level) < mp(level + 1)));
+}
+
 /// What no status sticks to when it's met has none called either, and
 /// flinches as it does there; what one sticks to has it.
 #[test]

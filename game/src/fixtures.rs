@@ -202,6 +202,7 @@ fn test_monsters() -> Vec<MonsterDef> {
                 about: "",
                 hp: m.hp,
                 attack: m.attack,
+                mp: m.mp,
                 defense: m.defense,
                 speed: m.speed,
                 luck: m.luck,

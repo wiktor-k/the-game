@@ -63,6 +63,9 @@ pub struct MonsterDef {
     /// What Scan says of it, if anything.
     pub about: &'static str,
     pub hp: u16,
+    /// The most MP it has, for its skills: all of it met; called, as much of
+    /// it as its card's level gives.
+    pub mp: u16,
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
@@ -348,6 +351,8 @@ struct Enemy {
     hp: u16,
     /// Its own max HP: its kind's, give or take [`SPREAD`].
     max_hp: u16,
+    /// Its MP, out of its kind's.
+    mp: u16,
     /// Top-left corner of its sprite on the map.
     at: Point,
     /// Where it walked from when the battle started.
@@ -402,6 +407,7 @@ impl Enemy {
             def,
             hp: max_hp,
             max_hp,
+            mp: def.mp,
             at,
             from: at,
             ambush: false,
@@ -614,7 +620,7 @@ enum Impact {
     /// that kills kills outright, whatever the damage. A monster's bite
     /// that drains heals it by the damage. One of the party's Attacks does
     /// what their `weapon` does besides. Its `element` counts, a weapon's or
-    /// a monster's own.
+    /// a monster's own. A plain attack may miss; a skill's is `sure`.
     Strike {
         damage: u16,
         critical: bool,
@@ -622,6 +628,7 @@ enum Impact {
         drain: bool,
         weapon: Option<usize>,
         element: Option<Spell>,
+        sure: bool,
     },
     /// A theft; or with `card`, turning it into its card. A monster's may
     /// be of the item `snatch`, for good.
@@ -679,7 +686,16 @@ impl Impact {
             drain: false,
             weapon: None,
             element,
+            sure: false,
         }
+    }
+
+    /// The same as a skill, which always lands.
+    fn sure(mut self) -> Self {
+        if let Impact::Strike { sure, .. } = &mut self {
+            *sure = true;
+        }
+        self
     }
 
     /// A spell cast.

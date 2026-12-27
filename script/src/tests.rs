@@ -1044,7 +1044,7 @@ fn stealing() {
         rank: None,
     };
     assert_eq!(list[0].master, Some(better));
-    let src = r#"(monster t "T" "T" (hp 1) (speed 1) (steal potion 20) (steal medipack 5)
+    let src = r#"(monster t "T" "T" (hp 1) (mp 9) (speed 1) (steal potion 20) (steal medipack 5)
                  (on turn (skill steal)))"#;
     let thief = &monsters_of(src).unwrap()[0];
     let steals = [("potion".to_owned(), 20), ("medipack".to_owned(), 5)];
@@ -1059,14 +1059,24 @@ fn stealing() {
 /// Drain, a skill nobody learns.
 #[test]
 fn monsters_skills() {
-    let monster =
-        |script: &str| monsters_of(&format!(r#"(monster m "M" "S" (hp 1) (speed 1) {script})"#));
+    let monster = |script: &str| {
+        monsters_of(&format!(
+            r#"(monster m "M" "S" (hp 1) (mp 9) (speed 1) {script})"#
+        ))
+    };
     let both = "(on hit (skill drain last)) (on turn (when (alone) (skill rock)) (skill drain))";
     let all = skills(SKILLS).unwrap();
     let mut known = monster(both).unwrap()[0].skills(&all);
     known.sort();
     assert_eq!(known, [0, 4]);
     assert_eq!(monster("(on turn (attack))").unwrap()[0].skills(&all), []);
+    // With the MP for each.
+    let dry = r#"(monster m "M" "S" (hp 1) (mp 4) (speed 1) (on turn (skill rock)))"#;
+    assert!(
+        monsters_of(dry)
+            .unwrap_err()
+            .contains("(mp n) of 5 or more, for its rock")
+    );
     // A double that heals, with another: not a skill of its own.
     let wheel = monster("(on turn (skill wheel) (skill spin))").unwrap();
     assert_eq!(wheel[0].skills(&all), [5]);
@@ -1158,7 +1168,7 @@ fn monsters_anims() {
 /// hit and for each element cast at it.
 #[test]
 fn monster_flags_turns_and_reactions() {
-    let src = r#"(monster g "G" "G" (hp 1) (speed 1)
+    let src = r#"(monster g "G" "G" (hp 1) (mp 9) (speed 1)
             (on turn
               (when self:charging (clear self:charging) (skill rock))
               (when (= (turn) 3) (set self:charging) (say "Gathering...") (pass))
@@ -1187,7 +1197,7 @@ fn monster_flags_turns_and_reactions() {
     assert!(m.script.casts[Spell::Ice as usize].is_some());
     assert!(m.script.casts[Spell::Fire as usize].is_none());
     let err = |src: &str| monsters_of(src).unwrap_err();
-    let monster = |body: &str| format!(r#"(monster g "G" "G" (hp 1) (speed 1) {body})"#);
+    let monster = |body: &str| format!(r#"(monster g "G" "G" (hp 1) (mp 9) (speed 1) {body})"#);
     assert!(err(&monster("(on turn (set charging))")).contains("self:charging"));
     assert!(err(&monster("(on turn (when (> (money) 1) (pass)))")).contains("(money"));
     assert!(err(&monster("(on cast heal (pass))")).contains("fire, ice"));
@@ -1371,7 +1381,7 @@ fn character_list() {
     assert!(mud.unwrap_err().contains("fire, ice"));
     let odd = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (inflicts envy 25))"#);
     assert!(odd.unwrap_err().contains("poison"));
-    let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
+    let src = r#"(monster b "B" "B" (hp 9) (mp 9) (speed 1) (music "Fight") (boss)
                  (on turn (when (alone 5) (say "Rise!") (pass)) (if (chance 40) (skill drain) (attack)))
                  (on attacked (unless (alone) (skill rock)) (when (chance 50) (skill care)) (when (chance 5) (use rock-scroll)) (defend))
                  (on dead (drop potion 100) (when (hp-below 50) (attack))))"#;
@@ -2927,7 +2937,7 @@ fn warns_of_what_is_sure() {
 #[test]
 fn warns_of_monsters_habits() {
     let of = |sections: &str| {
-        let src = format!(r#"(monster a "A" "A" (hp 5) (speed 3) {sections})"#);
+        let src = format!(r#"(monster a "A" "A" (hp 5) (mp 9) (speed 3) {sections})"#);
         monsters_of(&src).map(|m| {
             m[0].script
                 .warnings

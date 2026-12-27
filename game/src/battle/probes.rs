@@ -224,7 +224,18 @@ impl Battle {
     /// Makes monster `i` another kind, for trying out scripts.
     #[cfg(test)]
     pub fn set_def(&mut self, i: usize, def: &'static MonsterDef) {
-        self.enemies[i].def = def;
+        (self.enemies[i].def, self.enemies[i].mp) = (def, def.mp);
+    }
+
+    #[cfg(test)]
+    pub fn set_enemy_mp(&mut self, e: usize, mp: u16) {
+        self.enemies[e].mp = mp;
+    }
+
+    /// Monster `e`'s MP.
+    #[cfg(test)]
+    pub fn enemy_mp(&self, e: usize) -> u16 {
+        self.enemies[e].mp
     }
 
     /// What a scroll left on monster `e`.

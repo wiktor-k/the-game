@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::{
-    cards::{Card, Does},
+    cards::{Card, Does, LEVELS},
     rich,
 };
 
@@ -18,8 +18,6 @@ const CALLED_ATTACK: u16 = 3;
 /// And each of its arrows.
 const CALLED_DEFENSE: u16 = 1;
 const CALLED_SPEED: u16 = 1;
-/// Its MP, and so many more a point.
-const CALLED_MP: (u16, u16) = (4, 2);
 /// How much more at home it is in its element and what it casts, a point.
 const CALLED_AFFINITY: i8 = 5;
 /// Of what its card's strength gives a monster, those who come along with it
@@ -33,17 +31,20 @@ impl Stats {
     /// more at home in that they are, the more life it has.
     pub fn called(caster: &Stats, card: Card) -> Option<Self> {
         let monster = *CARDS[usize::from(card.card)].calls.first()?;
-        Some(Self::woken(caster, (monster, card.strength()), card.arrows))
+        Some(Self::woken(caster, (monster, card.strength()), card))
     }
 
-    /// `monster`, woken by `caster` with `strength` and `arrows` of a card.
-    fn woken(caster: &Stats, (monster, strength): (u16, u8), arrows: u8) -> Self {
+    /// `monster`, woken by `caster` with `card`'s arrows and level, and so
+    /// much `strength`. Of its kind's MP it has half by a card just got, up
+    /// to all by one at its last level.
+    fn woken(caster: &Stats, (monster, strength): (u16, u8), card: Card) -> Self {
         let def = kind_of(monster);
         let points = u16::from(strength);
-        let arrows = arrows.count_ones() as u16;
+        let arrows = card.arrows.count_ones() as u16;
         let hp = u32::from(def.hp + CALLED_HP * points);
         let hp = caster.in_leaf(hp);
-        let mp = CALLED_MP.0 + CALLED_MP.1 * points;
+        let (level, last) = (u16::from(card.level()), LEVELS.len() as u16);
+        let mp = def.mp * (last + level) / (2 * last);
         let mut learnt = [0; SKILL_COUNT];
         for &skill in def.skills {
             learnt[usize::from(skill)] = 1;
@@ -119,8 +120,8 @@ impl Battle {
         (skill, progress): (usize, Option<Progress>),
         (cards, card): (&mut cards::Collection, usize),
     ) -> Option<Sfx> {
-        let Card { card: kind, .. } = cards.all[card];
-        let (strength, arrows) = (cards.all[card].strength(), cards.all[card].arrows);
+        let copy = cards.all[card];
+        let (kind, strength) = (copy.card, copy.strength());
         let price = party[member].price(skill, progress);
         self.pay(party, member, price);
         if self.fizzles(skill, progress) {
@@ -133,7 +134,7 @@ impl Battle {
                 0 => strength,
                 _ => strength / ALONG,
             };
-            let called = Stats::woken(&party[member], (monster, points), arrows);
+            let called = Stats::woken(&party[member], (monster, points), copy);
             let _ = self.away.push((m, called));
         }
         if let Kind::Wake { .. } = SKILLS[skill].kind {

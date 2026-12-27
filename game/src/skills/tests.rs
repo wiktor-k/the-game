@@ -445,11 +445,16 @@ fn spells_being_learnt_are_weaker() {
 }
 
 /// Each skill has a scroll for its icon, one no scroll teaches a
-/// technique's.
+/// technique's, but Mime.
 #[test]
 fn every_skill_looks_like_a_scroll() {
     for (s, skill) in SKILLS.iter().enumerate() {
         assert!(taught(scroll_of(s)).is_some(), "{}", skill.name);
+        // Mime gives back what's done, as a Mirror does.
+        if let Kind::Mime { .. } = skill.kind {
+            let taught = taught(scroll_of(s)).map(|s| SKILLS[s].kind);
+            assert!(matches!(taught, Some(Kind::Mirror(_))));
+        }
     }
 }
 

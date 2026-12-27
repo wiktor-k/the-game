@@ -154,11 +154,12 @@ pub fn monsters(ctx: &mut Context) -> String {
         });
         writeln!(
             code,
-            "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
+            "    MonsterDef {{ name: {:?}, hp: {}, mp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, no_status: {}, \
              element: {}, inflicts: {}, timed: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
+            m.mp,
             m.attack,
             m.defense,
             m.speed,

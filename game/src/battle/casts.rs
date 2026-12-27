@@ -87,7 +87,8 @@ impl Battle {
             (Kind::Tech(_, Reach::One), Fighter::Enemy(_)) => {
                 let who = Fighter::Party(member);
                 let (e, target) = self.met(who, target, party);
-                let strike = Impact::strike(self.tech_damage(member, e, power, party), None);
+                let damage = self.tech_damage(member, e, power, party);
+                let strike = Impact::strike(damage, None).sure();
                 let (phase, sound) = self.stage(anim, who, target, strike);
                 self.phase = phase.tripping(skill);
                 sound
@@ -101,6 +102,7 @@ impl Battle {
                     drain: true,
                     weapon: None,
                     element: None,
+                    sure: true,
                 };
                 self.begin(anim, Fighter::Party(member), target, bite)
             }
@@ -322,7 +324,7 @@ impl Battle {
             false => held.power,
         };
         let damage = self.damage(harder(attack, power), defense);
-        self.stage(anim, who, target, Impact::strike(damage, None))
+        self.stage(anim, who, target, Impact::strike(damage, None).sure())
     }
 
     /// `target` was hurt for `damage`, by a spell of `element` or a blow:
