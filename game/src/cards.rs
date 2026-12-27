@@ -251,9 +251,7 @@ impl Side {
     }
 }
 
-/// Experience a card needs for each level: a game it's in, and each card
-/// it turns over, a point. A level is a point more strength, to 15.
-pub const LEVELS: [u8; 3] = [16, 48, 96];
+pub use defs::CARD_LEVELS as LEVELS;
 /// The most cards the player keeps: past them they set some free (see
 /// `case::Giving`).
 pub const KEPT: usize = 240;
@@ -339,7 +337,7 @@ impl Card {
     pub fn strength(&self) -> u8 {
         match self.blocks() {
             true => 0,
-            false => (CARDS[usize::from(self.card)].strength + self.level()).min(15),
+            false => defs::card_strength(CARDS[usize::from(self.card)].strength, self.level()),
         }
     }
 

@@ -18,8 +18,6 @@ const CALLED_ATTACK: u16 = 3;
 /// And each of its arrows.
 const CALLED_DEFENSE: u16 = 1;
 const CALLED_SPEED: u16 = 1;
-/// How much more at home it is in its element and what it casts, a point.
-const CALLED_AFFINITY: i8 = 5;
 /// Of what its card's strength gives a monster, those who come along with it
 /// get this part.
 const ALONG: u8 = 2;
@@ -49,7 +47,12 @@ impl Stats {
         for &skill in def.skills {
             learnt[usize::from(skill)] = 1;
         }
-        let mut called = Self {
+        // Where its kind says, or in what it casts and its own element.
+        let affinity = def.affinity.unwrap_or_else(|| {
+            let casts = def.skills.iter().map(|&s| SKILLS[usize::from(s)].kind);
+            defs::called_affinity(casts, def.element.map(|(_, element)| element), strength)
+        });
+        Self {
             character: caster.character,
             called: Some(monster),
             name: def.name,
@@ -64,22 +67,8 @@ impl Stats {
             scrolls: [None; MAX_SLOTS],
             charm: None,
             learnt,
-            affinity: def.affinity.unwrap_or_default(),
-        };
-        if def.affinity.is_some() {
-            return called;
+            affinity,
         }
-        // As far from the opposite element as at home in its own.
-        let by = CALLED_AFFINITY.saturating_mul(strength as i8);
-        for &skill in def.skills {
-            called.lean_with(skill.into(), by);
-        }
-        if let Some((_, element)) = def.element
-            && called.affinity[element as usize] == 0
-        {
-            called.lean(element, by);
-        }
-        called
     }
 
     /// `n`, the more the more they're at home in leaf magic.

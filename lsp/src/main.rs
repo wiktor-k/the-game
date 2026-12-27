@@ -345,6 +345,7 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
         {
             person.form()
         }
+        None if let Some(id) = complete::named_at(src, at) => complete::describe(id, false, &data)?,
         None => {
             let (start, word) = complete::word_at(src, at)?;
             // Where a form starts: a command.
@@ -1854,6 +1855,32 @@ mod tests {
         assert!(shown("(fight villain kagemaru)", 18).contains("a boss"));
         assert!(shown("(say \"Hi\")", 2).starts_with("## `say`"));
         assert_eq!(shown("(say \"Hi\")", 6), "");
+    }
+
+    /// Over a monster, how at home it is called, by the same rule as the
+    /// game's: by its id, anywhere, or its name where it's defined.
+    #[test]
+    fn hovers_over_monsters() {
+        let shown = |src: &str, what: &str| {
+            let at = position(src, src.find(what).unwrap() + 1);
+            let found = hover(&game("monsters.lisp"), src, at, &HashMap::new());
+            match found.map(|h| h.contents) {
+                Some(HoverContents::Markup(m)) => m.value,
+                _ => String::new(),
+            }
+        };
+        let flam =
+            "(monster flam \"Flam\" \"Flam\" (hp 10) (mp 4) (speed 5) (on turn (skill fire)))";
+        let ends = "Called, by a new card to a full one: fire +20 to +35, ice -20 to -35";
+        assert!(shown("(fight npc flam)", "flam").ends_with(ends));
+        assert!(
+            shown(flam, "Flam").ends_with(ends),
+            "{}",
+            shown(flam, "Flam")
+        );
+        let says = |word| shown(&format!("(fight npc {word})"), word);
+        assert!(says("mimic").ends_with("Called: at home in nothing"));
+        assert!(!says("kagemaru").contains("Called"));
     }
 
     /// Over what's said: the form of whoever says it, by the name before

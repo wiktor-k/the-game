@@ -250,6 +250,8 @@ pub enum Spell {
 }
 
 impl Spell {
+    pub const ALL: [Spell; 4] = [Spell::Fire, Spell::Ice, Spell::Thunder, Spell::Rock];
+
     pub fn name(self) -> &'static str {
         match self {
             Spell::Fire => "fire",

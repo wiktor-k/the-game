@@ -880,6 +880,45 @@ pub fn word_at(src: &str, at: usize) -> Option<(usize, &str)> {
     (start < end).then(|| (start, &src[start..end]))
 }
 
+/// How at home `monster` is in each element, called by a card just got and
+/// one at its last level; nothing for one no card calls.
+fn called(monster: &script::Monster, data: &Data) -> Option<String> {
+    let card = (data.cards.iter()).find(|c| c.calls.first() == Some(&monster.id))?;
+    let at = |level: usize| {
+        monster.affinity.unwrap_or_else(|| {
+            let skills = monster.skills(&data.skills);
+            let casts = skills.into_iter().map(|n| data.skills[usize::from(n)].kind);
+            let element = monster.element.map(|(_, element)| element);
+            let strength = script::card_strength(card.strength, level as u8);
+            script::called_affinity(casts, element, strength)
+        })
+    };
+    let names = script::Spell::ALL.map(script::Spell::name);
+    let names = names.into_iter().chain(["leaf"]);
+    let homes: Vec<String> = names
+        .zip(at(0).into_iter().zip(at(script::CARD_LEVELS.len())))
+        .filter(|&(_, both)| both != (0, 0))
+        .map(|(name, (new, full))| match new == full {
+            true => format!("{name} {new:+}"),
+            false => format!("{name} {new:+} to {full:+}"),
+        })
+        .collect();
+    Some(match homes.is_empty() {
+        true => "Called: at home in nothing".into(),
+        false => format!("Called, by a new card to a full one: {}", homes.join(", ")),
+    })
+}
+
+/// The id of what's defined, `at` over its name: `flam` over the "Flam" of
+/// `(monster flam "Flam" …)`.
+pub fn named_at(src: &str, at: usize) -> Option<&str> {
+    let line = src[..at].rfind('\n').map_or(0, |i| i + 1);
+    let (before, name) = src[line..at].split_once('"')?;
+    let mut words = before.trim_start().strip_prefix('(')?.split_whitespace();
+    let (_, id) = (words.next()?, words.next()?);
+    (words.next().is_none() && !name.contains('"')).then_some(id)
+}
+
 /// What `word` is, to show: a command where a form starts (its section of
 /// the README), else one of the game's ids.
 pub fn describe(word: &str, head: bool, data: &Data) -> Option<String> {
@@ -904,10 +943,14 @@ pub fn describe(word: &str, head: bool, data: &Data) -> Option<String> {
     }
     if let Some(m) = data.monsters.iter().find(|m| m.id == word) {
         let boss = if m.boss { ", a boss" } else { "" };
-        return Some(format!(
+        let mut text = format!(
             "**{}** (monster{boss})\n\nHP {}, MP {}, ATK {}, DEF {}, SPD {}; AP {}, gold {}",
             m.name, m.hp, m.mp, m.attack, m.defense, m.speed, m.ap, m.gold
-        ));
+        );
+        if let Some(called) = called(m, data) {
+            text += &format!("\n\n{called}");
+        }
+        return Some(text);
     }
     if let Some(s) = data.skills.iter().find(|s| s.id == word) {
         return Some(format!(

@@ -9,7 +9,7 @@ mod tests;
 
 pub use draw::*;
 
-pub use defs::{Duet, Kind, Master, Reach, Spread};
+pub use defs::{Duet, Kind, LEAF, Master, Reach, Spread};
 
 use core::fmt::Write as _;
 
@@ -139,10 +139,9 @@ pub struct Progress {
 /// half as fast again.
 const SHARED: u32 = 75;
 /// How far learning a spell moves affinity, towards its element and away
-/// from the opposite one, and casting it; and how far it goes.
+/// from the opposite one, and casting it.
 const AFFINITY_STEP: i8 = 10;
 pub const CAST_STEP: i8 = 1;
-pub(crate) const MAX_AFFINITY: i8 = 50;
 /// A spell being learnt, at progress p from 0 to 1: MP × (2 − p), power ×
 /// (½ + ½p), success (40 + 60p)%.
 const FIRST_SUCCESS: u32 = 40;
@@ -434,10 +433,9 @@ impl Stats {
     }
 
     /// Moves their affinity `by` towards `element`, and as far away from
-    /// the opposite one, within `MAX_AFFINITY`.
+    /// the opposite one, within `defs::MAX_AFFINITY`.
     pub fn lean(&mut self, element: Spell, by: i8) {
-        self.lean_home(element as usize, by);
-        self.lean_home(element.opposite() as usize, -by);
+        defs::lean(&mut self.affinity, element as usize, by);
     }
 
     /// Moves their affinity `by` towards what `skill` is cast in (for a
@@ -448,17 +446,9 @@ impl Stats {
             Kind::Star { of, .. } | Kind::Wake { of } => of,
             _ => skill,
         };
-        match SKILLS[skill].kind {
-            Kind::Spell(spell, _) => self.lean(spell, by),
-            Kind::Mirror(_) | Kind::Sap(_) | Kind::Mime { .. } => self.lean(Spell::Ice, by),
-            Kind::Heal(_) | Kind::Boost(_) | Kind::Call => self.lean_home(LEAF, by),
-            _ => {}
+        if let Some(home) = SKILLS[skill].kind.leans() {
+            defs::lean(&mut self.affinity, home, by);
         }
-    }
-
-    fn lean_home(&mut self, home: usize, by: i8) {
-        let a = &mut self.affinity[home];
-        *a = (*a + by).clamp(-MAX_AFFINITY, MAX_AFFINITY);
     }
 
     /// Whether the scroll in slot `n` is burned into their weapon: it
@@ -768,10 +758,7 @@ impl Stats {
     }
 }
 
-/// Where leaf magic's affinity is kept, after the elements'.
-pub const LEAF: usize = 4;
-
-/// What `skill` is cast in, by its place in `Stats::affinity`: its
+/// What `skill` is as strong by, by its place in `Stats::affinity`: its
 /// element (ice for Sap), or for healing, boosts and Call, leaf magic.
 fn home(skill: usize) -> Option<usize> {
     match SKILLS[skill].kind {

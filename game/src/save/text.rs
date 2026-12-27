@@ -341,7 +341,7 @@ fn member(name: &Expr, about: &[Expr]) -> Read<Stats> {
             ("affinity", homes) => {
                 for home in homes {
                     let (id, n) = pair(home, "(element n)")?;
-                    let most = skills::MAX_AFFINITY;
+                    let most = defs::MAX_AFFINITY;
                     let n: i8 = number(n)?;
                     if !(-most..=most).contains(&n) {
                         return wrong(home, format!("affinity goes from -{most} to {most}"));

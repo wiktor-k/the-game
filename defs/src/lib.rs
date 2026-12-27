@@ -11,6 +11,7 @@ extern crate std;
 #[cfg(feature = "bake")]
 use std::string::{String, ToString as _};
 
+mod affinity;
 mod anims;
 mod items;
 mod limits;
@@ -19,6 +20,7 @@ mod skills;
 mod songs;
 mod text;
 
+pub use affinity::*;
 pub use anims::*;
 pub use items::*;
 pub use limits::*;

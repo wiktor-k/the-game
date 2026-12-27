@@ -7,3 +7,10 @@
   (boss)
   (on turn (attack))
   (on dead (drop apple 50)))
+
+; Called by cards: one by what it casts, one as it says.
+(monster flam "Flam" "Flam" (hp 10) (mp 4) (attack 4) (defense 2) (speed 5) (ap 1) (gold 1)
+  (on turn (skill fire)))
+(monster mimic "Mimic" "Mimic" (hp 10) (mp 4) (attack 4) (defense 2) (speed 5) (ap 1) (gold 1)
+  (affinity)
+  (on turn (skill fire)))

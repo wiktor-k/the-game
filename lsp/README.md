@@ -65,7 +65,9 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   music in `(music `…
 - Hover: a command's section of `script/README.md`; an item's name,
   description, price and what it teaches; a monster's, skill's,
-  character's or card's name and numbers. Over what's said, asked or
+  character's or card's name and numbers, by its id or its name where
+  it's defined; for a monster a card calls, how at home it is in each
+  element, by the card new and at its last level. Over what's said, asked or
   thought: the form from `cast.lisp` of whoever says it, by the name
   before it (`Rin: …`), else by the name of the script's object on a map.
   `just who-said-it` asks about such lines without their names.
