@@ -626,6 +626,9 @@ enum Impact {
     /// A monster called and whoever called it trade places at its `(hit)`,
     /// see [`Battle::trade_places`].
     Trade,
+    /// This card, called for what it does, is up from its `(hit)` on, and
+    /// does it after, see [`Battle::does`].
+    Card(u8),
 }
 
 impl Impact {

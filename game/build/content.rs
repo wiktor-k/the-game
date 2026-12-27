@@ -2,6 +2,7 @@
 //! songs, items, skills and animations.
 
 use super::*;
+use script::{Effect, Kind};
 
 /// The characters, `CHARACTERS`.
 pub fn characters(ctx: &mut Context) -> String {
@@ -272,6 +273,31 @@ pub fn effect_sheets(ctx: &mut Context) {
     }
 }
 
+/// What one of a card's `(does …)` is: a skill, so much in a `percent` as
+/// strong, or an item; only what can be for everyone.
+fn does(ctx: &Context, id: &str, percent: Option<u16>) -> Result<String, String> {
+    if let Some(n) = ctx.skills.iter().position(|s| s.id == id) {
+        return match ctx.skills[n].kind {
+            Kind::Spell(..) | Kind::Star { .. } | Kind::Heal(_) | Kind::Boost(_) => {
+                let percent = percent.unwrap_or(100);
+                Ok(format!("crate::cards::Does::Skill({n}, {percent}), "))
+            }
+            _ => Err(format!("(does {id}): only a spell, healing or a boost")),
+        };
+    }
+    let Some(n) = ctx.items.iter().position(|i| i.id == id) else {
+        return Err(format!("(does {id}): no such skill or item"));
+    };
+    match ctx.items[n].effect {
+        Effect::HealAll(_) | Effect::Blast(_) if percent.is_none() => {
+            Ok(format!("crate::cards::Does::Item({n}), "))
+        }
+        _ => Err(format!(
+            "(does {id}): only an item for everyone, or a bomb, as it is"
+        )),
+    }
+}
+
 /// The cards, `CARDS`, and the item that holds them.
 pub fn cards(ctx: &mut Context) -> String {
     let mut code = String::new();
@@ -302,6 +328,11 @@ pub fn cards(ctx: &mut Context) -> String {
                 )
             }),
         };
+        let does: String = (card.does.iter())
+            .map(|(id, percent)| {
+                does(ctx, id, *percent).unwrap_or_else(|e| panic!("cards.lisp: {}: {e}", card.id))
+            })
+            .collect();
         let calls: Vec<usize> = (card.calls.iter())
             .map(|id| {
                 let monster = ctx.monsters.iter().position(|m| m.id == *id);
@@ -313,7 +344,7 @@ pub fn cards(ctx: &mut Context) -> String {
         writeln!(
             code,
             "    CardDef {{ name: {:?}, sprite: &{sprite}, strength: {}, arrows: {:#010b}, about: {:?}, \
-             unique: {}, becomes: [{}, {}], calls: &{calls:?} }},",
+             unique: {}, becomes: [{}, {}], calls: &{calls:?}, does: &[{does}] }},",
             card.name,
             card.strength,
             card.arrows,

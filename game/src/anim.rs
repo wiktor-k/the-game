@@ -100,6 +100,8 @@ const ROUND_TICKS: u16 = 40;
 /// How far a lunge goes, from where they stand, and a step back before it,
 /// in pixels.
 const LUNGE: i32 = 8;
+/// How high over whoever it's at something falls from, in pixels.
+const FALL: i32 = 96;
 const STEP_BACK: i32 = 4;
 
 /// Which part of what an animation does lands: the `n`th of so many, from 0.
@@ -235,6 +237,7 @@ impl Play {
                     course.insert(cut).lasts()
                 }
                 Beat::Round { .. } => ROUND_TICKS,
+                Beat::Fall { ticks, .. } => ticks.into(),
                 Beat::Sound(_)
                 | Beat::Pose(_)
                 | Beat::Partner(_)
@@ -464,6 +467,14 @@ impl Play {
                         fx.draw_on(d, at, k)?;
                     }
                 }
+                // Faster and faster, till it's there.
+                (Beat::Fall { thrown, .. }, _) if k < span.len => {
+                    let (k, len) = (i32::from(k), i32::from(span.len));
+                    let up = Point::new(0, FALL - FALL * k * k / (len * len));
+                    for &(_, at) in &self.foes {
+                        EFFECTS[thrown].draw_on(d, at - up, k as u16)?;
+                    }
+                }
                 (Beat::Round { thrown, trail }, _) => {
                     draw_trail(d, trail, k, |t| self.round(t))?;
                     if let Some(at) = self.round(k) {
@@ -680,6 +691,20 @@ mod tests {
         assert_eq!(casting.end(), 5 + EFFECTS[0].frames() * 2);
         assert_eq!(casting.shot(1).pose, Pose::Cheer);
         assert_eq!(casting.shot(1).face, None, "turned to cast");
+    }
+
+    /// What falls is there as the next step comes.
+    #[test]
+    fn it_lands_as_its_there() {
+        const FALLS: &[Beat] = &[
+            Beat::Fall {
+                thrown: 0,
+                ticks: 20,
+            },
+            Beat::Hit,
+        ];
+        let hits: Vec<_> = play(FALLS).hits().collect();
+        assert_eq!(hits, [(20, Part::WHOLE)]);
     }
 
     /// What's thrown round them all starts on its thrower's side and stays

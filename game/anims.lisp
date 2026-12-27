@@ -38,6 +38,9 @@
 ; - (spin what [effect [trail]])*: up to it, spinning in a swirl of these.
 ; For what helps the party:
 ; - (round what [trail])*: a thing thrown once round all of them.
+; For anyone:
+; - (fall what [n])*: a thing falls onto each of those it's at, in n ticks
+;   (20).
 ;
 ; How long it takes from the start to the (hit) is its rhythm: A is on time
 ; from the step before the (hit) to the end of the one after, 12 ticks each
@@ -122,6 +125,11 @@
 (anim ice (pose cheer) (wait 12) (sound ice) (effect ice) (wait 12) (hit) (wait))
 (anim thunder (pose cheer) (wait 12) (sound thunder) (effect thunder) (wait 12) (hit) (wait))
 (anim rock (pose cheer) (wait 12) (sound rock) (effect rock) (wait 12) (shake 8) (hit) (wait))
+; One after another, from high up.
+(anim rockfall (pose cheer) (shake 20) (wait 12)
+  (fall boulder) (sound rock) (effect smoke) (shake 8) (hit)
+  (fall boulder) (sound rock) (effect smoke) (shake 8) (hit)
+  (fall boulder) (sound rock) (effect smoke) (effect rock 3) (shake 16) (hit) (wait))
 ; Mastered, the whole field in their light.
 (anim fire-star (pose cheer) (wait 10) (sound fire) (wash "ff4430") (wait 8) (effect fire) (wait 12) (hit) (wait) (wait 8))
 (anim ice-star (pose cheer) (wait 10) (sound ice) (wash "5c8cff") (wait 8) (effect ice) (wait 12) (hit) (wait) (wait 8))

@@ -329,6 +329,10 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
         ("throw", [what, effects @ ..]) => cut(Reach::Stone, Some(what), effects)?,
         ("circle", [what, effects @ ..]) => cut(Reach::Shuriken, Some(what), effects)?,
         ("spin", [what, effects @ ..]) => cut(Reach::Spin, Some(what), effects)?,
+        ("fall", [what, n @ ..]) if n.len() < 2 => Beat::Fall {
+            thrown: effect(what)?,
+            ticks: n.first().map_or(Ok(20), |n| int(n, 1..=60))? as u8,
+        },
         ("round", [what]) => Beat::Round {
             thrown: effect(what)?,
             trail: None,
@@ -341,7 +345,7 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
             return Err(format!(
                 "line {line}: expected (sound name), (pose attack), (step-back), (lunge), (walk-to), (run-to), \
                  (back), (effect name), (hit), (shake n), (flash), (wash \"rrggbb\"), (wait), (dash), (throw what), \
-                 (circle what), (spin what) or (round what)"
+                 (circle what), (spin what), (fall what) or (round what)"
             ));
         }
     })
@@ -455,6 +459,11 @@ mod tests {
             Beat::Hit,
         ];
         assert_eq!(wheel.unwrap(), expected);
+        let fall = read_one("(anim fall (fall pebble) (hit) (fall pebble 9))").unwrap();
+        assert_eq!(
+            [fall[0], fall[2]],
+            [20, 9].map(|ticks| Beat::Fall { thrown: 1, ticks })
+        );
         let wrong = |anim: &str| read_one(anim).unwrap_err();
         assert!(wrong("(anim a (dash slash slash slash))").contains("one left behind"));
         assert!(wrong("(anim a (sound hit) (hit))").contains("takes time before it"));

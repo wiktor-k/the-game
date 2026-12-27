@@ -57,6 +57,11 @@ pub enum Beat {
         each: Option<usize>,
         trail: Option<usize>,
     },
+    /// Something falls onto each of those it's at, in so many ticks.
+    Fall {
+        thrown: usize,
+        ticks: u8,
+    },
     /// Something thrown once round all of those it's at, leaving a trail.
     Round {
         thrown: usize,

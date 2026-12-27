@@ -389,6 +389,60 @@ fn the_party_makes_room_for_them() {
     assert!(game.battle.is_some());
 }
 
+/// Called, a card that does something does it for everyone it can, once,
+/// nobody taking the caster's place: every foe hurt, or all of the party
+/// healed or boosted, by any of what it may do.
+#[test]
+fn a_card_that_does_something_does_it_once() {
+    let does = |c: &usize| CARDS[*c].does.len() > 1 && !CARDS[*c].unique;
+    let card = (0..CARDS.len()).find(does).expect("a card like that");
+    let mut seen = std::collections::BTreeSet::new();
+    for seed in 1..40 {
+        let mut game = caller(card, &[Card::plain(card); 2]);
+        let _ = game.party.push(Stats {
+            max_hp: 900,
+            ..Stats::new(1)
+        });
+        game.party[1].hp = 100;
+        game.battle.as_mut().unwrap().reseed(seed);
+        press_all(&mut game, &[A, A]);
+        let mut said = std::string::String::new();
+        for _ in 0..2000 {
+            game.update(Buttons::default());
+            let battle = game.battle.as_ref().unwrap();
+            if battle.message().contains('!') {
+                said = battle.message().into();
+            }
+            if battle.commanding() || matches!(battle.turn_and_wait(0).0, Fighter::Enemy(_)) {
+                break;
+            }
+        }
+        assert!(game.party.iter().all(|s| s.called.is_none()));
+        assert_eq!(game.cards.count(card), 1, "used up");
+        let battle = game.battle.as_ref().unwrap();
+        let hurt = battle.enemy_hp(0) < 9999;
+        let helped = game.party[1].hp > 100 || battle.boost(Fighter::Party(1)).is_some();
+        assert!(hurt != helped, "{said}: {hurt} {helped}");
+        assert!(crate::rich::has_icons(&said), "{said}");
+        seen.insert(said);
+    }
+    assert_eq!(seen.len(), CARDS[card].does.len(), "{seen:?}");
+}
+
+/// One of a kind does it by Call★, at every foe there is, and rests.
+#[test]
+fn a_card_one_of_a_kind_does_it_once_a_day() {
+    let does = |c: &usize| !CARDS[*c].does.is_empty() && CARDS[*c].unique;
+    let card = (0..CARDS.len()).find(does).expect("a card like that");
+    let mut game = waker(card, true);
+    press_all(&mut game, &[A, A]);
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().enemy_hp(0) < 9999
+    });
+    assert_eq!(game.cards.count(card), 1);
+    assert!(game.cards.resting.contains(&(card as u8)));
+}
+
 /// Covering, one steps in before whoever else is struck at, takes the blow
 /// for them, and is back where it stood after.
 #[test]

@@ -43,7 +43,9 @@ impl Calling {
         let copies = owned.count(card);
         match (CARDS[card].unique, self.star) {
             _ if copies == 0 => Some("Not found yet."),
-            _ if CARDS[card].calls.is_empty() => Some("It won't come."),
+            _ if CARDS[card].calls.is_empty() && CARDS[card].does.is_empty() => {
+                Some("It won't come.")
+            }
             (true, false) => Some("It's fast asleep."),
             (false, true) => Some("Call alone will do."),
             (true, true) if owned.resting.contains(&(card as u8)) => Some("Asleep till morning."),
@@ -167,7 +169,12 @@ impl Calling {
                 let (width, ticks) = ((right - left) as u32, self.grid.shown_ticks);
                 ui::marquee(d, &s, at, width, ticks, WHITE)?;
             }
-            (why, _) => ui::text(d, why.unwrap_or_default(), at, GREY)?,
+            // What it does is to be found out.
+            (None, None) => {
+                let (width, ticks) = ((right - left) as u32, self.grid.shown_ticks);
+                ui::marquee(d, CARDS[card].about, at, width, ticks, WHITE)?;
+            }
+            (Some(why), _) => ui::text(d, why, at, GREY)?,
         }
         if let Some(which) = self.which {
             draw_copies(d, owned, card, &copies, which)?;

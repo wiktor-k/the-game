@@ -42,7 +42,7 @@ impl Battle {
                 Impact::Vanish => {
                     for e in (0..self.enemies.len()).filter(|&e| played.reaches(Fighter::Enemy(e)))
                     {
-                        self.enemies[e].hp = 0;
+                        (self.enemies[e].hp, self.enemies[e].down) = (0, true);
                         let npc = &mut npcs[self.enemies[e].npc];
                         (npc.hidden, npc.beaten) = (true, true);
                     }
@@ -50,6 +50,10 @@ impl Battle {
                 }
                 Impact::Trade => {
                     self.trade_places(party);
+                    sound
+                }
+                Impact::Card(card) => {
+                    self.popup(self.over(who), card.into(), Number::Card);
                     sound
                 }
                 _ => self.strikes(&played, target, part, party, inventory),
@@ -79,10 +83,14 @@ impl Battle {
                 self.phase = self.after_act();
                 return sound;
             }
+            Impact::Card(card) => return self.does(who, card, party),
             // What it left behind, in the bag right away.
             Impact::Vanish => {
-                self.phase = Phase::Show(AFTER);
-                return self.collect(inventory, cards).then_some(Sfx::Item);
+                let got = self.collect(inventory, cards).then_some(Sfx::Item);
+                // Another felled by the same blow, if there is.
+                let (phase, sound) = self.next_fall(self.turn, party, npcs);
+                self.phase = phase;
+                return got.or(sound);
             }
             Impact::Reflect {
                 spell,
@@ -288,6 +296,7 @@ impl Battle {
             | Impact::Reflect { .. }
             | Impact::Vanish
             | Impact::Appear
+            | Impact::Card(_)
             | Impact::Trade => None,
         }
     }

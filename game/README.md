@@ -612,6 +612,13 @@ brings back all who fell, with all their HP. It looks as that spell's scroll
 does; a monster's script calls its side again with it, the box saying who
 after that icon, "Call: Flams".
 
+A card may do something instead, `(does skill-or-item …)`: called, it's up
+over the caster and does one of these at random, once (`Battle::does`),
+nobody coming in their place. Whatever it is, it's for everyone: a spell at
+every foe, its element counting, a bomb; healing, a dish or a boost for all
+of the party. `(skill n)` is n in a hundred as strong, and all but a bomb is
+the stronger the more they're at home in leaf magic, as a monster's HP.
+
 Each call counts the copy's strength towards mastering Call. Mastered, it
 brings `(wake id "Name" (of call) (mp n) "About.")`, Call★: the same by a
 `unique` card, which to Call is fast asleep. The card isn't used up, but
@@ -1004,7 +1011,8 @@ one's, never flipped or counted, so never won or lost, but a perfect game
 takes it with the rest. `(becomes item item)`, after the line about it,
 is what Card★ redeems it for (see Skills); every card has one. `(calls
 monster …)`, if there, is who comes when it's called, and who along with it
-(see Call, in Skills); on a `unique` one, by Call★.
+(see Call, in Skills); on a `unique` one, by Call★. `(does …)` is what it
+does then instead.
 
 Cards come from chests (`chest` naming a card), `(give …)` and monsters'
 `(drop …)`, but only once the player has the `card-case` item; until then

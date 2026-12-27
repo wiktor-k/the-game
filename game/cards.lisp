@@ -33,6 +33,12 @@
 ;   element it absorbs if any, and knows the skills its kind's script uses
 ;   and those it (knows …). Any more, two at most, come along in the others'
 ;   places, half as much stronger, and go when it does.
+; - (does skill-or-item …): instead of (calls …), what it does when it's
+;   called, once, one of these at random, and nobody comes: a spell,
+;   healing or a boost of skills.lisp's, mastered ones too (fire*), or
+;   (skill n), n in a hundred as strong; or an item, a dish for everyone or
+;   a bomb. Whatever it is, it's for everyone, all the foes or all the
+;   party, the more the more they're at home in leaf magic.
 ; - unique: optional, one of a kind. Once the player has one, opponents
 ;   don't play it, so there's never two; unless they won it from the
 ;   player, to be won back, or the game's friendly, and no card at stake.
@@ -141,7 +147,7 @@
 (row odd (scales 28)
   (card gold-turnip-card "Gold Turnip" "GoldTurnip" (strength 4) (arrows n ne e se s sw w nw)
     "Grown from a ? Seed. Lucky."
-    (becomes gold-turnip turnip-seeds))
+    (becomes gold-turnip turnip-seeds) (does hot-pot okonomiyaki (fire* 300)))
   (card cat-card "Cat" "Actor/Animal/Cat/SpriteSheet.png" (strength 2) (arrows n ne e w nw)
     "It was never near the fish."
     (becomes shrimp shrimp))
@@ -154,7 +160,7 @@
   (card zero-card "Rock" "Resource/Rock.png" (strength 0) (arrows)
     "Blocks a square, like a rock."
     unique
-    (becomes ore ore)))
+    (becomes ore ore) (does rockfall)))
 
 ; Shiohama's: the ship's parrot, and those only ever won, the Cups' prizes
 ; and off people there.

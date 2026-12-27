@@ -2,11 +2,14 @@
 //! battle, until it falls or is sent home. It fights as one of the party
 //! does, chosen for the same way, with its own strikes and the skills its
 //! script uses. By some cards others come along, in the others' places: they
-//! go when it does. Call★ wakes who's in a card there's only one of, once a
-//! day.
+//! go when it does. Other cards do something once, and that's it. Call★
+//! wakes who's in a card there's only one of, once a day.
 
 use super::*;
-use crate::cards::Card;
+use crate::{
+    cards::{Card, Does},
+    rich,
+};
 
 /// What each point of its card's strength gives a monster called, over its
 /// kind's own.
@@ -39,8 +42,7 @@ impl Stats {
         let points = u16::from(strength);
         let arrows = arrows.count_ones() as u16;
         let hp = u32::from(def.hp + CALLED_HP * points);
-        let leaf = 100 + i32::from(caster.affinity[skills::LEAF]);
-        let hp = (hp * leaf.max(0) as u32 / 100) as u16;
+        let hp = caster.in_leaf(hp);
         let mp = CALLED_MP.0 + CALLED_MP.1 * points;
         let mut learnt = [0; SKILL_COUNT];
         for &skill in def.skills {
@@ -74,6 +76,12 @@ impl Stats {
             called.lean(element, by);
         }
         called
+    }
+
+    /// `n`, the more the more they're at home in leaf magic.
+    fn in_leaf(&self, n: u32) -> u16 {
+        let leaf = 100 + i32::from(self.affinity[skills::LEAF]);
+        (n * leaf.max(0) as u32 / 100) as u16
     }
 
     /// `damage` of `spell` on them, and whether it heals them instead: on a
@@ -137,7 +145,88 @@ impl Battle {
         }
         // A little more at home in leaf magic, as with any spell.
         party[member].lean_with(skill, skills::CAST_STEP);
+        if !CARDS[usize::from(kind)].does.is_empty() {
+            let who = Fighter::Party(member);
+            return self.help(ANIM_CALL, who, 1 << member, Impact::Card(kind));
+        }
         Some(self.trade(member))
+    }
+
+    /// What `card`, called by `who`, does, one of its `(does …)` at random:
+    /// for everyone, foes or party, whatever it is, `who`'s place in the
+    /// turns as after any skill.
+    pub(super) fn does(&mut self, who: Fighter, card: u8, party: &Party) -> Option<Sfx> {
+        let Fighter::Party(m) = who else {
+            return None;
+        };
+        let all = CARDS[usize::from(card)].does;
+        let does = all[self.roll() as usize % all.len()];
+        let caster = &party[m];
+        let (icon, name, anim, impact, boost) = match does {
+            Does::Item(item) => {
+                let def = &ITEMS[usize::from(item)];
+                let (anim, impact) = match def.effect {
+                    Effect::Blast(damage) => (
+                        ANIM_BLAST,
+                        Impact::Blast {
+                            damage,
+                            spell: None,
+                        },
+                    ),
+                    Effect::HealAll(hp) => (
+                        ANIM_HEAL,
+                        Impact::Heal {
+                            hp: caster.in_leaf(hp.into()),
+                        },
+                    ),
+                    // The build lets no others.
+                    _ => return None,
+                };
+                (item.into(), def.name, anim, impact, def.boost)
+            }
+            Does::Skill(skill, percent) => {
+                let skill = usize::from(skill);
+                let def = &SKILLS[skill];
+                let (plain, power) = match def.kind {
+                    Kind::Star { of, power, .. } => (SKILLS[of].kind, power),
+                    kind => (kind, 100),
+                };
+                let much = |n: u16| {
+                    let n = u32::from(n) * u32::from(power) / 100 * u32::from(percent) / 100;
+                    caster.in_leaf(n)
+                };
+                let (impact, boost) = match plain {
+                    Kind::Spell(spell, n) => (
+                        Impact::Blast {
+                            damage: much(n),
+                            spell: Some(spell),
+                        },
+                        None,
+                    ),
+                    Kind::Heal(hp) => (Impact::Heal { hp: much(hp) }, None),
+                    Kind::Boost(boost) => (Impact::Aid, Some(boost)),
+                    _ => return None,
+                };
+                let anim = def.anim.unwrap_or(ANIM_HEAL);
+                (skills::scroll_of(skill), def.name, anim, impact, boost)
+            }
+        };
+        let icon = rich::icon_char(Gain::Item(icon));
+        self.say(format_args!("{icon} {name}!"));
+        if let Impact::Blast { .. } = impact {
+            let foes = self.targets().fold(0u8, |mask, e| mask | 1 << e);
+            let first = Fighter::Enemy(foes.trailing_zeros() as usize % MAX_ENEMIES);
+            let (phase, sound) = self.stage_at(anim, (who, first), foes, impact);
+            self.phase = phase;
+            return sound;
+        }
+        let everyone = standing(party);
+        if let Some(boost) = boost {
+            for m in (0..party.len()).filter(|m| everyone & 1 << m != 0) {
+                self.give_boost(Fighter::Party(m), boost, false);
+            }
+        }
+        self.help(anim, who, everyone, impact)
     }
 
     /// Party member `m`, a monster called, goes home, and those who came

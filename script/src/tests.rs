@@ -979,6 +979,11 @@ fn calling_monsters() {
     assert_eq!(calls("(calls flam)"), ["flam"]);
     assert_eq!(calls("(calls cyclops flam flam) unique").len(), 3);
     assert!(card("(calls cyclops flam flam flam)").is_err());
+    // Or what it does, and nobody comes.
+    let does = card("(does stew (fire* 300))").unwrap()[0].does.clone();
+    assert_eq!(does, [("stew".into(), None), ("fire*".into(), Some(300))]);
+    assert!(card("(does)").is_err());
+    assert!(card("(calls flam) (does stew)").is_err());
     let only = |effect: &str| {
         items(&format!(
             r#"(item a "A" "a.png" {effect} "x" (teaches c) (only hana))"#
@@ -1081,6 +1086,8 @@ fn monsters_skills() {
     assert!(err("(knows bite)").contains("no skill bite"));
     let cover = &skills(r#"(cover c "C" (mp 8) "C.")"#).unwrap()[0];
     assert_eq!((cover.kind, cover.mp, cover.learn), (Kind::Cover, 8, 0));
+    let spell = &skills(r#"(spell s "S" (rock 9) (mp 8) "S.")"#).unwrap()[0];
+    assert_eq!((spell.kind, spell.learn), (Kind::Spell(Spell::Rock, 9), 0));
     let recall = |of: &str| skills(&format!(r#"{SKILLS} (recall r "R" (of {of}) (mp 8) "R.")"#));
     let last = recall("rock").unwrap().pop().unwrap();
     assert_eq!((last.kind, last.learn), (Kind::Recall { of: 0 }, 0));

@@ -17,7 +17,8 @@
 ;   each cast counts 20, as a Mirror's.
 ; - mp: what casting it costs once learnt; while it's being learnt, more
 ;   (twice at first), and it's weaker (half at first) and may fizzle.
-; - learn: the AP to learn it; faster in an element the character is at
+; - learn: the AP to learn it; without, nobody does: it's for monsters and
+;   cards (cards.lisp's does). Faster in an element the character is at
 ;   home in (party.lisp's affinity), which learning it moves their way.
 ;   Healing is leaf magic, with an affinity of its own and no opposite;
 ;   so are boosts, and Call, waking what's left of a monster in its card.
@@ -242,6 +243,9 @@
   "Up, and then down. Rock breaks it, or a hard blow.")
 (charge two-fists "Two Fists" (hit 300) (broken fire) (mp 6) (rank 4)
   "Both of them, at once. Fire breaks it.")
+; A card's, too: the Rock's.
+(spell rockfall "Rockfall" (rock 140) (mp 12) (anim rockfall)
+  "Rocks, on everyone over there.")
 (stance coil "Coil" (answer 150) (mp 3) (rank 2)
   "Braces, and strikes back at the first blow.")
 (charge crush "Crush" (hit 350) (broken thunder) (mp 7) (rank 5)

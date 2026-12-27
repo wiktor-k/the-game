@@ -145,7 +145,11 @@ impl Battle {
             }
         }
         match played.impact {
-            Impact::Heal { .. } | Impact::Aid | Impact::Trade | Impact::Reflect { .. } => return,
+            Impact::Heal { .. }
+            | Impact::Aid
+            | Impact::Trade
+            | Impact::Card(_)
+            | Impact::Reflect { .. } => return,
             Impact::Vanish | Impact::Appear => {
                 if let (true, Fighter::Enemy(e)) = (played.reaches(who), who) {
                     let now = play.hits().next().is_some_and(|(when, _)| t >= when);

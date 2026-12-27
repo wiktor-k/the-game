@@ -25,6 +25,9 @@ pub struct Card {
     /// What Call brings with it, if it can, or Call★ with a unique one:
     /// the monster, then those who come along, in the others' places.
     pub calls: Vec<String>,
+    /// Or what it does once, called: one of these at random, items' ids or
+    /// skills', a skill so much in a hundred as strong.
+    pub does: Vec<(String, Option<u16>)>,
     /// The row of the Cards it's in, by id, and what the snake gives for
     /// all of that, in Scales.
     pub row: String,
@@ -138,13 +141,14 @@ pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
         format!(
             "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-15) \
                  (arrows n ne e se s sw w nw) \"About it.\" (becomes item item)), maybe unique \
-                 after it, or (calls monster …); or (strength 0) (arrows) for a blocker"
+                 after it, or (calls monster …) or (does skill-or-item …); or (strength 0) (arrows) for a blocker"
         )
     };
     let ("card", [id, name, sprite, strength, arrows, about, rest @ ..]) = (head, args) else {
         return Err(usage());
     };
     let (mut unique, mut becomes, mut calls) = (false, None, Vec::new());
+    let mut does = Vec::new();
     for expr in rest {
         match expr {
             Expr::Symbol(word, _) if word == "unique" && !unique => unique = true,
@@ -152,8 +156,22 @@ pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
                 Ok(("becomes", [a, b], _)) if becomes.is_none() => {
                     becomes = Some([symbol(a)?.to_owned(), symbol(b)?.to_owned()]);
                 }
+                Ok(("does", what, _))
+                    if does.is_empty() && calls.is_empty() && !what.is_empty() =>
+                {
+                    for one in what {
+                        does.push(match form(one) {
+                            Ok((skill, [n], _)) => {
+                                (skill.to_owned(), Some(int(n, 1..=999)? as u16))
+                            }
+                            _ => (symbol(one)?.to_owned(), None),
+                        });
+                    }
+                }
                 // Two more at most: a party's three.
-                Ok(("calls", who @ [_, along @ ..], _)) if calls.is_empty() && along.len() < 3 => {
+                Ok(("calls", who @ [_, along @ ..], _))
+                    if calls.is_empty() && does.is_empty() && along.len() < 3 =>
+                {
                     for monster in who {
                         calls.push(symbol(monster)?.to_owned());
                     }
@@ -204,6 +222,7 @@ pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
         unique,
         becomes,
         calls,
+        does,
         row: row.to_owned(),
         scales,
     })

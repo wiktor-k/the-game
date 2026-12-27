@@ -217,7 +217,10 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             ));
         }
         // Nobody learns what has no (learn n): it's for monsters.
-        let own = matches!(head, "charge" | "stance" | "drain" | "recall" | "cover");
+        let own = matches!(
+            head,
+            "spell" | "charge" | "stance" | "drain" | "recall" | "cover"
+        );
         let learns = |arg: &Expr| matches!(form(arg), Ok(("learn", ..)));
         if own && !args.iter().any(learns) {
             let about = args.len().saturating_sub(1);
@@ -226,7 +229,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let args = args.as_slice();
         let usage = || {
             format!(
-                "line {line}: expected (spell id \"Name\" (fire n) (mp n) (learn n) \"About.\"), \
+                "line {line}: expected (spell id \"Name\" (fire n) (mp n) [(learn n)] \"About.\"), \
                  fire, ice, thunder, rock, heal, mirror (n turns), sap (n MP drawn) or \
                  boost (haste, guard, power, regen or focus); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
                  (charge id \"Name\" (hit n) (broken what …) (mp n) [(learn n)] \"About.\"); \

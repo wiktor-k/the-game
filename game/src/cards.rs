@@ -29,6 +29,17 @@ pub struct CardDef {
     /// of a kind, then those who come along in the others' places: indices
     /// into `MONSTERS`.
     pub calls: &'static [u16],
+    /// Or what it does, once, called: one of these at random.
+    pub does: &'static [Does],
+}
+
+/// What a card called may do, for everyone it can: an item, as if used, an
+/// index into `ITEMS`; or a skill into `SKILLS`, so much in a hundred as
+/// strong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does {
+    Item(u16),
+    Skill(u16, u16),
 }
 
 pub const INK: Rgb565 = Rgb565::new(2, 4, 3);

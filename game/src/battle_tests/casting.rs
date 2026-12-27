@@ -2,7 +2,7 @@
 //! doubles, Steal, Scan, Card, songs; and learning and mastering them.
 
 use super::*;
-use defs::{Duet, Kind};
+use defs::{Duet, Kind, Spread};
 
 /// Steal takes what a monster has, rarest first, each its chance (by
 /// default what it may drop, never what it always does), off its list:
@@ -1285,6 +1285,37 @@ fn casting_masters_a_spell() {
     let (game, said, _) = fight(needed / 2 - 3, 2);
     assert!(said.contains("Both scrolls crumble away."), "{said}");
     assert_eq!(game.party[0].scrolls, [None; crate::skills::MAX_SLOTS]);
+}
+
+/// Felled by the same blow, they all go, one after another, each leaving
+/// what it does.
+#[test]
+fn all_it_fells_are_gone() {
+    let foes = [monster("Snake"), monster("Snake"), monster("Skull")];
+    let mut game = Game::with_map(Map::new(arena_of(&foes)), Point::new(46, 46));
+    game.update(PRESS_NONE);
+    gather(&mut game);
+    let star = (0..assets::SKILLS.len()).find(|&s| {
+        let all = Spread::All;
+        matches!(assets::SKILLS[s].kind, Kind::Star { spread, .. } if spread == all)
+            && !crate::skills::heals(s)
+    });
+    let star = star.expect("a spell at every foe");
+    let Kind::Star { of, .. } = assets::SKILLS[star].kind else {
+        unreachable!()
+    };
+    (game.party[0].learnt[of], game.party[0].mp) = (2, 99);
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_enemy_hp(2, 9999);
+    for e in 0..2 {
+        battle.set_enemy_hp(e, 1);
+    }
+    battle.try_cast(&mut game.party, 0, star, battle::Fighter::Enemy(2));
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().commanding()
+    });
+    let hidden: Vec<bool> = game.npcs.iter().take(3).map(|n| n.hidden).collect();
+    assert_eq!(hidden, [true, true, false]);
 }
 
 /// Mastered beside its plain one: Fire round the foe aimed at, every
