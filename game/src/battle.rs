@@ -495,6 +495,9 @@ enum Number {
     Damage,
     Overkill,
     Sneak,
+    /// An element that did nothing to them, or twice or three times over.
+    Immune,
+    Weak,
     /// What a blow on time adds, and what a parry takes off one.
     Timed,
     Parried,
@@ -510,6 +513,16 @@ enum Number {
 }
 
 impl Number {
+    /// The word for what an element made of `damage`, now `after`, if there
+    /// is one.
+    fn by_element(damage: u16, after: u16) -> Option<Self> {
+        match () {
+            _ if damage > 0 && after == 0 => Some(Self::Immune),
+            _ if after > damage => Some(Self::Weak),
+            _ => None,
+        }
+    }
+
     /// Whether it's beside another, about the same blow.
     fn beside(self) -> bool {
         matches!(self, Number::Timed | Number::Parried)
@@ -520,15 +533,21 @@ impl Number {
         match self {
             Number::Overkill => Some((&SMALL_OVERKILL, OVERKILL_WIDTH, OVERKILL_COLOR)),
             Number::Sneak => Some((&SMALL_SNEAK, SNEAK_WIDTH, SNEAK_COLOR)),
+            Number::Immune => Some((&SMALL_IMMUNE, IMMUNE_WIDTH, IMMUNE_COLOR)),
+            Number::Weak => Some((&SMALL_WEAK, WEAK_WIDTH, WEAK_COLOR)),
             _ => None,
         }
     }
 
     fn color(self) -> Rgb565 {
         match self {
-            Number::Damage | Number::Overkill | Number::Sneak | Number::Miss | Number::MpLost => {
-                WHITE
-            }
+            Number::Damage
+            | Number::Overkill
+            | Number::Sneak
+            | Number::Immune
+            | Number::Weak
+            | Number::Miss
+            | Number::MpLost => WHITE,
             Number::Timed | Number::Parried => Rgb565::new(31, 48, 6),
             Number::Death => ui::VIOLET,
             Number::Card => WHITE,
@@ -1434,12 +1453,16 @@ impl Battle {
             None => (0, 0),
         };
         // Blow after blow, the numbers stack up, the newest at the bottom.
-        let mut least = CHAR.height as i32;
+        let tall = |kind: Number| match kind.word() {
+            Some(_) => CHAR.height as i32 + WORD_HEIGHT,
+            None => CHAR.height as i32,
+        };
+        let mut least = tall(kind);
         let older = self.popups.iter_mut().rev();
         for older in older.filter(|p| p.at == at && !kind.beside()) {
             older.up += (least - older.rise()).max(0);
             if !older.kind.beside() {
-                least = older.rise() + CHAR.height as i32;
+                least = older.rise() + tall(older.kind);
             }
         }
         let _ = self.popups.push(Popup {
@@ -1588,7 +1611,7 @@ const SMALL_OVERKILL: [&str; 5] = [
     "###..#..###.#.#.#.#.###.###.###",
 ];
 const OVERKILL_WIDTH: i32 = 31;
-/// Room for it, or [`SMALL_SNEAK`], over a number.
+/// Room for it, or another such word, over a number.
 const WORD_HEIGHT: i32 = 7;
 const OVERKILL_COLOR: Rgb565 = Rgb565::new(31, 40, 4);
 
@@ -1602,6 +1625,28 @@ const SMALL_SNEAK: [&str; 5] = [
 ];
 const SNEAK_WIDTH: i32 = 20;
 const SNEAK_COLOR: Rgb565 = Rgb565::new(12, 52, 31);
+
+/// A small "IMMUNE", over the 0 of an element that does nothing to them.
+const SMALL_IMMUNE: [&str; 5] = [
+    "#.#...#.#...#.#.#.#..#.###",
+    "#.##.##.##.##.#.#.##.#.#..",
+    "#.#.#.#.#.#.#.#.#.#.##.##.",
+    "#.#...#.#...#.#.#.#..#.#..",
+    "#.#...#.#...#.###.#..#.###",
+];
+const IMMUNE_WIDTH: i32 = 26;
+const IMMUNE_COLOR: Rgb565 = Rgb565::new(20, 44, 25);
+
+/// A small "WEAK", over the damage of one that does more.
+const SMALL_WEAK: [&str; 5] = [
+    "#...#.###..#..#.#",
+    "#...#.#...#.#.#.#",
+    "#.#.#.##..###.##.",
+    "##.##.#...#.#.#.#",
+    "#...#.###.#.#.#.#",
+];
+const WEAK_WIDTH: i32 = 17;
+const WEAK_COLOR: Rgb565 = Rgb565::new(31, 26, 12);
 
 /// What a party member is aiming at: one monster, all of them, or as far
 /// as a technique done by party member `.0` reaches.

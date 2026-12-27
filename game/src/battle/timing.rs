@@ -178,7 +178,7 @@ impl Battle {
         }
         self.timing.adding = true;
         for (target, damage) in core::mem::take(&mut self.timing.landed) {
-            self.land(played.who, target, damage.div_ceil(EXTRA), party);
+            self.land(played.who, target, (damage.div_ceil(EXTRA), None), party);
         }
         self.timing.adding = false;
         Some(Sfx::Ding)

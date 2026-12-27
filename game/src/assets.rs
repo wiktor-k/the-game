@@ -215,6 +215,8 @@ pub struct MapData {
     pub flowing: &'static [(Rectangle, Dir)],
     /// Plates, and the flag each sets while a block pushed is on it.
     pub plates: &'static [(Rectangle, u16)],
+    /// Places to use an item at, into `ITEMS`: Y's hint says so, and Y does.
+    pub hints: &'static [(Rectangle, u16)],
     /// Ice painted on the ground, slid on like water Ice froze.
     pub ice: &'static [Rectangle],
     /// Gaps the party jumps over, see [`crate::Game`]'s leaping.

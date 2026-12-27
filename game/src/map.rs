@@ -132,7 +132,13 @@ impl Map {
         self.data.music
     }
 
-    /// Where a smoke bomb takes the party, out of a dungeon.
+    /// The item to use at `at`, if there's a hint there.
+    pub fn hint(&self, at: Point) -> Option<usize> {
+        let mut hints = self.data.hints.iter();
+        let (_, item) = hints.find(|(area, _)| area.contains(at))?;
+        Some(usize::from(*item))
+    }
+
     /// Plates, and the flag each sets while a block's on it.
     pub fn plates(&self) -> &'static [(Rectangle, u16)] {
         self.data.plates
@@ -143,6 +149,7 @@ impl Map {
         self.data.gaps
     }
 
+    /// Where a smoke bomb takes the party, out of a dungeon.
     pub fn exit(&self) -> Option<&'static Warp> {
         self.data.exit.as_ref()
     }

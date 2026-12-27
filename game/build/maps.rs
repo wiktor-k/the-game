@@ -34,6 +34,8 @@ pub struct MapParts {
     pub flowing: Vec<(i32, i32, u32, u32, &'static str)>,
     /// `plate` rectangles and the flag each sets while a block's on it.
     pub plates: Vec<(i32, i32, u32, u32, u16)>,
+    /// `hint` rectangles and the item to use there.
+    pub hints: Vec<(i32, i32, u32, u32, usize)>,
     /// `ice` rectangles: slid on.
     pub ice: Vec<(i32, i32, u32, u32)>,
     /// `gap` rectangles: jumped over.
@@ -168,6 +170,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         gaps: Vec::new(),
         mirrors: Vec::new(),
         plates: Vec::new(),
+        hints: Vec::new(),
         points: HashMap::new(),
         lines: HashMap::new(),
         warps: Vec::new(),
@@ -407,6 +410,11 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
             .collect::<Vec<_>>()
             .join(", ")
     };
+    let hints: Vec<String> = (parts.hints.iter())
+        .map(|(x, y, w, h, item)| {
+            format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), {item})")
+        })
+        .collect();
     let plates: Vec<String> = (parts.plates.iter())
         .map(|(x, y, w, h, flag)| {
             format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), {flag})")
@@ -439,6 +447,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     lying: &[{}],
     flowing: &[{}],
     plates: &[{}],
+    hints: &[{}],
     ice: &[{}],
     gaps: &[{}],
     mirrors: &[{}],
@@ -472,6 +481,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
         lying.join(", "),
         flowing.join(", "),
         plates.join(", "),
+        hints.join(", "),
         areas(&parts.ice),
         areas(&parts.gaps),
         areas(&parts.mirrors),
@@ -721,6 +731,20 @@ pub fn add_layer(
                     let (x, y) = (object.x as i32, object.y as i32);
                     let flag = ctx.flags.id(flag);
                     parts.plates.push((x, y, width as u32, height as u32, flag));
+                } else if object.name == "hint" {
+                    only(&["use"])?;
+                    let tiled::ObjectShape::Rect { width, height } = object.shape else {
+                        return Err("hint must be a rectangle".into());
+                    };
+                    // The flute's the only thing used on a place, not on
+                    // someone there.
+                    let item = match object.properties.get("use") {
+                        Some(tiled::PropertyValue::StringValue(item)) if item == PAN_FLUTE => item,
+                        _ => return Err(format!("hint needs use, a string: {PAN_FLUTE}")),
+                    };
+                    let item = ctx.items.iter().position(|i| i.id == *item).unwrap();
+                    let (x, y) = (object.x as i32, object.y as i32);
+                    (parts.hints).push((x, y, width as u32, height as u32, item));
                 } else if ["gap", "ice", "mirror"].contains(&object.name.as_str()) {
                     only(&[])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {

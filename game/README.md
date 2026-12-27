@@ -422,7 +422,9 @@ away. Effects come from
 A monster may have one element: `(immune fire)` takes nothing from fire,
 `(absorb fire)` heals by it (fire, ice, thunder or rock). Fire and ice
 oppose each other, thunder and rock: the opposite element does twice the
-damage to one immune, three times to one that absorbs. Strikes, the party's and monsters', land the striker's `(luck n)` in a
+damage to one immune, three times to one that absorbs. The number says so: a
+small "IMMUNE" over the 0, "WEAK" over what's more (`Number::by_element`),
+once for a blow in several parts, an overkill's word before it. Strikes, the party's and monsters', land the striker's `(luck n)` in a
 hundred of the target's (10 for anyone without), from `MIN_HIT` (25) to
 `MAX_HIT` (95) times in a hundred; a miss shows "Miss". Spells and
 techniques always land. Monsters' HP at the start of a battle and spells' damage vary by

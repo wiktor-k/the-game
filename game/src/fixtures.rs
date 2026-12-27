@@ -25,6 +25,7 @@ pub(crate) const BARE: MapData = MapData {
     lying: &[],
     flowing: &[],
     plates: &[],
+    hints: &[],
     ice: &[],
     gaps: &[],
     mirrors: &[],

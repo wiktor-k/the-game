@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="16" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="22">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="16" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="23">
  <properties>
   <property name="music" value="13 - Mystical"/>
   <property name="name" value="Snake's Burrow"/>
@@ -158,6 +158,11 @@
    <properties>
     <property name="flat" type="bool" value="true"/>
     <property name="secret" type="bool" value="true"/>
+   </properties>
+  </object>
+  <object id="22" name="hint" x="176" y="48" width="64" height="32">
+   <properties>
+    <property name="use" value="pan-flute"/>
    </properties>
   </object>
  </objectgroup>

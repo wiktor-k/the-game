@@ -1322,6 +1322,34 @@ fn casting_masters_a_spell() {
     assert_eq!(game.party[0].scrolls, [None; crate::skills::MAX_SLOTS]);
 }
 
+/// An element that does nothing says so over its 0, and one that does more
+/// over what it does; any other, nothing.
+#[test]
+fn elements_say_what_they_do() {
+    let said = |spell: &str| {
+        let mut game = fight(monster("Skull"));
+        let foe = battle::Fighter::Enemy(0);
+        let element = kind_of(monster("Skull")).element;
+        assert_eq!(element, Some((defs::Affinity::Immune, defs::Spell::Ice)));
+        let skill = skill_index(spell);
+        (game.party[0].learnt[skill], game.party[0].mp) = (1, 99);
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_enemy_hp(0, 9999);
+        battle.try_cast(&mut game.party, 0, skill, foe);
+        for _ in 0..200 {
+            game.update(PRESS_NONE);
+            let battle = game.battle.as_ref().unwrap();
+            if !battle.popup_texts().is_empty() {
+                return battle.popup_words();
+            }
+        }
+        panic!("nothing landed");
+    };
+    assert_eq!(said("ice"), ["IMMUNE"]);
+    assert_eq!(said("fire"), ["WEAK"]);
+    assert_eq!(said("bolt"), [""; 0]);
+}
+
 /// Felled by the same blow, they all go, one after another, each leaving
 /// what it does.
 #[test]

@@ -150,7 +150,7 @@ impl Battle {
                     self.popup(self.over(target), 0, Number::Miss);
                     return None;
                 }
-                let sound = self.land(who, target, damage, party);
+                let sound = self.land(who, target, (damage, None), party);
                 self.does_also(played.also, target, party);
                 Some(sound)
             }
@@ -183,17 +183,20 @@ impl Battle {
                     return None;
                 }
                 let element = weapon.and_then(|w| ITEMS[w].element);
+                let plain = damage;
                 let (damage, feeds) = match (element, target) {
                     (Some(spell), Fighter::Enemy(e)) => {
                         elemental(self.enemies[e].def, spell, damage)
                     }
                     _ => (damage, false),
                 };
+                // Said once, over the last of it.
+                let said = Number::by_element(plain, damage).filter(|_| part.last());
                 if feeds {
                     self.mend(target, damage, party);
                     return Some(Sfx::Slash);
                 }
-                let sound = self.land(who, target, damage, party);
+                let sound = self.land(who, target, (damage, said), party);
                 if critical {
                     self.flash = FLASH_TICKS;
                 }
@@ -259,7 +262,7 @@ impl Battle {
                     Some(spell) => {
                         self.spell_lands(spell, who, target, (damage, part.last()), party);
                     }
-                    None => _ = self.land(who, target, damage, party),
+                    None => _ = self.land(who, target, (damage, None), party),
                 }
                 if part.last() {
                     self.does_also(played.also, target, party);
@@ -274,7 +277,7 @@ impl Battle {
                         Some(element) => {
                             self.spell_lands(element, who, target, (damage, part.last()), party);
                         }
-                        None => _ = self.land(who, target, damage, party),
+                        None => _ = self.land(who, target, (damage, None), party),
                     }
                     if part.last() {
                         self.does_also(played.also, target, party);
@@ -556,7 +559,7 @@ impl Battle {
         let e = match target {
             Fighter::Enemy(e) => e,
             Fighter::Party(m) => {
-                let damage = self.spell_on(m, who, (spell, damage), party);
+                let damage = self.spell_on(m, who, spell, (damage, last), party);
                 if last && damage > 0 && party[m].hp > 0 && self.status_sticks(false) {
                     self.afflict(target, statuses::left_by(spell));
                 }
@@ -567,17 +570,19 @@ impl Battle {
         if self.enemies[e].mirror > 0
             && let Fighter::Party(m) = who
         {
-            self.spell_on(m, target, (spell, damage), party);
+            self.spell_on(m, target, spell, (damage, last), party);
             return;
         }
+        let plain = damage;
         let (damage, heals) = elemental(self.enemies[e].def, spell, damage);
+        let said = Number::by_element(plain, damage).filter(|_| last);
         if heals {
             let enemy = &mut self.enemies[e];
             enemy.hp = enemy.hp.saturating_add(damage).min(enemy.max_hp);
             self.popup(self.over(target), damage, Number::Hp);
             return;
         }
-        self.land(who, target, damage, party);
+        self.land(who, target, (damage, said), party);
         self.jolt(target, damage, Some(spell), party);
         let enemy = &self.enemies[e];
         if !last || damage == 0 || enemy.hp == 0 || enemy.def.boss {
@@ -592,19 +597,22 @@ impl Battle {
         }
     }
 
-    /// So much `damage` of a spell of `who`'s lands on party member `m`, or
-    /// heals a monster called that feeds on it. Gives the damage done.
+    /// So much `damage` of a spell of `who`'s, or the `last` of it, lands on
+    /// party member `m`, or heals a monster called that feeds on it. Gives the damage done.
     fn spell_on(
         &mut self,
         m: usize,
         who: Fighter,
-        (spell, damage): (Spell, u16),
+        spell: Spell,
+        (damage, last): (u16, bool),
         party: &mut Party,
     ) -> u16 {
         let target = Fighter::Party(m);
+        let plain = damage;
         let (damage, heals) = party[m].suffers(spell, damage);
+        let said = Number::by_element(plain, damage).filter(|_| last);
         if !heals {
-            self.land(who, target, damage, party);
+            self.land(who, target, (damage, said), party);
             self.jolt(target, damage, Some(spell), party);
             return damage;
         }
@@ -613,13 +621,14 @@ impl Battle {
         0
     }
 
-    /// A strike lands: the damage, its number, its sound; parried, less, what
+    /// A strike lands: the damage, its number, with a word for what an element
+    /// did to it if there's one to be `said`, its sound; parried, less, what
     /// it took off golden beside it.
     pub(super) fn land(
         &mut self,
         who: Fighter,
         target: Fighter,
-        damage: u16,
+        (damage, said): (u16, Option<Number>),
         party: &mut Party,
     ) -> Sfx {
         let parried = self.parried(target, damage);
@@ -659,6 +668,7 @@ impl Battle {
                 let kind = match () {
                     _ if self.timing.adding() => Number::Timed,
                     _ if overkill => Number::Overkill,
+                    _ if let Some(said) = said => said,
                     _ if self.first_strike.is_some() => Number::Sneak,
                     _ => Number::Damage,
                 };
@@ -669,7 +679,7 @@ impl Battle {
                 party[m].hp = party[m].hp.saturating_sub(damage);
                 let kind = match self.timing.adding() {
                     true => Number::Timed,
-                    false => Number::Damage,
+                    false => said.unwrap_or(Number::Damage),
                 };
                 self.popup(self.at(Fighter::Party(m)), damage, kind);
                 if parried > 0 {

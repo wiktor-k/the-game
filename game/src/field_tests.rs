@@ -7,7 +7,7 @@ use crate::{
     battle::Fighter,
     battle_tests::*,
     field::YDoes,
-    fixtures::monster,
+    fixtures::{drawn, game_on, leak, monster, tile},
     npc::NpcDef,
     walking::JUMP_HEIGHT,
 };
@@ -45,9 +45,9 @@ fn scan_star_reveals() {
     assert!(game.menu.is_none(), "unmastered, nothing to reveal");
     game.party[0].learnt[scan] = 2;
     // Its Y hint only with something secret within reach.
-    assert!(game.y_hint(), "the hint's out by a secret");
+    assert!(game.y_hint().is_some(), "the hint's out by a secret");
     game.npcs[0].hidden = true;
-    assert!(!game.y_hint(), "the hint's lit with no secret");
+    assert!(game.y_hint().is_none(), "the hint's lit with no secret");
     game.npcs[0].hidden = false;
     game.update(y);
     game.update(Buttons::default());
@@ -533,4 +533,27 @@ fn dots_glint_and_are_found() {
     });
     game.update(Buttons::default());
     assert!(game.flags[0]);
+}
+
+/// At a place for the flute, a `hint` rectangle, Y's hint says PLAY and Y
+/// has it up at once; not without the flute, nor off the place.
+#[test]
+fn a_place_says_what_its_for() {
+    let map = || MapData {
+        hints: leak([(tile(2, 1), assets::PAN_FLUTE as u16)]),
+        ..drawn(&[&["....", "....", "...."]])
+    };
+    let mut game = game_on(map(), 2, 1);
+    let y = Buttons {
+        y: true,
+        ..Buttons::default()
+    };
+    assert_eq!(game.y_hint(), None);
+    game.inventory[assets::PAN_FLUTE] = 1;
+    assert_eq!(game.y_hint(), Some("PLAY"));
+    game.update(y);
+    assert!(game.flute.is_some() && game.menu.is_none());
+    let mut game = game_on(map(), 0, 1);
+    game.inventory[assets::PAN_FLUTE] = 1;
+    assert_eq!(game.y_hint(), None);
 }

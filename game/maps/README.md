@@ -128,6 +128,10 @@ map. The way in, `entrance`, is for you to join to another map.
   mark ice painted on the map, slid on the same way: rocks on it are what
   one stops at. Several make up a shape, land left out, to stop on.
   A test slides every way there is, and fails where there's no way back.
+- A rectangle object named `hint` with `use`, an item (the `pan-flute`, the
+  only one used on a place so far), is a place it's for, like a stage: with
+  it in the bag, Y's hint there is PLAY, not USE, and Y has it up at once.
+  Only where that's no secret.
 - Rectangle objects named `mirror` go over a mirror's tiles, from the glass
   down to where the floor starts under it: whoever's before it shows in the
   glass, from their other side, as far behind the rectangle's bottom as

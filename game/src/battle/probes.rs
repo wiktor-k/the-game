@@ -441,6 +441,8 @@ impl Battle {
         let word = |p: &Popup| match p.kind {
             Number::Overkill => Some("OVERKILL"),
             Number::Sneak => Some("SNEAK"),
+            Number::Immune => Some("IMMUNE"),
+            Number::Weak => Some("WEAK"),
             _ => None,
         };
         self.popups.iter().filter_map(word).collect()

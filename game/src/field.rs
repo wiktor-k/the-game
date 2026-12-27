@@ -58,6 +58,9 @@ pub(crate) enum YDoes {
     Npc(usize),
     /// Ice at water ahead, on this tile.
     Water(Point),
+    /// The Pan Flute, at a place for it: the one item a [`MapData::hints`]
+    /// takes, see the build.
+    Play,
     /// Around the leader: Scan★, if it's known; Fire, on a dark map not
     /// yet lit, if someone can cast it; or the flute.
     Around { reveal: bool, light: bool },
@@ -67,8 +70,9 @@ pub(crate) enum YDoes {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Hints {
     /// What A would do here, if anything, in a word; Y, always the same, as
-    /// it opens what there is to choose from; and X, open the bag on what
-    /// just came, see [`Game::recent`].
+    /// it opens what there is to choose from, but where a place is for
+    /// something; and X, open the bag on what just came, see
+    /// [`Game::recent`].
     pub(crate) a: Option<&'static str>,
     pub(crate) y: Option<&'static str>,
     pub(crate) x: Option<&'static str>,
@@ -298,7 +302,7 @@ impl Game {
             && self.fishing.is_none()
             && self.holding.is_none();
         let (a, y) = match free {
-            true => (self.a_does(), self.y_hint().then_some("USE")),
+            true => (self.a_does(), self.y_hint()),
             false => (None, None),
         };
         self.place = self.place_shown();
@@ -334,6 +338,10 @@ impl Game {
                     at: CastAt::Water(tile),
                 };
             }
+            Some(YDoes::Play) => {
+                self.play(Sfx::Open);
+                self.flute_up(crate::flute::Flute::new());
+            }
             // A look around for what's hidden; once revealed, Scan★ again
             // lets it go, for nothing, in case it's in the way. And the
             // Pan Flute, first of the items, where it'd do something.
@@ -366,11 +374,14 @@ impl Game {
             n > 0 && skills::taught(item).is_some_and(|s| assets::SKILLS[s].cast())
         };
         let flute = self.flute_useful();
+        let hint = (self.map.hint(self.player.feet()))
+            .filter(|&item| self.inventory[item] > 0)
+            .map(|_| YDoes::Play);
         if menu::casts(&self.party, false).is_empty()
             && !self.inventory.iter().enumerate().any(scroll)
             && !flute
         {
-            return None;
+            return hint;
         }
         let p = &self.player;
         let target = (2..=CAST_REACH / 4).find_map(|k| {
@@ -398,6 +409,9 @@ impl Game {
         {
             return Some(YDoes::Water(tile));
         }
+        if hint.is_some() {
+            return hint;
+        }
         let knows = |&s: &u16| {
             let s = usize::from(s);
             (self.party.iter()).any(|m| m.spells().iter().any(|&(k, _)| k == s))
@@ -417,14 +431,15 @@ impl Game {
         }
     }
 
-    /// Whether the Y hint's lit: Y would do something here, Scan★ around
+    /// The Y hint's word, if it's lit: Y would do something here, Scan★ around
     /// only with a secret thing or way within its reach. A hint, that;
     /// Scan★ still works anywhere.
-    pub(crate) fn y_hint(&self) -> bool {
+    pub(crate) fn y_hint(&self) -> Option<&'static str> {
         if self.map.played_as().is_some() {
-            return false;
+            return None;
         }
-        match self.y_does() {
+        let does = match self.y_does() {
+            Some(YDoes::Play) => return Some("PLAY"),
             Some(YDoes::Around {
                 reveal,
                 light: false,
@@ -438,7 +453,8 @@ impl Game {
                 reveal && (secret || way) || self.flute_useful()
             }
             does => does.is_some(),
-        }
+        };
+        does.then_some("USE")
     }
 
     /// What A would do here, if anything: strike a monster ahead first,
