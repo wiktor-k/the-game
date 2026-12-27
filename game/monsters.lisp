@@ -208,7 +208,9 @@
   (on dead (drop question-seed 1) (drop racoon-card 5) (drop dash-scroll 6) (drop cookie 15) (drop apple 40)))
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
   (about "Shy and shiny, gone in a blink.")
-  (on turn (when (chance 35) (flee)))
+  (on item apple (say "The racoon nibbles it and shares a bite!") (skill heal giver))
+  (on item cookie (say "The racoon nibbles it and shares a bite!") (skill heal giver))
+  (on turn (when (chance 35) (flee)) (when (chance 12) (skill steal)))
   (on dead (drop gold-racoon-card 20) (drop petal-scroll 30) (drop question-seed 40)))
 ; The bear: back every day. Beaten, it leaves meat; given honey, it stops
 ; fighting and, on the map, plays cards for its own (its NPC's card-game).
