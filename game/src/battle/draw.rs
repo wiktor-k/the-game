@@ -177,12 +177,19 @@ impl Battle {
         ui::window(d, &area)?;
         let (left, right) = (area.top_left.x + 6, area.top_left.x + width as i32 - 8);
         let y = area.top_left.y + 4;
-        ui::text(d, stats.name, Point::new(left, y), WHITE)?;
         let mut s = heapless::String::<12>::new();
         let _ = write!(s, "{}/{}", stats.mp, stats.most_mp());
         ui::text_right(d, &s, Point::new(right, y), WHITE)?;
-        let label = right - (s.len() as i32 + 1) * CHAR.width as i32;
-        ui::text_right(d, "MP", Point::new(label, y), GREY)?;
+        // Called, a monster may have a longer name: no "MP" beside it then,
+        // and it scrolls by if it still doesn't fit.
+        let chars = |n: usize| n as i32 * CHAR.width as i32;
+        let mut room = right - chars(s.len() + 1);
+        if left + chars(stats.name.len() + 3) <= room {
+            ui::text_right(d, "MP", Point::new(room, y), GREY)?;
+            room -= chars(3);
+        }
+        let (at, room) = (Point::new(left, y), (room - left) as u32);
+        ui::marquee(d, stats.name, at, room, self.tick.into(), WHITE)?;
         let divider = Rectangle::new(
             Point::new(area.top_left.x + 3, y + line + 1),
             Size::new(width - 6, 1),

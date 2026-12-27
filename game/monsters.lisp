@@ -107,7 +107,8 @@
 ; HP; self:name; comparisons of numbers and (turn), its turn from 1, e.g.
 ; (= (turn) 3). See script/README.md.
 
-; Struck, a slime may split in two, each with half its HP.
+; Struck, a slime may split in two, each with half its HP. It sticks to a
+; foot now and then: a softer hit, but the next turn's a while off.
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3)
   (about "Splits when struck.")
   (anim tackle)
@@ -115,6 +116,7 @@
   (routine lazy (wait 120) (wander 1) (doze 400))
   (routine dancer (dance 300) (wander 2) (wait 30))
   (rare gold-slime 5)
+  (on turn (when (chance 15) (say "The slime sticks!") (skill trip)))
   (on hit (when (chance 25) (say "The slime splits!") (split)))
   (steal mind-scroll 15) (steal slime-jelly 30)
   (on dead (drop question-seed 1) (drop ice-scroll 4) (drop slime-card 5) (drop mind-scroll 6) (drop onigiri 30) (drop apple 50)))
@@ -122,7 +124,10 @@
 (monster gold-slime "Gold Slime" "GoldSlime" (hp 16) (attack 6) (defense 30) (speed 12) (ap 200) (gold 50)
   (about "Hard as metal, quick to flee.")
   (anim tackle)
-  (on turn (when (chance 35) (flee)))
+  (on turn
+    (when (chance 35) (flee))
+    (when (chance 15) (emote alarm) (say "The slime swells up!") (skill crush))
+    (when (chance 15) (say "The slime sticks!") (skill trip)))
   (on dead (drop gold-slime-card 20) (drop question-seed 30) (drop golden-egg 40)))
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
   (about "Drinks blood to heal.")
@@ -267,7 +272,9 @@
   (sight 2)
   (routine (wander 4) (wait 15) (wander 4) (wait 15) (one-of (doze 180) (wait 40)))
   (dreads ice)
-  (on turn (attack last))
+  (on turn
+    (when (chance 20) (say "It darts right through!") (skill passing-cut last))
+    (attack last))
   (steal dash-scroll 20) (steal meat-stew 50)
   (on dead (drop question-seed 1) (drop lizard-card 5) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
 ; The Pilgrims' Way's, in the snow.
@@ -311,6 +318,7 @@
   (about "It wriggles.")
   (anim tackle)
   (routine (doze 300) (wander 1) (wait 60) (eat 120))
+  (on turn (when (chance 20) (emote dots) (say "The larva curls up.") (skill coil)))
   (on dead (drop question-seed 1) (drop larva-card 5) (drop worms 50)))
 ; In the forest, two together.
 (monster owl "Owl" "Owl" (hp 36) (attack 12) (defense 4) (speed 14) (ap 12) (gold 8)
