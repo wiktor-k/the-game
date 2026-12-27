@@ -71,7 +71,8 @@
   (lock)
   (set here:sat)
   (tomorrow auction-held)
-  ; Onto the cushion from behind it, so the party's there, not in front.
+  ; Onto the cushion from well behind it: so the party's there, not in
+  ; front, and faces the host too.
   (lead behind)
   (lead seat)
   (camera Host)
