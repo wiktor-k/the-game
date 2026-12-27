@@ -763,7 +763,7 @@ impl Game {
         }
 
         // Everything else at the scale chosen. Battles mix the two, but
-        // there are none on an overworld.
+        // there are none where it's far.
         let mut screen = Scaled::new(&mut dim, scale);
         let size = screen.size();
 

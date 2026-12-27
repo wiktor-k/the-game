@@ -10,6 +10,7 @@ pub const MAP: &[&str] = &[
     "clouds",
     "rain",
     "snow",
+    "far",
     "overworld",
     "as",
     "announced",

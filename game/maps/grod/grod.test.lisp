@@ -4,5 +4,7 @@
   (warp grod south)
   (exit down)
   (expect (on-map overworld))
-  (exit up)
+  (press up 40)
+  (shot overworld-place)
+  (press a)
   (expect (on-map grod)))

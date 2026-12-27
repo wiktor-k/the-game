@@ -487,7 +487,8 @@ pub(crate) fn takes() -> BTreeMap<Option<usize>, BTreeSet<String>> {
         return takes;
     };
     for data in assets::MAPS {
-        for warp in data.warps.iter().filter(|w| w.secret) {
+        // On an overworld A enters them all the same.
+        for warp in data.warps.iter().filter(|w| w.secret && !data.overworld) {
             let to = assets::MAPS[usize::from(warp.map)].id;
             let places = takes.entry(Some(usize::from(star))).or_default();
             places.insert(format!("{} to {to}", data.id));

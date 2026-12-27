@@ -304,6 +304,9 @@ fn unused(root: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Findin
                     || rows.iter().any(|row| in_row(row, name))
                     || (name.strip_prefix(script::SONG_FLAG))
                         .is_some_and(|song| songs.iter().any(|s| s.id == song))
+                    || (name.strip_prefix("visited:"))
+                        .map(|map| format!("{map}.tmx"))
+                        .is_some_and(|map| files.iter().any(|(p, _)| p.ends_with(&map)))
                     || object.is_some_and(|(map, id)| {
                         files
                             .iter()
@@ -528,11 +531,11 @@ mod tests {
         let src = std::fs::read_to_string(&path).unwrap();
         assert!(findings(&root(), &path, &src, &HashMap::new()).is_empty());
         let more = "(flag 4 met-cat \"Met it.\")\n(item 5 egg)\n(flag 6 chest:meadow:3)\n\
-                    (flag 7 chest:meadow:9)\n";
+                    (flag 7 chest:meadow:9)\n(flag 8 visited:meadow)\n(flag 9 visited:moon)\n";
         let src = format!("{src}{more}");
         let found = findings(&root(), &path, &src, &HashMap::new());
         let names: Vec<&str> = found.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["met-cat", "egg", "chest:meadow:9"]);
+        assert_eq!(names, ["met-cat", "egg", "chest:meadow:9", "visited:moon"]);
         let (title, _, edit) = found[0]
             .fixes(&root(), &path, &src, &HashMap::new())
             .remove(0);

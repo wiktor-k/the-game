@@ -95,7 +95,7 @@ map. The way in, `entrance`, is for you to join to another map.
   lies there, caught once with the rod; an optional `say` is said then.
 - `secret` (a bool) on an NPC object (a chest too) or a warp: it's there
   only while Scan★ reveals it, the leader within `REVEAL` pixels of where
-  it was cast. Mark the spot with a ring of stones, the `ring`
+  it was cast (on an overworld, see `overworld`). Mark the spot with a ring of stones, the `ring`
   tileset's nine tiles: what it means is said once, by Hoshi in Shiohama.
 - A tile object with `push` (a bool) is a block: leaning on it a moment
   (`PUSH_LEAN` ticks) slides it a tile away, if there's room. Rectangle
@@ -159,11 +159,16 @@ map. The way in, `entrance`, is for you to join to another map.
   Village` (default: the file name). With `announced`, a bool, it comes up
   for a moment as the party arrives: for a town, not for its houses, as
   it comes up again only after another such place, or an overworld.
-- A map property `overworld`, a bool, makes it an overworld, the world
-  seen from further away: the map is drawn one scale step smaller (2× is
+- A map property `far`, a bool, has it seen from further away, like the
+  pass above the shrine: the map is drawn one scale step smaller (2× is
   drawn at 1×; 1× stays), text and menus at the scale chosen. It has no
   battles, since they spread the party out and lay their windows out in
   the map's pixels: the build rejects monsters there.
+- A map property `overworld`, a bool, makes it an overworld: it's `far`,
+  and its warps are places, which stop the party. By one its `name` comes
+  up, and A goes in. A `secret` one doesn't stop them, and nothing says
+  it's there, though A goes in all the same, till it's been to (a flag
+  `visited:<map>` remembers it) or Scan★ reveals it.
   `overworld.tmx`, an island with Grod in the north and Shiohama, the
   port town, in the south, is one; Grod's south edge and Shiohama's
   north gate lead out to it.

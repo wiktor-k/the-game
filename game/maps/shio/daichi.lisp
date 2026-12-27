@@ -35,7 +35,8 @@
   (shot shio-gate)
   (exit up)
   (expect (on-map overworld))
-  (exit down)
+  (press down 40)
+  (press a)
   (expect (on-map shiohama)))
 
 (test "in at one door, out at the other"

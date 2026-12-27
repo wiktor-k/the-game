@@ -188,7 +188,7 @@ fn walk_on(world: &World, mut have: Have, left: impl Fn(&Rule) -> bool) -> Have 
             for (w, from) in world.warps_from[map].iter().enumerate() {
                 let warp = &assets::MAPS[map].warps[w];
                 if from.contains(&c)
-                    && (!warp.secret || star)
+                    && (!warp.secret || star || assets::MAPS[map].overworld)
                     && let Some(to) = arrival(world, usize::from(warp.map), warp.to)
                     && !have.comps.contains_key(&to)
                 {

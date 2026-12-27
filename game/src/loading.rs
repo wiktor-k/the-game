@@ -168,6 +168,7 @@ impl Game {
                         to: save.feet,
                         facing: Some(save.dir),
                         secret: false,
+                        visited: None,
                     });
                     self.player.level = save.level;
                 }

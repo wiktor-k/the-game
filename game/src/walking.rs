@@ -417,10 +417,14 @@ impl Game {
             p.walk + 1
         };
         let (map, npcs, level, at) = (&self.map, &self.npcs, p.level, p.hitbox());
+        // Places on an overworld are entered with A, not walked over. One
+        // that's secret is: running into it would give it away.
+        let places = || map.warps().iter().filter(|w| map.overworld() && !w.secret);
         // Whoever the player already overlaps, changing levels at a
         // bridge's end, doesn't block them: they walk apart.
         let blocked = |area: &Rectangle| {
             map.is_blocked(area, level)
+                || places().any(|w| overlaps(&w.area, area) && !overlaps(&w.area, &at))
                 || npcs.iter().any(|npc| {
                     let other = npc.actor.hitbox();
                     npc.solid()

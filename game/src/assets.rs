@@ -235,8 +235,11 @@ pub struct MapData {
     pub rain: bool,
     /// Whether it snows there, hard on those, from `snow`.
     pub snow: bool,
-    /// Whether it's an overworld, from `overworld`: drawn a scale smaller,
-    /// the leader walking alone.
+    /// Whether it's seen from further away, drawn a scale smaller, from
+    /// `far`; an overworld is.
+    pub far: bool,
+    /// Whether it's an overworld, from `overworld`: its warps are places,
+    /// entered with A.
     pub overworld: bool,
     /// Who walks there, alone, in the party's place, from `as`: a memory's
     /// or a scene's; no menu, no spells, no battles.
@@ -296,15 +299,19 @@ pub struct Lying {
 }
 
 /// When the player's feet enter `area`, the game moves them to `to` (feet,
-/// in pixels) in `MAPS[map]`.
+/// in pixels) in `MAPS[map]`; on an overworld it's a place, entered with A,
+/// see [`crate::Game::place_near`].
 #[derive(Clone, Copy)]
 pub struct Warp {
     pub area: Rectangle,
     pub map: u8,
     pub to: Point,
     pub facing: Option<Dir>,
-    /// There only while Scan★ reveals it.
+    /// There only while Scan★ reveals it; on an overworld there, but
+    /// nothing says so till it's been to.
     pub secret: bool,
+    /// The flag of a secret place on an overworld: it's been to.
+    pub visited: Option<u16>,
 }
 
 /// Animated tile from Tiled: frames as (tile, duration in ms).

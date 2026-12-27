@@ -270,8 +270,11 @@ impl Game {
         // Out of what Scan★ revealed, it's hidden again.
         let feet = self.player.feet();
         self.reveal = self.reveal.filter(|&at| within(feet, at, REVEAL));
-        let revealed = |warp: &&Warp| !warp.secret || self.reveal.is_some();
-        let warp = self.map.warp_at(feet).filter(revealed);
+        // Places on an overworld are entered with A.
+        if self.map.overworld() {
+            return false;
+        }
+        let warp = self.map.warp_at(feet).filter(|warp| !self.hidden(warp));
         let same = |a: Option<&Warp>, b: Option<&Warp>| match (a, b) {
             (Some(a), Some(b)) => core::ptr::eq(a, b),
             _ => false,
@@ -280,12 +283,17 @@ impl Game {
             self.arrived = None;
         }
         if let Some(warp) = warp.filter(|_| self.arrived.is_none()) {
-            self.player.walk = 0;
-            self.transition = Some((warp, 0));
-            self.play(Sfx::Door);
+            self.leave_by(warp);
             return true;
         }
         false
+    }
+
+    /// Off to another map by `warp`.
+    pub(crate) fn leave_by(&mut self, warp: &'static Warp) {
+        self.player.walk = 0;
+        self.transition = Some((warp, 0));
+        self.play(Sfx::Door);
     }
 
     /// The weather and falling leaves go on, battles, menus and all.
@@ -497,6 +505,8 @@ impl Game {
                     self.strike_first(npc, monster, Strike::Attack);
                 } else if let Some(npc) = self.npc_in_front() {
                     self.npcs[npc].talk();
+                } else if let Some(place) = self.place_near() {
+                    self.enter_place(place);
                 } else if self.has_rod() {
                     self.cast();
                 }

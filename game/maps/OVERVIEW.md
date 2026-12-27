@@ -34,7 +34,8 @@ examples: [`README.md`](README.md).
 | `leaves`, `clouds` | int | Falling leaves (0–8), cloud shadows (0–4) |
 | `rain` | bool | Rain, on rainy days |
 | `snow` | bool | Always snow, hard on those days |
-| `overworld` | bool | Drawn a scale smaller; no monsters |
+| `far` | bool | Drawn a scale smaller; no monsters |
+| `overworld` | bool | `far`, and its warps are places, entered with A |
 | `as` | string | Sprite of who walks there alone, in the party's place; no menu |
 | `faded` | bool | Colours faded, a memory's |
 | `dark` | bool | Black but around torches and the party (`dark.rs`) |
@@ -109,7 +110,8 @@ An object's properties decide what it is, checked in this order:
 - Monsters only: `defeated` (a flag), `reach` (tiles, default 1),
   `ambush`, `random`.
 - Tile objects only: `push`, a block pushed a tile at a time on to plates.
-- `secret` (NPCs, chests, warps): there only while Scan★ reveals it.
+- `secret` (NPCs, chests, warps): there only while Scan★ reveals it; a
+  place on an overworld, unnamed till it's been to.
 - At most 80 NPCs per map (`MAX_NPCS`); `init` counts as one.
 
 ## Checks on maps

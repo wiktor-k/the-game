@@ -511,10 +511,10 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
 }
 
 /// Whether the game sets `flag` itself: on rainy days, chests', the
-/// garden's; or it's a monster's own, or a map object's property.
+/// garden's, places been to; or it's a monster's own, or a map object's property.
 pub fn engine_flag(flag: &str) -> bool {
     flag == "raining"
-        || ["chest:", "plot:", "self:", "prop:"]
+        || ["chest:", "plot:", "visited:", "self:", "prop:"]
             .iter()
             .any(|p| flag.starts_with(p))
 }

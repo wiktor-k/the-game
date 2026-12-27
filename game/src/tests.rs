@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::{
-    actor::HITBOX,
+    actor::{HITBOX, overlaps},
     assets::MapData,
     days::SLEEP_TICKS,
     fixtures::{door, drawn, game_on, leak, on, room, tile},
@@ -1024,6 +1024,7 @@ fn someone_else_is_walked_alone() {
 #[test]
 fn the_overworld_is_drawn_smaller() {
     let map = Box::leak(Box::new(assets::MapData {
+        far: true,
         overworld: true,
         ..crate::npc_tests::open_map()
     }));
@@ -1036,6 +1037,78 @@ fn the_overworld_is_drawn_smaller() {
     game.enter(&door(0, 0));
     game.update(Buttons::default());
     assert_eq!(game.world_view(), game.view());
+}
+
+/// An overworld with `place` on tile (4, 1), the leader three below it.
+fn below_a_place(place: Warp) -> Game {
+    let map = MapData {
+        overworld: true,
+        warps: leak([place]),
+        ..drawn(&[&["........."; 7]])
+    };
+    game_on(map, 4, 4)
+}
+
+/// Up, for a second.
+fn walk_up(game: &mut Game) {
+    let up = Buttons {
+        up: true,
+        ..Default::default()
+    };
+    press(game, up, 60);
+}
+
+/// A place on an overworld is in the way; its name's up by it, and A goes
+/// in. The name doesn't come up again there.
+#[test]
+fn a_place_on_the_overworld_is_entered_with_a() {
+    let place = door(4, 1);
+    let mut game = below_a_place(place);
+    press(&mut game, Buttons::default(), 5);
+    assert!(game.a_does().is_none() && game.place.is_none(), "from afar");
+    let world = game.map.index();
+    walk_up(&mut game);
+    assert_eq!(game.map.index(), world, "in without a word");
+    assert!(!overlaps(&game.player.hitbox(), &place.area), "walked over");
+    assert_eq!(game.a_does(), Some("ENTER"));
+    assert!(matches!(game.place, Some((map, 1..)) if map == place.map));
+    tap(&mut game, PRESS_A);
+    press(&mut game, Buttons::default(), 60);
+    assert_eq!(game.map.index(), usize::from(place.map));
+    assert_eq!(game.place, Some((place.map, 150)), "its name again");
+}
+
+/// A secret one is walked over, and nothing says it's there, but A goes in.
+/// Been to, it has its name and hint like others.
+#[test]
+fn a_secret_place_on_the_overworld() {
+    let place = Warp {
+        secret: true,
+        visited: Some(0),
+        ..door(4, 1)
+    };
+    let mut game = below_a_place(place);
+    walk_up(&mut game);
+    assert!(
+        game.player.feet().y < place.area.top_left.y,
+        "it's in the way"
+    );
+    let on_it = |game: &mut Game| {
+        game.player.pos = Actor::pos_for(place.area.center());
+        press(game, Buttons::default(), 5);
+    };
+    on_it(&mut game);
+    assert!(
+        game.a_does().is_none() && game.place.is_none(),
+        "given away"
+    );
+    game.flags[0] = true;
+    on_it(&mut game);
+    assert!(game.a_does() == Some("ENTER") && game.place.is_some());
+    game.flags[0] = false;
+    tap(&mut game, PRESS_A);
+    press(&mut game, Buttons::default(), 60);
+    assert_eq!(game.map.index(), usize::from(place.map));
 }
 
 /// A door whooshes, and the music playing keeps on, not started again,

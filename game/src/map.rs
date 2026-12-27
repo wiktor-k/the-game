@@ -190,6 +190,12 @@ impl Map {
         self.data.dark.then_some(self.data.torches)
     }
 
+    /// Whether it's seen from further away.
+    pub fn far(&self) -> bool {
+        self.data.far
+    }
+
+    /// Whether its warps are places, entered with A.
     pub fn overworld(&self) -> bool {
         self.data.overworld
     }

@@ -179,6 +179,10 @@ impl Game {
         self.weather = self.weather_here();
         self.prints = prints::Prints::default();
         self.announce(warp.map);
+        let ways = assets::MAPS.iter().flat_map(|map| map.warps);
+        for flag in ways.filter(|w| w.map == warp.map).filter_map(|w| w.visited) {
+            self.flags[usize::from(flag)] = true;
+        }
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         self.arrived = self.map.warp_at(self.player.feet());

@@ -80,7 +80,9 @@ pub struct MapParts {
     pub clouds: u8,
     pub rain: bool,
     pub snow: bool,
-    /// Whether it's an overworld: the world from further away, no battles.
+    /// Whether it's seen from further away, with no battles; an overworld
+    /// is, and its places are entered with A.
+    pub far: bool,
     pub overworld: bool,
     /// Who walks there in the party's place, their sprite as code; and
     /// whether its colours are faded, a memory's.
@@ -225,6 +227,11 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             Some(tiled::PropertyValue::BoolValue(b)) => *b,
             None => false,
             _ => fail("snow must be a bool"),
+        },
+        far: match map.properties.get("far") {
+            Some(tiled::PropertyValue::BoolValue(b)) => *b,
+            None => false,
+            _ => fail("far must be a bool"),
         },
         overworld: match map.properties.get("overworld") {
             Some(tiled::PropertyValue::BoolValue(b)) => *b,
@@ -408,9 +415,10 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     let warps: Vec<String> = parts
         .warps
         .iter()
-        .map(|(x, y, w, h, map, point, secret)| {
-            let warp = warp_code((*x, *y, *w, *h), map, point, maps).unwrap_or_else(|e| fail(&e));
-            warp.replace("secret: false", &format!("secret: {secret}"))
+        .map(|w| {
+            let warp = warp_code(w.area, &w.map, &w.to, maps).unwrap_or_else(|e| fail(&e));
+            let (secret, visited) = (w.secret, w.visited);
+            warp.replace(PLAIN, &format!("secret: {secret}, visited: {visited:?}"))
         })
         .collect();
     let exit = match &parts.exit {
@@ -441,6 +449,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     clouds: {},
     rain: {},
     snow: {},
+    far: {},
     overworld: {},
     played_as: {},
     faded: {},
@@ -473,6 +482,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
         parts.clouds,
         parts.rain,
         parts.snow,
+        parts.far || parts.overworld,
         parts.overworld,
         (parts.played_as.as_ref()).map_or("None".into(), |sprite| format!("Some({sprite})")),
         parts.faded,
@@ -512,9 +522,12 @@ pub fn warp_code(
     };
     Ok(format!(
         "Warp {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), map: {target}, \
-         to: Point::new({tx}, {ty}), facing: {facing}, secret: false }}"
+         to: Point::new({tx}, {ty}), facing: {facing}, {PLAIN} }}"
     ))
 }
+
+/// A warp that's no secret, in code.
+const PLAIN: &str = "secret: false, visited: None";
 
 /// "left" → "Left".
 pub fn direction(name: &str) -> Result<&'static str, String> {
@@ -637,11 +650,11 @@ pub fn add_layer(
                 {
                     // Battles need the party spread out, and their windows
                     // and the world at one scale.
-                    if (parts.overworld || parts.played_as.is_some())
+                    if (parts.far || parts.overworld || parts.played_as.is_some())
                         && object.properties.contains_key("monster")
                     {
                         return Err(format!(
-                            "NPC \"{}\": no monsters on an overworld or where someone else walks (as), there are no battles",
+                            "NPC \"{}\": no monsters on an overworld, where it's far or where someone else walks (as), there are no battles",
                             object.name
                         ));
                     }
@@ -681,7 +694,7 @@ pub fn add_layer(
                     parts.npcs.push(sign);
                 } else if object.properties.contains_key("map") {
                     only(props::WARP)?;
-                    let warp = convert_warp(&object)
+                    let warp = convert_warp(&object, parts.overworld, ctx)
                         .map_err(|e| format!("warp \"{}\": {e}", object.name))?;
                     parts.warps.push(warp);
                 } else if ["when", "unless", "away"]
@@ -1131,12 +1144,23 @@ pub struct Looks {
 }
 
 /// A warp: a rectangle with properties `map` (file name without extension)
-/// and `to` (a point object in that map).
-/// A warp: its area (x, y, width, height), to which map and point, and
-/// whether it's `secret`, there only while Scan★ reveals it.
-type WarpParts = (i32, i32, u32, u32, String, String, bool);
+/// and `to` (a point object in that map); maybe `secret`.
+pub struct WarpParts {
+    /// x, y, width and height.
+    pub area: (i32, i32, u32, u32),
+    /// The map it leads to, and the point there.
+    pub map: String,
+    pub to: String,
+    pub secret: bool,
+    /// The flag that a secret place's been to, on an overworld.
+    pub visited: Option<u16>,
+}
 
-pub fn convert_warp(object: &tiled::Object) -> Result<WarpParts, String> {
+pub fn convert_warp(
+    object: &tiled::Object,
+    overworld: bool,
+    ctx: &mut Context,
+) -> Result<WarpParts, String> {
     use tiled::PropertyValue::{BoolValue, StringValue};
     let secret = match object.properties.get("secret") {
         Some(BoolValue(b)) => *b,
@@ -1151,15 +1175,18 @@ pub fn convert_warp(object: &tiled::Object) -> Result<WarpParts, String> {
     else {
         return Err("needs string properties map and to".into());
     };
-    Ok((
-        object.x as i32,
-        object.y as i32,
-        width as u32,
-        height as u32,
-        map.clone(),
-        to.clone(),
+    Ok(WarpParts {
+        area: (
+            object.x as i32,
+            object.y as i32,
+            width as u32,
+            height as u32,
+        ),
+        map: map.clone(),
+        to: to.clone(),
         secret,
-    ))
+        visited: (secret && overworld).then(|| ctx.flags.id(&format!("visited:{map}"))),
+    })
 }
 
 /// Something lying in the water, caught once: a point object with a

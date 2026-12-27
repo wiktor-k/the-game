@@ -546,15 +546,15 @@ impl Game {
     }
 
     /// How much of the map the screen shows, in its pixels: more than
-    /// `view` on an overworld.
+    /// `view` where it's far.
     fn world_view(&self) -> Size {
         self.screen / self.world_scale()
     }
 
-    /// The scale the map's drawn at: an overworld is seen from further
-    /// away, the text staying as big.
+    /// The scale the map's drawn at: smaller seen from further away, the
+    /// text staying as big.
     fn world_scale(&self) -> u32 {
-        match self.map.overworld() {
+        match self.map.far() {
             true => SCALES[self.scale.saturating_sub(1)],
             false => SCALES[self.scale],
         }

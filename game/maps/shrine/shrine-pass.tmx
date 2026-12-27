@@ -3,9 +3,9 @@
  <properties>
   <property name="announced" type="bool" value="true"/>
   <property name="exit" value="overworld trail"/>
+  <property name="far" type="bool" value="true"/>
   <property name="music" value="9 - Quiet"/>
   <property name="name" value="The Last Pass"/>
-  <property name="overworld" type="bool" value="true"/>
   <property name="snow" type="bool" value="true"/>
  </properties>
  <tileset firstgid="1" source="../tilesets/camp.tsx"/>

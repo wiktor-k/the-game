@@ -12,7 +12,8 @@ use embedded_graphics::{
 
 use crate::{
     Game, HINT_FADE, Note, REVEAL,
-    assets::{self, Sfx},
+    actor::overlaps,
+    assets::{self, Sfx, Warp},
     cards,
     fishing::Fishing,
     items::{self, Gain},
@@ -25,6 +26,10 @@ use crate::{
 
 /// Ticks the name of a place arrived at is up.
 const PLACE_TICKS: u16 = 150;
+/// Ticks it takes to fade in, and out.
+const PLACE_FADE: u16 = 24;
+/// How far from a place on an overworld, in pixels, the leader's at it.
+const PLACE_REACH: i32 = 4;
 /// The words by the buttons, smaller than the buttons' letters.
 const HINT_FONT: MonoFont = FONT_5X7;
 /// How fast a spark runs, in pixels a tick, how far apart the glints it
@@ -286,9 +291,7 @@ impl Game {
             true => (self.a_does(), self.y_hint().then_some("USE")),
             false => (None, None),
         };
-        if let Some((_, t)) = &mut self.place {
-            *t = (*t + 1).min(PLACE_TICKS);
-        }
+        self.place = self.place_shown();
         // X as soon as what came is held up, as it works then (above).
         let new = self.recent.is_some() && self.dialogue.is_none() && !locked;
         let x = new.then_some("BAG");
@@ -420,7 +423,8 @@ impl Game {
                 let near = |at: Point| within(at, feet, REVEAL);
                 let secret =
                     (self.npcs.iter()).any(|n| n.def.secret && !n.hidden && near(n.actor.feet()));
-                let way = (self.map.warps().iter()).any(|w| w.secret && near(w.area.center()));
+                let way =
+                    (self.map.warps().iter()).any(|w| self.hidden(w) && near(w.area.center()));
                 reveal && (secret || way) || self.flute_useful()
             }
             does => does.is_some(),
@@ -437,10 +441,60 @@ impl Game {
         if let Some(def) = ahead.map(|npc| npc.def).filter(|def| def.talk.is_some()) {
             return Some(def.plot.map_or(def.a, |plot| plot.a(&self.flags)));
         }
+        if self.place_near().is_some_and(|place| !self.hidden(place)) {
+            return Some("ENTER");
+        }
         let fish = self.map.played_as().is_none()
             && self.has_rod()
             && Fishing::water(&self.map, self.player.feet(), self.player.dir).is_some();
         fish.then_some("FISH")
+    }
+
+    /// The place on an overworld the leader's at, if any: up against it, or
+    /// on it, as nobody's kept off a secret one.
+    pub(crate) fn place_near(&self) -> Option<&'static Warp> {
+        let me = self.player.hitbox();
+        let near = |warp: &&Warp| overlaps(&warp.area.offset(PLACE_REACH), &me);
+        self.map
+            .overworld()
+            .then(|| self.map.warps().iter().find(near))?
+    }
+
+    /// Whether nothing's to say that a warp is there: it's secret, not
+    /// revealed by Scan★ and, on an overworld, not been to.
+    pub(crate) fn hidden(&self, warp: &Warp) -> bool {
+        let visited = warp
+            .visited
+            .is_some_and(|flag| self.flags[usize::from(flag)]);
+        warp.secret && !visited && self.reveal.is_none()
+    }
+
+    /// Into the place the leader's at. Its name's been up, if it's known.
+    pub(crate) fn enter_place(&mut self, place: &'static Warp) {
+        if !self.hidden(place) {
+            self.place = Some((place.map, PLACE_TICKS));
+        }
+        self.leave_by(place);
+    }
+
+    /// Whose name's up next tick, and for how long it has been: on an
+    /// overworld it stays while the leader's at a place, then fades.
+    fn place_shown(&self) -> Option<(u8, u16)> {
+        // Going in, it's as it was left.
+        if self.transition.is_some() {
+            return self.place;
+        }
+        let near = self.place_near().filter(|place| !self.hidden(place));
+        match (near.map(|place| place.map), self.place) {
+            (Some(map), Some((at, t))) if at == map => {
+                Some((map, (t.min(PLACE_TICKS - t) + 1).min(PLACE_FADE)))
+            }
+            (Some(map), _) => Some((map, 0)),
+            (None, Some((at, t))) if self.map.overworld() => {
+                Some((at, (t.max(PLACE_TICKS - t) + 1).min(PLACE_TICKS)))
+            }
+            (None, place) => place.map(|(at, t)| (at, (t + 1).min(PLACE_TICKS))),
+        }
     }
 
     /// On map `to` now: its name's to come up if it's a place that has it
@@ -454,18 +508,20 @@ impl Game {
         }
     }
 
-    /// The name of the place arrived at, near the top, faded in and out.
+    /// The name of the place arrived at, or on an overworld of the one the
+    /// leader's at, near the top, faded in and out.
     pub(crate) fn draw_place<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
     ) -> Result<(), D::Error> {
-        let (Some(name), Some((_, t))) = (self.map.announced(), self.place) else {
+        let Some((place, t)) = self.place else {
             return Ok(());
         };
-        let light = t.min(PLACE_TICKS.saturating_sub(t)) / 3;
-        if light == 0 {
+        let light = t.min(PLACE_TICKS - t) / 3;
+        if light == 0 || !(self.map.overworld() || self.map.announced().is_some()) {
             return Ok(());
         }
+        let name = assets::MAPS[usize::from(place)].name;
         let wide = name.len() as i32 * ui::CHAR.width as i32;
         let at = Point::new((d.bounding_box().size.width as i32 - wide) / 2, 12);
         let mut d = Dim {

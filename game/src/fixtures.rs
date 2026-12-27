@@ -35,6 +35,7 @@ pub(crate) const BARE: MapData = MapData {
     clouds: 0,
     rain: false,
     snow: false,
+    far: false,
     overworld: false,
     played_as: None,
     faded: false,
@@ -119,6 +120,7 @@ pub(crate) fn door(x: i32, y: i32) -> Warp {
         to: on(2, 2),
         facing: None,
         secret: false,
+        visited: None,
     }
 }
 
@@ -144,6 +146,7 @@ pub(crate) static TEST_WARPS: [Warp; 1] = [Warp {
     to: Point::new(5 * TILE + 8, TILE + 14),
     facing: Some(crate::actor::Dir::Up),
     secret: false,
+    visited: None,
 }];
 
 /// The tests' monsters, numbered from `MONSTERS.len()`, see
