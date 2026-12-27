@@ -17,6 +17,10 @@
 ;   burn, slow, shock, sleep, poison), nor does a weapon kill it outright.
 ; - (about "…"): optional, what Scan says of it, under its HP, element and
 ;   what it has.
+; - (affinity (ice n) …): optional, how at home it is called, as in party.lisp,
+;   -50 to 50, whatever its card; (affinity) is in nothing. Without it, 5 for
+;   each point of its card's strength in what it casts, as far from the
+;   opposite, or else in the element it's immune to or absorbs.
 ; - (rare id n): optional, n in a hundred that one of these on a map is
 ;   monster id instead, looking it from the start, at most one each time the
 ;   map is entered: a gold slime for a slime.
@@ -357,6 +361,7 @@
 ; swallows things out of the bag; beaten, it gives them back, and opens.
 (monster mimic "Mimic" "Mimic" (hp 260) (mp 12) (attack 42) (defense 10) (speed 12) (ap 120) (gold 150)
   (about "All teeth. What it eats, it keeps.")
+  (affinity)
   (anim bite)
   (on turn
     (when (chance 25) (say "Gulp!") (skill steal))
@@ -378,6 +383,7 @@
   (knows cover))
 (monster ponta "Ponta" "MaskRacoon" (hp 160) (mp 12) (attack 15) (defense 7) (speed 12) (ap 0) (gold 0)
   (about "Does as you do, a moment later.")
+  (affinity)
   (knows me-too))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
 ; they've fallen it counts down, and calls them again: what Call does by

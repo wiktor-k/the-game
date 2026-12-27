@@ -75,6 +75,9 @@ pub struct Monster {
     pub anim: Option<String>,
     pub drain_anim: Option<String>,
     pub sap_anim: Option<String>,
+    /// How at home it is in each element called, `(affinity (ice 20) …)`, if
+    /// not by what it casts and its own element: none of them in `(affinity)`.
+    pub affinity: Option<[i8; 5]>,
     /// Skills it knows besides those its script uses, by id, for when it's
     /// called: `(knows skill …)`.
     pub knows: Vec<String>,
@@ -153,6 +156,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             anim: None,
             drain_anim: None,
             sap_anim: None,
+            affinity: None,
             knows: Vec::new(),
         };
         once_each(stats, &["on", "steal", "routine", "anim", "immune"])?;
@@ -207,6 +211,10 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                         }
                         m.knows.push(id.to_owned());
                     }
+                    continue;
+                }
+                ("affinity", elements, _) => {
+                    m.affinity = Some(crate::party::affinity(elements)?);
                     continue;
                 }
                 ("sight", [n], _) => {

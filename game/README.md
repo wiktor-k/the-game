@@ -603,7 +603,9 @@ of the copy's strength (its kind's and its level), 20 HP and 3 ATK
 more, and for each of its arrows, 1 SPD and 1 DEF. Of its kind's `(mp n)` it
 has half by a copy just got, a sixth more a level, and all at the last. Its HP is (100 + a)%
 of that, by the caster's leaf affinity. It's at home in its kind's
-element and what it casts, 5 a point, and as far from the opposite one;
+element and what it casts, 5 a point, and as far from the opposite one, unless
+its kind says where, `(affinity (ice n) …)`, as in `party.lisp`: the Mimic and
+Ponta, who copy anything, say `(affinity)`, nowhere;
 the icons beside its name show in what. A spell or a blow on it counts its element,
 as on the same monster met: what it's immune to does nothing, what it
 absorbs heals it, the opposite hurts it twice or three times over.

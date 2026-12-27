@@ -83,6 +83,9 @@ pub struct MonsterDef {
     pub no_status: bool,
     /// What it makes of an element; its opposite does it more harm.
     pub element: Option<(Affinity, Spell)>,
+    /// How at home it is in each element called, and leaf magic, as in
+    /// `Stats::affinity`, if not by what it casts and its own element.
+    pub affinity: Option<[i8; 5]>,
     /// What its strikes leave on whoever they hurt, so many in a hundred.
     pub inflicts: Option<(Status, u8)>,
     /// How often its strikes are on time, in a hundred, landing harder as

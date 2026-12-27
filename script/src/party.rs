@@ -118,20 +118,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                         c.scrolls.push((id.to_owned(), stat(ap)?));
                     }
                 }
-                ("affinity", elements, _) => {
-                    for element in elements {
-                        let (name, [n], line) = form(element)? else {
-                            return Err(format!("line {}: expected (fire n)", element.pos()));
-                        };
-                        // Leaf magic after the elements, with no opposite.
-                        let at = match (Spell::named(name), name) {
-                            (Some(spell), _) => spell as usize,
-                            (None, "leaf") => 4,
-                            _ => return Err(format!("line {line}: no element {name}")),
-                        };
-                        c.affinity[at] = int(n, -50..=50)? as i8;
-                    }
-                }
+                ("affinity", elements, _) => c.affinity = affinity(elements)?,
                 (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
             }
         }
@@ -149,6 +136,25 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
         return Err("no characters; the first one starts in the party".into());
     }
     Ok(characters)
+}
+
+/// How at home someone is in each element, by [`Spell`], then in leaf magic,
+/// from what's in `(affinity (fire n) (leaf n) …)`: 0 in those not there.
+pub(crate) fn affinity(elements: &[Expr]) -> Result<[i8; 5], String> {
+    let mut affinity = [0; 5];
+    for element in elements {
+        let (name, [n], line) = form(element)? else {
+            return Err(format!("line {}: expected (fire n)", element.pos()));
+        };
+        // Leaf magic after the elements, with no opposite.
+        let at = match (Spell::named(name), name) {
+            (Some(spell), _) => spell as usize,
+            (None, "leaf") => 4,
+            _ => return Err(format!("line {line}: no element {name}")),
+        };
+        affinity[at] = int(n, -50..=50)? as i8;
+    }
+    Ok(affinity)
 }
 
 /// Luck, of characters and monsters, unless given.

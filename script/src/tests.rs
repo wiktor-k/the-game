@@ -1401,6 +1401,20 @@ fn character_list() {
     let src = r#"(monster f "F" "F" (hp 9) (speed 1) (absorb fire))"#;
     let flam = &monsters_of(src).unwrap()[0];
     assert_eq!(flam.element, Some((Affinity::Absorb, Spell::Fire)));
+    let home = |says: &str| {
+        let src = format!(r#"(monster f "F" "F" (hp 9) (speed 1) {says})"#);
+        monsters_of(&src).map(|m| m[0].affinity)
+    };
+    assert_eq!(home("").unwrap(), None);
+    assert_eq!(home("(affinity)").unwrap(), Some([0; 5]));
+    let mut cold = [0; 5];
+    (cold[Spell::Ice as usize], cold[4]) = (20, -5);
+    assert_eq!(home("(affinity (ice 20) (leaf -5))").unwrap(), Some(cold));
+    assert!(
+        home("(affinity (mud 3))")
+            .unwrap_err()
+            .contains("no element mud")
+    );
     let twice = r#"(monster f "F" "F" (hp 9) (speed 1) (immune ice) (absorb fire))"#;
     assert!(monsters_of(twice).unwrap_err().contains("element already"));
     let src = r#"(monster f "F" "F" (hp 9) (speed 1) (on turn (use key)))"#;

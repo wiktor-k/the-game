@@ -64,8 +64,11 @@ impl Stats {
             scrolls: [None; MAX_SLOTS],
             charm: None,
             learnt,
-            affinity: [0; 5],
+            affinity: def.affinity.unwrap_or_default(),
         };
+        if def.affinity.is_some() {
+            return called;
+        }
         // As far from the opposite element as at home in its own.
         let by = CALLED_AFFINITY.saturating_mul(strength as i8);
         for &skill in def.skills {

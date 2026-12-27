@@ -183,6 +183,21 @@ fn its_at_home_in_its_element() {
     assert!(elemental(kind, away, 10).0 > 10);
 }
 
+/// What its kind says it's at home in, `(affinity …)`, goes before what it
+/// casts, whatever its card.
+#[test]
+fn its_kind_may_say_where_its_at_home() {
+    for card in (0..CARDS.len()).filter(|&c| cards::callable(c)) {
+        let Some(said) = kind_of(CARDS[card].calls[0]).affinity else {
+            continue;
+        };
+        for card in [Card::plain(card), Card::plain(card).raised(3)] {
+            let called = Stats::called(&Stats::new(0), card).unwrap();
+            assert_eq!(called.affinity, said, "{}", called.name);
+        }
+    }
+}
+
 /// The more at home in leaf magic whoever calls, the more HP it has; and
 /// calling makes them more so.
 #[test]

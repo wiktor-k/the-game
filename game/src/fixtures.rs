@@ -212,6 +212,7 @@ fn test_monsters() -> Vec<MonsterDef> {
                 music: m.music.as_ref().map(|_| assets::BATTLE_MUSIC + 1),
                 boss: m.boss,
                 element: m.element,
+                affinity: m.affinity,
                 no_status: m.no_status,
                 inflicts: m.inflicts,
                 timed: m.timed,
