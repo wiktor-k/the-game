@@ -452,3 +452,15 @@ fn every_skill_looks_like_a_scroll() {
         assert!(taught(scroll_of(s)).is_some(), "{}", skill.name);
     }
 }
+
+/// What's free says nothing beside it; the rest, how much of what.
+#[test]
+fn no_price_for_whats_free() {
+    let shown = |price: Price| {
+        let (number, unit) = price.shown();
+        format!("{number}{unit}")
+    };
+    assert_eq!(shown(Price::Mp(0)), "");
+    assert_eq!(shown(Price::Mp(4)), "4MP");
+    assert_eq!(shown(Price::Hp(8)), "8HP");
+}

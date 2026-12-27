@@ -100,6 +100,17 @@ impl Price {
             Price::Hp(_) => "HP",
         }
     }
+
+    /// The number and the unit to show beside a skill: neither when it
+    /// costs nothing.
+    pub fn shown(self) -> (heapless::String<8>, &'static str) {
+        let mut number = heapless::String::new();
+        if self.amount() == 0 {
+            return (number, "");
+        }
+        let _ = write!(number, "{}", self.amount());
+        (number, self.unit())
+    }
 }
 
 impl core::fmt::Display for Price {

@@ -526,7 +526,8 @@ learning a spell), Status, Journal, and Save at a save point; in a shop Buy, Sel
 Equip and Status. The Equip tab lists a character's gear, the weapon's
 slots on lines under it, scrolling with its own bar; left and right go
 through the party. A on a piece chooses what to wear, on a slot the scroll
-for it. The Skills tab lists their spells, grey without the MP for them,
+for it. The Skills tab lists their spells, grey without the MP for them (what
+costs none says none, in every list: `Price::shown`),
 then under "with Rin" and so on the doubles they'd do with each of the
 others, both MP shown ("4+6"); gains are in their stats. The Journal
 (`src/journal.rs`) lists what scripts note, see `errand` in

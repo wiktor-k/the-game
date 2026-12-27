@@ -333,8 +333,9 @@ pub(super) fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
             ([(growth.short(), GREY), (s.as_str(), WHITE)], WHITE)
         }
         _ => {
-            let _ = write!(s, "{}", SKILLS[skill].mp);
-            ([(s.as_str(), WHITE), ("MP", GREY)], WHITE)
+            let (number, unit) = skills::Price::Mp(SKILLS[skill].mp).shown();
+            let _ = s.push_str(&number);
+            ([(s.as_str(), WHITE), (unit, GREY)], WHITE)
         }
     };
     skills::draw_row(

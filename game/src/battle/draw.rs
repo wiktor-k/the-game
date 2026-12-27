@@ -203,7 +203,10 @@ impl Battle {
             s.clear();
             let _ = match skills::shares(party, member, skill, with) {
                 Some((mine, _, theirs)) => write!(s, "{mine}+{theirs}"),
-                None => write!(s, "{}", stats.price(skill, progress)),
+                None => match stats.price(skill, progress) {
+                    price if price.amount() == 0 => Ok(()),
+                    price => write!(s, "{price}"),
+                },
             };
             // Grey without the MP for it.
             let usable =

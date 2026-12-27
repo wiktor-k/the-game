@@ -1,11 +1,12 @@
 //! The Skills tab, a skill in detail, and who casts what on the map.
 
 use super::*;
+use crate::skills::Price;
 use defs::Duet;
 
 /// The spells to cast, in `body`: for each one in the party who knows any,
 /// a line with their name, dots, and their MP; their spells under it as in
-/// battle (at 0 MP if `free`), grey where they do nothing or there isn't
+/// battle (without if `free`), grey where they do nothing or there isn't
 /// the MP. The cursor on spell `cursor`, scrolled to show it; what fits of
 /// the next row, faded.
 pub(super) fn draw_casts<D: DrawTarget<Color = Rgb565>>(
@@ -46,7 +47,6 @@ pub(super) fn draw_casts<D: DrawTarget<Color = Rgb565>>(
         scroll = scroll.min(y);
     }
     let clip = Rectangle::with_corners(Point::new(left - 4, top), Point::new(right + 4, bottom));
-    let mut s = heapless::String::<8>::new();
     let mut header = None;
     for &(y, row) in &ys {
         let y = top + y - scroll;
@@ -64,11 +64,13 @@ pub(super) fn draw_casts<D: DrawTarget<Color = Rgb565>>(
                 if let Some(y) = header.take() {
                     draw_caster(&mut d, stats, (left, right, y))?;
                 }
-                let price = stats.price(skill, None);
-                s.clear();
-                let _ = write!(s, "{}", if free { 0 } else { price.amount() });
+                let price = match free {
+                    true => Price::Mp(0),
+                    false => stats.price(skill, None),
+                };
+                let (number, unit) = price.shown();
                 let color = if castable(stats, skill) { WHITE } else { GREY };
-                let after = [(s.as_str(), color), (price.unit(), GREY)];
+                let after = [(number.as_str(), color), (unit, GREY)];
                 let row = (skill, None, stats.starred(skill));
                 skills::draw_row(&mut d, row, color, (left + 6, right, y), after)?;
                 if n == cursor {
@@ -179,12 +181,12 @@ pub(super) fn draw_skills<D: DrawTarget<Color = Rgb565>>(
         match line {
             SkillLine::Spell(skill, progress) => {
                 let price = stats.price(skill, progress);
-                let _ = write!(s, "{}", price.amount());
+                let (number, unit) = price.shown();
                 // Grey without the MP (or HP) for it.
                 let short = !stats.affords(price);
                 let after = [
-                    (s.as_str(), if short { GREY } else { WHITE }),
-                    (price.unit(), GREY),
+                    (number.as_str(), if short { GREY } else { WHITE }),
+                    (unit, GREY),
                 ];
                 let color = match () {
                     _ if short => GREY,
@@ -533,8 +535,8 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             let _ = write!(s, "{own}+{theirs} MP");
         }
         _ => {
-            let price = stats.price(skill, learning);
-            let _ = write!(s, "{} {}", price.amount(), price.unit());
+            let (number, unit) = stats.price(skill, learning).shown();
+            let _ = write!(s, "{number} {unit}");
         }
     }
     let row = (skill, None, stats.starred(skill));
