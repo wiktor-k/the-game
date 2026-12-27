@@ -227,6 +227,7 @@
 (monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)
   (about "Wants honey above all.")
   (anim maul)
+  (knows two-fists)
   (on item honey (end-battle) (trigger card-game))
   (on turn
     (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
