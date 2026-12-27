@@ -39,7 +39,7 @@ const EDGED: [(Point, Rgb565); 6] = [
     (Point::new(0, 0), ui::WHITE),
 ];
 /// How far from a place on an overworld, in pixels, the leader's at it.
-const PLACE_REACH: i32 = 4;
+pub(crate) const PLACE_REACH: i32 = 4;
 /// The words by the buttons, smaller than the buttons' letters.
 const HINT_FONT: MonoFont = FONT_5X7;
 /// How fast a spark runs, in pixels a tick, how far apart the glints it

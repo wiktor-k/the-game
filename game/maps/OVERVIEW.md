@@ -11,8 +11,8 @@ examples: [`README.md`](README.md).
 
 - 16×16 tiles, finite (not infinite) maps, no image collection tilesets.
 - Maps sit in folders under `maps/`, one per location: `village/` (and
-  its houses), `caves/`, `forest/` (the bridge, the tent, the burrow),
-  `grod/`, `shio/` (Shiohama, its houses, caves and ship), `shrine/`
+  its houses), `caves/`, `forest/` (the bridge, the tent, the burrow, a hidden
+  clearing to try things out in), `grod/`, `shio/` (Shiohama, its houses, caves and ship), `shrine/`
   (the mountain trail, the pass with its view, the lotus shrine, and it
   whole, remembered),
   `tsukishiro/` (so far a hall); the

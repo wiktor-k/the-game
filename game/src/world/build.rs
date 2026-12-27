@@ -2,6 +2,7 @@
 //! rules, a way through a section each.
 
 use super::*;
+use crate::actor::overlaps;
 
 /// Where warp `to` (feet) puts the player on `map`: its component.
 pub(super) fn arrival(world: &World, map: usize, to: Point) -> Option<usize> {
@@ -202,7 +203,10 @@ pub(super) fn build_grid(index: usize, data: &'static MapData, world: &mut World
                 // A warp may be where a gate stands, like behind a door.
                 let me = hitbox(x, y);
                 for (i, warp) in data.warps.iter().enumerate() {
-                    if warp.area.contains(me.center()) {
+                    // On an overworld it's a place, up against it will do.
+                    let place = data.overworld
+                        && overlaps(&warp.area.offset(crate::field::PLACE_REACH), &me);
+                    if place || warp.area.contains(me.center()) {
                         warps_from[i].insert(c as usize);
                     }
                 }

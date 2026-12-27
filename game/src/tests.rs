@@ -121,7 +121,8 @@ pub(crate) const PRESS_A: Buttons = Buttons {
 };
 
 /// Every way out of every map has room to stand in it: its door isn't
-/// walled up. What the world check takes for a way in may be over ice.
+/// walled up. What the world check takes for a way in may be over ice. An
+/// overworld's places are entered from beside them.
 #[test]
 fn ways_out_are_open() {
     let walled = assets::MAPS.iter().flat_map(|data| {
@@ -132,7 +133,11 @@ fn ways_out_are_open() {
                 (0..map.level_count()).all(|level| map.is_blocked(&body, level as u8))
             })
         };
-        let warps = data.warps.iter().filter(move |warp| blocked(&warp.area));
+        let reach = match data.overworld {
+            true => crate::field::PLACE_REACH,
+            false => 0,
+        };
+        let warps = (data.warps.iter()).filter(move |warp| blocked(&warp.area.offset(reach)));
         warps.map(|warp| (data.id, warp.area.top_left / map::TILE))
     });
     let walled: std::vec::Vec<_> = walled.collect();
