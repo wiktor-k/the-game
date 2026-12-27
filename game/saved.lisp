@@ -263,7 +263,7 @@
 (flag 223 shio-vault-open "The strong room is open.")
 (flag 224 shio-door-broken "The bricked-up doorway in the cliff is broken.")
 (flag 225 shio-seal-gone "The chest sealed by magic is just a chest.")
-(flag 226 shio-club-open "The keeper let them into the Low Tide.")
+(flag 226 shio-club-open "The Low Tide's door is open to them.")
 (flag 227 shio-cup "The Shio Cup was played today.")
 (flag 228 shio-cup-won "The Shio Cup was won once: the Ryujin card.")
 (flag 229 ran-saw-herself "Ran saw her face in a Mirror, and gave a card.")
