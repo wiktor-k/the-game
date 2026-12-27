@@ -124,8 +124,10 @@ pub fn draw_face<D: DrawTarget<Color = Rgb565>>(
     // each, left of it, from the bottom up.
     let digit = at + Point::new(last - 7, last - 9);
     let level = card.level() as i32;
+    // Two dark columns on its left: a white eye right beside it would read
+    // as a minus.
     d.fill_solid(
-        &Rectangle::new(digit - Point::new(1, 1), Size::new(5, 7)),
+        &Rectangle::new(digit - Point::new(2, 1), Size::new(6, 7)),
         INK,
     )?;
     // Behind the pips, as high as they go.

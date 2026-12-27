@@ -361,3 +361,23 @@ fn the_sharpest_look_at_the_answer() {
     assert!(careless, "skill 2 doesn't look ahead");
     assert!(unwary, "nor does 3 against a weaker hand");
 }
+
+/// No picture touches the strength: a white eye beside it would make a 5
+/// a -5.
+#[test]
+fn a_strength_stands_clear_of_the_picture() {
+    use crate::shots::Screen;
+    const SIZE: i32 = 18;
+    for card in 0..crate::assets::CARD_COUNT {
+        let mut screen = Screen(std::vec![INK; 240 * 240]);
+        let face = Placed::of(card, Side::You);
+        draw_face(&mut screen, face, Point::zero(), SIZE as u32).unwrap();
+        let left = SIZE - 1 - 7;
+        for (x, y) in [left - 1, left - 2]
+            .into_iter()
+            .flat_map(|x| (8..13).map(move |y| (x, y)))
+        {
+            assert_eq!(screen.0[(y * 240 + x) as usize], INK, "card {card}");
+        }
+    }
+}
