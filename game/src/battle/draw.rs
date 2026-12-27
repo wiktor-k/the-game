@@ -389,20 +389,20 @@ impl Battle {
             Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in pointed_at(item, party) {
-                        ui::cursor(d, above(self.at(Fighter::Party(m))), true)?;
+                        ui::cursor(d, above(self.over(Fighter::Party(m))), true)?;
                     }
                 }
             }
             Phase::ItemTarget {
                 who: Fighter::Party(member),
                 ..
-            } => ui::cursor(d, above(self.at(Fighter::Party(member))), true)?,
+            } => ui::cursor(d, above(self.over(Fighter::Party(member))), true)?,
             Phase::ItemTarget { who, .. } => ui::cursor(d, above(self.over(who)), true)?,
             // Healing everyone: everyone standing, blinking.
             Phase::SkillTarget { skill, .. } if at_all(skill) => {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
-                        ui::cursor(d, above(self.at(Fighter::Party(m))), true)?;
+                        ui::cursor(d, above(self.over(Fighter::Party(m))), true)?;
                     }
                 }
             }
@@ -411,16 +411,16 @@ impl Battle {
             {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in (0..party.len()).filter(|m| fallen(party) & 1 << m != 0) {
-                        ui::cursor(d, above(self.at(Fighter::Party(m))), true)?;
+                        ui::cursor(d, above(self.over(Fighter::Party(m))), true)?;
                     }
                 }
             }
             Phase::SkillTarget { member, .. } => {
-                ui::cursor(d, above(self.at(Fighter::Party(member))), true)?
+                ui::cursor(d, above(self.over(Fighter::Party(member))), true)?
             }
             Phase::Confirm(_) => {
                 if let Fighter::Party(m) = self.turn {
-                    ui::cursor(d, above(self.at(Fighter::Party(m))), true)?;
+                    ui::cursor(d, above(self.over(Fighter::Party(m))), true)?;
                 }
             }
             // Whose turn it is: corners round them and their HP bar.

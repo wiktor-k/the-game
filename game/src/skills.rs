@@ -41,6 +41,8 @@ pub struct SkillDef {
     /// How it plays out in battle, see `anims.lisp`; `None` for what isn't
     /// there.
     pub anim: Option<usize>,
+    /// Healing them, it cures what status they have too.
+    pub cures: bool,
 }
 
 impl SkillDef {

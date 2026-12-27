@@ -211,18 +211,11 @@ impl Battle {
                     self.drink(who, damage - self.parried(target, damage), party);
                 }
                 // What a monster's strikes leave, its bite's poison; one
-                // called's too, but on a boss.
-                let striker = match who {
-                    Fighter::Enemy(e) => Some(self.enemies[e].def),
-                    Fighter::Party(m) => party[m].monster(),
-                };
-                let stands = match target {
-                    Fighter::Party(m) => party[m].hp > 0,
-                    Fighter::Enemy(e) => self.enemies[e].hp > 0 && !self.enemies[e].def.boss,
-                };
+                // called's too.
+                let striker = self.kind(who, party);
                 if let Some((status, chance)) = striker.and_then(|def| def.inflicts)
                     && part.last()
-                    && stands
+                    && self.may_have(target, party)
                     && self.sticks(chance.into())
                 {
                     self.afflict(target, status);
@@ -286,7 +279,10 @@ impl Battle {
                 }
                 Some(Sfx::Slash)
             }
-            Impact::Heal { hp } => {
+            Impact::Heal { hp, cures } => {
+                if cures {
+                    self.cure(target);
+                }
                 self.mend(target, part.share(hp), party);
                 None
             }
@@ -309,9 +305,7 @@ impl Battle {
     fn does_also(&mut self, also: Also, target: Fighter, party: &Party) {
         match (also, target) {
             (Also::Trip(later), _) => self.trip(target, later, party),
-            (Also::Shock, Fighter::Enemy(e))
-                if self.enemies[e].hp > 0 && !self.enemies[e].def.boss =>
-            {
+            (Also::Shock, _) if self.may_have(target, party) => {
                 self.afflict(target, Status::Shock);
             }
             _ => {}
@@ -336,7 +330,7 @@ impl Battle {
     pub(super) fn risen(&mut self, party: &Party) -> Option<(Fighter, Impact)> {
         let fallen = party.iter().position(|s| s.hp == 0)?;
         let hp = self.wind.take()?;
-        Some((Fighter::Party(fallen), Impact::Heal { hp }))
+        Some((Fighter::Party(fallen), Impact::Heal { hp, cures: false }))
     }
 
     /// What party member `m`'s `weapon` does besides, its Attack having
@@ -354,10 +348,9 @@ impl Battle {
             let hp = (u32::from(damage) * u32::from(drains)).div_ceil(100) as u16;
             self.drink(Fighter::Party(m), hp, party);
         }
-        if let (Some((status, chance)), Fighter::Enemy(e)) = (inflicts, target)
+        if let Some((status, chance)) = inflicts
             && last
-            && self.enemies[e].hp > 0
-            && !self.enemies[e].def.boss
+            && self.may_have(target, party)
             && self.sticks(chance.into())
         {
             self.afflict(target, status);
@@ -378,19 +371,17 @@ impl Battle {
     }
 
     /// `hp` HP back to `target`, the number showing what's given: one of
-    /// the party's even past their most, and what they had cured. What a
-    /// spell gives practises it.
+    /// the party's even past their most. What a spell gives practises it.
     pub(super) fn mend(&mut self, target: Fighter, hp: u16, party: &mut Party) {
         match target {
             Fighter::Party(m) => {
-                self.cure(target);
                 let had = party[m].hp;
                 party[m].hp = had.saturating_add(hp).min(party[m].most_hp());
                 let gave = party[m].hp - had;
                 if matches!(self.turn, Fighter::Party(_)) {
                     self.practise(party, gave);
                 }
-                self.popup(self.at(Fighter::Party(m)), hp, Number::Hp);
+                self.popup(self.over(Fighter::Party(m)), hp, Number::Hp);
             }
             Fighter::Enemy(e) => {
                 let enemy = &mut self.enemies[e];
@@ -408,7 +399,7 @@ impl Battle {
             (_, Fighter::Party(m)) => {
                 let taken = mp.min(party[m].mp);
                 party[m].mp -= taken;
-                self.popup(self.at(Fighter::Party(m)), taken, Number::MpLost);
+                self.popup(self.over(Fighter::Party(m)), taken, Number::MpLost);
             }
             // A Mirror on it: nothing.
             (Fighter::Party(m), Fighter::Enemy(e)) if self.enemies[e].mirror == 0 => {
@@ -416,7 +407,7 @@ impl Battle {
                 party[m].mp = had.saturating_add(mp).min(party[m].most_mp());
                 let drawn = party[m].mp - had;
                 self.practise(party, drawn);
-                self.popup(self.at(Fighter::Party(m)), mp, Number::Mp);
+                self.popup(self.over(Fighter::Party(m)), mp, Number::Mp);
             }
             // Bounced back to a monster, it has none.
             _ => {}
@@ -545,8 +536,7 @@ impl Battle {
 
     /// A spell lands, or a part of it. On one of the party, what they wear
     /// may halve it; on a monster, called or not, its element counts. If it hurt, the
-    /// `last` of it may leave a status ([`STATUS_CHANCE`]), but not on a
-    /// boss.
+    /// `last` of it may leave a status ([`STATUS_CHANCE`]).
     pub(super) fn spell_lands(
         &mut self,
         spell: Spell,
@@ -561,7 +551,7 @@ impl Battle {
             Fighter::Enemy(e) => e,
             Fighter::Party(m) => {
                 let damage = self.spell_on(m, who, spell, (damage, last), party);
-                if last && damage > 0 && party[m].hp > 0 && self.status_sticks(false) {
+                if last && damage > 0 && self.may_have(target, party) && self.status_sticks(false) {
                     self.afflict(target, statuses::left_by(spell));
                 }
                 return;
@@ -585,15 +575,13 @@ impl Battle {
         }
         self.land(who, target, (damage, said), party);
         self.jolt(target, damage, Some(spell), party);
-        let enemy = &self.enemies[e];
-        if !last || damage == 0 || enemy.hp == 0 || enemy.def.boss {
+        if !last || damage == 0 || !self.may_have(target, party) {
             return;
         }
         let mastered = self
             .practising
             .is_some_and(|(m, skill)| party[m].mastered(skill) || party[m].starred(skill));
-        let dreads = self.enemies[e].def.dreads == Some(spell);
-        if dreads || self.status_sticks(mastered) {
+        if self.status_sticks(mastered) {
             self.afflict(target, statuses::left_by(spell));
         }
     }
@@ -642,7 +630,7 @@ impl Battle {
             let back = damage.div_ceil(n).min(party[m].hp.saturating_sub(1));
             if back > 0 {
                 party[m].hp -= back;
-                self.popup(self.at(Fighter::Party(m)), back, Number::Damage);
+                self.popup(self.over(Fighter::Party(m)), back, Number::Damage);
             }
         }
         let sound = match target {
@@ -682,9 +670,9 @@ impl Battle {
                     true => Number::Timed,
                     false => said.unwrap_or(Number::Damage),
                 };
-                self.popup(self.at(Fighter::Party(m)), damage, kind);
+                self.popup(self.over(Fighter::Party(m)), damage, kind);
                 if parried > 0 {
-                    self.popup(self.at(Fighter::Party(m)), parried, Number::Parried);
+                    self.popup(self.over(Fighter::Party(m)), parried, Number::Parried);
                     if let Phase::Act(_, ticks) = self.phase {
                         self.timing.spared = Some(ticks);
                     }

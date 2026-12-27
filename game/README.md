@@ -74,12 +74,12 @@ A weapon whose icon has a `SpriteInHand.png` next to it (all of the pack's
 `Items/Weapons` do) shows in the hand when striking. A weapon's hidden
 `(critical n)` adds n in a hundred to the 5 of a critical hit (twice the
 damage); its hidden `(kill n)` makes n in a hundred of its Attacks that
-land, on anything but a boss, kill outright, with "Death" over the foe in
+land, on anything not `(immune status)`, kill outright, with "Death" over the foe in
 violet instead of a number, as in Final Fantasy (no overkill). Just as
 hidden, an Attack with a weapon of an `(element fire)` counts as fire at a
 monster of one (`elemental`; one that feeds on it heals), one that
-`(inflicts poison n)` leaves the status n times in a hundred, not on a
-boss, and one that `(drains n)` gives n in a hundred of the damage back as
+`(inflicts poison n)` leaves the status n times in a
+hundred, and one that `(drains n)` gives n in a hundred of the damage back as
 HP (`Battle::weapon_does`). Gear's hidden `(counter n)` strikes back at a monster that hits
 its wearer, n times in a hundred. Gear may change one more stat, up or
 down, like the chain mail's `(speed -1)`; the item's details and the gear
@@ -415,7 +415,9 @@ quickly.
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`;
 hit in battle, it plays its `Hit.png` (frames as tall, `HIT_FRAME` ticks
 each, `MonsterDef::flinch`) instead of blinking. Plus `(music "track")` for its own battle music and `(boss)`: no running
-away. Effects come from
+away by a smoke bomb, no first strike and no Card. `(immune status)`, which
+each of them has too, keeps every status off it, met or called
+(`Battle::may_have`). Effects come from
 `FX` in the assets, party poses from each character's
 `SeparateAnim` folder (`Attack.png`, `Dead.png`, `Item.png`).
 
@@ -434,9 +436,9 @@ techniques always land. Monsters' HP at the start of a battle and spells' damage
 `SPREAD` (10%) either way; hits already vary with attack.
 
 A spell that hurts someone may leave a status for some of their turns
-(always, a monster's that `(dreads …)` its element)
 (`battle/statuses.rs`), on the party as on monsters, shown by a blinking
-ring around them and a bubble on their turns; never on a boss. The
+ring around them and a bubble on their turns; never on one
+`(immune status)`. The
 chance is `STATUS_CHANCE` (20%) in `game/src/battle.rs`, or
 `STATUS_CHANCE_MASTERED` (40%) when one of the party has mastered the
 spell:
@@ -448,12 +450,13 @@ spell:
 | ice | slow | 3 turns, which come half as often |
 | thunder | shock | 3 turns, their defense halved |
 | | sleep | the next turn is lost: the Lullaby's (see The Pan Flute) |
-| | poison | till healed, a twentieth of their HP at the start of each turn |
+| | poison | till cured, a twentieth of their HP at the start of each turn |
 
 A monster's strikes leave one with `(inflicts poison n)`, any of these, n
 in a hundred. A new status replaces the one before. The party's never
-take their last HP, and go with any spell or food that gives them HP
-(Regen doesn't), as they fall, and with the battle.
+take their last HP, and go as they fall, with the battle, and with healing
+that has `(cures)`: Care, plain or mastered, and Leaf Wheel, for a monster as
+for the party. Items only give HP.
 
 A battle starts when the party touches a monster, or steps into its sight
 (its `reach`, ahead of it, see `maps/README.md`; its kind's `(sight n)`
@@ -689,7 +692,9 @@ shuriken)` or `(zone spin)` every foe within 32 px of it (24 for a spin);
 while aiming, a dotted line or circle shows them, a white cursor over the
 one aimed at and faint ones over the rest, as in Chrono Trigger (lit less
 in the turn column too), and each is hit in turn as the dash, stone,
-shuriken or spin passes (`game/src/sweep.rs`). With `(later n)`, Trip's,
+shuriken or spin passes (`game/src/sweep.rs`). A monster's reaches those of
+the party it would, aimed at one of them; as they stand side by side, a line
+seldom gets another. With `(later n)`, Trip's,
 the next turn of whoever it hits comes n in a hundred of their usual wait
 later, a boss's too, once till they've had it (`Battle::trip`); the turn
 column shows it while aiming. A double
@@ -704,7 +709,7 @@ column while choosing). What it does goes by its halves (`Duet::of`):
   status counting on each foe hit; with healing, `(heal n)`, the party
   healed instead;
 - two spells, Steam: n in a hundred of both at one foe, no element in it, and
-  it's shocked, but a boss;
+  it's shocked;
 - a charge and Haste, One Breath: the blow lands there and then;
 - healing and a Mirror, Second Wind: the next of the party to fall gets back
   up (`Battle::risen`), once; green rings meanwhile, and no other;
@@ -911,7 +916,7 @@ the song plays back and then (`Battle::played`): a boost goes on everyone
 standing, half as strong as a dish's (a quarter more attack or defense,
 a twentieth of max HP back, two thirds the wait, half the added
 critical chance; `Battle::sung`), not over a dish's; `sleep` puts every
-monster but a boss to sleep for its next turn (`Status::Sleep`, a sleepy
+monster not `(immune status)` to sleep for its next turn (`Status::Sleep`, a sleepy
 bubble); `slow` slows them as an ice scroll's would. The Lullaby lulls,
 the Mountain King slows, the Sun Song regenerates, Ode to Joy gives
 power, Twinkle focus, Frere Jacques haste, the Bridal Chorus guard.

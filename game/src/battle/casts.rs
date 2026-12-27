@@ -166,7 +166,10 @@ impl Battle {
                     anim,
                     Fighter::Party(member),
                     standing(party),
-                    Impact::Heal { hp: power },
+                    Impact::Heal {
+                        hp: power,
+                        cures: SKILLS[skill].cures,
+                    },
                 )
             }
             (Kind::Mirror(_), Fighter::Party(m)) => {
@@ -194,7 +197,10 @@ impl Battle {
                     anim,
                     Fighter::Party(member),
                     1 << m,
-                    Impact::Heal { hp: power },
+                    Impact::Heal {
+                        hp: power,
+                        cures: SKILLS[skill].cures,
+                    },
                 )
             }
             _ => None,
@@ -405,7 +411,10 @@ impl Battle {
                 self.stage(anim, who, target, blast(Some(spell)))
             }
             (Duet::Heal, Fighter::Party(_)) => {
-                let heal = Impact::Heal { hp: power };
+                let heal = Impact::Heal {
+                    hp: power,
+                    cures: SKILLS[skill].cures,
+                };
                 self.stage_at(anim, (who, who), standing(party), heal)
             }
             (Duet::Wind, Fighter::Party(_)) => {

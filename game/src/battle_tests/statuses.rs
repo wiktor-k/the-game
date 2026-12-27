@@ -97,9 +97,9 @@ fn slowed_and_shocked() {
 }
 
 /// A bite may poison: a twentieth of their HP a turn, turn after turn, till
-/// food cures it.
+/// Care cures it; food only gives HP.
 #[test]
-fn poison_lasts_till_healed() {
+fn poison_lasts_till_cared_for() {
     let mut game = against(vec![Op::Attack(100)], Some((Status::Poison, 25)));
     fight_until(&mut game, &DEFEND, |game| has(game).is_some());
     assert_eq!(has(&game), Some(Status::Poison));
@@ -117,5 +117,13 @@ fn poison_lasts_till_healed() {
     fight_until(&mut game, &[down, down, A, A, A], |game| {
         game.inventory[food] == 0
     });
+    assert_eq!(has(&game), Some(Status::Poison), "cured by food");
+    let care = skill_index("heal");
+    let hero = &mut game.party[0];
+    (hero.learnt[care], hero.mp) = (1, 99);
+    let battle = game.battle.as_mut().unwrap();
+    battle.try_cast(&mut game.party, 0, care, Fighter::Party(0));
+    let hp = game.party[0].hp;
+    fight_until(&mut game, &[], |game| game.party[0].hp > hp);
     assert_eq!(has(&game), None);
 }

@@ -22,10 +22,10 @@
 ;   A weapon may also add a hidden (critical n): n more chances in a hundred
 ;   of a critical hit, double damage, on top of everyone's 5; and a hidden
 ;   (kill n): n chances in a hundred that an Attack that lands kills
-;   outright ("Death" over it), not a boss; else it's a normal hit. Its
+;   outright ("Death" over it), not one (immune status); else it's a normal hit. Its
 ;   Attacks may have more to them, just as hidden: (element fire), or ice,
 ;   thunder or rock, counting at a monster of one; (inflicts poison n), or
-;   burn, slow, shock, stun or sleep, left on what they hit, not a boss, n
+;   burn, slow, shock, stun or sleep, left on what they hit, n
 ;   times in a hundred; (drains n), n in a hundred of the damage back as
 ;   HP. (anim name): how its Attacks play out, one of anims.lisp's; slash
 ;   if not. Any gear may

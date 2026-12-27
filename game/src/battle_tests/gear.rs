@@ -341,14 +341,18 @@ fn a_weapon_in_an_element() {
     assert_eq!(with(absorbs(element)), -plain);
 }
 
-/// What a weapon inflicts is left on what an Attack hits, but on a boss;
+/// What a weapon inflicts is left on what an Attack hits, if any status is;
 /// one that drains gives some of the damage back.
 #[test]
 fn weapons_inflict_and_drain() {
     let inflicts = |item: &items::ItemDef| item.inflicts.is_some();
     let (status, _) = (assets::ITEMS.iter().find_map(|item| item.inflicts)).unwrap();
-    for (boss, left) in [(false, Some(status)), (true, None)] {
-        let game = hit_with(inflicts, battle::MonsterDef { boss, ..idle(None) });
+    for (no_status, left) in [(false, Some(status)), (true, None)] {
+        let foe = battle::MonsterDef {
+            no_status,
+            ..idle(None)
+        };
+        let game = hit_with(inflicts, foe);
         assert_eq!(game.battle.as_ref().unwrap().status_of(0), left);
     }
     let drains = |item: &items::ItemDef| item.drains > 0;

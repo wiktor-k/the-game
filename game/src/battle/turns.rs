@@ -155,7 +155,7 @@ impl Battle {
                 let tenth = if self.sung(next) { 20 } else { 10 };
                 let regen = (stats.most_hp() / tenth).max(1);
                 stats.hp = stats.hp.saturating_add(regen).min(stats.most_hp());
-                self.popup(self.at(Fighter::Party(m)), regen, Number::Hp);
+                self.popup(self.over(Fighter::Party(m)), regen, Number::Hp);
             }
         }
         // Scrolls worn in an accessory: HP and MP back.
@@ -168,11 +168,11 @@ impl Battle {
             let mp = (u32::from(stats.most_mp()) * u32::from(mp) / 100) as u16;
             if hp > 0 {
                 stats.hp = stats.hp.saturating_add(hp).min(stats.most_hp());
-                self.popup(self.at(Fighter::Party(m)), hp, Number::Hp);
+                self.popup(self.over(Fighter::Party(m)), hp, Number::Hp);
             }
             if mp > 0 {
                 stats.mp = stats.mp.saturating_add(mp).min(stats.most_mp());
-                self.popup(self.at(Fighter::Party(m)), mp, Number::Mp);
+                self.popup(self.over(Fighter::Party(m)), mp, Number::Mp);
             }
         }
         // A Leak Scroll worn: now and then, a drop of MP.
@@ -182,14 +182,14 @@ impl Battle {
             && self.roll().is_multiple_of(u32::from(n))
         {
             party[m].mp -= 1;
-            self.popup(self.at(Fighter::Party(m)), 1, Number::MpLost);
+            self.popup(self.over(Fighter::Party(m)), 1, Number::MpLost);
         }
         // Scan★ held: MP each of the holder's turns, let go without.
         if let Fighter::Party(m) = next
             && self.focus == Some(m)
         {
             party[m].mp = party[m].mp.saturating_sub(1);
-            self.popup(self.at(Fighter::Party(m)), 1, Number::MpLost);
+            self.popup(self.over(Fighter::Party(m)), 1, Number::MpLost);
             if party[m].mp == 0 {
                 self.focus = None;
                 self.say(format_args!("The scan fades."));

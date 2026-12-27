@@ -52,6 +52,12 @@ impl Battle {
         self.statuses[Self::slot(who)].map(|(status, _)| status)
     }
 
+    /// Whether a status could stick to `who`: they're standing, and not a
+    /// monster, met or called, that has none.
+    pub(super) fn may_have(&self, who: Fighter, party: &Party) -> bool {
+        self.alive(who, party) && !self.kind(who, party).is_some_and(|def| def.no_status)
+    }
+
     /// `who` has `status` from now on, in place of any before.
     pub(super) fn afflict(&mut self, who: Fighter, status: Status) {
         // Slowed now: what's left of the wait doubles too.
@@ -97,7 +103,7 @@ impl Battle {
             let lost = lost.min(stats.hp.saturating_sub(1));
             stats.hp -= lost;
             if lost > 0 {
-                self.popup(self.at(Fighter::Party(m)), lost, Number::Damage);
+                self.popup(self.over(Fighter::Party(m)), lost, Number::Damage);
             }
         }
         matches!(status, Status::Stun | Status::Sleep)

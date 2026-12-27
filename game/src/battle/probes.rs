@@ -405,6 +405,12 @@ impl Battle {
         self.at(Fighter::Party(i))
     }
 
+    /// Party member `m` stands so far from the first monster.
+    #[cfg(test)]
+    pub fn stand(&mut self, m: usize, from: Point) {
+        self.spots[m] = self.enemies[0].at + from;
+    }
+
     /// Battle time until `who`'s next turn.
     #[cfg(test)]
     pub fn wait_of(&self, who: Fighter) -> u32 {

@@ -244,9 +244,12 @@ impl Game {
             }
         };
         // A monster called: as itself, fidgeting.
-        if self.party[m].called.is_some() {
-            shown.sprite = self.party[m].sprite();
+        if let Some(kind) = self.party[m].monster() {
+            shown.sprite = kind.sprite;
             shown.walk = self.tick / 2 + 1;
+            if let (Some(frame), Some(sheet)) = (look.flinch, kind.flinch) {
+                (shown.sprite, shown.walk) = (Sprite::Big(sheet), frame * 8);
+            }
         }
         // Afterimages, dashing, every other tick.
         if self.tick.is_multiple_of(2) {

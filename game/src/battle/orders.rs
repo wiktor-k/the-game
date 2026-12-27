@@ -447,7 +447,7 @@ impl Battle {
                     let healed = party[who].hp - before;
                     let restored = party[who].mp - mp;
                     if restored > 0 {
-                        self.popup(self.at(Fighter::Party(who)), restored, Number::Mp);
+                        self.popup(self.over(Fighter::Party(who)), restored, Number::Mp);
                     }
                     // A golden dish: what it raised, for good.
                     let grown = match ITEMS[item].effect {
@@ -478,8 +478,7 @@ impl Battle {
                     if healed > 0 || restored > 0 || boost.is_some() || grown.is_some() {
                         // What it gives, even past their max.
                         if let Some(heal) = party[who].heal_of(item) {
-                            self.cure(Fighter::Party(who));
-                            self.popup(self.at(Fighter::Party(who)), heal, Number::Hp);
+                            self.popup(self.over(Fighter::Party(who)), heal, Number::Hp);
                         }
                         let anim = match before {
                             0 => ANIM_REVIVE,
@@ -609,7 +608,7 @@ impl Battle {
     /// The Pan Flute put away, after `step`: a song played, or a note
     /// missed, which loses the turn; or unplayed, back to the items. A
     /// song's boost goes on everyone standing, half as strong as a dish's;
-    /// a sleep, on every monster but a boss, for its next turn; a slow, as
+    /// a sleep, on every monster it sticks to, for its next turn; a slow, as
     /// an ice scroll's.
     pub(crate) fn played(&mut self, step: &flute::Step, party: &Party) -> Option<Sfx> {
         let song = match *step {
@@ -644,11 +643,9 @@ impl Battle {
                     _ => Status::Slow,
                 };
                 for e in 0..self.enemies.len() {
-                    let enemy = &self.enemies[e];
-                    if enemy.hp == 0 || enemy.def.boss {
-                        continue;
+                    if self.may_have(Fighter::Enemy(e), party) {
+                        self.afflict(Fighter::Enemy(e), status);
                     }
-                    self.afflict(Fighter::Enemy(e), status);
                 }
                 self.phase = Phase::Show(SHOW_TICKS / 2);
                 None
@@ -690,8 +687,7 @@ impl Battle {
         // Everyone standing gets it, what it gives shown even past their max.
         for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
             if let Some(heal) = party[m].heal_of(item) {
-                self.cure(Fighter::Party(m));
-                self.popup(self.at(Fighter::Party(m)), heal, Number::Hp);
+                self.popup(self.over(Fighter::Party(m)), heal, Number::Hp);
             }
             if let Some(boost) = boost {
                 self.give_boost(Fighter::Party(m), boost, false);

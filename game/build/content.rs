@@ -155,8 +155,8 @@ pub fn monsters(ctx: &mut Context) -> String {
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
-             defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
-             element: {}, dreads: {}, inflicts: {}, timed: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
+             defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, no_status: {}, \
+             element: {}, inflicts: {}, timed: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -167,13 +167,10 @@ pub fn monsters(ctx: &mut Context) -> String {
             m.gold,
             m.about.as_deref().unwrap_or(""),
             m.boss,
+            m.no_status,
             match m.element {
                 Some((affinity, spell)) =>
                     format!("Some((Affinity::{affinity:?}, Spell::{spell:?}))"),
-                None => "None".into(),
-            },
-            match m.dreads {
-                Some(spell) => format!("Some(Spell::{spell:?})"),
                 None => "None".into(),
             },
             match m.inflicts {
@@ -650,7 +647,7 @@ pub fn skills(ctx: &Context) -> String {
         );
         writeln!(
             code,
-            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?} }},",
+            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?}, cures: {} }},",
             skill.name,
             script::rust(&skill.kind),
             skill.mp,
@@ -660,6 +657,7 @@ pub fn skills(ctx: &Context) -> String {
             skill.later,
             script::rust(&skill.master),
             skill.anim().map(|name| ctx.anim(name)),
+            skill.cures,
         )
         .unwrap();
     }

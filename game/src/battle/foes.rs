@@ -392,7 +392,8 @@ impl Battle {
             }
             let healed = hurt.iter().fold(0, |mask, o| mask | 1 << o);
             let between = (Fighter::Enemy(e), Fighter::Enemy(hurt[0]));
-            return self.stage_at(ANIM_HEAL, between, healed, Impact::Heal { hp });
+            let food = Impact::Heal { hp, cures: false };
+            return self.stage_at(ANIM_HEAL, between, healed, food);
         }
         if let Deed::Skill(skill) = deed {
             return self.use_skill(e, skill, (aimed.is_some(), target), party);
@@ -495,12 +496,12 @@ impl Battle {
     ) -> (Phase, Option<Sfx>) {
         let who = Fighter::Enemy(e);
         let anim = self.enemies[e].def.skill_anim(skill);
-        let kind = SKILLS[skill].kind;
+        let (kind, cures) = (SKILLS[skill].kind, SKILLS[skill].cures);
         match kind {
             Kind::Heal(hp) if !aimed => {
                 let hurt: heapless::Vec<usize, MAX_ENEMIES> = self.hurt().collect();
                 let one = Fighter::Enemy(hurt[self.roll() as usize % hurt.len()]);
-                return self.stage(anim, who, one, Impact::Heal { hp });
+                return self.stage(anim, who, one, Impact::Heal { hp, cures });
             }
             // A friend's before its own.
             Kind::Boost(boost) => {
@@ -531,7 +532,8 @@ impl Battle {
                 let hp = (u32::from(hp) * u32::from(hit) / 100) as u16;
                 let (doer, giver) = (Fighter::Enemy(doer), Fighter::Enemy(giver));
                 let side = self.targets().fold(0, |side, o| side | 1 << o);
-                let (phase, sound) = self.stage_at(anim, (doer, doer), side, Impact::Heal { hp });
+                let (phase, sound) =
+                    self.stage_at(anim, (doer, doer), side, Impact::Heal { hp, cures });
                 return (phase.with(giver, None), sound);
             }
             Kind::Cover => {
@@ -564,7 +566,7 @@ impl Battle {
         };
         let attack = self.enemies[e].def.attack;
         match kind {
-            Kind::Heal(hp) => self.stage(anim, who, at, Impact::Heal { hp }),
+            Kind::Heal(hp) => self.stage(anim, who, at, Impact::Heal { hp, cures }),
             Kind::Spell(spell, damage) => {
                 let at = self.bounce(target, who, party);
                 self.stage(anim, who, at, Impact::spell(spell, damage))
@@ -606,10 +608,9 @@ impl Battle {
                 };
                 self.stage(anim, who, at, bite)
             }
-            // A technique: a strike so much harder, named; a zone's at
-            // those beside the target too.
+            // A technique: a strike so much harder, named; at those on its
+            // line or in its zone too.
             Kind::Tech(hit, reach) => {
-                let zone = matches!(reach, Reach::Shuriken | Reach::Spin);
                 let attack = harder(attack, hit);
                 self.say(format_args!(
                     "{} uses {}!",
@@ -620,7 +621,7 @@ impl Battle {
                 let (from, to) = (self.middle(who), self.middle(at));
                 for m in (0..party.len()).filter(|&m| m != target && party[m].hp > 0) {
                     let beside = self.middle(Fighter::Party(m));
-                    if zone && sweep::reaches(reach, from, to, beside) {
+                    if sweep::reaches(reach, from, to, beside) {
                         reached |= 1 << m;
                         let hurt = self.damage(attack, self.party_defense(m, party));
                         let _ = self.splash.push((m, hurt));
@@ -810,7 +811,8 @@ impl Battle {
 
     /// Party member `member`'s Attack at monster `target`: now and then a
     /// critical hit, more often with a sharp weapon or Focus, twice the
-    /// damage; or with a weapon that may, a kill outright, not a boss.
+    /// damage; or with a weapon that may, a kill outright, not of what no
+    /// status sticks to.
     pub(super) fn plain_attack(
         &mut self,
         member: usize,
@@ -833,7 +835,7 @@ impl Battle {
         let kill = weapon.map_or(0, |w| u32::from(ITEMS[w].kill));
         #[cfg(test)]
         let kill = self.kill_chance.unwrap_or(kill);
-        let kill = kill > 0 && !self.enemies[target].def.boss && self.roll() % 100 < kill;
+        let kill = kill > 0 && !self.enemies[target].def.no_status && self.roll() % 100 < kill;
         let damage = if critical {
             damage.saturating_mul(2)
         } else {

@@ -211,7 +211,7 @@ fn test_monsters() -> Vec<MonsterDef> {
                 music: m.music.as_ref().map(|_| assets::BATTLE_MUSIC + 1),
                 boss: m.boss,
                 element: m.element,
-                dreads: m.dreads,
+                no_status: m.no_status,
                 inflicts: m.inflicts,
                 timed: m.timed,
                 // Each its own look, whosever; a boss's with frames of

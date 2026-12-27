@@ -44,6 +44,9 @@
 ;   Delay Attack; once, till they've had that turn. The turn column shows it
 ;   while aiming.
 ;
+; (cures), optional, in what heals: the status they have goes too, poison say;
+;   without, it only gives HP, as items do. Mastered beside it, it's the same.
+;
 ; (map what), optional, in a spell: what it does cast on the map where
 ;   nobody takes one: (map freeze), the water ahead to ice; (map light),
 ;   light round the party on a dark map; (map ripen), what's planted in a
@@ -65,7 +68,7 @@
 ;   - such a technique and a healing spell, (heal n) in place of (hit n):
 ;     everyone standing healed n in a hundred of what the spell heals;
 ;   - two spells: n in a hundred of both to one foe, with no element for it to
-;     resist; and it's shocked, unless it's a boss;
+;     resist; and it's shocked;
 ;   - a charge and Haste: the blow lands at once, n in a hundred of their
 ;     attack, nothing to break it;
 ;   - a healing spell and a Mirror, (heal n): the next of the party to fall
@@ -182,7 +185,7 @@
 (spell rock "Rock" (rock 45) (mp 5) (learn 160) (master 4000 (power 150))
   "A falling boulder.")
 ; Care: leaf magic. Its id stays heal, for saves.
-(spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (map ripen)
+(spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (map ripen) (cures)
   "Leaf magic that heals.")
 (spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
   "A barrier of ice that sends spells back.")
@@ -223,7 +226,7 @@
   "Petals that turn to snow.")
 ; Healing: the shuriken round the party instead, everyone healed by 130 in a
 ; hundred of the partner's Care.
-(double leaf-wheel "Leaf Wheel" (of pinwheel heal) (heal 130) (rank 4) (anim leaf-wheel)
+(double leaf-wheel "Leaf Wheel" (of pinwheel heal) (heal 130) (rank 4) (anim leaf-wheel) (cures)
   "Pinwheel flung round the party in a whirl of leaves that heal.")
 
 (steal steal "Steal" (mp 2) (learn 120) (master 100)

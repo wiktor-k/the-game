@@ -177,6 +177,7 @@ impl Battle {
                         ANIM_HEAL,
                         Impact::Heal {
                             hp: caster.in_leaf(hp.into()),
+                            cures: false,
                         },
                     ),
                     // The build lets no others.
@@ -203,7 +204,10 @@ impl Battle {
                         },
                         None,
                     ),
-                    Kind::Heal(hp) => (Impact::Heal { hp: much(hp) }, None),
+                    Kind::Heal(hp) => {
+                        let (hp, cures) = (much(hp), def.cures);
+                        (Impact::Heal { hp, cures }, None)
+                    }
                     Kind::Boost(boost) => (Impact::Aid, Some(boost)),
                     _ => return None,
                 };

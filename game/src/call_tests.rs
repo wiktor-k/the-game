@@ -3,7 +3,7 @@
 use crate::{
     Buttons, Game,
     assets::{self, CARDS, MONSTERS, SKILLS},
-    battle::{Choice, Fighter, MonsterDef, Pose, elemental, kind_of},
+    battle::{Choice, Fighter, MonsterDef, Pose, Status, elemental, kind_of},
     battle_tests::{A, B, DOWN, arena_of, doing, fight, fight_until, press_all, skill_index},
     cards::{self, Card, LEVELS},
     fixtures::monster,
@@ -682,6 +682,35 @@ fn its_bite_poisons() {
     });
     let battle = game.battle.as_ref().unwrap();
     assert_eq!(battle.status_of(0), Some(status));
+}
+
+/// What no status sticks to when it's met has none called either, and
+/// flinches as it does there; what one sticks to has it.
+#[test]
+fn no_status_sticks_to_it() {
+    let kind = |c: usize| kind_of(CARDS[c].calls[0]);
+    let tough = waker(
+        sleeper(|c| kind(c).no_status && kind(c).flinch.is_some()),
+        true,
+    );
+    let plain = callable(|c| !kind(c).no_status);
+    let plain = caller(plain, &[Card::plain(plain); 2]);
+    for (mut game, poisoned) in [(tough, false), (plain, true)] {
+        press_all(&mut game, &[A, A]);
+        till_command(&mut game);
+        let hp = game.party[0].hp;
+        let bites = MonsterDef {
+            inflicts: Some((Status::Poison, 100)),
+            ..*doing(vec![Op::Attack(100)])
+        };
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, Box::leak(Box::new(bites)));
+        fight_until(&mut game, &[A, A], |game| game.party[0].hp < hp);
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.party_status(0).is_some(), poisoned);
+        let look = battle.look(Fighter::Party(0), &game.party);
+        assert_eq!(look.flinch.is_some(), !poisoned);
+    }
 }
 
 /// Its scroll goes in the weapon of whoever's enough at home in leaf magic,

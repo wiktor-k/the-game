@@ -36,12 +36,14 @@ pub struct Monster {
     pub music: Option<String>,
     /// What Scan says of it, `(about "…")`.
     pub about: Option<String>,
-    /// A boss: there's no running from it.
+    /// A boss: there's no running from it, striking it first, or taking its
+    /// card.
     pub boss: bool,
     /// What it makes of an element: `(immune fire)` or `(absorb fire)`.
     pub element: Option<(Affinity, Spell)>,
-    /// The element whose status always sticks to it: `(dreads ice)`.
-    pub dreads: Option<Spell>,
+    /// No status sticks to it, nor does a weapon kill it outright:
+    /// `(immune status)`.
+    pub no_status: bool,
     /// What its strikes leave on whoever they hurt, n in a hundred:
     /// `(inflicts poison n)`.
     pub inflicts: Option<(Status, u8)>,
@@ -135,7 +137,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             about: None,
             boss: false,
             element: None,
-            dreads: None,
+            no_status: false,
             inflicts: None,
             timed: 0,
             script: Script::default(),
@@ -149,7 +151,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             sap_anim: None,
             knows: Vec::new(),
         };
-        once_each(stats, &["on", "steal", "routine", "anim"])?;
+        once_each(stats, &["on", "steal", "routine", "anim", "immune"])?;
         let mut sections = Vec::new();
         for expr in stats {
             let (stat, value) = match form(expr)? {
@@ -235,6 +237,10 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                     m.rare = Some((symbol(kind)?.to_owned(), int(n, 1..=99)? as u8));
                     continue;
                 }
+                ("immune", [Expr::Symbol(what, _)], _) if what == "status" => {
+                    m.no_status = true;
+                    continue;
+                }
                 (affinity @ ("immune" | "absorb"), [element], line) => {
                     let Some(spell) = Spell::named(symbol(element)?) else {
                         return Err(format!("line {line}: expected fire, ice, thunder or rock"));
@@ -247,13 +253,6 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                         _ => Affinity::Absorb,
                     };
                     m.element = Some((affinity, spell));
-                    continue;
-                }
-                ("dreads", [element], line) => {
-                    m.dreads = Spell::named(symbol(element)?);
-                    if m.dreads.is_none() {
-                        return Err(format!("line {line}: expected fire, ice, thunder or rock"));
-                    }
                     continue;
                 }
                 ("inflicts", [status, n], line) => {

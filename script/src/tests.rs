@@ -1361,10 +1361,13 @@ fn character_list() {
             .contains("lucky")
     );
     let snake = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (inflicts poison 25))"#);
-    assert_eq!(snake.unwrap()[0].inflicts, Some((Status::Poison, 25)));
-    let cold = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (dreads ice))"#);
-    assert_eq!(cold.unwrap()[0].dreads, Some(Spell::Ice));
-    let mud = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (dreads mud))"#);
+    let snake_of_it = &snake.unwrap()[0];
+    assert_eq!(snake_of_it.inflicts, Some((Status::Poison, 25)));
+    let tough = r#"(monster x "X" "X" (hp 1) (speed 1) (immune ice) (immune status))"#;
+    let tough = &monsters_of(tough).unwrap()[0];
+    assert!(tough.no_status && !snake_of_it.no_status);
+    assert_eq!(tough.element, Some((Affinity::Immune, Spell::Ice)));
+    let mud = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (immune mud))"#);
     assert!(mud.unwrap_err().contains("fire, ice"));
     let odd = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (inflicts envy 25))"#);
     assert!(odd.unwrap_err().contains("poison"));

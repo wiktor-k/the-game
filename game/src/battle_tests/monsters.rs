@@ -92,6 +92,31 @@ fn a_monster_mirrors_and_sweeps() {
     });
 }
 
+/// A monster's technique at a line hits all of the party who stand in it,
+/// as the party's does, and nobody beside it.
+#[test]
+fn a_monster_cuts_through_a_line() {
+    let hurt = |second: Point| {
+        let mut game = fight(monster("Slime"));
+        let _ = game.party.push(Stats::new(0));
+        for stats in game.party.iter_mut() {
+            (stats.max_hp, stats.hp, stats.defense) = (999, 999, 0);
+        }
+        let cut = skill_index("passing-cut") as u16;
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, doing(vec![crate::npc::Op::Skill(cut)]));
+        battle.set_steady(true);
+        battle.stand(0, Point::new(0, 40));
+        battle.stand(1, second);
+        let hurt = |game: &Game| game.party.iter().filter(|s| s.hp < 999).count();
+        fight_until(&mut game, &DEFEND, |game| hurt(game) > 0);
+        blow_over(&mut game, |_| {});
+        hurt(&game)
+    };
+    assert_eq!(hurt(Point::new(0, 80)), 2);
+    assert_eq!(hurt(Point::new(50, 40)), 1);
+}
+
 /// An octopus strikes with one arm after another, `(anim arms)`'s three
 /// hits: the blow split between them, their numbers one over the other.
 #[test]
@@ -1213,36 +1238,6 @@ fn a_monster_stares_then_strikes() {
     });
     assert!(game.party[seen].hp < 999, "the other was hit");
     assert_eq!(ringed(&game), []);
-}
-
-/// A spell of the element a monster dreads always leaves its status on it.
-#[test]
-fn what_a_monster_dreads() {
-    let left = |dreads, seed| {
-        let mut game = fight(monster("Slime"));
-        let ice = skill_index("ice");
-        let hero = &mut game.party[0];
-        (hero.learnt[ice], hero.mp, hero.hp, hero.max_hp) = (1, 99, 999, 999);
-        let battle = game.battle.as_mut().unwrap();
-        let foe = crate::battle::MonsterDef {
-            dreads,
-            hit: None,
-            attacked: None,
-            ..*doing(vec![crate::npc::Op::Pass])
-        };
-        battle.set_def(0, Box::leak(Box::new(foe)));
-        battle.set_enemy_most(0, 999);
-        battle.reseed(seed);
-        battle.try_cast(&mut game.party, 0, ice, Fighter::Enemy(0));
-        fight_until(&mut game, &DEFEND, |game| {
-            game.battle.as_ref().unwrap().enemy_hp(0) < 999
-        });
-        game.battle.as_ref().unwrap().status_of(0)
-    };
-    let slow = Some(battle::Status::Slow);
-    let ice = Some(crate::items::Spell::Ice);
-    assert!((1..20).any(|seed| left(None, seed) != slow));
-    assert!((1..20).all(|seed| left(ice, seed) == slow));
 }
 
 /// Behind a Mirror already, a monster does something else.

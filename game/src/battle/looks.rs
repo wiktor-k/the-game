@@ -12,6 +12,14 @@ impl Battle {
         spot + self.shift[Self::slot(who)]
     }
 
+    /// The kind of monster `who` is, met or called, if they are one.
+    pub(super) fn kind(&self, who: Fighter, party: &Party) -> Option<&'static MonsterDef> {
+        match who {
+            Fighter::Party(m) => party.get(m)?.monster(),
+            Fighter::Enemy(e) => Some(self.enemies[e].def),
+        }
+    }
+
     /// What a fighter's sprite covers: 16×16 at [`Battle::at`], or a bigger
     /// monster standing on that square.
     pub(super) fn body(&self, who: Fighter) -> Rectangle {
@@ -109,7 +117,7 @@ impl Battle {
             look.walk = if to_go > 0 { u32::from(self.tick) } else { 0 };
         }
         if let Phase::Act(played, t) = self.phase {
-            self.look_playing(&mut look, who, &played, t);
+            self.look_playing(&mut look, who, (&played, t), self.kind(who, party));
             // Monsters have no arms to raise: standing still, they hop.
             let monster = match who {
                 Fighter::Party(m) => party.get(m).is_some_and(|s| s.called.is_some()),
@@ -126,7 +134,13 @@ impl Battle {
     /// How `who` looks as `played` plays, `t` ticks in: whoever does it as
     /// its animation has them, whoever gives a double its element arms up
     /// first, and those it lands on flinching.
-    pub(super) fn look_playing(&self, look: &mut Look, who: Fighter, played: &Played, t: u16) {
+    pub(super) fn look_playing(
+        &self,
+        look: &mut Look,
+        who: Fighter,
+        (played, t): (&Played, u16),
+        kind: Option<&MonsterDef>,
+    ) {
         let play = self.play(played);
         let party = matches!(who, Fighter::Party(_));
         if played.partner == Some(who) {
@@ -188,22 +202,18 @@ impl Battle {
             false => None,
         };
         if let Some(when) = hit.filter(|&when| self.flinches(who, played, when)) {
-            self.flinch(look, who, t, when);
+            self.flinch(look, (t, when), kind);
         }
     }
 
     /// Hit at tick `at` of what's happening, now `t`: it blinks and
-    /// shakes a moment; a boss with frames of being hit plays them
+    /// shakes a moment; a monster of a `kind` with frames of being hit plays them
     /// instead of blinking, [`HIT_FRAME`] ticks each.
-    pub(super) fn flinch(&self, look: &mut Look, who: Fighter, t: u16, at: u16) {
+    pub(super) fn flinch(&self, look: &mut Look, (t, at): (u16, u16), kind: Option<&MonsterDef>) {
         let Some(since) = t.checked_sub(at) else {
             return;
         };
-        let sheet = match who {
-            Fighter::Enemy(e) => self.enemies[e].def.flinch,
-            Fighter::Party(_) => None,
-        };
-        match sheet {
+        match kind.and_then(|def| def.flinch) {
             Some(sheet) => {
                 let frames = sheet.size().width / sheet.size().height.max(1);
                 let frame = u32::from(since / HIT_FRAME);

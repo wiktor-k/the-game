@@ -6,7 +6,10 @@
 ; - Sprite: a folder in Actor/Monster in the assets, or for a boss in
 ;   Actor/Boss, whose Idle.png (square frames side by side) it plays.
 ; - (music "track"): optional, a track for its battles instead of the usual.
-; - (boss): optional, there's no running from it.
+; - (boss): optional, there's no running from it by a smoke bomb, striking it
+;   first on the map, or taking its card with Card.
+; - (immune status): optional, no status sticks to it, met or called (stun,
+;   burn, slow, shock, sleep, poison), nor does a weapon kill it outright.
 ; - (about "…"): optional, what Scan says of it, under its HP, element and
 ;   what it has.
 ; - (rare id n): optional, n in a hundred that one of these on a map is
@@ -68,14 +71,11 @@
 ;   more commands, here and anywhere in a monster's script: (end-battle),
 ;   the battle's over, nobody won; (trigger name), once it's over every NPC
 ;   on the map with an (on event name …) runs it.
-; - (dreads ice): optional, an element whose status always sticks to it, once
-;   a spell of it hurts: slow, for ice.
 ; - (immune fire) or (absorb fire): optional, nothing or HP from that
 ;   element (fire, ice, thunder or rock), its plain attacks of the one it
-;   absorbs; the opposite one (fire and ice,
-;   thunder and rock) does it twice the damage, or three times if it absorbs.
-;   A spell that hurts may leave a status for some of their turns, on the
-;   party too, never on a boss: rock stuns (one turn lost), fire burns (a
+;   absorbs; the opposite one (fire and ice, thunder and rock) does it twice
+;   the damage, or three times if it absorbs. A spell that hurts may leave a
+;   status for some of their turns, on the party too: rock stuns (one turn lost), fire burns (a
 ;   tenth of their HP a turn), ice slows (turns half as often), thunder
 ;   shocks (defense halved).
 ;
@@ -277,7 +277,6 @@
   (anim dart)
   (sight 2)
   (routine (wander 4) (wait 15) (wander 4) (wait 15) (one-of (doze 180) (wait 40)))
-  (dreads ice)
   (on turn
     (when (chance 20) (say "It darts right through!") (skill passing-cut last))
     (attack last))
@@ -380,7 +379,7 @@
 (monster cyclops "Cyclops" "DemonCyclop" (hp 360) (attack 24) (defense 8) (speed 6) (ap 300) (gold 400)
   (about "Its Flams guard it, and it calls them back.")
   (anim smash)
-  (music "34  - Fight") (boss) (immune fire)
+  (music "34  - Fight") (boss) (immune fire) (immune status)
   (on turn
     (when (alone 1) (say "Four..."))
     (when (alone 2) (say "Three..."))
@@ -407,7 +406,7 @@
   (about "Quick hands; spells bounce off his mirror.")
   (timed 50)
   (anim two-cuts) (anim sap wisp)
-  (music "17 - Fight") (boss) (weak-point kagemaru-heart)
+  (music "17 - Fight") (boss) (immune status) (weak-point kagemaru-heart)
   (steal thorn-blade 15) (steal brawl-band 25) (steal mirror-scroll 40) (steal onigiri 60)
   (on turn
     (when (= (% (turn) 5) 1) (say "Mirror!") (skill mirror))
@@ -428,7 +427,7 @@
 (monster slime3 "Slime3" "Slime3" (hp 700) (attack 27) (defense 13) (speed 9) (ap 600) (gold 800)
   (about "A slime grown huge.")
   (anim squash)
-  (music "34  - Fight") (boss) (absorb ice)
+  (music "34  - Fight") (boss) (absorb ice) (immune status)
   (on turn
     (when (= (% (turn) 4) 3) (emote alarm) (say "The slime swells up!") (skill crush))
     (attack))

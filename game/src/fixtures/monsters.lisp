@@ -44,7 +44,7 @@
 ; brings them back, counting down.
 (monster test-cyclops "Cyclops" "DemonCyclop" (hp 360) (attack 24) (defense 8) (speed 6) (ap 300) (gold 400)
   (anim smash)
-  (music "34  - Fight") (boss) (immune fire)
+  (music "34  - Fight") (boss) (immune status) (immune fire)
   (on turn
     (when (alone 1) (say "Four..."))
     (when (alone 2) (say "Three..."))
@@ -57,13 +57,13 @@
   (on dead (drop cyclops-eye 100) (drop fury-scroll 100) (drop question-seed 2)))
 ; A boss that feeds on ice.
 (monster test-ice-boss "Ice Boss" "Slime3" (hp 700) (attack 27) (defense 13) (speed 9) (ap 600) (gold 800)
-  (boss) (absorb ice))
+  (boss) (immune status) (absorb ice))
 ; A boss with a weak point, a Mirror, a zone technique, and a way out.
 (monster test-heart "Weak Point" "HeartRed" (hp 999) (attack 0) (defense 0) (speed 1) (ap 0) (gold 0)
   (on hurt (hurt test-ninja (* (damage) 5))))
 (monster test-ninja "Ninja" "NinjaDark" (hp 500) (attack 28) (defense 4) (speed 10) (ap 500) (gold 500)
   (anim two-cuts)
-  (boss) (weak-point test-heart)
+  (boss) (immune status) (weak-point test-heart)
   (on turn
     (when (= (% (turn) 5) 1) (say "Mirror!") (skill mirror))
     (one-of (skill pinwheel) (attack)))

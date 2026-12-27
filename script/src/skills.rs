@@ -41,6 +41,8 @@ pub struct Skill {
     pub anim: Option<(String, Pos)>,
     /// What it does on the map.
     pub map: Option<OnMapSpell>,
+    /// Healing them, it cures what status they have too: `(cures)`.
+    pub cures: bool,
 }
 
 impl Skill {
@@ -141,10 +143,12 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let mut mastery = None;
         let mut anim = None;
         let mut map = None;
+        let mut cures = false;
         let mut args = Vec::new();
         for arg in all {
             match form(arg) {
                 Ok(("rank", [n], _)) => rank = Some(int(n, 1..=8)? as u8),
+                Ok(("cures", [], _)) => cures = true,
                 Ok(("later", [n], _)) => later = Some(int(n, 1..=100)? as u8),
                 Ok(("anim", name, line)) => anim = Some(crate::anims::named(name, line)?),
                 Ok(("map", [what], line)) => {
@@ -216,8 +220,23 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 "line {line}: only a technique makes a foe's turn later"
             ));
         }
+        let healing = |skill: &Skill| match skill.kind {
+            Kind::Heal(_) => true,
+            Kind::Double { spell, tech, .. } => {
+                Duet::of(skills[tech].kind, skills[spell].kind) == Some(Duet::Heal)
+            }
+            _ => false,
+        };
+        let only_healing = || format!("line {line}: only a skill that heals cures");
         if head == "double" {
-            skills.push(double(&skills, &args, line, (rank, anim))?);
+            let skill = Skill {
+                cures,
+                ..double(&skills, &args, line, (rank, anim))?
+            };
+            if cures && !healing(&skill) {
+                return Err(only_healing());
+            }
+            skills.push(skill);
             continue;
         }
         if matches!(head, "redeem" | "reveal" | "wake") {
@@ -431,7 +450,11 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             master,
             anim,
             map,
+            cures,
         };
+        if cures && !healing(&skill) {
+            return Err(only_healing());
+        }
         // Mastered beside it: a skill of its own, right after it.
         let star = match master {
             Some(Master::Beside {
@@ -526,6 +549,7 @@ pub(crate) fn double(
             Some((skills[like].anim()?.to_owned(), line))
         }),
         map: None,
+        cures: false,
     })
 }
 
@@ -582,5 +606,6 @@ pub(crate) fn beside(
         master: None,
         anim: None,
         map: None,
+        cures: false,
     })
 }

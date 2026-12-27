@@ -73,12 +73,13 @@ pub struct MonsterDef {
     pub gold: u16,
     /// A track for its battles instead of the usual one.
     pub music: Option<u8>,
-    /// No running from a boss, and no status sticks to it.
+    /// No running from a boss, striking it first, or taking its card.
     pub boss: bool,
+    /// No status sticks to it, nor does a weapon kill it outright, met or
+    /// called.
+    pub no_status: bool,
     /// What it makes of an element; its opposite does it more harm.
     pub element: Option<(Affinity, Spell)>,
-    /// The element whose status always sticks to it.
-    pub dreads: Option<Spell>,
     /// What its strikes leave on whoever they hurt, so many in a hundred.
     pub inflicts: Option<(Status, u8)>,
     /// How often its strikes are on time, in a hundred, landing harder as
@@ -599,7 +600,7 @@ enum Also {
     Nothing,
     /// Their next turn comes so much later, see [`skills::SkillDef::later`].
     Trip(u8),
-    /// They're shocked, but a boss: Steam.
+    /// They're shocked, but those no status sticks to: Steam.
     Shock,
     /// On time, it bounces to the next of them, so many times more: Mirror
     /// Bolt.
@@ -638,8 +639,9 @@ enum Impact {
     /// A technique at a line or a zone: a strike `power` in a hundred of a
     /// plain one at each. A double's counts its element.
     Tech { power: u16 },
-    /// So much HP for each it's at.
-    Heal { hp: u16 },
+    /// So much HP for each it's at, and what status they have gone, if it
+    /// `cures`.
+    Heal { hp: u16, cures: bool },
     /// Nothing more: what it does is done, its animation showing it, a
     /// dish eaten, a Mirror, a boost.
     Aid,
