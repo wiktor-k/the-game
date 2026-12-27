@@ -480,6 +480,12 @@ impl Save {
         for &c in &self.cards.resting {
             w.name(CARD_IDS[usize::from(c)]);
         }
+        // What monsters were taught.
+        w.put(&[self.cards.taught.len() as u8]);
+        for &(c, skill) in &self.cards.taught {
+            w.name(CARD_IDS[usize::from(c)]);
+            w.name(SKILL_IDS[usize::from(skill)]);
+        }
         w.seal()
     }
 
@@ -539,6 +545,12 @@ impl Save {
         for _ in 0..r.u8().unwrap_or(0) {
             if let Some(c) = find(CARD_IDS, r.u32()?) {
                 let _ = cards.resting.push(c as u8);
+            }
+        }
+        for _ in 0..r.u8().unwrap_or(0) {
+            let (card, skill) = (find(CARD_IDS, r.u32()?), find(SKILL_IDS, r.u32()?));
+            if let (Some(card), Some(skill)) = (card, skill) {
+                cards.teach(card, skill);
             }
         }
         Some(Self {
@@ -924,6 +936,7 @@ pub(super) mod tests {
                 lost: false,
                 freed: 7,
                 resting: heapless::Vec::from_slice(&[3, 1]).unwrap(),
+                taught: heapless::Vec::from_slice(&[(2, 5), (0, 1)]).unwrap(),
             },
             hand: heapless::Vec::from_slice(&[(1, 0), (2, 1), (1, 2), (4, 0), (5, 0)]).unwrap(),
             taken: Taken::from_slice(&[
@@ -987,6 +1000,7 @@ pub(super) mod tests {
         };
         assert_eq!(own(&back.cards), own(&save.cards));
         assert_eq!(back.cards.resting, save.cards.resting);
+        assert_eq!(back.cards.taught, save.cards.taught);
         assert_eq!((back.hand, back.taken), (save.hand, save.taken));
         assert_eq!(back.bench[0].attack, 5);
     }
@@ -1139,6 +1153,7 @@ pub(super) mod tests {
         let won = (0, Card::plain(0));
         save.taken = core::iter::repeat_n(won, crate::duel::TAKEN).collect();
         save.wins = core::iter::repeat_n((0, 99), crate::duel::WINS).collect();
+        save.cards.taught = (0..CARD_COUNT as u8).map(|card| (card, 0)).collect();
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more items, a byte each, and eight times as many

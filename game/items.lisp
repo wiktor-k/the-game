@@ -70,6 +70,8 @@
 ;   them bounced back n times in a hundred; (boost haste), or another
 ;   dish's, as a battle starts; (scan), the monsters' HP bars. Without
 ;   either, it can't be burned into one.
+;   (lesson n) too: a monster can be taught its skill, (teach-monsters), for
+;   n of them; without, none can.
 ;   A dark scroll has a curse instead: (curse (blood n)),
 ;   techniques cost n times their MP, in HP (never the last), and no MP;
 ;   (curse (recoil n)), one in n of the HP the wearer's blows take comes
@@ -326,24 +328,24 @@
 
 (item fire-scroll "Fire Scroll" "Object/ScrollFire.png" (fire 50)
   "Warm to the touch."
-  (price 40) (teaches fire) (passive (resist fire)))
+  (price 40) (teaches fire) (lesson 8) (passive (resist fire)))
 
 (item ice-scroll "Ice Scroll" "Object/ScrollIce.png" (ice 60)
   "Frost on the edges."
-  (price 60) (teaches ice) (passive (resist ice)))
+  (price 60) (teaches ice) (lesson 8) (passive (resist ice)))
 
 (item thunder-scroll "Bolt Scroll" "Object/ScrollThunder.png" (thunder 75)
   "It crackles."
-  (price 80) (teaches bolt) (passive (resist thunder)))
+  (price 80) (teaches bolt) (lesson 8) (passive (resist thunder)))
 
 (item rock-scroll "Rock Scroll" "Object/ScrollRock.png" (rock 55)
   "Heavy as a stone."
-  (price 70) (teaches rock) (passive (resist rock)))
+  (price 70) (teaches rock) (lesson 8) (passive (resist rock)))
 
 ; Its id stays heal-scroll, for saves.
 (item heal-scroll "Care Scroll" "Object/ScrollPlant.png" (heal 40)
   "Smells of fresh herbs."
-  (price 50) (teaches heal) (passive (hp 10)) (not-food))
+  (price 50) (teaches heal) (lesson 10) (passive (hp 10)) (not-food))
 
 ; Scrolls that only teach, in a weapon's slot: more of a stat for good, as
 ; often as one is learnt. Never sold; monsters drop them.
@@ -372,7 +374,7 @@
 ; Rin; the rest found behind a puzzle, sold dear, or dropped rarely.
 (item draw-scroll "Draw Scroll" "Object/ScrollWritten.png" scroll
   "The master's own brushwork."
-  (teaches quick-draw))
+  (teaches quick-draw) (lesson 4))
 
 ; His other one, for Rin alone, once they're back from the shrine.
 (item still-scroll "Still Scroll" "Object/ScrollWritten.png" scroll
@@ -381,11 +383,11 @@
 
 (item cut-scroll "Cut Scroll" "Object/ScrollWritten.png" scroll
   "One long stroke across the paper."
-  (teaches passing-cut))
+  (teaches passing-cut) (lesson 4))
 
 (item thief-scroll "Thief Scroll" "Object/ScrollWritten.png" scroll
   "Light fingers, in ink."
-  (teaches steal))
+  (teaches steal) (lesson 4))
 
 (item card-scroll "Card Scroll" "Object/ScrollWritten.png" scroll
   "A blank card, pressed flat."
@@ -398,15 +400,15 @@
 
 (item mirror-scroll "Glass Scroll" "Object/ScrollIce.png" scroll
   "It shows your face back."
-  (teaches mirror) (passive (mirror 25)))
+  (teaches mirror) (lesson 4) (passive (mirror 25)))
 
 (item sap-scroll "Sap Scroll" "Object/ScrollIce.png" scroll
   "Thirsty paper, cold to the touch."
-  (teaches sap) (passive (mp 10)))
+  (teaches sap) (lesson 4) (passive (mp 10)))
 
 (item haste-scroll "Haste Scroll" "Object/ScrollThunder.png" scroll
   "The ink looks still wet."
-  (teaches haste) (passive (boost haste)))
+  (teaches haste) (lesson 4) (passive (boost haste)))
 
 ; Dark scrolls: burned into cursed gear, teaching nothing, never coming out.
 (item blood-scroll "Blood Scroll" "Object/ScrollDark.png" scroll
@@ -429,23 +431,23 @@
 
 (item skip-scroll "Skip Scroll" "Object/ScrollWritten.png" scroll
   "Ripples drawn in a row."
-  (teaches stone-skip))
+  (teaches stone-skip) (lesson 4))
 
 (item trip-scroll "Trip Scroll" "Object/ScrollWritten.png" scroll
   "A foot, drawn a little too far out."
-  (teaches trip))
+  (teaches trip) (lesson 4))
 
 (item wheel-scroll "Wheel Scroll" "Object/ScrollWritten.png" scroll
   "A circle drawn in one turn of the brush."
-  (teaches pinwheel))
+  (teaches pinwheel) (lesson 4))
 
 (item scan-scroll "Scan Scroll" "Object/ScrollWritten.png" scroll
   "Eyes in the margins."
-  (teaches scan) (passive (scan)))
+  (teaches scan) (lesson 4) (passive (scan)))
 
 (item petal-scroll "Petal Scroll" "Object/ScrollWritten.png" scroll
   "Pressed petals between the lines."
-  (teaches falling-petals))
+  (teaches falling-petals) (lesson 4))
 
 ; Burned into a weapon: its other slot gets twice or three times the
 ; battles' AP.

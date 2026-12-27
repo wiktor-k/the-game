@@ -1,6 +1,7 @@
 //! How skills are drawn in lists: a row each, learning bars, slots' dots.
 
 use super::*;
+use crate::battle::BOOST_TURNS;
 
 /// A learning bar: light as far as learnt.
 const BAR_FILL: Rgb565 = Rgb565::new(12, 50, 31);
@@ -26,6 +27,39 @@ pub fn crisp<D: DrawTarget<Color = Rgb565>>(
     );
     let centred = Point::new(((12 - w) / 2) as i32, ((12 - h) / 2) as i32);
     sheet.draw(d, src, at + centred)
+}
+
+/// Writes what `skill` does in battle, as strong as `power`, in a few words;
+/// nothing for what isn't for one, or by whom it's done with.
+pub fn does(w: &mut impl core::fmt::Write, skill: usize, power: u16) -> core::fmt::Result {
+    match SKILLS[skill].kind {
+        Kind::Spell(..) => write!(w, "{power} damage"),
+        Kind::Heal(_) => write!(w, "Heals {power} HP"),
+        Kind::Tech(..) if SKILLS[skill].later > 0 => {
+            write!(w, "{power}% of a hit, its turn later")
+        }
+        Kind::Tech(..) => write!(w, "{power}% of a hit"),
+        Kind::Charge { .. } => write!(w, "{power}% of a hit, next turn"),
+        Kind::Stance(_) => write!(w, "Defends, answers at {power}%"),
+        Kind::Drain(_) => write!(w, "{power}% of a hit, as HP"),
+        Kind::Star { .. } if heals(skill) => write!(w, "Heals {power} HP each"),
+        Kind::Star { .. } => write!(w, "{power} damage each"),
+        Kind::Mirror(_) => write!(w, "Reflects for {power} turns"),
+        Kind::Sap(_) => write!(w, "Draws {power} MP"),
+        Kind::Boost(boost) => write!(w, "{} for {BOOST_TURNS} turns", boost.name()),
+        Kind::Steal => w.write_str("Takes an item a foe has"),
+        Kind::Card => w.write_str("Its card, likelier weak"),
+        Kind::Call => w.write_str("A monster by its card"),
+        Kind::Wake { .. } => w.write_str("Who's one of a kind"),
+        Kind::Recall { .. } => w.write_str("The fallen, again"),
+        Kind::Cover => w.write_str("Struck in their place"),
+        Kind::Scan => w.write_str("Its HP and element"),
+        Kind::Mime { .. }
+        | Kind::Double { .. }
+        | Kind::Gain(..)
+        | Kind::Redeem { .. }
+        | Kind::Reveal { .. } => Ok(()),
+    }
 }
 
 /// A skill's row from `left` to `right` at `y`: the icon of its scroll,

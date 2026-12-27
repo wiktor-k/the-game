@@ -296,6 +296,9 @@ pub enum Op {
     ScaleShop(&'static [(u16, u16)]),
     /// Opens the Cards to give them away, each for its strength in Scales.
     GiveCards,
+    /// The player teaches a monster of their Cards a skill, for scrolls of
+    /// it, or backs out: then the script ends.
+    TeachMonsters,
     /// The player picks one of these weapons to have forged, at these
     /// prices, or nothing: then `otherwise`, or the script ends.
     Forge {

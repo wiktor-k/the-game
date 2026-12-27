@@ -562,6 +562,7 @@ impl Play {
                     "cards" => game.duel.is_some(),
                     "dice" => game.dice.is_some(),
                     "giving" => game.give.is_some(),
+                    "teaching" => game.teaching.is_some(),
                     "save" => game.slots.is_some(),
                     _ => game.flute.is_some(),
                 };
@@ -651,7 +652,7 @@ impl Play {
                     return Ok(());
                 }
                 // The Cards up to give from, over what's said.
-                _ if self.game.give.is_some() => return Ok(()),
+                _ if self.game.give.is_some() || self.game.teaching.is_some() => return Ok(()),
                 Some(_) => {
                     idle = 0;
                     self.tap(button(A));

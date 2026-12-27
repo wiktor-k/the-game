@@ -250,7 +250,7 @@ impl Npc {
             Wait::Teach if world.teach.is_some() => return Waits::Still,
             Wait::Fade if world.light.0 != world.light.1 => return Waits::Still,
             Wait::Pick(otherwise) => match *world.pick {
-                Pick::Asking { .. } | Pick::Casting { .. } | Pick::Forging(_) => {
+                Pick::Asking { .. } | Pick::Casting { .. } | Pick::Forging(_) | Pick::Teaching => {
                     return Waits::Still;
                 }
                 Pick::Smithing(made, card) => {
@@ -1016,6 +1016,14 @@ impl Npc {
                     }
                     *world.pick = Pick::Forging(wares);
                     thread.wait = Wait::Pick(otherwise);
+                }
+                Op::TeachMonsters => {
+                    if world.dialogue.is_some() || *world.pick != Pick::None {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.pick = Pick::Teaching;
+                    thread.wait = Wait::Pick(None);
                 }
                 Op::Forged { free } => {
                     let made = self.picked.map(usize::from);

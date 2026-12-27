@@ -492,6 +492,14 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 )
             })
         });
+        if let (Some(_), Some(n)) = (item.lesson, teaches) {
+            assert!(
+                ctx.skills[n].for_monsters(&ctx.skills),
+                "items.lisp: {} has a (lesson …), but no monster can do {}",
+                item.id,
+                ctx.skills[n].id
+            );
+        }
         // What it turns into may be cards too.
         let choices: Vec<(script::Gain, u8)> = (item.gives.iter())
             .map(|(id, n)| match ctx.cards.iter().position(|c| c.id == *id) {
@@ -555,7 +563,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, \
              counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
-             curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, bait: {bait}, rod: {}, \
+             curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
             item.name,
             effect,
@@ -581,6 +589,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             item.curse
                 .map_or("None".into(), |curse| format!("Some(Curse::{curse:?})")),
             item.ap_times.unwrap_or(1),
+            item.lesson.unwrap_or(0),
             item.passive
                 .map_or("None".into(), |p| format!("Some({})", script::rust(&p))),
             item.empty,

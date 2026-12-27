@@ -346,6 +346,8 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     path.gains.push(Gain::Item(assets::SCALE as u16));
                     path.takes = true;
                 }
+                // Scrolls, for what a monster learns.
+                Op::TeachMonsters => path.takes = true,
                 Op::Say(text) => {
                     let who = assets::CHARACTERS.iter().position(|c| {
                         text.strip_prefix(c.name)

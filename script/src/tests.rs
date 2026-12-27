@@ -874,6 +874,11 @@ fn burned_into_accessories() {
     assert!(err("(accessory (burned twice-scroll))").contains("can't be burned in"));
     let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (ap-times 2))"#).unwrap_err();
     assert!(wrong.contains("only a scroll"), "{wrong}");
+    // How many teach a monster: only of what teaches.
+    let lesson = items(r#"(item a "A" "a.png" scroll "" (teaches x) (lesson 8))"#);
+    assert_eq!(lesson.unwrap()[0].lesson, Some(8));
+    let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (lesson 8))"#).unwrap_err();
+    assert!(wrong.contains("only a scroll that teaches"), "{wrong}");
     // One with a passive makes up for a bad one.
     assert!(gear("(accessory (burned heal-scroll leak-scroll))").is_ok());
     let passive = |what: &str| {
@@ -2403,11 +2408,11 @@ fn acting() {
 /// cards go for Scales; the party strikes poses.
 #[test]
 fn scales_cards_and_poses() {
-    let src =
-        "(on interact (pose attack) (give-cards) (shop-scales (medipack 8) (key 40)) (pose stand))";
+    let src = "(on interact (pose attack) (give-cards) (teach-monsters) (shop-scales (medipack 8) (key 40)) (pose stand))";
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
     assert!(script.ops.contains(&Op::ScaleShop(&[(1, 8), (2, 40)])));
     assert!(script.ops.contains(&Op::GiveCards));
+    assert!(script.ops.contains(&Op::TeachMonsters));
     assert!(script.ops.contains(&Op::Pose(Some(Pose::Attack))));
     assert!(err("(on interact (shop-scales medipack))").contains("(item price)"));
     assert!(err("(on interact (shop-scales (band 1)))").contains("no shop sells"));

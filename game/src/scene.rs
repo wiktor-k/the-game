@@ -443,7 +443,7 @@ impl Game {
             // dice, as it comes up.
             light: match &self.dice {
                 Some(dice) => (8 - dice.up() as u8 / 16).min(self.light()),
-                None if self.menu.is_some() || self.give.is_some() => {
+                None if self.menu.is_some() || self.give.is_some() || self.teaching.is_some() => {
                     ui::POPUP_LIGHT.min(self.light())
                 }
                 None => self.light(),
@@ -855,6 +855,13 @@ impl Game {
                 &self.cards,
                 self.inventory[assets::SCALE],
             )?;
+        }
+        if let Some(teaching) = &self.teaching {
+            screen.inner().light = 8;
+            let size = screen.size();
+            let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
+            let (owned, bag) = (&self.cards, &self.inventory);
+            teaching.draw(&mut screen, &area, owned, bag, &self.party[0])?;
         }
         if let Some((member, _, redeem)) = &self.redeem {
             let size = screen.size();

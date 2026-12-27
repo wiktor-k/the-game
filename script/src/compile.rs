@@ -1251,6 +1251,10 @@ impl<'a> Compiler<'a> {
                 arity(0..=0)?;
                 self.ops.push(Op::GiveCards);
             }
+            "teach-monsters" => {
+                arity(0..=0)?;
+                self.ops.push(Op::TeachMonsters);
+            }
             "pay-freed" => {
                 arity(0..=0)?;
                 self.ops.push(Op::PayFreed);

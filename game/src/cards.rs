@@ -404,6 +404,8 @@ pub struct Collection {
     pub freed: u8,
     /// The kinds Call★ woke today, at rest till a night's sleep.
     pub resting: heapless::Vec<u8, CARD_COUNT>,
+    /// What kinds of monster were taught, by their card, a skill each.
+    pub taught: heapless::Vec<(u8, u8), CARD_COUNT>,
 }
 
 impl Collection {
@@ -429,6 +431,22 @@ impl Collection {
 
     pub fn total(&self) -> usize {
         self.all.len()
+    }
+
+    /// The skill monsters of this kind were taught, whichever card calls
+    /// them, on their own or along with another.
+    pub fn taught(&self, monster: u16) -> Option<usize> {
+        let calls = |card: u8| CARDS[usize::from(card)].calls.first();
+        let (_, skill) = self.taught.iter().find(|t| calls(t.0) == Some(&monster))?;
+        Some(usize::from(*skill))
+    }
+
+    /// Those `card` calls know `skill` from now on, in place of what they
+    /// were taught before.
+    pub fn teach(&mut self, card: usize, skill: usize) {
+        let kind = |card: usize| CARDS[card].calls.first();
+        self.taught.retain(|t| kind(usize::from(t.0)) != kind(card));
+        let _ = self.taught.push((card as u8, skill as u8));
     }
 
     /// Whether there are more than the player keeps.

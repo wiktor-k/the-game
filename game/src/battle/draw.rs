@@ -265,24 +265,6 @@ impl Battle {
             _ => {
                 let power = stats.power(skill, progress);
                 let _ = match (SKILLS[skill].kind, partner) {
-                    (Kind::Spell(..), _) => write!(second, "{power} damage"),
-                    (Kind::Heal(_), _) => write!(second, "Heals {power} HP"),
-                    (Kind::Tech(..), _) if SKILLS[skill].later > 0 => {
-                        write!(second, "{power}% of a hit, its turn later")
-                    }
-                    (Kind::Tech(..), _) => write!(second, "{power}% of a hit"),
-                    (Kind::Charge { .. }, _) => write!(second, "{power}% of a hit, next turn"),
-                    (Kind::Stance(_), _) => write!(second, "Defends, answers at {power}%"),
-                    (Kind::Drain(_), _) => write!(second, "{power}% of a hit, as HP"),
-                    (Kind::Star { .. }, _) if heals(skill) => {
-                        write!(second, "Heals {power} HP each")
-                    }
-                    (Kind::Star { .. }, _) => write!(second, "{power} damage each"),
-                    (Kind::Mirror(_), _) => write!(second, "Reflects for {power} turns"),
-                    (Kind::Sap(_), _) => write!(second, "Draws {power} MP"),
-                    (Kind::Boost(boost), _) => {
-                        write!(second, "{} for {BOOST_TURNS} turns", boost.name())
-                    }
                     (Kind::Double { .. }, Some((_, p, _))) => {
                         let n = skills::duet_power(party, member, skill, with).unwrap_or(power);
                         let _ = match skills::duet(skill) {
@@ -298,25 +280,11 @@ impl Battle {
                         };
                         write!(second, ", with {}", party[p].name)
                     }
-                    (Kind::Steal, _) => second.write_str("Takes an item a foe has"),
-                    (Kind::Card, _) => second.write_str("Its card, likelier weak"),
-                    (Kind::Call, _) => second.write_str("A monster by its card"),
-                    (Kind::Wake { .. }, _) => second.write_str("Who's one of a kind"),
-                    (Kind::Recall { .. }, _) => second.write_str("The fallen, again"),
-                    (Kind::Cover, _) => second.write_str("Struck in their place"),
                     (Kind::Mime { .. }, _) => {
                         let what = self.mimed(Fighter::Party(member), skill);
                         write!(second, "Now: {}", what.map_or("", Did::name))
                     }
-                    (Kind::Scan, _) => second.write_str("Its HP and element"),
-                    // Partners gone, or not for a battle: its line says it.
-                    (
-                        Kind::Double { .. }
-                        | Kind::Gain(..)
-                        | Kind::Redeem { .. }
-                        | Kind::Reveal { .. },
-                        _,
-                    ) => Ok(()),
+                    _ => skills::does(&mut second, skill, power),
                 };
                 WHITE
             }

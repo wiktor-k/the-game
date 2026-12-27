@@ -143,7 +143,8 @@ impl Calling {
         let at = Point::new(left, bottom + 4 + CHAR.height as i32);
         let copies = owned.of(card);
         let copy = copies.get(self.which.unwrap_or(copies.len().saturating_sub(1)));
-        let comes = copy.and_then(|&i| Stats::called(caster, owned.all[usize::from(i)]));
+        let taught = CARDS[card].calls.first().and_then(|&m| owned.taught(m));
+        let comes = copy.and_then(|&i| Stats::called(caster, owned.all[usize::from(i)], taught));
         match (self.refused(card, owned), comes) {
             (None, Some(stats)) => {
                 let name = CARDS[card].name.len() as i32 + 1;

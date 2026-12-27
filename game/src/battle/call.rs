@@ -26,16 +26,27 @@ impl Stats {
     /// The monster `card` brings, if it does, in the place of `caster`:
     /// the stronger the card the harder it hits and to fell, the more
     /// arrows the quicker and better guarded. Leaf magic wakes it, so the
-    /// more at home in that they are, the more life it has.
-    pub fn called(caster: &Stats, card: Card) -> Option<Self> {
+    /// more at home in that they are, the more life it has. It knows what
+    /// its kind was `taught` too.
+    pub fn called(caster: &Stats, card: Card, taught: Option<usize>) -> Option<Self> {
         let monster = *CARDS[usize::from(card.card)].calls.first()?;
-        Some(Self::woken(caster, (monster, card.strength()), card))
+        Some(Self::woken(
+            caster,
+            (monster, card.strength()),
+            card,
+            taught,
+        ))
     }
 
     /// `monster`, woken by `caster` with `card`'s arrows and level, and so
     /// much `strength`. Of its kind's MP it has half by a card just got, up
     /// to all by one at its last level.
-    fn woken(caster: &Stats, (monster, strength): (u16, u8), card: Card) -> Self {
+    fn woken(
+        caster: &Stats,
+        (monster, strength): (u16, u8),
+        card: Card,
+        taught: Option<usize>,
+    ) -> Self {
         let def = kind_of(monster);
         let points = u16::from(strength);
         let arrows = card.arrows.count_ones() as u16;
@@ -44,12 +55,13 @@ impl Stats {
         let (level, last) = (u16::from(card.level()), LEVELS.len() as u16);
         let mp = def.mp * (last + level) / (2 * last);
         let mut learnt = [0; SKILL_COUNT];
-        for &skill in def.skills {
-            learnt[usize::from(skill)] = 1;
+        let knows = || (def.skills.iter().map(|&s| usize::from(s))).chain(taught);
+        for skill in knows() {
+            learnt[skill] = 1;
         }
         // Where its kind says, or in what it casts and its own element.
         let affinity = def.affinity.unwrap_or_else(|| {
-            let casts = def.skills.iter().map(|&s| SKILLS[usize::from(s)].kind);
+            let casts = knows().map(|s| SKILLS[s].kind);
             defs::called_affinity(casts, def.element.map(|(_, element)| element), strength)
         });
         Self {
@@ -126,7 +138,12 @@ impl Battle {
                 0 => strength,
                 _ => strength / ALONG,
             };
-            let called = Stats::woken(&party[member], (monster, points), copy);
+            let called = Stats::woken(
+                &party[member],
+                (monster, points),
+                copy,
+                cards.taught(monster),
+            );
             let _ = self.away.push((m, called));
         }
         if let Kind::Wake { .. } = SKILLS[skill].kind {

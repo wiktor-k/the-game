@@ -407,6 +407,9 @@ pub struct Game {
     /// close.
     giving: bool,
     give: Option<case::Giving>,
+    /// The Cards up to teach a monster by, for a script that waits on
+    /// [`Pick::Teaching`](npc::Pick::Teaching).
+    teaching: Option<case::Teaching>,
     /// Card★ from the menu: who casts it, the skill, the cards.
     redeem: Option<(usize, usize, case::Redeeming)>,
     /// The monster sneaked up on, as (NPC, monster), while a skill to
@@ -642,6 +645,7 @@ impl Game {
             shop: None,
             giving: false,
             give: None,
+            teaching: None,
             redeem: None,
             sneaking: None,
             pose: None,

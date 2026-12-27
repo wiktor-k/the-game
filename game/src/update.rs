@@ -111,6 +111,11 @@ impl Game {
             self.update_giving(pressed);
             return;
         }
+        // Teaching a monster, the same.
+        if self.teaching.is_some() {
+            self.update_teaching(pressed);
+            return;
+        }
         // Redeeming cards, over the menu: back to it after.
         if self.redeem.is_some() {
             self.update_redeeming(pressed);

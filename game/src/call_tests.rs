@@ -106,7 +106,7 @@ fn a_monster_called_and_sent_home() {
     let called = game.party[0];
     let kind = &MONSTERS[usize::from(CARDS[card].calls[0])];
     assert_eq!(called.name, kind.name);
-    let of = |card: Card| Stats::called(&Stats::new(0), card).unwrap();
+    let of = |card: Card| Stats::called(&Stats::new(0), card, None).unwrap();
     assert_eq!(called.max_hp, of(best).max_hp);
     assert!(of(best).max_hp > of(plain).max_hp && of(best).attack > of(plain).attack);
     assert_eq!(
@@ -153,7 +153,7 @@ fn arrows_make_it_quicker() {
         arrows: 0b1111,
         ..few
     };
-    let [few, many] = [few, many].map(|card| Stats::called(&Stats::new(0), card).unwrap());
+    let [few, many] = [few, many].map(|card| Stats::called(&Stats::new(0), card, None).unwrap());
     assert!(many.speed > few.speed && many.defense > few.defense);
     assert_eq!((many.max_hp, many.attack), (few.max_hp, few.attack));
 }
@@ -163,7 +163,7 @@ fn arrows_make_it_quicker() {
 #[test]
 fn its_at_home_in_its_element() {
     let card = callable(feeds);
-    let called = Stats::called(&Stats::new(0), Card::plain(card)).unwrap();
+    let called = Stats::called(&Stats::new(0), Card::plain(card), None).unwrap();
     let kind = called.monster().unwrap();
     let (_, own) = kind.element.unwrap();
     let away = own.opposite();
@@ -192,10 +192,44 @@ fn its_kind_may_say_where_its_at_home() {
             continue;
         };
         for card in [Card::plain(card), Card::plain(card).raised(3)] {
-            let called = Stats::called(&Stats::new(0), card).unwrap();
+            let called = Stats::called(&Stats::new(0), card, None).unwrap();
             assert_eq!(called.affinity, said, "{}", called.name);
         }
     }
+}
+
+/// A skill monsters of a kind were taught is known by whoever comes of it,
+/// by any copy of their card, or along with another; the next one goes in
+/// its place. Those not taught know what they did.
+#[test]
+fn whats_taught_is_known_by_the_kind() {
+    let mut game = all_called();
+    let kinds: Vec<u16> = game.party.iter().filter_map(|s| s.called).collect();
+    let along = kinds[1];
+    let card = callable(|c| CARDS[c].calls[0] == along);
+    let unknown = |s: &usize| !kind_of(along).skills.contains(&(*s as u16));
+    let new: Vec<usize> = (0..SKILLS.len()).filter(unknown).take(2).collect();
+    for &skill in &new {
+        game.cards.teach(card, skill);
+        assert_eq!(game.cards.taught(along), Some(skill));
+    }
+    assert_eq!(game.cards.taught(kinds[0]), None);
+    for level in 0..2 {
+        let (copy, taught) = (Card::plain(card).raised(level), game.cards.taught(along));
+        let called = Stats::called(&Stats::new(0), copy, taught).unwrap();
+        assert_eq!((called.learnt[new[0]], called.learnt[new[1]]), (0, 1));
+    }
+    // Along with another: called home, then again.
+    let by = sleeper(|c| CARDS[c].calls[0] == kinds[0]);
+    let mut game = waker(by, true);
+    game.cards.teach(card, new[1]);
+    for n in 1..3 {
+        let _ = game.party.push(Stats::new(n));
+    }
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    assert_eq!(game.party[1].called, Some(along));
+    assert!(game.party[1].learnt[new[1]] > 0 && game.party[0].learnt[new[1]] == 0);
 }
 
 /// The more at home in leaf magic whoever calls, the more HP it has; and
@@ -205,9 +239,9 @@ fn leaf_magic_wakes_it() {
     let card = callable(|_| true);
     let mut leafy = Stats::new(0);
     leafy.affinity = [0; 5];
-    let plain = Stats::called(&leafy, Card::plain(card)).unwrap();
+    let plain = Stats::called(&leafy, Card::plain(card), None).unwrap();
     leafy.affinity[LEAF] = 20;
-    let more = Stats::called(&leafy, Card::plain(card)).unwrap();
+    let more = Stats::called(&leafy, Card::plain(card), None).unwrap();
     assert_eq!(more.max_hp, plain.max_hp * 120 / 100);
     assert_eq!((more.hp, more.attack), (more.max_hp, plain.attack));
 
@@ -707,7 +741,7 @@ fn its_mp_goes_by_the_cards_level() {
     let most = kind_of(CARDS[card].calls[0]).mp;
     let mp = |level| {
         let card = Card::plain(card).raised(level);
-        Stats::called(&Stats::new(0), card).unwrap().mp
+        Stats::called(&Stats::new(0), card, None).unwrap().mp
     };
     let last = LEVELS.len() as u8;
     assert_eq!((mp(0), mp(last)), (most / 2, most));
@@ -779,7 +813,7 @@ fn its_doubles_are_theirs_too() {
     let (double, spell) = double(card).unwrap();
     let mut hero = Stats::new(0);
     hero.learnt[spell] = 1;
-    let called = Stats::called(&Stats::new(1), Card::plain(card)).unwrap();
+    let called = Stats::called(&Stats::new(1), Card::plain(card), None).unwrap();
     let party = [hero, called].into_iter().collect();
     for (m, with) in [(0, 1), (1, 0)] {
         let list = crate::battle::skill_list(&party, m);

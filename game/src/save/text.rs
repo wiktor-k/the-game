@@ -26,6 +26,7 @@
 //! (freed 2)
 //! (dice-level 1)
 //! (resting bear-card)
+//! (taught flam-card heal)
 //! (member rin
 //!   (hp 71 90)
 //!   (weapon katana)
@@ -212,6 +213,10 @@ pub fn text(save: &Save) -> String {
     line(format!("(dice-level {})", save.dice_level));
     for &card in &save.cards.resting {
         line(format!("(resting {})", CARD_IDS[usize::from(card)]));
+    }
+    for &(card, skill) in &save.cards.taught {
+        let (card, skill) = (usize::from(card), usize::from(skill));
+        line(format!("(taught {} {})", CARD_IDS[card], SKILL_IDS[skill]));
     }
     for (head, party) in [("member", &save.party), ("away", &save.bench)] {
         for stats in party {
@@ -410,6 +415,10 @@ pub fn save(src: &str) -> Read<Save> {
             ("resting", [id]) => {
                 let c = one_of(id, "card", &CARD_IDS)? as u8;
                 save.cards.resting.push(c).map_err(|_| full())?;
+            }
+            ("taught", [card, skill]) => {
+                let card = one_of(card, "card", &CARD_IDS)?;
+                save.cards.teach(card, one_of(skill, "skill", &SKILL_IDS)?);
             }
             ("at", [map, x, y, level, dir]) => {
                 save.map = one_of(map, "map", &maps)?;

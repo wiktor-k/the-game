@@ -59,6 +59,9 @@ pub struct ItemDef {
     /// Burned into a weapon, so many times the battles' AP for its other
     /// slot; 1 for all but an AP x2 or x3 Scroll.
     pub ap_times: u8,
+    /// For a scroll: how many teach a monster its skill, 0 for one that
+    /// can't, see [`crate::case::Teaching`].
+    pub lesson: u8,
     /// Burned into an accessory, what it gives whoever wears it.
     pub passive: Option<Passive>,
     /// The Empty Scroll: in a catching accessory's slot, it turns into the

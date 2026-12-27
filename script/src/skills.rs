@@ -46,6 +46,12 @@ pub struct Skill {
 }
 
 impl Skill {
+    /// Whether a monster can be taught it: what one can do, see
+    /// `(skill …)`, all but a double.
+    pub fn for_monsters(&self, all: &[Skill]) -> bool {
+        !matches!(self.kind, Kind::Double { .. }) && crate::compile::for_monsters(self.kind, all)
+    }
+
     /// Whether it's cast on the map at someone or something there that takes
     /// it, see `(on cast …)`.
     pub fn at_someone(&self) -> bool {

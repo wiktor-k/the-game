@@ -977,6 +977,23 @@ buys nothing.
 Map. Opens the Cards to give cards away, each for its strength in Scales,
 asked first; the script waits until they're closed.
 
+## `teach-monsters`
+
+```
+(teach-monsters)
+```
+
+Map. Opens the Cards to teach a monster: a kind of them by its card, then a
+skill by its scrolls in the bag, `(lesson n)` of them in `items.lisp`, asked
+first. The scrolls are gone, and the script goes on; closed without
+teaching anybody, it ends.
+
+```lisp
+(say "Shimi: Paper! Did you bring paper?")
+(teach-monsters)
+(say "Shimi: Mm. Dusty.")
+```
+
 ## `pay-freed`
 
 ```
@@ -1800,7 +1817,8 @@ A test's `expect`, besides the map's (see Tests):
 - `(errand id)`, `(done id)`: this favour's in the journal, open, or done.
 - `(goal "Title")`: this is the journal's main goal.
 - `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them), `dice`,
-  `giving` (the Cards, to give from), `flute` or `save` (the slots) is up.
+  `giving` (the Cards, to give from), `teaching` (them, to teach a monster
+  by), `flute` or `save` (the slots) is up.
 
 ```lisp
 (when (alone 3) (say "Two..."))

@@ -47,7 +47,8 @@ their sum (cards only with the Cards). `(grow stat n)` raises `max-hp`, `max-mp`
 it chosen with the stat before and after, like gear) or in battle, for a
 turn. Scrolls in a weapon's slots teach skills (see Skills below):
 `(teaches skill)` names the one from `skills.lisp`, and a `scroll` effect
-is for a scroll that does nothing else.
+is for a scroll that does nothing else. `(lesson n)` after `teaches`: a
+monster can be taught it too, for n of the scroll (see Call, in Skills).
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
 the item back for half. Items without one can't be bought or sold. Food
@@ -626,6 +627,14 @@ does. One of them fallen is gone (`Battle::gone`) till a recall,
 brings back all who fell, with all their HP. It looks as that spell's scroll
 does; a monster's script calls its side again with it, the box saying who
 after that icon, "Call: Flams".
+
+`(teach-monsters)` in a script (`case/teaching.rs`) opens the Cards to teach a
+monster a skill, for `(lesson n)` of its scroll, in `items.lisp`; without one
+none can be taught it, nor what the kind knows by itself or hasn't the MP for.
+It's the kind that learns (`Collection::taught`, saved by its card): whoever
+comes of it knows the skill, by any copy or along with another, and it counts
+in what they're at home in. A kind knows one that way; the next goes in its
+place. Monsters met know only what's in `monsters.lisp`.
 
 A card may do something instead, `(does skill-or-item …)`: called, it's up
 over the caster and does one of these at random, once (`Battle::does`),

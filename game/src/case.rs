@@ -3,8 +3,10 @@
 //! one with the cursor: its name, how many, and a line about it.
 
 mod calling;
+mod teaching;
 
 pub use calling::{Calling, Pick};
+pub use teaching::{Lesson, Teaching};
 
 use core::fmt::Write;
 

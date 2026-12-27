@@ -1452,6 +1452,68 @@ fn cards_for_scales() {
     assert_eq!(text, Some("Thanks."));
 }
 
+/// `(teach-monsters)`: a kind by its card, a skill by its scrolls, asked
+/// first: they're gone, and the script goes on. Without enough, nothing's
+/// asked. Another in its place is asked about on No. Closed, the script
+/// ends.
+#[test]
+fn a_monster_learns_from_scrolls() {
+    use crate::tests::tap;
+    static OPS: [Op; 3] = [Op::TeachMonsters, Op::Say("Thanks."), Op::End];
+    let down = Buttons { down: true, ..NONE };
+    let b = Buttons { b: true, ..NONE };
+    // Somebody, and two scrolls of what it doesn't know.
+    let card = (0..assets::CARDS.len()).find(|&c| cards::callable(c));
+    let card = card.unwrap();
+    let kind = assets::CARDS[card].calls[0];
+    let new = |&i: &usize| {
+        let knows = &battle::kind_of(kind).skills;
+        let lesson = assets::ITEMS[i].lesson > 0;
+        lesson && skills::taught(i).is_some_and(|s| !knows.contains(&(s as u16)))
+    };
+    let scrolls: Vec<usize> = (0..assets::ITEMS.len()).filter(new).take(2).collect();
+    let mut game = talking(&OPS);
+    game.inventory[assets::CARD_CASE] = 1;
+    game.cards.set(card, 1);
+    tap(&mut game, A);
+    assert!(game.teaching.is_some(), "the Cards didn't open");
+    // None in the bag; closed, nobody says a thing.
+    tap(&mut game, A);
+    tap(&mut game, b);
+    assert!(game.teaching.is_none() && game.dialogue.is_none());
+    // One too few, then enough.
+    let lesson = |i: usize| assets::ITEMS[i].lesson;
+    game.inventory[scrolls[0]] = lesson(scrolls[0]) - 1;
+    for _ in 0..4 {
+        tap(&mut game, A);
+    }
+    assert_eq!(game.cards.taught(kind), None, "taught for too few");
+    game.inventory[scrolls[0]] = lesson(scrolls[0]) + 1;
+    tap(&mut game, A);
+    tap(&mut game, A);
+    assert_eq!(game.inventory[scrolls[0]], 1);
+    assert_eq!(game.cards.taught(kind), skills::taught(scrolls[0]));
+    assert!(game.teaching.is_none());
+    tap(&mut game, NONE);
+    let text = game.dialogue.as_ref().map(|d| d.text);
+    assert_eq!(text, Some("Thanks."));
+    // Another: No at first, as it'd forget that one, which isn't listed.
+    let mut game = talking(&OPS);
+    game.cards.set(card, 1);
+    game.cards.teach(card, skills::taught(scrolls[0]).unwrap());
+    game.inventory[scrolls[0]] = 99;
+    game.inventory[scrolls[1]] = lesson(scrolls[1]);
+    for _ in 0..4 {
+        tap(&mut game, A);
+    }
+    assert_eq!(game.cards.taught(kind), skills::taught(scrolls[0]));
+    tap(&mut game, A);
+    tap(&mut game, down);
+    tap(&mut game, A);
+    assert_eq!(game.cards.taught(kind), skills::taught(scrolls[1]));
+    assert_eq!(game.inventory[scrolls[1]], 0);
+}
+
 /// `(forge …)`: on the worst copy of the card to begin with, along to the
 /// best, at a level for the finer weapon; that copy goes, the other weapon
 /// and the gold with it.

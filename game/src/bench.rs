@@ -626,7 +626,10 @@ fn decide(
     if let Some(call) = call {
         let most = (0..CARD_COUNT)
             .filter(|&c| game.cards.count(c) > 1)
-            .filter_map(|c| Some((c, Stats::called(me, game.cards.best(c)?)?)))
+            .filter_map(|c| {
+                let taught = game.cards.taught(*CARDS[c].calls.first()?);
+                Some((c, Stats::called(me, game.cards.best(c)?, taught)?))
+            })
             .max_by_key(|(_, s)| u32::from(s.max_hp) * u32::from(s.attack));
         if let Some((card, _)) = most {
             return Choice::Call(call, card);

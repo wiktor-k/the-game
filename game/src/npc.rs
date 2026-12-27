@@ -125,6 +125,9 @@ pub enum Pick {
     /// Waiting for the player to pick a weapon to have forged, at these
     /// prices, see [`Op::Forge`].
     Forging(&'static [(u16, u16)]),
+    /// Waiting for the player to teach a monster, see [`Op::TeachMonsters`]:
+    /// then `Picked`, the scroll it took.
+    Teaching,
     /// This weapon's to be forged, with this card of the player's.
     Smithing(u16, Card),
     /// The one they picked, if they did: an item, or after `Casting` a

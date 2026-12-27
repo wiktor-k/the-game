@@ -64,6 +64,8 @@ pub struct Item {
     /// A scroll burned into a weapon for so many times the AP its other
     /// slots get, instead of teaching anything.
     pub ap_times: Option<u8>,
+    /// How many of a scroll teach a monster its skill, `(lesson n)`.
+    pub lesson: Option<u8>,
     /// A scroll burned into an accessory for HP or MP back in battle,
     /// instead of teaching anything.
     pub passive: Option<Passive>,
@@ -275,6 +277,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
         let (mut most, mut gives) = (99, Vec::new());
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
+        let mut lesson = None;
         let (mut empty, mut bait, mut only_scroll) = (false, None, None);
         let mut not_food = false;
         let (mut tint, mut forged, mut finer) = (None, None, None);
@@ -323,6 +326,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     purifies = Some(symbol(scroll)?.to_owned());
                 }
                 ("ap-times", [n], _) if ap_times.is_none() => ap_times = Some(int(n, 2..=9)? as u8),
+                ("lesson", [n], _) => lesson = Some(int(n, 1..=99)? as u8),
                 ("empty", [], _) if !empty => empty = true,
                 ("forged", [weapon, card, gold], _) => {
                     forged = Some(Recipe {
@@ -588,6 +592,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 "line {line}: gear has its (only …) inside; only a scroll has it after"
             ));
         }
+        if lesson.is_some() && teaches.is_none() {
+            return Err(format!(
+                "line {line}: only a scroll that teaches has a (lesson …)"
+            ));
+        }
         if passive.is_some() && teaches.is_none() {
             return Err(format!(
                 "line {line}: only a scroll that teaches has a (passive …)"
@@ -629,6 +638,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             teaches,
             curse: cursed,
             ap_times,
+            lesson,
             passive,
             empty,
             catches,

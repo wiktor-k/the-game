@@ -1,11 +1,14 @@
 //! What opens over the map and takes the buttons till it's closed: the
 //! menu, shops, the Cards; and what's chosen there.
 
+use core::fmt::Write as _;
+
 use crate::{
     Buttons, Game, Note, Opens,
     assets::{self, Sfx, Use},
     battle::Strike,
-    case, flute,
+    case::{self, Lesson},
+    flute,
     items::Gain,
     journal,
     menu::{self, Action, Menu},
@@ -215,6 +218,32 @@ impl Game {
         }
     }
 
+    /// Teaching a monster, till one's taught, told in a note, or the Cards
+    /// close: the script that asked goes on, or ends.
+    pub(crate) fn update_teaching(&mut self, pressed: Buttons) {
+        let Some(teaching) = &mut self.teaching else {
+            return;
+        };
+        let (lesson, sound) = teaching.update(pressed, &mut self.cards, &mut self.inventory);
+        if let Some(sfx) = sound {
+            self.play(sfx);
+        }
+        let scroll = match lesson {
+            Lesson::Open => return,
+            Lesson::Closed => None,
+            Lesson::Taught { card, scroll } => {
+                let skill = skills::taught(scroll).map_or("", |s| assets::SKILLS[s].name);
+                let mut line = crate::battle::Line::new();
+                let _ = write!(line, "{} learnt {skill}!", assets::CARDS[card].name);
+                let _ = self.notes.push_back(Note::Line(line, true, None));
+                self.play(Sfx::LevelUp);
+                Some(scroll as u16)
+            }
+        };
+        self.teaching = None;
+        self.pick = Pick::Picked(scroll);
+    }
+
     /// Redeeming cards, for a skill's price each.
     pub(crate) fn update_redeeming(&mut self, pressed: Buttons) {
         let Some((member, skill, redeem)) = &mut self.redeem else {
@@ -249,6 +278,10 @@ impl Game {
         // Or opens the Cards, to give them away.
         if self.giving && self.give.is_none() {
             self.give = Some(case::Giving::default());
+            self.play(Sfx::Open);
+        }
+        if self.pick == Pick::Teaching && self.teaching.is_none() {
+            self.teaching = Some(case::Teaching::new(&self.cards));
             self.play(Sfx::Open);
         }
         if let Pick::Asking {
