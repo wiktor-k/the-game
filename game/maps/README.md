@@ -154,6 +154,10 @@ map. The way in, `entrance`, is for you to join to another map.
   level while its feet are inside. The bridge in `village.tmx` shows the idea:
   its span is on level 1, `level 1` zones sit on its ends and `level 0` zones
   just beyond them, and level 1 collision keeps the player on the deck.
+  Whoever walks under it or up to it from the side mustn't step up through
+  its end: give the end collision on level 0, start its `level 1` zone half a
+  tile before it, on the ground, and make the `level 0` zone there a tile
+  wider on each side. Where zones overlap, the higher level's counts.
   `cave2.tmx` has ledges on level 1, reached by ladders, with bridges over
   the corridors.
 - Tile animations from Tiled's animation editor work, see

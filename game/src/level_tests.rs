@@ -102,3 +102,78 @@ fn railings_block_on_the_bridge() {
     walk(&mut player, &map, Point::new(-1, 0), 32);
     assert_eq!(player.feet().x / 16, 2, "fell off the bridge");
 }
+
+// A bridge over a path as well, down from row 1 to 4: on level 0 the walls
+// of the river, and of its ends, only the path in row 2 open below it.
+#[rustfmt::skip]
+static PATH: [u8; 30] = [
+    0, 0, 0, 0, 0,
+    1, 1, 1, 1, 1,
+    0, 0, 0, 0, 0,
+    1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1,
+    0, 0, 0, 0, 0,
+];
+#[rustfmt::skip]
+static OVER_PATH: [u8; 30] = [
+    0, 0, 0, 0, 0,
+    0, 1, 0, 1, 0,
+    0, 1, 0, 1, 0,
+    0, 1, 0, 1, 0,
+    0, 1, 0, 1, 0,
+    0, 0, 0, 0, 0,
+];
+
+/// The zone where one stepping on the bridge is on it, `y` to `end`, or
+/// off it, a tile wider on each side.
+const fn end(y: i32, end: i32, level: u8) -> Zone {
+    let (x, width) = if level == 1 { (32, 16) } else { (16, 48) };
+    let area = Rectangle::new(Point::new(x, y), Size::new(width, (end - y) as u32));
+    Zone { area, level }
+}
+
+static PATH_MAP: MapData = MapData {
+    width: 5,
+    height: 6,
+    levels: &[
+        Level {
+            layers: &[],
+            collision: &PATH,
+            ground: 0,
+            shade: &[],
+        },
+        Level {
+            layers: &[],
+            collision: &OVER_PATH,
+            ground: 0,
+            shade: &[],
+        },
+    ],
+    // Onto it from half a tile before it, where they overlap.
+    zones: &[end(0, 16, 0), end(8, 32, 1), end(64, 88, 1), end(80, 96, 0)],
+    ..BARE
+};
+
+/// Whoever walks under a bridge stays there: they can't step up through
+/// its end. Those before it can, and over it, and past its ends.
+#[test]
+fn nobody_steps_onto_a_bridge_from_below_it() {
+    let map = Map::new(&PATH_MAP);
+    let mut below = player(&map, Point::new(40, 40));
+    walk(&mut below, &map, Point::new(0, -1), 64);
+    assert_eq!((below.feet().y / 16, below.level), (2, 0), "stepped up");
+
+    let mut over = player(&map, Point::new(40, 8));
+    walk(&mut over, &map, Point::new(0, 1), 24);
+    assert_eq!(over.level, 1, "not on the bridge");
+    walk(&mut over, &map, Point::new(0, 1), 64);
+    assert_eq!((over.feet().y / 16, over.level), (5, 0), "not across");
+
+    // Along the river, brushing the bridge's end, and off to the side.
+    let mut past = player(&map, Point::new(8, 12));
+    walk(&mut past, &map, Point::new(0, 1), 8);
+    let y = past.feet().y;
+    walk(&mut past, &map, Point::new(1, 0), 128);
+    assert_eq!(past.feet().y, y);
+    assert_eq!((past.feet().x / 16, past.level), (4, 0), "not past it");
+}

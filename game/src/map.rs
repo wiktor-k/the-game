@@ -224,13 +224,15 @@ impl Map {
         self.data.levels.len()
     }
 
-    /// Level the player switches to when its feet are at `point`.
+    /// Level the player switches to when its feet are at `point`: the
+    /// highest, where zones overlap.
     pub fn zone_level(&self, point: Point) -> Option<u8> {
         self.data
             .zones
             .iter()
-            .find(|zone| zone.area.contains(point))
+            .filter(|zone| zone.area.contains(point))
             .map(|zone| zone.level)
+            .max()
     }
 
     fn level(&self, level: u8) -> &Level {
