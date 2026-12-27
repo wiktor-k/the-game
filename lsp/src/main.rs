@@ -1483,6 +1483,10 @@ fn check(
     }
     // Its prop:names from a map object that uses it.
     let props = complete::props_for(root, path);
+    // Included in another, it may say what's in that one's consts.
+    let mut named = own_consts(&script_files(root, path, src, &open));
+    named.extend(consts.iter().cloned());
+    defs.consts = &named;
     defs.monsters = &monsters;
     defs.props = &props;
     let script = script::compile(src, &mut flags, defs)?;
@@ -1795,6 +1799,10 @@ mod tests {
             "{:?}",
             found.iter().map(|d| &d.message).collect::<Vec<_>>()
         );
+        // What it says too, shared by scripts that each word it their way.
+        let wrong = |src: &str| diagnostics(&path, src, &HashMap::new()).len();
+        assert_eq!(wrong("(on touch (say \"{leave}\"))"), 0);
+        assert_eq!(wrong("(on touch (say \"{nobody}\"))"), 1);
     }
 
     #[test]

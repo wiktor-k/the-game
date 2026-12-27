@@ -249,6 +249,10 @@ talking to it.
 With 20 Scales to show (kept), it plays cards too, at skill 2, with the
 Zero Rock, unique, in its hand. Closing its Cards with every card there
 is wins its prize once, the Star Qube (`star-qube-given`).
+His brother Nyoro, in the Low Tide under Shiohama, does all of it too
+(`maps/snake-cards.lisp`, included by both, each with his own words): rows and
+the prize are once for the two of them, and a card lost to one can be won back
+from the other, as both play as `snake`.
 
 ## Party
 
