@@ -1,6 +1,6 @@
 //! S-expression reader.
 
-use defs::Dir;
+use defs::{Dir, Picture};
 
 use std::{fmt, iter::Peekable, str::Chars};
 
@@ -233,12 +233,21 @@ pub(crate) fn wrapped(text: &str, columns: usize) -> usize {
     lines
 }
 
-/// `text`, if the game's font has all its letters.
+/// `text`, if the game's font has all its letters: no pictures.
 pub(crate) fn ascii(text: &str, line: Pos) -> Result<&str, String> {
-    if text.is_ascii() {
-        Ok(text)
-    } else {
-        Err(format!("line {line}: only ASCII text is supported"))
+    match pictured(text, line)?.is_ascii() {
+        true => Ok(text),
+        false => Err(format!(
+            "line {line}: no {{icon …}} here, only in what's said, asked or thought"
+        )),
+    }
+}
+
+/// `text`, if it's all letters the game's font has, and pictures.
+pub(crate) fn pictured(text: &str, line: Pos) -> Result<&str, String> {
+    match (text.chars()).all(|c| c.is_ascii() || Picture::of(c).is_some()) {
+        true => Ok(text),
+        false => Err(format!("line {line}: only ASCII text is supported")),
     }
 }
 

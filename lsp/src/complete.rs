@@ -308,14 +308,18 @@ pub fn placeholder(src: &str, at: usize) -> Option<(usize, &str)> {
     (at <= close && !name.is_empty() && name.chars().all(id_char)).then_some((open + 1, name))
 }
 
+/// What a picture in text starts with, `{icon id}`.
+pub const PICTURE: &str = "icon ";
+
 /// The name begun after a `{` just before `at` bytes into `src`, if
-/// there's one: what's typed of it.
+/// there's one: what's typed of it. After `{icon `, a picture's too.
 pub fn placeholder_begun(src: &str, at: usize) -> Option<&str> {
     let at = at.min(src.len());
     let line = src[..at].rfind('\n').map_or(0, |i| i + 1);
     let open = src[line..at].rfind('{')? + line;
     let typed = &src[open + 1..at];
-    typed.chars().all(id_char).then_some(typed)
+    let id = typed.strip_prefix(PICTURE).unwrap_or(typed);
+    id.chars().all(id_char).then_some(typed)
 }
 
 /// Where the name in `{name}` is defined, as the compiler finds it:
@@ -355,8 +359,19 @@ pub fn describe_name(name: &str, own: &[(String, String)], data: &Data) -> Optio
     Some(format!("**{}** (a character's name)", c.name))
 }
 
+/// What could be a picture in text, `{icon …}`: a button or an item.
+pub fn pictures(data: &Data) -> Vec<CompletionItem> {
+    let buttons = script::BUTTONS.iter().map(|button| CompletionItem {
+        label: (*button).to_owned(),
+        kind: Some(CompletionItemKind::ENUM_MEMBER),
+        detail: Some("button".to_owned()),
+        ..CompletionItem::default()
+    });
+    buttons.chain(candidates(script::Arg::Item, data)).collect()
+}
+
 /// What could go in `{…}` in a script: its `own` consts, the consts,
-/// then the characters' names.
+/// then the characters' names, and `icon`, for a picture.
 pub fn names(own: &[(String, String)], data: &Data) -> Vec<CompletionItem> {
     let item = |label: &str, detail: &str, k| CompletionItem {
         label: label.to_owned(),
@@ -368,7 +383,12 @@ pub fn names(own: &[(String, String)], data: &Data) -> Vec<CompletionItem> {
         .map(|(id, text)| item(id, text, CompletionItemKind::CONSTANT));
     let characters =
         (data.characters.iter()).map(|c| item(&c.id, &c.name, CompletionItemKind::CLASS));
-    consts.chain(characters).collect()
+    let picture = item(
+        PICTURE.trim_end(),
+        "a button's or an item's picture",
+        CompletionItemKind::KEYWORD,
+    );
+    consts.chain(characters).chain([picture]).collect()
 }
 
 /// The text of the string `at` bytes into `src` is in, between its
@@ -1017,6 +1037,9 @@ mod tests {
         assert_eq!(placeholder(src, 18), None);
         assert_eq!(placeholder_begun("(say \"Hey, {ri", 15), Some("ri"));
         assert_eq!(placeholder_begun("(say \"Hey, {rin} y", 18), None);
+        let begun = |src: &'static str| placeholder_begun(src, src.len());
+        assert_eq!(begun("(say \"Press {icon ri"), Some("icon ri"));
+        assert_eq!(begun("(say \"Press {ico ri"), None);
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/game");
         let (path, ..) = name_definition(&root, "rin").unwrap();
         assert!(path.ends_with("party.lisp"));

@@ -19,6 +19,8 @@ pub use defs::lines;
 use crate::{
     Buttons,
     assets::{self, Sheet},
+    rich,
+    scaled::Scaled,
     ui::{self, CHAR},
 };
 
@@ -428,7 +430,7 @@ impl Dialogue {
     }
 
     fn page_len(&self, columns: usize) -> usize {
-        self.shown_page(columns).map(str::len).sum()
+        (self.shown_page(columns).map(|line| line.chars().count())).sum()
     }
 
     /// The box's height in pixels.
@@ -455,7 +457,7 @@ impl Dialogue {
     /// Draws the box, see [`Dialogue::area`].
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
-        screen: &mut D,
+        screen: &mut Scaled<D>,
         top: bool,
         tick: u32,
     ) -> Result<(), D::Error> {
@@ -477,9 +479,10 @@ impl Dialogue {
         let mut left = self.shown;
         let mut origin = area.top_left + Point::new(PADDING as i32, PADDING as i32);
         for line in self.shown_page(columns) {
-            let visible = &line[..line.len().min(left)];
-            left -= visible.len();
-            ui::text(screen, visible, origin, ink)?;
+            let end = line.char_indices().nth(left).map(|(i, _)| i);
+            let visible = &line[..end.unwrap_or(line.len())];
+            left -= visible.chars().count();
+            rich::draw_line(screen, visible, origin, ink)?;
             origin.y += CHAR.height as i32;
         }
 
@@ -504,12 +507,12 @@ impl Dialogue {
     /// The choices, one to a line, from the one at `line` on.
     fn draw_choices<D: DrawTarget<Color = Rgb565>>(
         &self,
-        screen: &mut D,
+        screen: &mut Scaled<D>,
         line: Point,
     ) -> Result<(), D::Error> {
         let mut at = line + Point::new(INDENT, 0);
         for (i, choice) in self.choices.iter().enumerate() {
-            ui::text(screen, choice, at, ui::WHITE)?;
+            rich::draw_line(screen, choice, at, ui::WHITE)?;
             if i == self.choice {
                 ui::cursor(screen, at + Point::new(-3, 4), false)?;
             }
@@ -593,6 +596,22 @@ mod tests {
         assert_eq!(d.page, 1);
         d.shown = usize::MAX;
         assert!(d.advance(120), "last page done");
+    }
+
+    /// Pictures come up like letters, each at once.
+    #[test]
+    fn pictures_among_the_letters() {
+        use defs::Picture;
+        let (key, item) = (Picture::Button(0).char(), Picture::Item(0).char());
+        let text: &'static str = std::format!("Go {key}{item}.").leak();
+        let mut d = Dialogue::new(text, None);
+        assert_eq!(d.page_len(PAGE_COLUMNS), 6);
+        for _ in 0..5 {
+            assert!(!d.all_shown(120));
+            d.update();
+        }
+        d.update();
+        assert!(d.all_shown(120));
     }
 
     /// B reads on like A; on a question it jumps to the last choice and

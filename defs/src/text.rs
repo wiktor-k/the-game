@@ -1,29 +1,88 @@
 //! How text is broken into lines and boxes: the game shows it so, and the
-//! script compiler warns of what won't look good.
+//! script compiler warns of what won't look good. And the pictures in it.
 
 use crate::limits::{BOX_LINES, PAGE_COLUMNS};
 
 /// What ends a sentence.
 const SENTENCE: &[char] = &['.', '!', '?'];
 
-/// Splits `text` into lines of at most `columns` characters, at spaces and
-/// `\n`. Text is ASCII, the script compiler checks that.
+/// The buttons, as scripts name them: held in tests, pictured in text.
+pub const BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x", "y"];
+
+/// Where characters standing for pictures begin, among those no font has:
+/// items' icons, by number, and the keys of [`BUTTONS`].
+const ITEM_PICTURES: u32 = 0xE000;
+const BUTTON_PICTURES: u32 = 0xF010;
+
+/// A picture in text, written `{icon …}` in scripts: one character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Picture {
+    /// An item's icon.
+    Item(usize),
+    /// The key of one of [`BUTTONS`].
+    Button(usize),
+}
+
+impl Picture {
+    /// The character that stands for it.
+    pub fn char(self) -> char {
+        let code = match self {
+            Self::Item(n) => ITEM_PICTURES + n as u32,
+            Self::Button(n) => BUTTON_PICTURES + n as u32,
+        };
+        char::from_u32(code).unwrap_or(' ')
+    }
+
+    /// The picture `c` stands for, if it's one's.
+    pub fn of(c: char) -> Option<Self> {
+        let from = |first: u32| (c as u32).checked_sub(first).map(|n| n as usize);
+        match from(BUTTON_PICTURES) {
+            Some(n) => (n < BUTTONS.len()).then_some(Self::Button(n)),
+            None => from(ITEM_PICTURES).map(Self::Item),
+        }
+    }
+}
+
+/// How many letters' room `c` takes: a picture two.
+fn columns_of(c: char) -> usize {
+    match Picture::of(c) {
+        Some(_) => 2,
+        None => 1,
+    }
+}
+
+/// How many letters' room `text` takes on a line.
+pub fn columns(text: &str) -> usize {
+    text.chars().map(columns_of).sum()
+}
+
+/// Splits `text` into lines with room for `columns` letters at most, at
+/// spaces and `\n`.
 pub fn lines(text: &str, columns: usize) -> impl Iterator<Item = &str> {
     let mut rest = text;
     core::iter::from_fn(move || {
         if rest.is_empty() {
             return None;
         }
-        let window = &rest[..rest.len().min(columns + 1)];
-        let (line, next) = if let Some(newline) = window.find('\n') {
-            (&rest[..newline], newline + 1)
-        } else if rest.len() <= columns {
-            (rest, rest.len())
-        } else if let Some(space) = window.rfind(' ') {
-            (&rest[..space], space + 1)
-        } else {
-            (&rest[..columns], columns)
-        };
+        // Where the line ends, and the next one begins.
+        let (mut end, mut next) = (rest.len(), rest.len());
+        let (mut taken, mut space) = (0, None);
+        for (at, c) in rest.char_indices() {
+            taken += columns_of(c);
+            if c == '\n' || c == ' ' && taken > columns {
+                (end, next) = (at, at + 1);
+                break;
+            }
+            if taken > columns {
+                // At the last space, or in the middle of a long word.
+                (end, next) = space.map_or((at, at), |at| (at, at + 1));
+                break;
+            }
+            if c == ' ' {
+                space = Some(at);
+            }
+        }
+        let line = &rest[..end];
         rest = &rest[next..];
         Some(line)
     })
@@ -102,6 +161,24 @@ pub fn left_alone(text: &str) -> Option<&str> {
 mod tests {
     use super::*;
     use std::vec::Vec;
+
+    /// A picture takes two letters' room, and is never broken; each is one
+    /// character, and told from the rest.
+    #[test]
+    fn pictures_take_two_letters() {
+        for picture in [Picture::Item(0), Picture::Item(700), Picture::Button(7)] {
+            assert_eq!(Picture::of(picture.char()), Some(picture));
+            assert_eq!(columns(&std::format!("Up {}.", picture.char())), 6);
+        }
+        assert_eq!((Picture::of('A'), Picture::of(' ')), (None, None));
+        let key = Picture::Button(0).char();
+        let keys = std::format!("abc {key}{key} d");
+        let on = |columns| lines(&keys, columns).map(self::columns).collect::<Vec<_>>();
+        assert_eq!(on(10), [10]);
+        assert_eq!(on(8), [8, 1]);
+        assert_eq!(on(7), [3, 6]);
+        assert_eq!(on(3), [3, 2, 2, 1]);
+    }
 
     #[test]
     fn a_box_ends_with_a_sentence() {

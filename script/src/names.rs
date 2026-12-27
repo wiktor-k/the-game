@@ -1,6 +1,8 @@
 //! Names scripts use: the lists' ([`Defs`]), constants', sounds', emotes'; and
 //! what a command takes, for the language server.
 
+use defs::{BUTTONS, Picture};
+
 use crate::{
     cards::Card,
     items::Item,
@@ -163,13 +165,21 @@ pub fn local_consts(forms: &[Expr]) -> Result<Vec<(String, String)>, String> {
     Ok(list)
 }
 
+/// The character `{icon id}` in text is written as: a button's key, by its
+/// name in [`BUTTONS`], or an item's icon.
+pub(crate) fn picture(id: &str, items: &[Item]) -> Option<String> {
+    let id = id.strip_prefix("icon ")?;
+    let button = || BUTTONS.iter().position(|&b| b == id).map(Picture::Button);
+    let item = || items.iter().position(|i| i.id == id).map(Picture::Item);
+    Some(button().or_else(item)?.char().into())
+}
+
 /// `text` with each `{id}` written out as `find` names it; one it doesn't
-/// name is an error, or with `keep`, left as it is.
-pub(crate) fn fill<'a>(
+/// name is an error.
+pub(crate) fn fill(
     text: &str,
     line: Pos,
-    find: impl Fn(&str) -> Option<&'a str>,
-    keep: bool,
+    find: impl Fn(&str) -> Option<String>,
 ) -> Result<String, String> {
     let mut out = String::new();
     let mut rest = text;
@@ -180,8 +190,7 @@ pub(crate) fn fill<'a>(
         let id = &rest[open + 1..open + close];
         out += &rest[..open];
         match find(id) {
-            Some(name) => out += name,
-            None if keep => out += &rest[open..=open + close],
+            Some(name) => out += &name,
             None => return Err(format!("line {line}: unknown name {{{id}}}")),
         }
         rest = &rest[open + close + 1..];
@@ -240,22 +249,31 @@ pub(crate) fn names(
             globals
                 .iter()
                 .find(|(n, _)| n == id)
-                .map(|(_, t)| t.as_str())
+                .map(|(_, t)| t.clone())
+                .or_else(|| picture(id, defs.items))
         };
-        names.push((id, fill(&text, Pos::default(), find, false)?));
+        names.push((id, fill(&text, Pos::default(), find)?));
     }
     names.extend(globals);
     Ok(names)
 }
 
-/// `expr` with `{id}` in its text written out as `names` has it.
-pub(crate) fn fill_all(expr: &Expr, names: &[(String, String)]) -> Result<Expr, String> {
-    let find = |id: &str| names.iter().find(|(n, _)| n == id).map(|(_, t)| t.as_str());
+/// `expr` with `{id}` in its text written out as `names` has it, and
+/// `{icon id}` as the picture it is.
+pub(crate) fn fill_all(
+    expr: &Expr,
+    names: &[(String, String)],
+    items: &[Item],
+) -> Result<Expr, String> {
+    let find = |id: &str| {
+        let name = names.iter().find(|(n, _)| n == id);
+        name.map(|(_, t)| t.clone()).or_else(|| picture(id, items))
+    };
     Ok(match expr {
-        Expr::Str(text, line) => Expr::Str(fill(text, *line, find, false)?, *line),
+        Expr::Str(text, line) => Expr::Str(fill(text, *line, find)?, *line),
         Expr::List(list, line) => Expr::List(
             list.iter()
-                .map(|e| fill_all(e, names))
+                .map(|e| fill_all(e, names, items))
                 .collect::<Result<_, _>>()?,
             *line,
         ),

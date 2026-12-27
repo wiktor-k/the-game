@@ -1,9 +1,9 @@
 //! `(test …)`: tests of content, as scripts have them.
 
-use defs::Dir;
+use defs::{BUTTONS, Dir};
 
 use crate::{
-    cards::{Card, each_row},
+    cards::each_row,
     compile::compile,
     names::{Defs, fill_all, names, script_consts},
     ops::{Flags, Script},
@@ -56,7 +56,7 @@ pub enum TestDoes {
     Interact,
     /// The choice so named picked, then on as `Interact`.
     Answer(String),
-    /// A button, by [`TEST_BUTTONS`], held for so many ticks.
+    /// A button, by [`BUTTONS`], held for so many ticks.
     Press(u8, u16),
     /// Walking that way till the party's on another map.
     Exit(Dir),
@@ -133,9 +133,6 @@ pub const TEST_UPS: &[&str] = &[
     "shop", "menu", "fight", "cards", "dice", "giving", "teaching", "flute", "save",
 ];
 
-/// The buttons `(press …)` names, in [`TestDoes::Press`]'s order.
-pub const TEST_BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x", "y"];
-
 /// The tests in `src` and the files it includes (from `dir`), see
 /// [`Test`]; anything but `(test …)` and `(include …)` skipped.
 pub fn tests(src: &str, dir: Option<&std::path::Path>, defs: Defs) -> Result<Vec<Test>, String> {
@@ -155,7 +152,7 @@ pub fn tests_as_in(
     defs: Defs,
 ) -> Result<Vec<Test>, String> {
     let names = names(script_consts(script, script_dir, 0)?, defs)?;
-    tests_named(src, dir, &names, defs.cards)
+    tests_named(src, dir, &names, defs)
 }
 
 /// The tests in `src`, a file in `dir`, and in what it includes, `{id}`
@@ -164,17 +161,17 @@ fn tests_named(
     src: &str,
     dir: Option<&std::path::Path>,
     names: &[(String, String)],
-    cards: &[Card],
+    defs: Defs,
 ) -> Result<Vec<Test>, String> {
     let mut tests = Vec::new();
-    let forms = each_row(&read(src)?, cards)?;
+    let forms = each_row(&read(src)?, defs.cards)?;
     for expr in forms {
         let Ok((head, ..)) = form(&expr) else {
             continue;
         };
         // `{id}` in a test's text as in the script's.
         let expr = if head == "test" {
-            fill_all(&expr, names)?
+            fill_all(&expr, names, defs.items)?
         } else {
             expr
         };
@@ -188,7 +185,7 @@ fn tests_named(
                 };
                 let src = std::fs::read_to_string(dir.join(file))
                     .map_err(|e| format!("line {line}: {file}: {e}"))?;
-                let included = tests_named(&src, Some(dir), names, cards)
+                let included = tests_named(&src, Some(dir), names, defs)
                     .map_err(|e| format!("{file}: {e}"))?;
                 tests.extend(included.into_iter().map(|test| Test {
                     file: test.file.clone().or_else(|| Some(file.to_owned())),
@@ -300,8 +297,8 @@ pub(crate) fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String
             ("answer", [choice]) => TestDoes::Answer(string(choice)?.to_owned()),
             ("press", [button, ticks @ ..]) if ticks.len() <= 1 => {
                 let name = symbol(button)?;
-                let Some(button) = TEST_BUTTONS.iter().position(|&b| b == name) else {
-                    return Err(usage(&format!("a button: {}", TEST_BUTTONS.join(", "))));
+                let Some(button) = BUTTONS.iter().position(|&b| b == name) else {
+                    return Err(usage(&format!("a button: {}", BUTTONS.join(", "))));
                 };
                 let ticks = ticks.first().map_or(Ok(1), |t| int(t, 1..=9999))?;
                 TestDoes::Press(button as u8, ticks as u16)

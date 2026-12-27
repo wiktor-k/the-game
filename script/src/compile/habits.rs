@@ -3,12 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use defs::{ASK_LINES, CHOICE_COLUMNS, Kind, Num, Op, PAGE_COLUMNS, left_alone, lines};
+use defs::{ASK_LINES, CHOICE_COLUMNS, Kind, Num, Op, PAGE_COLUMNS, columns, left_alone, lines};
 
 use super::{Compiler, keep};
 use crate::{
     ops::{TOMORROW, Warning},
-    read::{Expr, Pos, ascii, form, string, symbol},
+    read::{Expr, Pos, form, pictured, string, symbol},
 };
 
 /// What takes time, or waits for the player: a loop needs one of them.
@@ -178,7 +178,7 @@ impl Compiler<'_> {
 
     /// Text the player reads, not empty, with a warning if it isn't tidy.
     pub(super) fn text(&mut self, expr: &Expr) -> Result<&'static str, String> {
-        let text = keep(ascii(string(expr)?, expr.pos())?);
+        let text = keep(pictured(string(expr)?, expr.pos())?);
         if text.trim().is_empty() {
             return Err(format!("line {}: an empty text", expr.pos()));
         }
@@ -243,10 +243,10 @@ impl Compiler<'_> {
                 let what = format!("\"{text}\" is there already: nobody can tell them apart");
                 self.warn(line, "same-choice", None, &what);
             }
-            if text.len() > CHOICE_COLUMNS {
+            let long = columns(text);
+            if long > CHOICE_COLUMNS {
                 let what = format!(
-                    "\"{text}\" is cut off: a choice shows {CHOICE_COLUMNS} letters, this is {}",
-                    text.len()
+                    "\"{text}\" is cut off: a choice shows {CHOICE_COLUMNS} letters, this is {long}"
                 );
                 self.warn(line, "cut-off", None, &what);
             }

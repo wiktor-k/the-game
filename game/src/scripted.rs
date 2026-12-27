@@ -57,7 +57,7 @@ pub enum Does {
     WalkTo(Target),
     Interact,
     Answer(&'static str),
-    /// A button, by `script::TEST_BUTTONS`, held for so many ticks.
+    /// A button, by `defs::BUTTONS`, held for so many ticks.
     Press(u8, u16),
     /// Walking that way till the party's on another map.
     Exit(Dir),
@@ -244,7 +244,7 @@ fn buttons(set: impl FnOnce(&mut Buttons)) -> Buttons {
     b
 }
 
-/// The button `script::TEST_BUTTONS[n]`.
+/// The button `defs::BUTTONS[n]`.
 fn button(n: u8) -> Buttons {
     buttons(|b| {
         *[
@@ -260,7 +260,7 @@ fn button(n: u8) -> Buttons {
     })
 }
 
-/// The button of note `n`, or a code's: in `TEST_BUTTONS`'s order, but B.
+/// The button of note `n`, or a code's: in `defs::BUTTONS`'s order, but B.
 fn note_button(n: u8) -> Buttons {
     button(if n < B { n } else { n + 1 })
 }

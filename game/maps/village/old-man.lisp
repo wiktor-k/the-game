@@ -11,7 +11,7 @@
     (do
       (say "Mind the cabbages! ...Oh, it's you."
            "Everyone walks over that bridge down south. All my life, and nobody's ever looked under it."
-           "You look thin. Here, yakitori. Press X to open your bag.")
+           "You look thin. Here, yakitori. Press {icon x} to open your bag.")
       (give yakitori)
       (set met-old-man))
     (if (not ben-seeds)

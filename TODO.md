@@ -80,9 +80,6 @@ Well defined: each is built once the owner says go. None now.
 - Monster scripting, later: counters; a charging look (glow); a changed
   appearance for a phase without another kind; maybe a stock of what a
   monster uses, `(carries apple 2)`, that Steal takes from.
-- Script language:
-  - `(button interact)` in text: the key's glyph (A in an inverse circle
-    on the console, the key on web/sim; the assets have key graphics).
 - Animations, later (`anims.lisp`): hits of so many in a hundred each (4
   of 70%); the smoke of an ambush and of a smoke bomb, still in
   `battle.rs`.

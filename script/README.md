@@ -49,6 +49,16 @@ and its tests, so a choice asked and answered is written once:
 `(const play "Play")`, `(ask "Cards?" ("{play}" …))`,
 `(answer "{play}")`. Their text may name the others, not each other.
 
+`{icon id}` in what's said, asked (its choices too), thought or on a page is
+a picture: a button's key, `down left right up a b x y`, or an item's icon,
+by its id. It's as tall as the letters and counts as two of them where a
+line breaks; in a battle's message it's as big as icons are there:
+
+```lisp
+(say "Press {icon x} to open your bag."
+     "Read {icon rock-scroll} at the rubble.")
+```
+
 `prop:name` anywhere in a map object's script is that object's property
 `name` (a string, file or int property), written in when the script is
 built: one word, number or `"text"`, never more of a script. A property

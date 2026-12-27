@@ -87,13 +87,14 @@ const BOOST_ICONS: [(&str, &str); 5] = [
     ("BOOST_REGEN", "Ui/Boost/Regen.png"),
     ("BOOST_FOCUS", "Ui/Boost/Focus.png"),
 ];
-/// Keys on a keypad, `(code …)`, one empty.
-const KEY_ICONS: [(&str, &str); 8] = [
+/// Keys, in text and on a keypad, `(code …)`: there one's empty.
+const KEY_ICONS: [(&str, &str); 9] = [
     ("KEY_DOWN", "Ui/Input/Keyboard/KeyDown.png"),
     ("KEY_LEFT", "Ui/Input/Keyboard/KeyLeft.png"),
     ("KEY_RIGHT", "Ui/Input/Keyboard/KeyRight.png"),
     ("KEY_UP", "Ui/Input/Keyboard/KeyUp.png"),
     ("KEY_A", "Ui/Input/Keyboard/KeyA.png"),
+    ("KEY_B", "Ui/Input/Keyboard/KeyB.png"),
     ("KEY_X", "Ui/Input/Keyboard/KeyX.png"),
     ("KEY_Y", "Ui/Input/Keyboard/KeyY.png"),
     ("KEY_EMPTY", "Ui/Input/Keyboard/KeyEmpty.png"),

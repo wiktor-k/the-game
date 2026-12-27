@@ -11,6 +11,7 @@ use std::{collections::BTreeSet, sync::Mutex};
 use defs::{
     Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, MAX_CODE, MAX_NOTES,
     MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
+    columns,
 };
 
 pub use self::habits::{backs_out, tidy};
@@ -19,10 +20,10 @@ use crate::{
     cards::{Card, each_row},
     items::Item,
     monsters::Monster,
-    names::{Defs, EMOTES, fill, is_const, names, script_consts},
+    names::{Defs, EMOTES, fill, is_const, names, picture, script_consts},
     ops::{CAST_EVENT, Errand, Flags, HERE, Held, Line, Name, Script, TOMORROW, Warning},
     party::Character,
-    read::{Expr, Pos, ascii, dir, form, int, read, string, symbol, wrapped},
+    read::{Expr, Pos, ascii, dir, form, int, pictured, read, string, symbol, wrapped},
     skills::Skill,
     songs::{HUM_TICKS, NOTES, SONG_FLAG, Song, buttons, notes, tune_event},
 };
@@ -704,25 +705,20 @@ impl<'a> Compiler<'a> {
             // Outside a file's sections (a monster's), the global names.
             Expr::Str(text, line) if text.contains('{') => {
                 let find = |id: &str| {
-                    let own = self
-                        .names
-                        .iter()
-                        .find(|(n, _)| n == id)
-                        .map(|(_, t)| t.as_str());
-                    let global = || {
-                        self.consts
-                            .iter()
-                            .find(|(n, _)| n == id)
-                            .map(|(_, t)| t.as_str())
+                    let named = |names: &[(String, String)]| {
+                        let name = names.iter().find(|(n, _)| n == id);
+                        name.map(|(_, text)| text.clone())
                     };
                     let character = || {
-                        (self.characters.iter())
-                            .find(|c| c.id == id)
-                            .map(|c| c.name.as_str())
+                        let character = self.characters.iter().find(|c| c.id == id);
+                        character.map(|c| c.name.clone())
                     };
-                    own.or_else(global).or_else(character)
+                    named(&self.names)
+                        .or_else(|| named(self.consts))
+                        .or_else(character)
+                        .or_else(|| picture(id, self.items))
                 };
-                Expr::Str(fill(text, *line, find, false)?, *line)
+                Expr::Str(fill(text, *line, find)?, *line)
             }
             Expr::List(list, line) => Expr::List(
                 list.iter()
@@ -897,12 +893,12 @@ impl<'a> Compiler<'a> {
                 arity(1..=PAGE_LINES)?;
                 let mut lines = Vec::new();
                 for arg in args {
-                    let line = ascii(string(arg)?, arg.pos())?;
-                    if line.len() > PAGE_COLUMNS {
+                    let line = pictured(string(arg)?, arg.pos())?;
+                    let long = columns(line);
+                    if long > PAGE_COLUMNS {
                         return Err(format!(
-                            "line {}: a page's line is {PAGE_COLUMNS} letters at most, this is {}",
+                            "line {}: a page's line is {PAGE_COLUMNS} letters at most, this is {long}",
                             arg.pos(),
-                            line.len()
                         ));
                     }
                     lines.push(line);
@@ -914,7 +910,7 @@ impl<'a> Compiler<'a> {
                 for arg in args {
                     let text = self.boxed(arg)?;
                     // A battle's message is short.
-                    if self.monster && text.len() > MESSAGE {
+                    if self.monster && columns(text) > MESSAGE {
                         return Err(format!(
                             "line {}: a monster says {MESSAGE} letters at most",
                             arg.pos()

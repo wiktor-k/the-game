@@ -301,9 +301,12 @@ fn completions(
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file());
     // In text, after a `{`: the names it can be.
-    if complete::placeholder_begun(src, at).is_some() {
+    if let Some(typed) = complete::placeholder_begun(src, at) {
         return root.map_or_else(Vec::new, |root| {
             let files = files(open);
+            if typed.starts_with(complete::PICTURE) {
+                return complete::pictures(&data(root, &files));
+            }
             let own = own_consts(&script_files(root, path, src, &files));
             complete::names(&own, &data(root, &files))
         });
@@ -2053,6 +2056,12 @@ mod tests {
             &HashMap::new(),
         );
         assert!(found.iter().any(|c| c.label == "rin"));
+        assert!(found.iter().any(|c| c.label == "icon"));
+        // After that, what has a picture.
+        let begun = "(say \"Eat {icon ap";
+        let found = completions(&path, begun, Position::new(0, 18), &HashMap::new());
+        let has = |label: &str| found.iter().any(|c| c.label == label);
+        assert!(has("apple") && has("up") && !has("rin"));
         let found = references(&path, src, Position::new(0, 13), &HashMap::new());
         assert!(found.iter().any(|l| l.uri.path().ends_with("party.lisp")));
     }

@@ -1268,6 +1268,56 @@ fn monster_flags_turns_and_reactions() {
     assert!(compile("(on interact (pass))").is_err());
 }
 
+/// `{icon id}` in what's said, asked, answered or on a page is a button's
+/// key or an item's icon, a character each that takes two letters' room;
+/// anywhere else it's refused, as is what there's none of.
+#[test]
+fn pictures_in_text() {
+    let compiled = |src: &str| compile(src, &mut Flags::default(), defs());
+    let x = defs::BUTTONS.iter().position(|&b| b == "x").unwrap();
+    let key = Picture::Button(x).char();
+    let first = &defs().items[0].id;
+    let item = Picture::Item(0).char();
+    let src = format!(
+        r#"(const go "{{icon x}} Go")
+        (on interact
+          (say "Press {{icon x}}, or {{icon {first}}}.")
+          (page "{{icon x}}")
+          (ask "{{icon x}}?" ("{{go}}") ("No")))"#
+    );
+    let ops = compiled(&src).unwrap().ops;
+    let said = |op: &Op| match op {
+        Op::Say(text) | Op::Page(text) | Op::Ask(text, _) | Op::Choice(text, _) => Some(*text),
+        _ => None,
+    };
+    let texts: Vec<&str> = ops.iter().filter_map(said).collect();
+    let expected = [
+        format!("Press {key}, or {item}."),
+        key.to_string(),
+        format!("{key}?"),
+        format!("{key} Go"),
+        "No".to_owned(),
+    ];
+    assert_eq!(texts, expected);
+    // As tests read it.
+    let test = r#"(test "a" (interact) (answer "{icon x} Go"))"#;
+    let steps = &tests(test, None, defs()).unwrap()[0].steps;
+    assert!(format!("{steps:?}").contains(&format!("{:?}", format!("{key} Go"))));
+    // Two letters' room: 18 of them fill a page's line.
+    let page = |n: usize| {
+        compiled(&format!(
+            r#"(on interact (page "{}"))"#,
+            "{icon x}".repeat(n)
+        ))
+    };
+    assert!(page(9).is_ok());
+    assert!(page(10).unwrap_err().contains("this is 20"));
+    let none = compiled(r#"(on interact (say "{icon nope}"))"#);
+    assert!(none.unwrap_err().contains("unknown name {icon nope}"));
+    let goal = compiled(r#"(on interact (goal "Go" "Press {icon x}."))"#);
+    assert!(goal.unwrap_err().contains("no {icon …} here"));
+}
+
 /// `{id}` in text: a name from `consts.lisp`, or a character's.
 #[test]
 fn names_in_text() {
