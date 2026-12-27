@@ -371,7 +371,7 @@ pub fn pictures(data: &Data) -> Vec<CompletionItem> {
 }
 
 /// What could go in `{…}` in a script: its `own` consts, the consts,
-/// then the characters' names, and `icon`, for a picture.
+/// then the characters' names; `icon`, for a picture, and `highlight`.
 pub fn names(own: &[(String, String)], data: &Data) -> Vec<CompletionItem> {
     let item = |label: &str, detail: &str, k| CompletionItem {
         label: label.to_owned(),
@@ -383,12 +383,12 @@ pub fn names(own: &[(String, String)], data: &Data) -> Vec<CompletionItem> {
         .map(|(id, text)| item(id, text, CompletionItemKind::CONSTANT));
     let characters =
         (data.characters.iter()).map(|c| item(&c.id, &c.name, CompletionItemKind::CLASS));
-    let picture = item(
-        PICTURE.trim_end(),
-        "a button's or an item's picture",
-        CompletionItemKind::KEYWORD,
-    );
-    consts.chain(characters).chain([picture]).collect()
+    let more = [
+        (PICTURE.trim_end(), "a button's or an item's picture"),
+        ("highlight", "text that stands out"),
+    ];
+    let more = more.map(|(word, about)| item(word, about, CompletionItemKind::KEYWORD));
+    consts.chain(characters).chain(more).collect()
 }
 
 /// The text of the string `at` bytes into `src` is in, between its

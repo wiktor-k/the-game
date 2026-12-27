@@ -12,7 +12,7 @@ use embedded_graphics::{
     primitives::{Circle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle},
 };
 
-use defs::{BOX_LINES, MAX_CHOICES, MAX_CODE, PAGE_COLUMNS, PAGE_LINES, pages};
+use defs::{BOX_LINES, MAX_CHOICES, MAX_CODE, PAGE_COLUMNS, PAGE_LINES, highlighted, pages};
 
 pub use defs::lines;
 
@@ -92,6 +92,8 @@ struct Offer {
 /// A thought bubble's paper and ink.
 const PAPER: Rgb565 = Rgb565::new(30, 61, 29);
 const INK: Rgb565 = Rgb565::new(4, 8, 10);
+/// What's highlighted in one.
+const RED: Rgb565 = Rgb565::new(25, 8, 4);
 
 /// How long B shows the cursor on the last choice before picking it.
 const CANCEL_TICKS: u8 = 12;
@@ -464,14 +466,14 @@ impl Dialogue {
         let size = screen.bounding_box().size;
         let area = self.area(size, top);
         let Size { width, height } = area.size;
-        let ink = match self.thought {
+        let (ink, lit) = match self.thought {
             true => {
                 thought_bubble(screen, &area, top)?;
-                INK
+                (INK, RED)
             }
             false => {
                 ui::window(screen, &area)?;
-                ui::WHITE
+                (ui::WHITE, ui::YELLOW)
             }
         };
 
@@ -482,7 +484,10 @@ impl Dialogue {
             let end = line.char_indices().nth(left).map(|(i, _)| i);
             let visible = &line[..end.unwrap_or(line.len())];
             left -= visible.chars().count();
-            rich::draw_line(screen, visible, origin, ink)?;
+            // Highlighted since the line before, or the box before.
+            let on =
+                highlighted(&self.text[..line.as_ptr() as usize - self.text.as_ptr() as usize]);
+            rich::draw_line(screen, visible, origin, (ink, lit), on)?;
             origin.y += CHAR.height as i32;
         }
 
@@ -512,7 +517,7 @@ impl Dialogue {
     ) -> Result<(), D::Error> {
         let mut at = line + Point::new(INDENT, 0);
         for (i, choice) in self.choices.iter().enumerate() {
-            rich::draw_line(screen, choice, at, ui::WHITE)?;
+            rich::draw_line(screen, choice, at, (ui::WHITE, ui::YELLOW), false)?;
             if i == self.choice {
                 ui::cursor(screen, at + Point::new(-3, 4), false)?;
             }

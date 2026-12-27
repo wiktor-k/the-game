@@ -1,7 +1,7 @@
 //! Text with pictures in it: a coin for $, items' and cards' icons, the
 //! buttons' keys, the journal, each a character standing for it.
 
-use defs::Picture;
+use defs::{HIGHLIGHT, Picture};
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 
 use crate::{
@@ -111,24 +111,31 @@ fn line_room(picture: char, scale: u32) -> (Size, u32) {
     (most, wide.div_ceil(scale) + 1)
 }
 
-/// Draws a line of a text box from `at`, its pictures as tall as its
-/// letters: in the screen's own pixels, not the game's bigger ones. One
+/// Draws a line of a text box from `at`, in `ink`, or `lit` where it's
+/// highlighted, as from the start if it's `on`. Its pictures are as tall as
+/// its letters: in the screen's own pixels, not the game's bigger ones. One
 /// takes a bit less than the two letters' room it's counted as.
 pub fn draw_line<D: DrawTarget<Color = Rgb565>>(
     screen: &mut Scaled<D>,
     text: &str,
     mut at: Point,
-    color: Rgb565,
+    (ink, lit): (Rgb565, Rgb565),
+    mut on: bool,
 ) -> Result<(), D::Error> {
     let scale = screen.scale();
     let mut rest = text;
     while !rest.is_empty() {
-        let picture = (rest.char_indices()).find_map(|(i, c)| Some((i, c, icon_of(c)?)));
-        let (plain, after) = rest.split_at(picture.map_or(rest.len(), |(i, ..)| i));
-        ui::text(screen, plain, at, color)?;
+        let special = |c: char| icon_of(c).is_some() || HIGHLIGHT.contains(&c);
+        let (plain, after) = rest.split_at(rest.find(special).unwrap_or(rest.len()));
+        ui::text(screen, plain, at, if on { lit } else { ink })?;
         at.x += plain.len() as i32 * CHAR.width as i32;
-        let Some((_, c, icon)) = picture else {
+        let Some(c) = after.chars().next() else {
             break;
+        };
+        rest = &after[c.len_utf8()..];
+        let Some(icon) = icon_of(c) else {
+            on = c == HIGHLIGHT[0];
+            continue;
         };
         // In the middle of its room, and of the capitals beside it.
         let (most, room) = line_room(c, scale);
@@ -138,7 +145,6 @@ pub fn draw_line<D: DrawTarget<Color = Rgb565>>(
         let place = at * scale as i32 + corner / 2;
         icon.draw_fit(screen.inner(), place, most)?;
         at.x += room as i32;
-        rest = &after[c.len_utf8()..];
     }
     Ok(())
 }
@@ -146,6 +152,32 @@ pub fn draw_line<D: DrawTarget<Color = Rgb565>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use embedded_graphics::primitives::Rectangle;
+
+    /// Only what's between a highlight's ends is in its colour, or up to
+    /// its end if it began before; the ends take no room.
+    #[test]
+    fn highlights_are_in_their_colour() {
+        use embedded_graphics::mock_display::MockDisplay;
+        let (ink, lit) = (ui::GREY, ui::YELLOW);
+        let [open, close] = HIGHLIGHT;
+        for (text, on, expected) in [
+            (std::format!("I{open}I{close}I"), false, [ink, lit, ink]),
+            (std::format!("II{close}I"), true, [lit, lit, ink]),
+            (std::format!("I{open}II"), false, [ink, lit, lit]),
+        ] {
+            let mut display = MockDisplay::new();
+            let mut screen = Scaled::new(&mut display, 1);
+            draw_line(&mut screen, &text, Point::zero(), (ink, lit), on).unwrap();
+            for (n, color) in expected.into_iter().enumerate() {
+                let left = n as i32 * CHAR.width as i32;
+                let letter = Rectangle::new(Point::new(left, 0), CHAR);
+                let drawn = letter.points().filter_map(|p| display.get_pixel(p));
+                let drawn: std::vec::Vec<Rgb565> = drawn.collect();
+                assert!(!drawn.is_empty() && drawn.iter().all(|&c| c == color));
+            }
+        }
+    }
 
     /// In a text box's line a picture fits in the two letters' room it's
     /// counted as, whatever the screen's scale: a line never runs out of

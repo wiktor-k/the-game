@@ -59,6 +59,16 @@ line breaks; in a battle's message it's as big as icons are there:
      "Read {icon rock-scroll} at the rubble.")
 ```
 
+`{highlight text}` in the same places, but not in battle, stands out: yellow
+in a text box, red in a thought. Names and pictures can be in it. It takes no
+more room than its letters, and a test's `(said …)` and `(thought …)` find
+the text without it:
+
+```lisp
+(say "They dug {highlight under the bridge}, all night.")
+(think "What's {highlight under the bridge}, then?")
+```
+
 `prop:name` anywhere in a map object's script is that object's property
 `name` (a string, file or int property), written in when the script is
 built: one word, number or `"text"`, never more of a script. A property

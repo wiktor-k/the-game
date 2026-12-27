@@ -1,5 +1,6 @@
 //! How text is broken into lines and boxes: the game shows it so, and the
-//! script compiler warns of what won't look good. And the pictures in it.
+//! script compiler warns of what won't look good. And the pictures in it,
+//! and what's highlighted.
 
 use crate::limits::{BOX_LINES, PAGE_COLUMNS};
 
@@ -43,10 +44,22 @@ impl Picture {
     }
 }
 
-/// How many letters' room `c` takes: a picture two.
+/// The characters around what's highlighted in text, `{highlight …}` in
+/// scripts: they take no room, and none's drawn.
+pub const HIGHLIGHT: [char; 2] = ['\u{F020}', '\u{F021}'];
+
+/// Whether what comes after `before`, the start of a text, is highlighted.
+pub fn highlighted(before: &str) -> bool {
+    before
+        .rfind(HIGHLIGHT)
+        .is_some_and(|at| before[at..].starts_with(HIGHLIGHT[0]))
+}
+
+/// How many letters' room `c` takes: a picture two, a highlight's ends none.
 fn columns_of(c: char) -> usize {
     match Picture::of(c) {
         Some(_) => 2,
+        None if HIGHLIGHT.contains(&c) => 0,
         None => 1,
     }
 }
@@ -137,11 +150,14 @@ pub fn sentences(text: &str) -> impl Iterator<Item = usize> {
     })
 }
 
-/// Whether one of `marks`, maybe a quote closing after it, ends `before`,
-/// with `after` going on. Trailing off, it goes on in small letters: that's
-/// no end.
+/// Whether one of `marks`, maybe a quote or a highlight closing after it,
+/// ends `before`, with `after` going on. Trailing off, it goes on in small
+/// letters: that's no end.
 fn ended(before: &str, after: &str, marks: &[char]) -> bool {
-    let before = before.trim_end().trim_end_matches(['"', '\'']);
+    let before = before
+        .trim_end()
+        .trim_end_matches(['"', '\'', HIGHLIGHT[1]]);
+    let after = after.trim_start_matches(HIGHLIGHT[0]);
     before.ends_with(marks) && !(before.ends_with("..") && after.starts_with(char::is_lowercase))
 }
 
@@ -178,6 +194,33 @@ mod tests {
         assert_eq!(on(8), [8, 1]);
         assert_eq!(on(7), [3, 6]);
         assert_eq!(on(3), [3, 2, 2, 1]);
+    }
+
+    /// What's highlighted takes the room of its letters, goes on in the next
+    /// line, and ends a sentence as they would.
+    #[test]
+    fn highlights_take_no_room() {
+        let [on, off] = HIGHLIGHT;
+        let lit = |text: &str| {
+            text.replace('<', on.encode_utf8(&mut [0; 4]))
+                .replace('>', off.encode_utf8(&mut [0; 4]))
+        };
+        let text = lit("Dig <under the bridge>, all night.");
+        assert_eq!(columns(&text), 32);
+        let broken = lines(&text, 13).collect::<Vec<_>>();
+        assert_eq!(
+            broken,
+            [lit("Dig <under the"), lit("bridge>, all"), lit("night.")]
+        );
+        let starts = broken
+            .iter()
+            .map(|l| l.as_ptr() as usize - text.as_ptr() as usize);
+        let on: Vec<bool> = starts.map(|at| highlighted(&text[..at])).collect();
+        assert_eq!(on, [false, true, false]);
+        let plain = "Elder: Back already? And with... ho. A shrine maiden.";
+        let text = lit(&plain.replace("ho.", "<ho.>"));
+        let boxes = pages(&text, PAGE_COLUMNS, BOX_LINES).collect::<Vec<_>>();
+        assert_eq!(boxes[1], "A shrine maiden.");
     }
 
     #[test]

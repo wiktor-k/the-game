@@ -540,7 +540,10 @@ impl Play {
             }
             Does::Said(text, want) | Does::Thought(text, want) => {
                 let thought = matches!(step.does, Does::Thought(..));
-                let found = (self.heard.iter()).any(|&(t, th)| th == thought && t.contains(text));
+                // Highlighted or not.
+                let plain = |text: &str| text.replace(defs::HIGHLIGHT, "");
+                let found = (self.heard.iter())
+                    .any(|&(t, th)| th == thought && plain(t).contains(&plain(text)));
                 match found == want {
                     true => Ok(()),
                     false => Err(format!("heard {:?}", self.heard)),

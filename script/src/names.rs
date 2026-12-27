@@ -1,7 +1,7 @@
 //! Names scripts use: the lists' ([`Defs`]), constants', sounds', emotes'; and
 //! what a command takes, for the language server.
 
-use defs::{BUTTONS, Picture};
+use defs::{BUTTONS, HIGHLIGHT, Picture};
 
 use crate::{
     cards::Card,
@@ -174,24 +174,42 @@ pub(crate) fn picture(id: &str, items: &[Item]) -> Option<String> {
     Some(button().or_else(item)?.char().into())
 }
 
+/// What `{highlight …}` in text starts with.
+const LIT: &str = "highlight ";
+
 /// `text` with each `{id}` written out as `find` names it; one it doesn't
-/// name is an error.
+/// name is an error. In `{highlight …}` there may be more of them.
 pub(crate) fn fill(
     text: &str,
     line: Pos,
-    find: impl Fn(&str) -> Option<String>,
+    find: impl Fn(&str) -> Option<String> + Copy,
 ) -> Result<String, String> {
     let mut out = String::new();
     let mut rest = text;
     while let Some(open) = rest.find('{') {
-        let Some(close) = rest[open..].find('}') else {
+        // To the brace that closes this one.
+        let mut depth = 0;
+        let close = rest[open..].find(|c| {
+            depth += i32::from(c == '{') - i32::from(c == '}');
+            depth == 0
+        });
+        let Some(close) = close else {
             return Err(format!("line {line}: a {{ without a }}"));
         };
         let id = &rest[open + 1..open + close];
         out += &rest[..open];
-        match find(id) {
-            Some(name) => out += &name,
-            None => return Err(format!("line {line}: unknown name {{{id}}}")),
+        if let Some(lit) = id.strip_prefix(LIT) {
+            if lit.trim().is_empty() || lit.contains(&format!("{{{LIT}")) {
+                return Err(format!(
+                    "line {line}: expected {{highlight text}}, not one in another"
+                ));
+            }
+            out.push(HIGHLIGHT[0]);
+            out += &fill(lit, line, find)?;
+            out.push(HIGHLIGHT[1]);
+        } else {
+            let name = find(id).ok_or(format!("line {line}: unknown name {{{id}}}"))?;
+            out += &name;
         }
         rest = &rest[open + close + 1..];
     }
@@ -258,8 +276,8 @@ pub(crate) fn names(
     Ok(names)
 }
 
-/// `expr` with `{id}` in its text written out as `names` has it, and
-/// `{icon id}` as the picture it is.
+/// `expr` with `{id}` in its text written out as `names` has it, `{icon id}`
+/// as the picture it is, and `{highlight …}`.
 pub(crate) fn fill_all(
     expr: &Expr,
     names: &[(String, String)],

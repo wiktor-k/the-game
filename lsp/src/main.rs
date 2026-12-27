@@ -2057,6 +2057,7 @@ mod tests {
         );
         assert!(found.iter().any(|c| c.label == "rin"));
         assert!(found.iter().any(|c| c.label == "icon"));
+        assert!(found.iter().any(|c| c.label == "highlight"));
         // After that, what has a picture.
         let begun = "(say \"Eat {icon ap";
         let found = completions(&path, begun, Position::new(0, 18), &HashMap::new());

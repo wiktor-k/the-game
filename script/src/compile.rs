@@ -9,9 +9,9 @@ mod sure;
 use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
-    Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, MAX_CODE, MAX_NOTES,
-    MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
-    columns,
+    Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HIGHLIGHT, HINT, Idle, MAX_CODE,
+    MAX_NOTES, MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules,
+    Spell, columns,
 };
 
 pub use self::habits::{backs_out, tidy};
@@ -909,6 +909,12 @@ impl<'a> Compiler<'a> {
                 arity(1..=usize::MAX)?;
                 for arg in args {
                     let text = self.boxed(arg)?;
+                    if self.monster && text.contains(HIGHLIGHT) {
+                        return Err(format!(
+                            "line {}: no {{highlight …}} in a battle",
+                            arg.pos()
+                        ));
+                    }
                     // A battle's message is short.
                     if self.monster && columns(text) > MESSAGE {
                         return Err(format!(

@@ -1315,7 +1315,34 @@ fn pictures_in_text() {
     let none = compiled(r#"(on interact (say "{icon nope}"))"#);
     assert!(none.unwrap_err().contains("unknown name {icon nope}"));
     let goal = compiled(r#"(on interact (goal "Go" "Press {icon x}."))"#);
-    assert!(goal.unwrap_err().contains("no {icon …} here"));
+    assert!(goal.unwrap_err().contains("only in what's said"));
+}
+
+/// `{highlight …}` in text is between two characters that take no room,
+/// names and pictures in it written out; on a map only.
+#[test]
+fn highlights_in_text() {
+    let compiled = |src: &str| compile(src, &mut Flags::default(), defs());
+    let said = |text: &str| compiled(&format!(r#"(on interact (say "{text}"))"#));
+    let [on, off] = HIGHLIGHT;
+    let up = Picture::Button(3).char();
+    let ops = said("To {highlight {town}, {icon up}}, {rin}.")
+        .unwrap()
+        .ops;
+    let expected = format!("To {on}Ashby, {up}{off}, Rin.");
+    assert!(matches!(ops[0], Op::Say(text) if text == expected));
+    let full = format!("{{highlight {}}}", "a".repeat(18));
+    assert!(compiled(&format!(r#"(on interact (page "{full}"))"#)).is_ok());
+    let err = |text: &str| said(text).unwrap_err();
+    assert!(err("{highlight }").contains("expected {highlight"));
+    assert!(err("{highlight a {highlight b}}").contains("not one in another"));
+    assert!(err("{highlight a {nobody}}").contains("unknown name {nobody}"));
+    assert!(err("{highlight a {rin}").contains("without"));
+    let goal = compiled(r#"(on interact (goal "Go" "{highlight Up}."))"#);
+    assert!(goal.unwrap_err().contains("only in what's said"));
+    let battle = r#"(monster m "M" "S" (hp 1) (speed 1) (on turn (say "{highlight Up}.")))"#;
+    let refused = monsters_of(battle).unwrap_err();
+    assert!(refused.contains("in a battle"), "{refused}");
 }
 
 /// `{id}` in text: a name from `consts.lisp`, or a character's.

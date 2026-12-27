@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use defs::{ASK_LINES, CHOICE_COLUMNS, Kind, Num, Op, PAGE_COLUMNS, columns, left_alone, lines};
+use defs::{
+    ASK_LINES, CHOICE_COLUMNS, HIGHLIGHT, Kind, Num, Op, PAGE_COLUMNS, columns, left_alone, lines,
+};
 
 use super::{Compiler, keep};
 use crate::{
@@ -195,6 +197,7 @@ impl Compiler<'_> {
     pub(super) fn boxed(&mut self, expr: &Expr) -> Result<&'static str, String> {
         let text = self.text(expr)?;
         if let Some(alone) = left_alone(text) {
+            let alone = alone.replace(HIGHLIGHT, "");
             let alone = alone.trim_matches('"');
             let what = format!("\"{alone}\" is left alone in a text box: make the text shorter");
             self.warn(expr.pos(), "left-alone", None, &what);
