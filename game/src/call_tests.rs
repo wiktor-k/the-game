@@ -328,8 +328,8 @@ fn call_star_wakes_one_of_a_kind() {
 /// along, just called by the first of them.
 fn all_called() -> Game {
     let card = sleeper(|c| {
-        let rise = |s: &u16| SKILLS[usize::from(*s)].kind == Kind::Rise;
-        CARDS[c].calls.len() == 3 && kind_of(CARDS[c].calls[0]).skills.iter().any(rise)
+        let recalls = |s: &u16| matches!(SKILLS[usize::from(*s)].kind, Kind::Recall { .. });
+        CARDS[c].calls.len() == 3 && kind_of(CARDS[c].calls[0]).skills.iter().any(recalls)
     });
     let mut game = waker(card, true);
     for n in 1..3 {
@@ -357,13 +357,14 @@ fn shows(game: &mut Game, m: usize) -> bool {
 }
 
 /// Those who come along take everyone's places; fallen, one's gone till
-/// it's brought back; once whoever was called falls, all of the party's
+/// it's called again; once whoever was called falls, all of the party's
 /// back.
 #[test]
 fn the_party_makes_room_for_them() {
     let mut game = all_called();
-    let rise = skill_index("rise");
-    let allowed = |game: &Game| game.battle.as_ref().unwrap().allows(rise, &game.party);
+    let recalls = |s: &usize| matches!(SKILLS[*s].kind, Kind::Recall { .. });
+    let recall = (0..SKILLS.len()).find(recalls).unwrap();
+    let allowed = |game: &Game| game.battle.as_ref().unwrap().allows(recall, &game.party);
     assert!(!allowed(&game), "nobody has fallen");
     // One felled isn't seen again, and it's not lost.
     game.party[2].hp = 0;
@@ -372,7 +373,7 @@ fn the_party_makes_room_for_them() {
     till_command(&mut game);
     assert!(!shows(&mut game, 2) && shows(&mut game, 1) && allowed(&game));
     let battle = game.battle.as_mut().unwrap();
-    battle.try_cast(&mut game.party, 0, rise, Fighter::Party(0));
+    battle.try_cast(&mut game.party, 0, recall, Fighter::Party(0));
     till_command(&mut game);
     assert!(game.party[2].hp > 0 && shows(&mut game, 2));
     // Whoever was called falls.

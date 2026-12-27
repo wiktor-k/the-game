@@ -53,9 +53,10 @@ pub enum Kind {
     /// there's only one of is called, the card not used up, but at rest till
     /// a night's sleep. Never learnt: there once `of` is mastered.
     Wake { of: usize },
-    /// The fallen of those called along with whoever does it get back up:
-    /// Rise. Nobody learns it: monsters know it.
-    Rise,
+    /// Those who came with whoever does it and fell are called again, in
+    /// the element of spell `of`: Fire Call. Nobody learns it: monsters
+    /// know it.
+    Recall { of: usize },
     /// Defending till their next turn, and stepping in when one of the
     /// others is struck at, taking it for them: Cover. Nobody learns it.
     Cover,

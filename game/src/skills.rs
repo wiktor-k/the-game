@@ -404,7 +404,7 @@ impl Stats {
                 | Kind::Drain(_)
                 | Kind::Charge { .. }
                 | Kind::Stance(_)
-                | Kind::Rise
+                | Kind::Recall { .. }
                 | Kind::Cover
                 | Kind::Scan
                 | Kind::Card
@@ -730,7 +730,7 @@ impl Stats {
             | Kind::Redeem { .. }
             | Kind::Reveal { .. }
             | Kind::Wake { .. }
-            | Kind::Rise
+            | Kind::Recall { .. }
             | Kind::Cover
             | Kind::Boost(_) => 100,
             Kind::Mirror(turns) => turns.into(),
@@ -793,7 +793,11 @@ pub fn scroll_of(skill: usize) -> usize {
     // teaches Drain: it looks like Sap, which draws something out too.
     match SKILLS[skill].kind {
         Kind::Double { spell, .. } => return scroll_of(spell),
-        Kind::Star { of, .. } | Kind::Redeem { of } | Kind::Reveal { of } | Kind::Wake { of } => {
+        Kind::Star { of, .. }
+        | Kind::Redeem { of }
+        | Kind::Reveal { of }
+        | Kind::Wake { of }
+        | Kind::Recall { of } => {
             return scroll_of(of);
         }
         Kind::Drain(_) => {
@@ -816,7 +820,7 @@ pub fn on_party(skill: usize) -> bool {
         || at_all(skill)
         || matches!(
             SKILLS[skill].kind,
-            Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_) | Kind::Rise | Kind::Cover
+            Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_) | Kind::Recall { .. } | Kind::Cover
         )
 }
 

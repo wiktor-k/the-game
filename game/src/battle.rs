@@ -848,7 +848,7 @@ fn standing(party: &Party) -> u8 {
     up.fold(0, |mask, m| mask | 1 << m)
 }
 
-/// Those of the party called and fallen, a bit each: whom Rise brings back.
+/// Those of the party called and fallen, a bit each: whom a recall brings back.
 fn fallen(party: &Party) -> u8 {
     let down = (0..party.len()).filter(|&m| party[m].hp == 0 && party[m].called.is_some());
     down.fold(0, |mask, m| mask | 1 << m)
@@ -1028,7 +1028,7 @@ pub struct Battle {
     /// How big each party member's sprite is, a side: a monster called may
     /// be bigger than people are.
     sizes: [u32; MAX_PARTY],
-    /// Those called who fell, a bit each, not seen again till they rise.
+    /// Those called who fell, a bit each, not seen again till they're called again.
     gone: u8,
     /// Who's defending the others, a bit each by [`Battle::slot`]: see
     /// [`Battle::step_in`].
@@ -1309,13 +1309,13 @@ impl Battle {
     }
 
     /// Whether `skill` can be used here, the MP aside: Card only with the
-    /// Cards, to keep a card in; Call, one card at a time; Rise with someone
-    /// fallen; and Second Wind till it's used up.
+    /// Cards, to keep a card in; Call, one card at a time; a recall with
+    /// someone fallen; and Second Wind till it's used up.
     pub(crate) fn allows(&self, skill: usize, party: &Party) -> bool {
         match SKILLS[skill].kind {
             Kind::Card | Kind::Redeem { .. } => self.cards,
             Kind::Call | Kind::Wake { .. } => self.cards && self.away.is_empty(),
-            Kind::Rise => fallen(party) != 0,
+            Kind::Recall { .. } => fallen(party) != 0,
             Kind::Double { .. } => self.wind.is_none() || skills::duet(skill) != Some(Duet::Wind),
             _ => true,
         }

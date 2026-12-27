@@ -104,7 +104,7 @@ impl Monster {
 /// ```text
 /// (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3))
 /// (monster cyclops "Cyclops" "DemonCyclop" (hp 350) ... (music "34  - Fight") (boss)
-///   (on turn (when (alone 5) (skill rise)) (attack)))
+///   (on turn (when (alone 5) (skill fire-call)) (attack)))
 /// ```
 pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>, String> {
     let mut monsters: Vec<Monster> = Vec::new();

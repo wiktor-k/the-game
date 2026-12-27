@@ -122,10 +122,10 @@
 ; - Call mastered, beside it (Call★): whoever sleeps in a card that's
 ;   unique. The card isn't used up, but rests till a night's sleep. Never
 ;   learnt: there once the Call skill is mastered.
-; (rise id "Name" (mp n) "About.")
-; - the fallen of those who came along with whoever does it, called by the
-;   same card, are back up. For monsters, called ones too: no scroll
-;   teaches it.
+; (recall id "Name" (of spell) (mp n) "About.")
+; - those who came with whoever does it and fell are called again, in that
+;   spell's element: a monster's side, or by a card those along with it. For
+;   monsters, called ones too: no scroll teaches it.
 ; (cover id "Name" (mp n) "About.")
 ; - defends till the next turn, and steps in between when one of the
 ;   others is struck at, taking it for them; spells, and what reaches
@@ -264,8 +264,9 @@
   "Wakes what sleeps in a card, in your place.")
 (wake call-star "Call" (of call) (mp 0)
   "Wakes who sleeps in a card there's only one of. It rests till morning.")
-(rise rise "Rise" (mp 8)
-  "The fallen are back on their feet.")
+; The Cyclops's: Call, as fire has it.
+(recall fire-call "Fire Call" (of fire) (mp 8) (anim fire-call)
+  "Calls its own again, out of the fire.")
 (cover cover "Cover" (mp 3) (rank 2)
   "Steps in when the others are struck at.")
 

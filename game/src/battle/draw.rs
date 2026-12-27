@@ -236,7 +236,7 @@ impl Battle {
             _ if !self.allows(skill, party) => {
                 let _ = second.push_str(match SKILLS[skill].kind {
                     Kind::Double { .. } => "It's blowing already",
-                    Kind::Rise => "Nobody has fallen",
+                    Kind::Recall { .. } => "Nobody has fallen",
                     _ => "Needs the Cards",
                 });
                 GREY
@@ -298,7 +298,7 @@ impl Battle {
                     (Kind::Card, _) => second.write_str("Its card, likelier weak"),
                     (Kind::Call, _) => second.write_str("A monster by its card"),
                     (Kind::Wake { .. }, _) => second.write_str("Who's one of a kind"),
-                    (Kind::Rise, _) => second.write_str("The fallen back up"),
+                    (Kind::Recall { .. }, _) => second.write_str("The fallen, again"),
                     (Kind::Cover, _) => second.write_str("Struck in their place"),
                     (Kind::Scan, _) => second.write_str("Its HP and element"),
                     // Partners gone, or not for a battle: its line says it.
@@ -398,7 +398,9 @@ impl Battle {
                     }
                 }
             }
-            Phase::SkillTarget { skill, .. } if SKILLS[skill].kind == Kind::Rise => {
+            Phase::SkillTarget { skill, .. }
+                if matches!(SKILLS[skill].kind, Kind::Recall { .. }) =>
+            {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in (0..party.len()).filter(|m| fallen(party) & 1 << m != 0) {
                         ui::cursor(d, above(self.at(Fighter::Party(m))), true)?;
@@ -658,7 +660,7 @@ impl Battle {
             // Whom it's for, when it isn't about HP.
             Phase::SkillTarget { skill, member } if !heals(skill) => {
                 let who = match SKILLS[skill].kind {
-                    Kind::Rise => "The fallen",
+                    Kind::Recall { .. } => "The fallen",
                     _ => party[member].name,
                 };
                 self.message_box(d, who, false)?

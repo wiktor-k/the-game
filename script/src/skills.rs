@@ -180,14 +180,14 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                     | "double"
                     | "steal"
                     | "drain"
-                    | "rise"
+                    | "recall"
                     | "cover"
                     | "card"
                     | "call"
             )
         {
             return Err(format!(
-                "line {line}: only a spell, a technique, a charge, a double, stealing, Drain, Rise, Cover, Card or Call has an anim"
+                "line {line}: only a spell, a technique, a charge, a double, stealing, Drain, a recall, Cover, Card or Call has an anim"
             ));
         }
         if map.is_some() && head != "spell" {
@@ -217,7 +217,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             ));
         }
         // Nobody learns what has no (learn n): it's for monsters.
-        let own = matches!(head, "charge" | "stance" | "drain" | "rise" | "cover");
+        let own = matches!(head, "charge" | "stance" | "drain" | "recall" | "cover");
         let learns = |arg: &Expr| matches!(form(arg), Ok(("learn", ..)));
         if own && !args.iter().any(learns) {
             let about = args.len().saturating_sub(1);
@@ -234,7 +234,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
                  (drain id \"Name\" (hit n) (mp n) \"About.\"); \
-                 (rise id \"Name\" (mp n) \"About.\"); \
+                 (recall id \"Name\" (of spell) (mp n) \"About.\"); \
                  (cover id \"Name\" (mp n) \"About.\"); \
                  (scan id \"Name\" (mp n) (learn n) \"About.\"); \
                  (card id \"Name\" (mp n) (learn n) \"About.\"); \
@@ -272,13 +272,22 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let kind = Kind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
-            (head @ ("drain" | "stance"), [id, name, what, mp, learn, about]) => {
+            (head @ ("drain" | "stance" | "recall"), [id, name, what, mp, learn, about]) => {
                 let ("mp", [mp], _) = form(mp)? else {
                     return Err(usage());
                 };
                 let kind = match (head, form(what)?) {
                     ("drain", ("hit", [n], _)) => Kind::Drain(int(n, 1..=100)? as u16),
                     ("stance", ("answer", [n], _)) => Kind::Stance(int(n, 1..=999)? as u16),
+                    // By the spell, for its element and its look.
+                    ("recall", ("of", [spell], line)) => {
+                        let id = symbol(spell)?;
+                        let spell = |s: &Skill| s.id == id && matches!(s.kind, Kind::Spell(..));
+                        let of = skills.iter().position(spell);
+                        Kind::Recall {
+                            of: of.ok_or(format!("line {line}: {id} isn't a spell before it"))?,
+                        }
+                    }
                     _ => return Err(usage()),
                 };
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
@@ -308,7 +317,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
             (
-                head @ ("steal" | "card" | "call" | "scan" | "rise" | "cover"),
+                head @ ("steal" | "card" | "call" | "scan" | "cover"),
                 [id, name, mp, learn, about],
             ) => {
                 let ("mp", [mp], _) = form(mp)? else {
@@ -319,7 +328,6 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                         "steal" => Kind::Steal,
                         "card" => Kind::Card,
                         "call" => Kind::Call,
-                        "rise" => Kind::Rise,
                         "cover" => Kind::Cover,
                         _ => Kind::Scan,
                     },

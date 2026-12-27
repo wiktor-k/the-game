@@ -160,7 +160,11 @@ impl Battle {
             }
             Impact::Revive => {
                 if played.reaches(who) {
-                    look.visible = t >= BLINK || (t / 2).is_multiple_of(2);
+                    // There from its `(hit)` on, or blinking a while.
+                    look.visible = match play.hits().next() {
+                        Some((when, _)) => t >= when,
+                        None => t >= BLINK || (t / 2).is_multiple_of(2),
+                    };
                 }
                 return;
             }

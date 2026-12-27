@@ -87,7 +87,7 @@
 ; ringed in red: its next turn is a blow at them, twice as hard. Healing goes
 ; to a hurt one of its side,
 ; itself too, Haste to one not hasted, a friend first, a Mirror on itself;
-; Rise brings the fallen others back, Cover stands in for the others when
+; Fire Call brings the fallen others back, Cover stands in for the others when
 ; they're struck; with nobody to help, the script goes on. Those it uses
 ; here are the ones it knows when its card calls it, with those of (knows …).
 ; (defend), bracing itself, ringed in blue: twice the defense till its next
@@ -366,7 +366,8 @@
   (about "None shall pass.")
   (knows cover))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
-; they've fallen it counts down, and brings them back on its third turn.
+; they've fallen it counts down, and calls them again: what Call does by
+; leaves, long before Hana has that.
 (monster cyclops "Cyclops" "DemonCyclop" (hp 360) (attack 24) (defense 8) (speed 6) (ap 300) (gold 400)
   (about "Its Flams guard it, and it calls them back.")
   (anim smash)
@@ -376,7 +377,7 @@
     (when (alone 2) (say "Three..."))
     (when (alone 3) (say "Two..."))
     (when (alone 4) (say "One..."))
-    (when (alone 5) (say "Rise, my Flams!") (skill rise))
+    (when (alone 5) (say "Flams, I call!") (skill fire-call))
     (attack))
   (on attacked
     (unless (alone) (say "Counter: Fire!") (skill fire)))

@@ -122,11 +122,7 @@ impl Anims {
                             _ => For::One,
                         }
                     }
-                    Kind::Mirror(_)
-                    | Kind::Boost(_)
-                    | Kind::Stance(_)
-                    | Kind::Rise
-                    | Kind::Cover => For::Show,
+                    Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_) | Kind::Cover => For::Show,
                     _ => reaching(skill),
                 };
                 self.fits(name, what)
@@ -372,8 +368,7 @@ impl Skill {
             Kind::Stance(_) => "charge",
             Kind::Steal | Kind::Card => "steal",
             Kind::Drain(_) => "claw",
-            Kind::Call | Kind::Wake { .. } => "call",
-            Kind::Rise => "revive",
+            Kind::Call | Kind::Wake { .. } | Kind::Recall { .. } => "call",
             Kind::Cover => "charge",
             Kind::Heal(_) => "heal",
             Kind::Mirror(_) => "mirror",

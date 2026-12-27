@@ -146,6 +146,7 @@
 (anim vanish (wait 12) (hit) (effect smoke) (wait))
 (anim appear (sound door) (effect smoke) (wait 8) (hit) (wait))
 (anim call (pose cheer) (sound revive) (effect ring) (wait 24) (sound door) (effect smoke) (wait 8) (hit) (wait))
+(anim fire-call (pose cheer) (sound revive) (effect ring) (wait 24) (sound fire) (effect fire) (wait 12) (hit) (wait))
 
 (anim charge (sound revive) (effect ring 5) (wait 24))
 (anim stare (pose cheer) (sound encounter) (effect ring 6) (wait 40))

@@ -1561,7 +1561,7 @@ that holds back in its fight. What each kind does:
 - `mirror`: a Mirror on itself, its ring showing it, unless it has one; the
   party's spells at it come back at whoever cast them.
 
-- `rise`: the others that fell are back, with all their HP.
+- `fire-call`, a recall: the others that fell are back, with all their HP.
 - `cover`: it defends, and till its next turn steps in before whoever else of
   its side is struck at, taking the blow; spells, and what reaches several,
   it lets by.
@@ -1570,7 +1570,7 @@ that holds back in its fight. What each kind does:
   the other way round; both hop. That one's next turn waits as if it had
   done it alone.
 
-Healing, `haste`, `mirror`, `rise`, `cover` and doubles only with someone to help, and to do
+Healing, `haste`, `mirror`, a recall, `cover` and doubles only with someone to help, and to do
 it with; else the script goes on. The build refuses the rest: doubles that
 strike, gains, other boosts, and what
 cards or the map are for.

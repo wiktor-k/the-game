@@ -605,9 +605,10 @@ they're back as they were, and learn from it if it's won.
 
 A card's `(calls …)` may name two more: they come along, in the others'
 places, with half of what the card's strength gives, and go when the first
-does. One of them fallen is gone (`Battle::gone`) till Rise, `(rise id
-"Name" (mp n) "About.")`, brings back all who fell, with all their HP; a
-monster's script brings back its side with it.
+does. One of them fallen is gone (`Battle::gone`) till a recall,
+`(recall id "Name" (of spell) (mp n) "About.")`, the Cyclops's Fire Call,
+brings back all who fell, with all their HP, in that spell's element; a
+monster's script calls its side again with it.
 
 Each call counts the copy's strength towards mastering Call. Mastered, it
 brings `(wake id "Name" (of call) (mp n) "About.")`, Call★: the same by a

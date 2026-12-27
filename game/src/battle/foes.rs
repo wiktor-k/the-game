@@ -354,19 +354,20 @@ impl Battle {
                     let fallen = self.fallen_others(e);
                     let one = fallen.isolate_lowest_one();
                     let revived = self.revive(one, Some(hp), party, npcs);
-                    return self.back(e, revived);
+                    return self.back(e, revived, ANIM_REVIVE);
                 }
                 _ => return (self.after_act(), None),
             };
             return self.do_deed(e, (deed, None), Some(0), party, npcs);
         }
         if let Deed::Skill(skill) = deed
-            && SKILLS[skill].kind == Kind::Rise
+            && let Kind::Recall { .. } = SKILLS[skill].kind
         {
             let revived = self.fallen_others(e);
             self.enemies[e].alone = 0;
             self.revive(revived, None, party, npcs);
-            return self.back(e, revived);
+            let anim = self.enemies[e].def.skill_anim(skill);
+            return self.back(e, revived, anim);
         }
         if let Deed::Heal(hp) | Deed::HealAll(hp) = deed {
             let mut hurt: heapless::Vec<usize, MAX_ENEMIES> = self.hurt().collect();
@@ -440,7 +441,7 @@ impl Battle {
     }
 
     /// Whether monster `e` using `skill` now would do anything: healing with
-    /// one of its side hurt, Rise with one fallen, Cover with one to cover,
+    /// one of its side hurt, a recall with one fallen, Cover with one to cover,
     /// Haste with one not hasted, a Mirror without one; a double with another who does the other half of it, too; the
     /// rest always.
     fn helps(&self, e: usize, skill: usize) -> bool {
@@ -448,7 +449,7 @@ impl Battle {
             Kind::Heal(_) => self.hurt().next().is_some(),
             Kind::Boost(_) => self.unhurried().next().is_some(),
             Kind::Mirror(_) => self.enemies[e].mirror == 0,
-            Kind::Rise => self.fallen_others(e) != 0,
+            Kind::Recall { .. } => self.fallen_others(e) != 0,
             Kind::Cover => self.targets().any(|o| o != e),
             Kind::Double { .. } => self.hurt().next().is_some() && self.pair(e, skill).is_some(),
             _ => true,
@@ -647,11 +648,12 @@ impl Battle {
             .filter(|&o| self.boost(Fighter::Enemy(o)) != Some(Boost::Haste))
     }
 
-    /// Monster `e` has brought back those in the bit mask `revived`.
-    pub(super) fn back(&self, e: usize, revived: u8) -> (Phase, Option<Sfx>) {
+    /// Monster `e` has brought back those in the bit mask `revived`, as
+    /// animation `anim` plays it.
+    pub(super) fn back(&self, e: usize, revived: u8, anim: usize) -> (Phase, Option<Sfx>) {
         let first = Fighter::Enemy(revived.trailing_zeros() as usize % MAX_ENEMIES);
         let between = (Fighter::Enemy(e), first);
-        self.stage_at(ANIM_REVIVE, between, revived, Impact::Revive)
+        self.stage_at(anim, between, revived, Impact::Revive)
     }
 
     /// Monster `e` summons another, or splits, beside it where there's

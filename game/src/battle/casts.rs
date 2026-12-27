@@ -115,7 +115,7 @@ impl Battle {
                 self.help(anim, target, 1 << m, Impact::Aid)
             }
             // Those called along, all their HP back; their turns come again.
-            (Kind::Rise, Fighter::Party(_)) => {
+            (Kind::Recall { .. }, Fighter::Party(_)) => {
                 let risen = fallen(party);
                 for m in (0..party.len()).filter(|&m| risen & 1 << m != 0) {
                     party[m].hp = party[m].most_hp();

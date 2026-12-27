@@ -1079,10 +1079,13 @@ fn monsters_skills() {
     assert_eq!(known, [0, 1, 5]);
     assert!(err("(knows fury)").contains("no skill fury"));
     assert!(err("(knows bite)").contains("no skill bite"));
-    for (head, kind) in [("rise", Kind::Rise), ("cover", Kind::Cover)] {
-        let list = skills(&format!(r#"({head} r "R" (mp 8) "R.")"#)).unwrap();
-        assert_eq!((list[0].kind, list[0].mp, list[0].learn), (kind, 8, 0));
-    }
+    let cover = &skills(r#"(cover c "C" (mp 8) "C.")"#).unwrap()[0];
+    assert_eq!((cover.kind, cover.mp, cover.learn), (Kind::Cover, 8, 0));
+    let recall = |of: &str| skills(&format!(r#"{SKILLS} (recall r "R" (of {of}) (mp 8) "R.")"#));
+    let last = recall("rock").unwrap().pop().unwrap();
+    assert_eq!((last.kind, last.learn), (Kind::Recall { of: 0 }, 0));
+    assert_eq!(last.anim(), Some("call"));
+    assert!(recall("care").unwrap_err().contains("isn't a spell"));
     let drain = &all[4];
     assert_eq!((drain.kind, drain.mp, drain.learn), (Kind::Drain(50), 1, 0));
     assert_eq!(drain.anim(), Some("claw"));

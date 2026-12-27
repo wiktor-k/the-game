@@ -215,7 +215,7 @@ pub fn casts(
                         | Kind::Card
                         | Kind::Call
                         | Kind::Wake { .. }
-                        | Kind::Rise
+                        | Kind::Recall { .. }
                         | Kind::Cover
                         | Kind::Redeem { .. }
                 ),
