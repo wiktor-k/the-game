@@ -214,7 +214,8 @@ Properties:
   disguise doesn't hide.
 - `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
   level (default: the level of the layer group it's in).
-- `when`: a flag; the NPC (or chest) is only there while it's set.
+- `when`: a flag; the NPC (or chest) is only there while it's set. With
+  `unless` too, both count.
 - `unless`: a flag; the NPC is gone while it's set. A tile object with
   only `when`, `unless` or `away` (a herb that gets picked) is an NPC too.
 - `away`: a flag; the NPC is gone while it's set, and a night's sleep

@@ -139,7 +139,7 @@
   </object>
   <object id="7" x="72" y="142">
    <properties>
-    <property name="contains" value="bat-card"/>
+    <property name="contains" value="gold-racoon-card"/>
     <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>

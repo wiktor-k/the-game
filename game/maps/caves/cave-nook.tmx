@@ -96,7 +96,7 @@
   </object>
   <object id="5" x="24" y="94">
    <properties>
-    <property name="contains" value="skull-card"/>
+    <property name="contains" value="gold-slime-card"/>
     <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>

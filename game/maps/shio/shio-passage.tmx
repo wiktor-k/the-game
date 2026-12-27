@@ -365,7 +365,7 @@
   </object>
   <object id="36" x="312" y="190">
    <properties>
-    <property name="contains" value="spider-card"/>
+    <property name="contains" value="lizard-card"/>
     <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>

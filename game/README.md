@@ -992,7 +992,8 @@ checks `(has card-case)`), not in the drop of a monster that can be beaten
 only once. A card marked `unique` (after its line about it) is one of a
 kind: once the player has one, opponents leave it out of their hand, unless
 they won it from the player, or the game's `friendly`. Every other card must come again and again,
-which a test checks: dropped by a monster on a map, in the deck of a game
+which a test checks, as Call uses them up: dropped by a monster that's back
+on its map each time, or by its `rare` kind, in the deck of a game
 that isn't `friendly`, among fishing `catches`, or in an item's `(random
 …)`. The Cards show those not found yet as silhouettes. A game started
 with `(cards …)` plays `card-music` (`consts.lisp`).

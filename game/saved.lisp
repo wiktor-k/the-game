@@ -362,6 +362,8 @@
 (flag 319 tomorrow:auction-held "Sat down at the auction today.")
 (flag 320 auction-known "The voice behind the auction's door knows the face.")
 (flag 321 auction-held "Sat down at the auction yesterday.")
+(flag 322 chest:bridge:15 "Kagemaru's card, left behind on the bridge.")
+(flag 323 snake-row-sly "The snake paid for the row of sly ones.")
 
 ; Items.
 (item 0 onigiri)

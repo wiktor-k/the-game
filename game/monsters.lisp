@@ -123,7 +123,7 @@
   (about "Hard as metal, quick to flee.")
   (anim tackle)
   (on turn (when (chance 35) (flee)))
-  (on dead (drop question-seed 30) (drop golden-egg 40)))
+  (on dead (drop gold-slime-card 20) (drop question-seed 30) (drop golden-egg 40)))
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
   (about "Drinks blood to heal.")
   (anim swoop) (anim drain bite)
@@ -209,7 +209,7 @@
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
   (about "Shy and shiny, gone in a blink.")
   (on turn (when (chance 35) (flee)))
-  (on dead (drop petal-scroll 30) (drop question-seed 40)))
+  (on dead (drop gold-racoon-card 20) (drop petal-scroll 30) (drop question-seed 40)))
 ; The bear: back every day. Beaten, it leaves meat; given honey, it stops
 ; fighting and, on the map, plays cards for its own (its NPC's card-game).
 ; Hurt, it may eat a fish. Now and then it rears up, and slams down the
@@ -267,7 +267,7 @@
   (dreads ice)
   (on turn (attack last))
   (steal dash-scroll 20) (steal meat-stew 50)
-  (on dead (drop question-seed 1) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
+  (on dead (drop question-seed 1) (drop lizard-card 5) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
 ; The Pilgrims' Way's, in the snow.
 ; Frost is a cold flame: ice feeds it, fire hurts it three times over; its
 ; touch slows.
@@ -339,7 +339,7 @@
   (anim bite)
   (on turn (when (chance 25) (say "Gulp!") (skill steal)) (attack))
   (steal glass-charm 20) (steal ginseng 50)
-  (on dead (drop question-seed 5) (drop spring-water 40)))
+  (on dead (drop mimic-card 100) (drop question-seed 5) (drop spring-water 40)))
 
 ; Sparring in the dojo; looks like the master. His blows are on time more
 ; often than not: seen here first, the star and the ding of it.

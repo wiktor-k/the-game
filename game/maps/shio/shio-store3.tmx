@@ -144,7 +144,7 @@
   </object>
   <object id="8" x="24" y="46">
    <properties>
-    <property name="contains" value="racoon-card"/>
+    <property name="contains" value="mimic-card"/>
     <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>

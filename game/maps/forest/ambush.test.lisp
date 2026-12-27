@@ -23,6 +23,22 @@
   (press left 40)
   (interact)
   (expect (not (said "running"))))
+; His card's left on the bridge, for whenever there are the Cards to keep it in.
+(test "what he left behind"
+  (join rin)
+  (at 37 7)
+  (press left 40)
+  (interact)
+  (fight win)
+  (interact)
+  (expect ambush-done)
+  (at 31 7)
+  (press left 2)
+  (interact)
+  (expect (not (has-card kagemaru-card)))
+  (give card-case)
+  (interact)
+  (expect (has-card kagemaru-card)))
 
 (test "losing to him is the end"
   (join rin)

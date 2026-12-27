@@ -453,6 +453,27 @@ fn what_a_name_holds_is_shown() {
     assert!(there(&mut game, 1)[1].is_none());
 }
 
+/// Someone there `when` one flag is set, `unless` another is: both count.
+#[test]
+fn when_and_unless_go_together() {
+    let npcs = fixtures::leak([NpcDef {
+        feet: fixtures::on(2, 1),
+        when: Some(0),
+        unless: Some(1),
+        ..NpcDef::PROBE
+    }]);
+    let map = MapData {
+        npcs,
+        ..fixtures::drawn(&[&["=====", "=====", "=====", "====="]])
+    };
+    let mut game = fixtures::game_on(map, 2, 3);
+    for (when, unless) in [(false, false), (true, false), (true, true), (false, true)] {
+        (game.flags[0], game.flags[1]) = (when, unless);
+        game.update(Buttons::default());
+        assert_eq!(!game.npcs[0].hidden, when && !unless);
+    }
+}
+
 /// An object that's a tile plays the tile's animation, like the map's own.
 #[test]
 fn a_tile_objects_animation_plays() {

@@ -5,7 +5,7 @@
     (do (say "Kappei: Cousin has his flute, I've these.")
       (ask "For keeps?"
         ("Yes"
-          (cards kappei (deck mushroom-card bat-card spider-card snake-card octopus-card mollusc-card fish-card) (skill 2))
+          (cards kappei (deck mushroom-card bat-card spider-card snake-card octopus-card mollusc-card fish-card lizard-card) (skill 2))
           (if (won)
             (say "Kappei: Glub. Take it.")
             (if (lost)

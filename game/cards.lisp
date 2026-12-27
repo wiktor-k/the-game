@@ -176,3 +176,23 @@
     "Does as you do, a moment later."
     unique
     (becomes honey honey)))
+
+; Quick, sly or quick and sly: the smugglers' way's, the golden ones, and
+; what a thief left behind on the bridge.
+(row sly (scales 52)
+  (card lizard-card "Lizard" "Lizard" (strength 4) (arrows n e sw w)
+    "It moved. No, it didn't. Yes, it did."
+    (becomes dash-scroll yakitori) (calls lizard))
+  (card mimic-card "Mimic" "Mimic" (strength 6) (arrows n ne nw)
+    "Keep your fingers off the edge."
+    (becomes glass-charm ginseng) (calls mimic))
+  (card gold-slime-card "Gold Slime" "GoldSlime" (strength 3) (arrows n ne e s w nw)
+    "Shines even face down."
+    (becomes golden-egg question-seed) (calls gold-slime))
+  (card gold-racoon-card "Gold Racoon" "GoldRacoon" (strength 5) (arrows ne e s w nw)
+    "Blink and it's gone. Check your sleeve."
+    (becomes petal-scroll honey) (calls gold-racoon))
+  (card kagemaru-card "Kagemaru" "NinjaDark" (strength 8) (arrows n ne se s sw nw)
+    "Quick hands. Count your cards."
+    unique
+    (becomes thorn-blade smoke-bomb)))

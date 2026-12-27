@@ -921,11 +921,11 @@ impl Game {
     /// Some NPCs are only there while a flag is set, some gone once it is.
     fn hide_by_flags(&mut self) {
         for npc in &mut self.npcs {
-            if let Some(flag) = npc.def.when {
-                npc.hidden = !self.flags[usize::from(flag)];
-            }
-            if let Some(flag) = npc.def.unless {
-                npc.hidden = self.flags[usize::from(flag)];
+            let set = |flag: u16| self.flags[usize::from(flag)];
+            let (when, unless) = (npc.def.when, npc.def.unless);
+            let gone = when.is_some_and(|f| !set(f)) || unless.is_some_and(set);
+            if when.or(unless).is_some() {
+                npc.hidden = gone;
             }
             // Beaten for good, unless back after a night; or for now.
             if let Some(flag) = npc.def.away.or(npc.def.defeated)
@@ -937,7 +937,6 @@ impl Game {
             // An item held by name, whichever that is now.
             if let Some(name) = npc.def.shows {
                 let item = (self.held[usize::from(name)] as usize).checked_sub(1);
-                let gone = npc.hidden && npc.def.when.or(npc.def.unless).is_some();
                 npc.hidden = gone || item.is_none();
                 if let Some(item) = item {
                     npc.actor.sprite = Sprite::Icon(assets::ITEMS[item].icon);
