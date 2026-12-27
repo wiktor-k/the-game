@@ -135,7 +135,7 @@ fn gather(game: &mut Game) {
 }
 
 /// A monster whose turn is only `ops`.
-fn doing(ops: Vec<crate::npc::Op>) -> &'static crate::battle::MonsterDef {
+pub(crate) fn doing(ops: Vec<crate::npc::Op>) -> &'static crate::battle::MonsterDef {
     Box::leak(Box::new(crate::battle::MonsterDef {
         ops: ops.leak(),
         turn: Some(0),
