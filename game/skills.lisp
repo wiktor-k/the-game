@@ -123,9 +123,10 @@
 ;   unique. The card isn't used up, but rests till a night's sleep. Never
 ;   learnt: there once the Call skill is mastered.
 ; (recall id "Name" (of spell) (mp n) "About.")
-; - those who came with whoever does it and fell are called again, in that
-;   spell's element: a monster's side, or by a card those along with it. For
-;   monsters, called ones too: no scroll teaches it.
+; - those who came with whoever does it and fell are called again: a
+;   monster's side, or by a card those along with it. It has that spell's
+;   scroll for its look, which a monster doing it shows, and who's called.
+;   For monsters, called ones too: no scroll teaches it.
 ; (cover id "Name" (mp n) "About.")
 ; - defends till the next turn, and steps in between when one of the
 ;   others is struck at, taking it for them; spells, and what reaches
@@ -264,8 +265,8 @@
   "Wakes what sleeps in a card, in your place.")
 (wake call-star "Call" (of call) (mp 0)
   "Wakes who sleeps in a card there's only one of. It rests till morning.")
-; The Cyclops's: Call, as fire has it.
-(recall fire-call "Fire Call" (of fire) (mp 8) (anim fire-call)
+; The Cyclops's: Call, as fire has it, by the look of its scroll.
+(recall fire-call "Call" (of fire) (mp 8) (anim fire-call)
   "Calls its own again, out of the fire.")
 (cover cover "Cover" (mp 3) (rank 2)
   "Steps in when the others are struck at.")

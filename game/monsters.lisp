@@ -87,7 +87,7 @@
 ; ringed in red: its next turn is a blow at them, twice as hard. Healing goes
 ; to a hurt one of its side,
 ; itself too, Haste to one not hasted, a friend first, a Mirror on itself;
-; Fire Call brings the fallen others back, Cover stands in for the others when
+; fire-call brings the fallen others back, Cover stands in for the others when
 ; they're struck; with nobody to help, the script goes on. Those it uses
 ; here are the ones it knows when its card calls it, with those of (knows …).
 ; (defend), bracing itself, ringed in blue: twice the defense till its next
@@ -377,7 +377,7 @@
     (when (alone 2) (say "Three..."))
     (when (alone 3) (say "Two..."))
     (when (alone 4) (say "One..."))
-    (when (alone 5) (say "Flams, I call!") (skill fire-call))
+    (when (alone 5) (skill fire-call))
     (attack))
   (on attacked
     (unless (alone) (say "Counter: Fire!") (skill fire)))

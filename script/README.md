@@ -1561,7 +1561,8 @@ that holds back in its fight. What each kind does:
 - `mirror`: a Mirror on itself, its ring showing it, unless it has one; the
   party's spells at it come back at whoever cast them.
 
-- `fire-call`, a recall: the others that fell are back, with all their HP.
+- `fire-call`, a recall: the others that fell are back, with all their HP;
+  the box says so by itself, "Call: Flams" after a Fire Scroll.
 - `cover`: it defends, and till its next turn steps in before whoever else of
   its side is struck at, taking the blow; spells, and what reaches several,
   it lets by.

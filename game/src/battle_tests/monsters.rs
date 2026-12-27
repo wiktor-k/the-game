@@ -769,7 +769,10 @@ fn the_cyclops_counters_and_revives_its_flams() {
         }
         flams_alive(game) == 2
     });
-    assert_eq!(battle(&game).message(), "Flams, I call!");
+    // By its name, the two of them together.
+    let called = battle(&game).message().to_owned();
+    assert!(called.ends_with("Call: Flams"), "{called}");
+    assert!(crate::rich::has_icons(&called));
     // It counts down first, one a turn.
     let said = said.into_inner();
     let count: Vec<&str> = said

@@ -50,7 +50,7 @@
     (when (alone 2) (say "Three..."))
     (when (alone 3) (say "Two..."))
     (when (alone 4) (say "One..."))
-    (when (alone 5) (say "Flams, I call!") (skill fire-call))
+    (when (alone 5) (skill fire-call))
     (attack))
   (on attacked
     (unless (alone) (say "Counter: Fire!") (skill fire)))

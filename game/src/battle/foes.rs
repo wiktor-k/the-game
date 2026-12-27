@@ -1,6 +1,7 @@
 //! Monsters' turns: what their scripts decide, and what they do.
 
 use super::*;
+use crate::rich;
 
 /// `percent` in a hundred of `attack`.
 pub(super) fn harder(attack: u16, percent: u16) -> u16 {
@@ -365,6 +366,7 @@ impl Battle {
         {
             let revived = self.fallen_others(e);
             self.enemies[e].alone = 0;
+            self.say_recall(skill, revived);
             self.revive(revived, None, party, npcs);
             let anim = self.enemies[e].def.skill_anim(skill);
             return self.back(e, revived, anim);
@@ -646,6 +648,30 @@ impl Battle {
     fn unhurried(&self) -> impl Iterator<Item = usize> + '_ {
         self.targets()
             .filter(|&o| self.boost(Fighter::Enemy(o)) != Some(Boost::Haste))
+    }
+
+    /// Says who `skill`, a recall, calls: those monsters in the bit mask
+    /// `fallen`, after its scroll's icon, "Call: Flams".
+    fn say_recall(&mut self, skill: usize, fallen: u8) {
+        let scroll = rich::icon_char(Gain::Item(skills::scroll_of(skill)));
+        self.message.clear();
+        let _ = write!(self.message, "{scroll} {}: ", SKILLS[skill].name);
+        let called = || (0..self.enemies.len()).filter(|&o| fallen & 1 << o != 0);
+        let mut first = true;
+        for o in called() {
+            let name = self.enemies[o].def.name;
+            // A kind once, however many of it.
+            let mut alike = called().filter(|&other| self.enemies[other].def.name == name);
+            if alike.next() != Some(o) {
+                continue;
+            }
+            let (comma, s) = (
+                if first { "" } else { ", " },
+                if alike.next().is_some() { "s" } else { "" },
+            );
+            let _ = write!(self.message, "{comma}{name}{s}");
+            first = false;
+        }
     }
 
     /// Monster `e` has brought back those in the bit mask `revived`, as
