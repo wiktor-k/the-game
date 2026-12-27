@@ -125,6 +125,14 @@ pub struct MonsterDef {
 }
 
 impl MonsterDef {
+    /// The element of its plain attacks, met or called: what it feeds on.
+    fn strikes_in(&self) -> Option<Spell> {
+        match self.element {
+            Some((Affinity::Absorb, spell)) => Some(spell),
+            _ => None,
+        }
+    }
+
     /// How it uses `skill`: its own way to sap, drain or strike, or
     /// everyone's.
     pub fn skill_anim(&self, skill: usize) -> usize {
@@ -495,8 +503,10 @@ enum Number {
     Damage,
     Overkill,
     Sneak,
-    /// An element that did nothing to them, or twice or three times over.
+    /// An element that did nothing to them, less, or twice or three times
+    /// over.
     Immune,
+    Resist,
     Weak,
     /// What a blow on time adds, and what a parry takes off one.
     Timed,
@@ -518,6 +528,7 @@ impl Number {
     fn by_element(damage: u16, after: u16) -> Option<Self> {
         match () {
             _ if damage > 0 && after == 0 => Some(Self::Immune),
+            _ if after < damage => Some(Self::Resist),
             _ if after > damage => Some(Self::Weak),
             _ => None,
         }
@@ -534,6 +545,7 @@ impl Number {
             Number::Overkill => Some((&SMALL_OVERKILL, OVERKILL_WIDTH, OVERKILL_COLOR)),
             Number::Sneak => Some((&SMALL_SNEAK, SNEAK_WIDTH, SNEAK_COLOR)),
             Number::Immune => Some((&SMALL_IMMUNE, IMMUNE_WIDTH, IMMUNE_COLOR)),
+            Number::Resist => Some((&SMALL_RESIST, RESIST_WIDTH, IMMUNE_COLOR)),
             Number::Weak => Some((&SMALL_WEAK, WEAK_WIDTH, WEAK_COLOR)),
             _ => None,
         }
@@ -545,6 +557,7 @@ impl Number {
             | Number::Overkill
             | Number::Sneak
             | Number::Immune
+            | Number::Resist
             | Number::Weak
             | Number::Miss
             | Number::MpLost => WHITE,
@@ -599,13 +612,15 @@ enum Impact {
     /// A strike, with a flash of the screen if it's a critical hit. One
     /// that kills kills outright, whatever the damage. A monster's bite
     /// that drains heals it by the damage. One of the party's Attacks does
-    /// what their `weapon` does besides.
+    /// what their `weapon` does besides. Its `element` counts, a weapon's or
+    /// a monster's own.
     Strike {
         damage: u16,
         critical: bool,
         kill: bool,
         drain: bool,
         weapon: Option<usize>,
+        element: Option<Spell>,
     },
     /// A theft; or with `card`, turning it into its card. A monster's may
     /// be of the item `snatch`, for good.
@@ -653,14 +668,15 @@ enum Impact {
 }
 
 impl Impact {
-    /// A plain strike, no critical hit.
-    fn strike(damage: u16) -> Self {
+    /// A plain strike, no critical hit, of an element or none.
+    fn strike(damage: u16, element: Option<Spell>) -> Self {
         Impact::Strike {
             damage,
             critical: false,
             kill: false,
             drain: false,
             weapon: None,
+            element,
         }
     }
 
@@ -1636,6 +1652,16 @@ const SMALL_IMMUNE: [&str; 5] = [
 ];
 const IMMUNE_WIDTH: i32 = 26;
 const IMMUNE_COLOR: Rgb565 = Rgb565::new(20, 44, 25);
+
+/// A small "RESIST", over what's left of one halved by what they wear.
+const SMALL_RESIST: [&str; 5] = [
+    "##..###.###.#.###.###",
+    "#.#.#...#...#.#....#.",
+    "##..##..###.#.###..#.",
+    "#.#.#.....#.#...#..#.",
+    "#.#.###.###.#.###..#.",
+];
+const RESIST_WIDTH: i32 = 21;
 
 /// A small "WEAK", over the damage of one that does more.
 const SMALL_WEAK: [&str; 5] = [

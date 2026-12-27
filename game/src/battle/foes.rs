@@ -436,7 +436,8 @@ impl Battle {
                 };
                 let defense = self.party_defense(target, party);
                 let damage = self.damage(harder(def.attack, hard), defense);
-                self.stage(def.anim, who, at, Impact::strike(damage))
+                let strike = Impact::strike(damage, def.strikes_in());
+                self.stage(def.anim, who, at, strike)
             }
         }
     }
@@ -601,6 +602,7 @@ impl Battle {
                     kill: false,
                     drain: true,
                     weapon: None,
+                    element: None,
                 };
                 self.stage(anim, who, at, bite)
             }
@@ -626,7 +628,7 @@ impl Battle {
                 }
                 let damage = self.damage(attack, self.party_defense(target, party));
                 let (phase, sound) =
-                    self.stage_at(anim, (who, at), reached, Impact::strike(damage));
+                    self.stage_at(anim, (who, at), reached, Impact::strike(damage, None));
                 (phase.tripping(skill), sound)
             }
             // The script crate lets monsters use no others.
@@ -837,19 +839,19 @@ impl Battle {
         } else {
             damage
         };
-        let mut strike = Impact::Strike {
+        // A monster called strikes as its kind does, the rest as their weapon.
+        let element = match party[member].monster() {
+            Some(def) => def.strikes_in(),
+            None => weapon.and_then(|w| ITEMS[w].element),
+        };
+        let strike = Impact::Strike {
             damage,
             critical: critical && !kill,
             kill,
             drain: false,
             weapon,
+            element,
         };
-        // A monster called that feeds on an element strikes in it.
-        if let Some(def) = party[member].monster()
-            && let Some((Affinity::Absorb, spell)) = def.element
-        {
-            strike = Impact::spell(spell, damage);
-        }
         let anim = Self::strike_anim(&party[member]);
         self.stage(anim, who, at, strike)
     }

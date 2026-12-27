@@ -107,18 +107,23 @@ fn burnt_wearing(gear: Option<&str>) -> Game {
 }
 
 /// Scrolls that teach in a weapon help, burned into an accessory: Fire's
-/// halves fire, no other element.
+/// halves fire, and says so, no other element.
 #[test]
 fn a_worn_scroll_halves_its_element() {
     let lost = |gear| {
         let mut game = burnt_wearing(gear);
         fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 999);
-        999 - game.party[0].hp
+        let words = game.battle.as_ref().unwrap().popup_words();
+        (999 - game.party[0].hp, words)
     };
     let whole = strength("fire");
-    assert_eq!(lost(None), whole);
-    assert_eq!(lost(Some("ember-ring")), whole / 2);
-    assert_eq!(lost(Some("storm-ring")), whole, "that's for thunder");
+    assert_eq!(lost(None), (whole, vec![]));
+    assert_eq!(lost(Some("ember-ring")), (whole / 2, vec!["RESIST"]));
+    assert_eq!(
+        lost(Some("storm-ring")),
+        (whole, vec![]),
+        "that's for thunder"
+    );
 }
 
 /// The Glass Scroll worn: some of a monster's spells come back at it,

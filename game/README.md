@@ -422,9 +422,12 @@ away. Effects come from
 A monster may have one element: `(immune fire)` takes nothing from fire,
 `(absorb fire)` heals by it (fire, ice, thunder or rock). Fire and ice
 oppose each other, thunder and rock: the opposite element does twice the
-damage to one immune, three times to one that absorbs. The number says so: a
-small "IMMUNE" over the 0, "WEAK" over what's more (`Number::by_element`),
-once for a blow in several parts, an overkill's word before it. Strikes, the party's and monsters', land the striker's `(luck n)` in a
+damage to one immune, three times to one that absorbs. A monster's plain
+attacks are of the element it absorbs, if any (`MonsterDef::strikes_in`), met
+or called; its techniques and bites of none. The number says what an element
+did: a small "IMMUNE" over the 0, "WEAK" over what's more, "RESIST" over what
+gear halved (`Number::by_element`), once for a blow in several parts, an
+overkill's word before it. Strikes, the party's and monsters', land the striker's `(luck n)` in a
 hundred of the target's (10 for anyone without), from `MIN_HIT` (25) to
 `MAX_HIT` (95) times in a hundred; a miss shows "Miss". Spells and
 techniques always land. Monsters' HP at the start of a battle and spells' damage vary by
@@ -594,12 +597,12 @@ of the copy's strength (its kind's and its level), 20 HP, 3 ATK and 2 MP
 more, and for each of its arrows, 1 SPD and 1 DEF. Its HP is (100 + a)%
 of that, by the caster's leaf affinity. It's at home in its kind's
 element and what it casts, 5 a point, and as far from the opposite one;
-the icons beside its name show in what. A spell on it counts its element,
+the icons beside its name show in what. A spell or a blow on it counts its element,
 as on the same monster met: what it's immune to does nothing, what it
 absorbs heals it, the opposite hurts it twice or three times over.
 The copy is used up (not if it fizzles, being learnt). The monster acts at
 once, commanded like one of the party but for the bag: Attack, as its kind
-strikes, what that `(inflicts …)` too, in the element it absorbs if any; the
+strikes, in its element, what that `(inflicts …)` too; the
 skills its kind knows; Defend; and Return, a turn, asking first as
 Defend does. In the
 battle it's the `Stats` in the caster's place (`Stats::called`), theirs

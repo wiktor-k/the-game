@@ -442,6 +442,7 @@ impl Battle {
             Number::Overkill => Some("OVERKILL"),
             Number::Sneak => Some("SNEAK"),
             Number::Immune => Some("IMMUNE"),
+            Number::Resist => Some("RESIST"),
             Number::Weak => Some("WEAK"),
             _ => None,
         };

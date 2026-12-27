@@ -605,30 +605,39 @@ fn its_element_is_in_its_blows() {
 }
 
 /// What hurts it most says so over it, as over a monster met; its own
-/// element heals it, and says no word.
+/// element heals it, and says no word. Spells or plain attacks: a monster
+/// met strikes in the element it feeds on, as one called does.
 #[test]
 fn its_element_says_so_over_it() {
     let card = callable(feeds);
     let calls = CARDS[card].calls[0];
     let (_, own) = MONSTERS[usize::from(calls)].element.unwrap();
-    let said = |element: Spell| {
-        let mut skills = SKILLS.iter();
-        let skill = skills.position(|s| matches!(s.kind, Kind::Spell(e, _) if e == element));
+    let said = |op: Op, element: Option<Spell>| {
         let mut game = caller(card, &[Card::plain(card); 2]);
         press_all(&mut game, &[A, A]);
         till_command(&mut game);
         let hp = game.party[0].hp / 2;
         game.party[0].hp = hp;
-        let casts = doing(vec![Op::Skill(skill.unwrap() as u16)]);
-        game.battle.as_mut().unwrap().set_def(0, casts);
+        let foe = Box::leak(Box::new(MonsterDef {
+            element: element.map(|e| (Affinity::Absorb, e)),
+            ..*doing(vec![op])
+        }));
+        game.battle.as_mut().unwrap().set_def(0, foe);
         fight_until(&mut game, &[A, A], |game| game.party[0].hp != hp);
-        (
-            game.party[0].hp > hp,
-            game.battle.as_ref().unwrap().popup_words(),
-        )
+        let battle = game.battle.as_ref().unwrap();
+        (game.party[0].hp > hp, battle.popup_words())
     };
-    assert_eq!(said(own.opposite()), (false, vec!["WEAK"]));
-    assert_eq!(said(own), (true, vec![]));
+    let casts = |element: Spell| {
+        let mut skills = SKILLS.iter();
+        let skill = skills.position(|s| matches!(s.kind, Kind::Spell(e, _) if e == element));
+        said(Op::Skill(skill.unwrap() as u16), None)
+    };
+    let strikes = |element| said(Op::Attack(100), element);
+    assert_eq!(casts(own.opposite()), (false, vec!["WEAK"]));
+    assert_eq!(casts(own), (true, vec![]));
+    assert_eq!(strikes(Some(own.opposite())), (false, vec!["WEAK"]));
+    assert_eq!(strikes(Some(own)), (true, vec![]));
+    assert_eq!(strikes(None), (false, vec![]));
 }
 
 /// It knows the skills its kind's script uses, Drain among them: chosen as

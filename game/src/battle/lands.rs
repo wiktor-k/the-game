@@ -160,6 +160,7 @@ impl Battle {
                 kill,
                 drain,
                 weapon,
+                element,
             } => {
                 if part.first() {
                     self.missed = !self.lands(who, target, party);
@@ -182,13 +183,13 @@ impl Battle {
                 if damage == 0 && !part.last() {
                     return None;
                 }
-                let element = weapon.and_then(|w| ITEMS[w].element);
                 let plain = damage;
                 let (damage, feeds) = match (element, target) {
                     (Some(spell), Fighter::Enemy(e)) => {
                         elemental(self.enemies[e].def, spell, damage)
                     }
-                    _ => (damage, false),
+                    (Some(spell), Fighter::Party(m)) => party[m].suffers(spell, damage),
+                    (None, _) => (damage, false),
                 };
                 // Said once, over the last of it.
                 let said = Number::by_element(plain, damage).filter(|_| part.last());
@@ -476,7 +477,7 @@ impl Battle {
                     Self::strike_anim(&party[m]),
                     Fighter::Party(m),
                     Fighter::Enemy(e),
-                    Impact::strike(damage),
+                    Impact::strike(damage, None),
                 )
             }
             // What it answers with: for a strike landing or a spell of an

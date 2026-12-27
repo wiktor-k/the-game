@@ -71,7 +71,8 @@
 ; - (dreads ice): optional, an element whose status always sticks to it, once
 ;   a spell of it hurts: slow, for ice.
 ; - (immune fire) or (absorb fire): optional, nothing or HP from that
-;   element (fire, ice, thunder or rock); the opposite one (fire and ice,
+;   element (fire, ice, thunder or rock), its plain attacks of the one it
+;   absorbs; the opposite one (fire and ice,
 ;   thunder and rock) does it twice the damage, or three times if it absorbs.
 ;   A spell that hurts may leave a status for some of their turns, on the
 ;   party too, never on a boss: rock stuns (one turn lost), fire burns (a
