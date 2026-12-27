@@ -801,7 +801,9 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
     let (mut turns, mut ticks, mut foe, mut called) = (0, 0, 100, 0);
     let most = u32::from(MONSTERS[usize::from(monsters[0])].hp).max(1);
     game.update(Buttons::default());
-    assert!(game.battle.is_some(), "the fight never began");
+    let battle = game.battle.as_mut().expect("the fight never began");
+    // Misses, and spells that vary, as in the game.
+    battle.set_steady(false);
     while ticks < MAX_TICKS {
         // A song, note by note, a moment apart.
         if game.flute.is_some() {

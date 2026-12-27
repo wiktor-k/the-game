@@ -693,8 +693,8 @@ while aiming, a dotted line or circle shows them, a white cursor over the
 one aimed at and faint ones over the rest, as in Chrono Trigger (lit less
 in the turn column too), and each is hit in turn as the dash, stone,
 shuriken or spin passes (`game/src/sweep.rs`). A monster's reaches those of
-the party it would, aimed at one of them; as they stand side by side, a line
-seldom gets another. With `(later n)`, Trip's,
+the party it would, aimed at one of them: a line gets a second one about four
+times in ten. With `(later n)`, Trip's,
 the next turn of whoever it hits comes n in a hundred of their usual wait
 later, a boss's too, once till they've had it (`Battle::trip`); the turn
 column shows it while aiming. A double
