@@ -452,9 +452,6 @@ pub enum Op {
     /// A monster uses an item: food heals its side, a scroll hits the
     /// party.
     UseOwn(u16),
-    /// A monster brings the fallen others back, if there are any, else its
-    /// script goes on.
-    Revive,
     /// A monster runs away: gone, without leaving anything.
     Flee,
     /// A monster leaves in a puff of smoke, beaten as if it had fallen:

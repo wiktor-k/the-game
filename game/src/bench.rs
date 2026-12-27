@@ -426,7 +426,7 @@ fn decide(
         return Choice::Defend;
     };
     let skills: Vec<usize> = (battle::skill_list(party, m).into_iter())
-        .filter(|&listed| battle::affordable(party, m, listed) && battle.allows(listed.0))
+        .filter(|&listed| battle::affordable(party, m, listed) && battle.allows(listed.0, party))
         .map(|(s, ..)| s)
         .collect();
     let known = |wanted: fn(Kind) -> bool| skills.iter().copied().find(|&s| wanted(SKILLS[s].kind));
@@ -988,14 +988,14 @@ fn percentile(values: &[u32], p: usize) -> u32 {
 #[test]
 fn bots_call() {
     let call = (0..SKILLS.len()).find(|&s| SKILLS[s].kind == Kind::Call);
-    let card = (0..CARD_COUNT).find(|&c| assets::CARDS[c].calls.is_some());
+    let card = (0..CARD_COUNT).find(|&c| crate::cards::callable(c));
     let (call, card) = (call.unwrap(), card.unwrap());
     let mut kit = Kit::of([Stats::new(0)].into_iter().collect());
     kit.party[0].learnt[call] = 1;
     kit.bag[assets::CARD_CASE] = 1;
     let mut called = |spend| {
         kit.cards.add(crate::cards::Card::plain(card));
-        let foe = assets::CARDS[card].calls.unwrap();
+        let foe = assets::CARDS[card].calls[0];
         fight(&[foe], &mut kit.clone(), 1, Player::CASUAL, spend).called
     };
     assert_eq!([called(true), called(false), called(true)], [0, 0, 1]);
@@ -1261,9 +1261,9 @@ fn barter(kit: &mut Kit, wares: &[(u16, u16)]) {
     let calls = (0..ITEM_COUNT).any(|i| {
         crate::skills::taught(i).is_some_and(|s| SKILLS[s].kind == Kind::Call && has(kit, i, s))
     });
-    for (card, def) in CARDS.iter().enumerate() {
+    for card in 0..CARD_COUNT {
         let forged = |i: &crate::items::ItemDef| i.forged.as_ref().is_some_and(|r| r.card == card);
-        let keep = match calls && def.calls.is_some() {
+        let keep = match calls && crate::cards::callable(card) {
             true => CALLS_KEPT,
             false if ITEMS.iter().any(forged) => 2,
             false => 1,
@@ -1349,7 +1349,7 @@ fn scan_star() -> usize {
 /// having mastered that.
 fn has(kit: &Kit, skill: usize) -> bool {
     match SKILLS[skill].kind {
-        Kind::Star { of, .. } | Kind::Reveal { of } | Kind::Redeem { of } => {
+        Kind::Star { of, .. } | Kind::Reveal { of } | Kind::Redeem { of } | Kind::Wake { of } => {
             kit.party.iter().any(|s| s.mastered(of))
         }
         _ => {

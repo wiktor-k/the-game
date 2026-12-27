@@ -87,12 +87,15 @@ pub(crate) fn master(args: &[Expr], kind: Kind, line: Pos) -> Result<Master, Str
         (_, None, Some(_), Some(_), _) => Err(format!(
             "line {line}: only a spell masters to a zone or a line, or healing to all"
         )),
-        // Mastered stealing has two goes at the rarest; Card brings Card★.
-        (None, None, None, None, Kind::Steal | Kind::Card | Kind::Scan) => Ok(Master::Better {
-            points,
-            power: 100,
-            rank: None,
-        }),
+        // Mastered stealing has two goes at the rarest; Card brings Card★,
+        // Scan Scan★ and Call Call★.
+        (None, None, None, None, Kind::Steal | Kind::Card | Kind::Scan | Kind::Call) => {
+            Ok(Master::Better {
+                points,
+                power: 100,
+                rank: None,
+            })
+        }
         (power, rank, None, None, _) if power.is_some() || rank.is_some() => Ok(Master::Better {
             points,
             power: power.unwrap_or(100),
@@ -161,21 +164,30 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         if mastery.is_some()
             && !matches!(
                 head,
-                "spell" | "tech" | "charge" | "steal" | "card" | "scan"
+                "spell" | "tech" | "charge" | "steal" | "card" | "scan" | "call"
             )
         {
             return Err(format!(
-                "line {line}: only a spell, a technique, a charge, stealing, Scan or Card is mastered"
+                "line {line}: only a spell, a technique, a charge, stealing, Scan, Card or Call is mastered"
             ));
         }
         if anim.is_some()
             && !matches!(
                 head,
-                "spell" | "tech" | "charge" | "double" | "steal" | "drain" | "card" | "call"
+                "spell"
+                    | "tech"
+                    | "charge"
+                    | "double"
+                    | "steal"
+                    | "drain"
+                    | "rise"
+                    | "cover"
+                    | "card"
+                    | "call"
             )
         {
             return Err(format!(
-                "line {line}: only a spell, a technique, a charge, a double, stealing, Drain, Card or Call has an anim"
+                "line {line}: only a spell, a technique, a charge, a double, stealing, Drain, Rise, Cover, Card or Call has an anim"
             ));
         }
         if map.is_some() && head != "spell" {
@@ -192,7 +204,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             skills.push(double(&skills, &args, line, (rank, anim))?);
             continue;
         }
-        if head == "redeem" || head == "reveal" {
+        if matches!(head, "redeem" | "reveal" | "wake") {
             skills.push(beside(head, &skills, &args, line, rank)?);
             continue;
         }
@@ -205,7 +217,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             ));
         }
         // Nobody learns what has no (learn n): it's for monsters.
-        let own = matches!(head, "charge" | "stance" | "drain");
+        let own = matches!(head, "charge" | "stance" | "drain" | "rise" | "cover");
         let learns = |arg: &Expr| matches!(form(arg), Ok(("learn", ..)));
         if own && !args.iter().any(learns) {
             let about = args.len().saturating_sub(1);
@@ -222,9 +234,12 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
                  (drain id \"Name\" (hit n) (mp n) \"About.\"); \
+                 (rise id \"Name\" (mp n) \"About.\"); \
+                 (cover id \"Name\" (mp n) \"About.\"); \
                  (scan id \"Name\" (mp n) (learn n) \"About.\"); \
                  (card id \"Name\" (mp n) (learn n) \"About.\"); \
                  (call id \"Name\" (mp n) (learn n) \"About.\"); \
+                 (wake id \"Name\" (of call) (mp n) \"About.\"); \
                  (redeem id \"Name\" (of card) (mp n) \"About.\"); \
                  (reveal id \"Name\" (of scan) (mp n) \"About.\"); \
                  or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
@@ -292,7 +307,10 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let kind = Kind::Charge { hit, element, blow };
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
-            (head @ ("steal" | "card" | "call" | "scan"), [id, name, mp, learn, about]) => {
+            (
+                head @ ("steal" | "card" | "call" | "scan" | "rise" | "cover"),
+                [id, name, mp, learn, about],
+            ) => {
                 let ("mp", [mp], _) = form(mp)? else {
                     return Err(usage());
                 };
@@ -301,6 +319,8 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                         "steal" => Kind::Steal,
                         "card" => Kind::Card,
                         "call" => Kind::Call,
+                        "rise" => Kind::Rise,
+                        "cover" => Kind::Cover,
                         _ => Kind::Scan,
                     },
                     int(mp, 0..=99)? as u16,
@@ -475,7 +495,8 @@ pub(crate) fn double(
 
 /// A skill beside another once that's mastered, `head` saying which:
 /// Card★, `redeem`, redeeming cards for items, beside a Card skill; Scan★,
-/// `reveal`, revealing what's hidden on the map, beside a Scan skill.
+/// `reveal`, revealing what's hidden on the map, beside a Scan skill;
+/// Call★, `wake`, calling by a card there's only one of, beside Call.
 pub(crate) fn beside(
     head: &str,
     skills: &[Skill],
@@ -485,6 +506,7 @@ pub(crate) fn beside(
 ) -> Result<Skill, String> {
     let (plain, what) = match head {
         "redeem" => (Kind::Card, "card"),
+        "wake" => (Kind::Call, "call"),
         _ => (Kind::Scan, "scan"),
     };
     let usage =
@@ -513,6 +535,7 @@ pub(crate) fn beside(
         name: ascii(string(name)?, name.pos())?.to_owned(),
         kind: match head {
             "redeem" => Kind::Redeem { of },
+            "wake" => Kind::Wake { of },
             _ => Kind::Reveal { of },
         },
         mp: int(mp, 0..=99)? as u16,

@@ -678,7 +678,6 @@ impl Npc {
                 | Op::Attack(_)
                 | Op::Skill(_)
                 | Op::Defend
-                | Op::Revive
                 | Op::Flee
                 | Op::Retreat
                 | Op::Drop { .. }

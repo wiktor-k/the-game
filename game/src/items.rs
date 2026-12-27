@@ -233,13 +233,19 @@ impl ItemDef {
             Effect::Grow(growth, n) => write!(w, "{} +{n} for good", growth.label()),
         };
         if let Some(only) = self.only {
-            let _ = write!(w, ", {} only", only.whom);
+            let _ = match only.home {
+                Some((_, n)) => write!(w, ", takes {} {n}", only.whom),
+                None => write!(w, ", {} only", only.whom),
+            };
         }
     }
 
-    /// Whether `character`, an index into `CHARACTERS`, can wear it.
-    pub fn fits(&self, character: u16) -> bool {
-        self.only.is_none_or(|only| only.who.contains(&character))
+    /// Whether `who` can wear it, or learn from it.
+    pub fn fits(&self, who: &Stats) -> bool {
+        self.only.is_none_or(|only| {
+            let home = |(home, n)| who.affinity[usize::from(home)] >= n;
+            only.who.contains(&who.character) && only.home.is_none_or(home)
+        })
     }
 
     /// The scrolls burned into an accessory whose gift isn't one of its
@@ -367,10 +373,23 @@ pub struct CharacterDef {
 /// Whom a piece of gear is for, if not for everyone.
 #[derive(Clone, Copy)]
 pub struct Only {
-    /// What they're called: "girls", or a name.
+    /// What they're called: "girls", or a name; or what they're at home in.
     pub whom: &'static str,
     /// Which characters, indexes into `CHARACTERS`.
     pub who: &'static [u16],
+    /// At home in what, by its place in [`Stats::affinity`], and how much
+    /// at least.
+    pub home: Option<(u8, i8)>,
+}
+
+impl Only {
+    /// Told to someone it's not for, who'd `do` something with it.
+    pub fn told(&self, w: &mut impl Write, does: &str) -> core::fmt::Result {
+        match self.home {
+            Some((_, n)) => write!(w, "It takes {} {n} to {does} it.", self.whom),
+            None => write!(w, "Only {} can {does} it.", self.whom),
+        }
+    }
 }
 
 /// A character's battle poses, 16×16 sprites.
@@ -762,9 +781,9 @@ impl Stats {
             let _ = write!(message, "{} +{n} for good!", growth.label());
         } else if let Effect::Equip(slot, ..) = ITEMS[item].effect {
             if let Some(only) = ITEMS[item].only
-                && !ITEMS[item].fits(self.character)
+                && !ITEMS[item].fits(self)
             {
-                let _ = write!(message, "Only {} can wear it.", only.whom);
+                let _ = only.told(&mut message, "wear");
                 return message;
             }
             if self.refuses(item) {

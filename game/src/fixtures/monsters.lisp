@@ -50,7 +50,7 @@
     (when (alone 2) (say "Three..."))
     (when (alone 3) (say "Two..."))
     (when (alone 4) (say "One..."))
-    (when (alone 5) (say "Rise, my Flams!") (revive))
+    (when (alone 5) (say "Rise, my Flams!") (skill rise))
     (attack))
   (on attacked
     (unless (alone) (say "Counter: Fire!") (skill fire)))
@@ -71,3 +71,6 @@
     (drop smoke-bomb 100)
     (say "Enough of this!")
     (retreat)))
+; Stands in for whoever's beside it, every turn.
+(monster test-knight "Knight" "Knight" (hp 100) (attack 5) (defense 5) (speed 9) (ap 5) (gold 5)
+  (on turn (skill cover)))

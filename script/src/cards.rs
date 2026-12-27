@@ -22,8 +22,9 @@ pub struct Card {
     pub unique: bool,
     /// The two items it's redeemed for (Card★), by id.
     pub becomes: [String; 2],
-    /// What Call brings with it, if it can.
-    pub calls: Option<String>,
+    /// What Call brings with it, if it can, or Call★ with a unique one:
+    /// the monster, then those who come along, in the others' places.
+    pub calls: Vec<String>,
     /// The row of the Cards it's in, by id, and what the snake gives for
     /// all of that, in Scales.
     pub row: String,
@@ -129,7 +130,7 @@ fn in_row(forms: &[Expr], row: &[Card]) -> Vec<Expr> {
 }
 
 /// One `(card id "Name" "Sprite" (strength n) (arrows dir …) "About it."
-/// (becomes item item) [(calls monster)])` of the `row`
+/// (becomes item item) [(calls monster …)])` of the `row`
 /// worth `scales`.
 pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
     let (head, args, line) = form(expr)?;
@@ -137,13 +138,13 @@ pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
         format!(
             "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-15) \
                  (arrows n ne e se s sw w nw) \"About it.\" (becomes item item)), maybe unique \
-                 after it, or (calls monster); or (strength 0) (arrows) for a blocker"
+                 after it, or (calls monster …); or (strength 0) (arrows) for a blocker"
         )
     };
     let ("card", [id, name, sprite, strength, arrows, about, rest @ ..]) = (head, args) else {
         return Err(usage());
     };
-    let (mut unique, mut becomes, mut calls) = (false, None, None);
+    let (mut unique, mut becomes, mut calls) = (false, None, Vec::new());
     for expr in rest {
         match expr {
             Expr::Symbol(word, _) if word == "unique" && !unique => unique = true,
@@ -151,8 +152,11 @@ pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
                 Ok(("becomes", [a, b], _)) if becomes.is_none() => {
                     becomes = Some([symbol(a)?.to_owned(), symbol(b)?.to_owned()]);
                 }
-                Ok(("calls", [monster], _)) if calls.is_none() => {
-                    calls = Some(symbol(monster)?.to_owned());
+                // Two more at most: a party's three.
+                Ok(("calls", who @ [_, along @ ..], _)) if calls.is_empty() && along.len() < 3 => {
+                    for monster in who {
+                        calls.push(symbol(monster)?.to_owned());
+                    }
                 }
                 _ => return Err(usage()),
             },
@@ -182,12 +186,6 @@ pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
             return Err(format!("line {}: the arrow {name} twice", dir.pos()));
         }
         bits |= 1 << bit;
-    }
-    // Calling takes a card of more than one.
-    if unique && calls.is_some() {
-        return Err(format!(
-            "line {line}: card {id} is one of a kind, not to be called"
-        ));
     }
     // Strength 0 and no arrows: a blocker, nothing else.
     let strength = int(n, 0..=15)? as u8;

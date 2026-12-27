@@ -25,6 +25,7 @@
 //! (wins mira 4)
 //! (freed 2)
 //! (dice-level 1)
+//! (resting bear-card)
 //! (member rin
 //!   (hp 71 90)
 //!   (weapon katana)
@@ -209,6 +210,9 @@ pub fn text(save: &Save) -> String {
     }
     line(format!("(freed {})", save.cards.freed));
     line(format!("(dice-level {})", save.dice_level));
+    for &card in &save.cards.resting {
+        line(format!("(resting {})", CARD_IDS[usize::from(card)]));
+    }
     for (head, party) in [("member", &save.party), ("away", &save.bench)] {
         for stats in party {
             line(format!("\n{}", member_text(head, stats)));
@@ -403,6 +407,10 @@ pub fn save(src: &str) -> Read<Save> {
             ("gold", [n]) => save.gold = number(n)?,
             ("freed", [n]) => save.cards.freed = number(n)?,
             ("dice-level", [n]) => save.dice_level = number(n)?,
+            ("resting", [id]) => {
+                let c = one_of(id, "card", &CARD_IDS)? as u8;
+                save.cards.resting.push(c).map_err(|_| full())?;
+            }
             ("at", [map, x, y, level, dir]) => {
                 save.map = one_of(map, "map", &maps)?;
                 let (x, y): (i16, i16) = (number(x)?, number(y)?);

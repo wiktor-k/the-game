@@ -49,6 +49,16 @@ pub enum Kind {
     /// A monster called by its card into the caster's place, for the rest of
     /// a battle: Call.
     Call,
+    /// Call skill `of` mastered, beside it (Call★): whoever sleeps in a card
+    /// there's only one of is called, the card not used up, but at rest till
+    /// a night's sleep. Never learnt: there once `of` is mastered.
+    Wake { of: usize },
+    /// The fallen of those called along with whoever does it get back up:
+    /// Rise. Nobody learns it: monsters know it.
+    Rise,
+    /// Defending till their next turn, and stepping in when one of the
+    /// others is struck at, taking it for them: Cover. Nobody learns it.
+    Cover,
     /// Card skill `of` mastered, beside it: a card redeemed for its two
     /// items (Card★). Never learnt: there once `of` is mastered.
     Redeem { of: usize },

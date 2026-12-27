@@ -390,7 +390,8 @@ impl Battle {
             Choice::Skill(skill, Fighter::Party(member)) => Phase::SkillTarget { skill, member },
             Choice::Item(item, who) => Phase::ItemTarget { item, who },
             Choice::Call(skill, card) => {
-                self.calling = Some(case::Calling::on(card));
+                let star = SKILLS[skill].kind != Kind::Call;
+                self.calling = Some(case::Calling::new(star).on(card));
                 Phase::Call(skill)
             }
             Choice::Song(_) => Phase::Flute,
@@ -401,7 +402,7 @@ impl Battle {
     /// Where party member `i` stands.
     #[cfg(test)]
     pub fn spot(&self, i: usize) -> Point {
-        self.spots[i]
+        self.at(Fighter::Party(i))
     }
 
     /// Battle time until `who`'s next turn.

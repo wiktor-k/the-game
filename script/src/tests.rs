@@ -952,28 +952,33 @@ fn bad_scrolls() {
     );
 }
 
-/// Call; who comes by a card, never one of a kind; and a scroll only some
-/// learn from.
+/// Call, and Call★ once it's mastered; who comes by a card, and who along;
+/// and a scroll only some learn from, or whoever's at home in something.
 #[test]
 fn calling_monsters() {
-    let list = skills(r#"(call c "Call" (mp 0) (learn 9) "C.")"#).unwrap();
+    let list = skills(
+        r#"(call c "Call" (mp 0) (learn 9) (master 40) "C.")
+        (wake w "Call" (of c) (mp 0) "W.")"#,
+    )
+    .unwrap();
     assert_eq!(
         (list[0].kind, list[0].mp, list[0].anim()),
         (Kind::Call, 0, Some("call"))
+    );
+    assert_eq!(list[0].master.map(|m| m.points()), Some(40));
+    assert_eq!(
+        (list[1].kind, list[1].anim()),
+        (Kind::Wake { of: 0 }, Some("call"))
     );
     let card = |rest: &str| {
         let card = format!(r#"(card a "A" "S" (strength 3) (arrows n) "x" (becomes a b) {rest})"#);
         cards(&format!("(row r (scales 9) {card})"))
     };
     let calls = |rest: &str| card(rest).unwrap()[0].calls.clone();
-    assert_eq!(calls(""), None);
-    assert_eq!(calls("(calls flam)").as_deref(), Some("flam"));
-    assert!(card("(calls flam fire)").is_err());
-    assert!(
-        card("(calls flam) unique")
-            .unwrap_err()
-            .contains("one of a kind")
-    );
+    assert!(calls("").is_empty());
+    assert_eq!(calls("(calls flam)"), ["flam"]);
+    assert_eq!(calls("(calls cyclops flam flam) unique").len(), 3);
+    assert!(card("(calls cyclops flam flam flam)").is_err());
     let only = |effect: &str| {
         items(&format!(
             r#"(item a "A" "a.png" {effect} "x" (teaches c) (only hana))"#
@@ -984,6 +989,14 @@ fn calling_monsters() {
         Some(Only::One("hana".into()))
     );
     assert!(only("(heal 5)").unwrap_err().contains("only a scroll"));
+    let home = |home: &str| {
+        let src = format!(r#"(item a "A" "a.png" scroll "x" (teaches c) (only ({home} 30)))"#);
+        items(&src).map(|items| items[0].only.clone())
+    };
+    assert_eq!(home("leaf").unwrap(), Some(Only::Home(None, 30)));
+    let fire = Some(Only::Home(Some(Spell::Fire), 30));
+    assert_eq!(home("fire").unwrap(), fire);
+    assert!(home("sea").unwrap_err().contains("or leaf"));
 }
 
 /// Card, mastered by points, and its redeeming star: of a Card skill
@@ -1060,6 +1073,16 @@ fn monsters_skills() {
     assert!(err("(on turn (skill rock 60))").contains("wrong number"));
     assert_eq!(monster("(timed 70)").unwrap()[0].timed, 70);
     assert!(monster("(timed 0)").is_err());
+    // Those it knows besides, for when it's called.
+    let mut known = monster("(knows care spin) (on turn (skill rock))").unwrap()[0].skills(&all);
+    known.sort();
+    assert_eq!(known, [0, 1, 5]);
+    assert!(err("(knows fury)").contains("no skill fury"));
+    assert!(err("(knows bite)").contains("no skill bite"));
+    for (head, kind) in [("rise", Kind::Rise), ("cover", Kind::Cover)] {
+        let list = skills(&format!(r#"({head} r "R" (mp 8) "R.")"#)).unwrap();
+        assert_eq!((list[0].kind, list[0].mp, list[0].learn), (kind, 8, 0));
+    }
     let drain = &all[4];
     assert_eq!((drain.kind, drain.mp, drain.learn), (Kind::Drain(50), 1, 0));
     assert_eq!(drain.anim(), Some("claw"));
@@ -1331,7 +1354,7 @@ fn character_list() {
     let odd = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (inflicts envy 25))"#);
     assert!(odd.unwrap_err().contains("poison"));
     let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
-                 (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (skill drain) (attack)))
+                 (on turn (when (alone 5) (say "Rise!") (pass)) (if (chance 40) (skill drain) (attack)))
                  (on attacked (unless (alone) (skill rock)) (when (chance 50) (skill care)) (when (chance 5) (use rock-scroll)) (defend))
                  (on dead (drop potion 100) (when (hp-below 50) (attack))))"#;
     let boss = &monsters_of(src).unwrap()[0];
@@ -1342,7 +1365,6 @@ fn character_list() {
         item: 0,
         chance: 100
     }));
-    assert!(script.ops.contains(&Op::Revive));
     for op in [Op::Skill(0), Op::Skill(1), Op::UseOwn(3), Op::Defend] {
         assert!(script.ops.contains(&op), "{op:?}");
     }

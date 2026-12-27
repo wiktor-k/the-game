@@ -152,7 +152,7 @@ pub(super) fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     // if what comes off raised another stat, that too, with its icon.
     let picked = pick
         .checked_sub(1)
-        .and_then(|n| fitting(inventory, slot, stats.character).nth(n));
+        .and_then(|n| fitting(inventory, slot, stats).nth(n));
     let change = match picked {
         Some(item) => stats.effect_of(item),
         None => stats.worn(slot).and_then(|item| {
@@ -169,7 +169,7 @@ pub(super) fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     // Under them, the piece's description.
     let footer = line + 6 + others.len() as i32 * EXTRA + if others.is_empty() { 0 } else { 2 };
     let footer = footer + line + 3;
-    let entries = 1 + fitting(inventory, slot, stats.character).count();
+    let entries = 1 + fitting(inventory, slot, stats).count();
     let area = picker(menu);
     let room = area.size.height as i32 - header - footer - 4;
     let visible = (room / ROW).max(1) as usize;
@@ -181,7 +181,7 @@ pub(super) fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     divider(d, &area, top + line + 1)?;
 
     let first = (pick + 1).saturating_sub(visible);
-    let rows = core::iter::once(None).chain(fitting(inventory, slot, stats.character).map(Some));
+    let rows = core::iter::once(None).chain(fitting(inventory, slot, stats).map(Some));
     for (i, item) in rows.enumerate().skip(first).take(visible) {
         let y = top + header + (i - first) as i32 * ROW;
         match item {

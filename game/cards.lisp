@@ -24,13 +24,15 @@
 ; - About it: a line shown in the Cards.
 ; - (becomes item item): the two items Card★ redeems it for, the same twice
 ;   or two; every card has them.
-; - (calls monster): optional, who comes when it's called (skills.lisp's
+; - (calls monster …): optional, who comes when it's called (skills.lisp's
 ;   call): one of monsters.lisp's, in the caster's place till the battle's
 ;   over, it falls or it's sent home, stronger by the card's strength,
-;   quicker by its arrows, the card used up. It takes two of a kind, so
-;   none that's unique. It strikes as its kind does, what that inflicts
-;   too, in the element it absorbs if any, and knows the skills its kind's
-;   script uses.
+;   quicker by its arrows, the card used up. It takes two of a kind; one
+;   that's unique is for Call★, not used up but at rest till a night's
+;   sleep. It strikes as its kind does, what that inflicts too, in the
+;   element it absorbs if any, and knows the skills its kind's script uses
+;   and those it (knows …). Any more, two at most, come along in the others'
+;   places, half as much stronger, and go when it does.
 ; - unique: optional, one of a kind. Once the player has one, opponents
 ;   don't play it, so there's never two; unless they won it from the
 ;   player, to be won back, or the game's friendly, and no card at stake.
@@ -97,11 +99,11 @@
   (card master-card "Master" "Monk" (strength 7) (arrows n ne e s w)
     "The dojo's pride."
     unique
-    (becomes dojo-blade fury-scroll))
+    (becomes dojo-blade fury-scroll) (calls master))
   (card guard-card "Guard" "Knight" (strength 7) (arrows n ne e se s)
     "None shall pass. Only the guard has one."
     unique
-    (becomes chain-mail guard-ring))
+    (becomes chain-mail guard-ring) (calls guard))
   (card hunter-card "Hunter" "Hunter" (strength 6) (arrows n ne e sw w)
     "Camps in Hinoki Forest. Never misses."
     unique
@@ -109,11 +111,11 @@
   (card bear-card "Bear" "Bear" (strength 7) (arrows n ne e se s w)
     "Hinoki Forest's own. Doesn't share."
     unique
-    (becomes honey gold-mochi))
+    (becomes honey gold-mochi) (calls bear))
   (card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)
     "The mine's one eye. No fire can hurt it."
     unique
-    (becomes cyclops-eye gold-sushi)))
+    (becomes cyclops-eye gold-sushi) (calls cyclops flam flam)))
 
 ; Of the water: fished, Shiohama's caves', the Kappa's and the captain's.
 (row water (scales 52)

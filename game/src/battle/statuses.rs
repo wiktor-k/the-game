@@ -97,7 +97,7 @@ impl Battle {
             let lost = lost.min(stats.hp.saturating_sub(1));
             stats.hp -= lost;
             if lost > 0 {
-                self.popup(self.spots[m], lost, Number::Damage);
+                self.popup(self.at(Fighter::Party(m)), lost, Number::Damage);
             }
         }
         matches!(status, Status::Stun | Status::Sleep)

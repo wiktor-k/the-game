@@ -134,7 +134,7 @@ pub(super) fn get_ready(kit: &mut Kit, foes: &[u16]) {
         let free = |&i: &usize| {
             let weapon = matches!(ITEMS[i].effect, Effect::Equip(Slot::Weapon, ..));
             let slots = usize::from(ITEMS[i].slots) > ITEMS[i].burned.len();
-            weapon && slots && kit.bag[i] > 0 && ITEMS[i].fits(stats.character)
+            weapon && slots && kit.bag[i] > 0 && ITEMS[i].fits(stats)
         };
         let weapon = (0..ITEM_COUNT)
             .filter(free)

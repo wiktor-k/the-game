@@ -116,7 +116,20 @@
 ;
 ; (call id "Name" (mp n) (learn n) "About.")
 ; - a monster by its card, in the caster's place: see (calls …) in
-;   cards.lisp. In battle only, and only with the Cards.
+;   cards.lisp. In battle only, and only with the Cards. (master n) without
+;   more: a call counts as much as its card's strength.
+; (wake id "Name" (of call) (mp n) "About.")
+; - Call mastered, beside it (Call★): whoever sleeps in a card that's
+;   unique. The card isn't used up, but rests till a night's sleep. Never
+;   learnt: there once the Call skill is mastered.
+; (rise id "Name" (mp n) "About.")
+; - the fallen of those who came along with whoever does it, called by the
+;   same card, are back up. For monsters, called ones too: no scroll
+;   teaches it.
+; (cover id "Name" (mp n) "About.")
+; - defends till the next turn, and steps in between when one of the
+;   others is struck at, taking it for them; spells, and what reaches
+;   several, it lets by. For monsters, called ones too.
 ;
 ; (redeem id "Name" (of card) (mp n) "About.")
 ; - Card mastered, beside it (Card★): redeems a card from the Cards for
@@ -247,8 +260,14 @@
 (redeem card-star "Card" (of card) (mp 1) (rank 2)
   "Redeems a card for two items.")
 
-(call call "Call" (mp 0) (learn 120)
+(call call "Call" (mp 0) (learn 120) (master 40)
   "Wakes what sleeps in a card, in your place.")
+(wake call-star "Call" (of call) (mp 0)
+  "Wakes who sleeps in a card there's only one of. It rests till morning.")
+(rise rise "Rise" (mp 8)
+  "The fallen are back on their feet.")
+(cover cover "Cover" (mp 3) (rank 2)
+  "Steps in when the others are struck at.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits.")

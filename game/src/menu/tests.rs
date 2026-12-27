@@ -293,7 +293,9 @@ fn the_best_gear_first() {
         Effect::Equip(_, _, n) => n,
         _ => 0,
     };
-    let weapons: std::vec::Vec<u16> = fitting(&inventory, Slot::Weapon, 0).map(attack).collect();
+    let weapons: std::vec::Vec<u16> = fitting(&inventory, Slot::Weapon, &Stats::new(0))
+        .map(attack)
+        .collect();
     assert_eq!(weapons.len(), 5);
     assert!(weapons.is_sorted_by(|a, b| a >= b), "{weapons:?}");
 }
@@ -483,7 +485,7 @@ fn gear_for_girls() {
     let mut inventory = [0; ITEM_COUNT];
     inventory[kimono] = 1;
     let mut hero = Stats::new(0);
-    assert_eq!(fitting(&inventory, Slot::Armor, 0).count(), 0);
+    assert_eq!(fitting(&inventory, Slot::Armor, &Stats::new(0)).count(), 0);
     assert_eq!(
         hero.use_item(&mut inventory, kimono),
         "Only girls can wear it."
@@ -492,7 +494,7 @@ fn gear_for_girls() {
         .iter()
         .position(|&c| c == "rin");
     let mut rin = Stats::new(rin.unwrap() as u16);
-    assert_eq!(fitting(&inventory, Slot::Armor, rin.character).count(), 1);
+    assert_eq!(fitting(&inventory, Slot::Armor, &rin).count(), 1);
     rin.use_item(&mut inventory, kimono);
     assert_eq!(rin.worn(Slot::Armor), Some(kimono));
 }
@@ -531,12 +533,12 @@ fn a_rod_with_a_slot_for_bait() {
         .iter()
         .position(|&c| c == "rin");
     let mut rin = Stats::new(rin.unwrap() as u16);
-    assert!(fitting(&inventory, Slot::Accessory, rin.character).all(|i| i != rod));
+    assert!(fitting(&inventory, Slot::Accessory, &rin).all(|i| i != rod));
     let only = format!("Only {} can wear it.", Stats::new(0).name);
     assert_eq!(rin.use_item(&mut inventory, rod), only.as_str());
     assert_eq!(inventory[rod], 1);
     let mut hero = Stats::new(0);
-    assert!(fitting(&inventory, Slot::Accessory, 0).any(|i| i == rod));
+    assert!(fitting(&inventory, Slot::Accessory, &Stats::new(0)).any(|i| i == rod));
     hero.use_item(&mut inventory, rod);
     assert_eq!(charm_slot(&hero), BAIT);
     assert_eq!(equip_rows(&hero).last(), Some(&EquipRow::Charm));

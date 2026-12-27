@@ -214,6 +214,9 @@ pub fn casts(
                         | Kind::Star { .. }
                         | Kind::Card
                         | Kind::Call
+                        | Kind::Wake { .. }
+                        | Kind::Rise
+                        | Kind::Cover
                         | Kind::Redeem { .. }
                 ),
             };

@@ -206,7 +206,8 @@ impl Battle {
                 None => write!(s, "{}", stats.price(skill, progress)),
             };
             // Grey without the MP for it.
-            let usable = affordable(party, member, (skill, progress, with)) && self.allows(skill);
+            let usable =
+                affordable(party, member, (skill, progress, with)) && self.allows(skill, party);
             let color = if usable { WHITE } else { GREY };
             // No "MP" after it, as it's on top: room for the name.
             let after = [(s.as_str(), color), ("", GREY)];
@@ -232,9 +233,10 @@ impl Battle {
         let mut second = heapless::String::<48>::new();
         let partner = skills::shares(party, member, skill, with);
         let color = match (affordable(party, member, (skill, progress, with)), progress) {
-            _ if !self.allows(skill) => {
+            _ if !self.allows(skill, party) => {
                 let _ = second.push_str(match SKILLS[skill].kind {
                     Kind::Double { .. } => "It's blowing already",
+                    Kind::Rise => "Nobody has fallen",
                     _ => "Needs the Cards",
                 });
                 GREY
@@ -295,6 +297,9 @@ impl Battle {
                     (Kind::Steal, _) => second.write_str("Takes an item a foe has"),
                     (Kind::Card, _) => second.write_str("Its card, likelier weak"),
                     (Kind::Call, _) => second.write_str("A monster by its card"),
+                    (Kind::Wake { .. }, _) => second.write_str("Who's one of a kind"),
+                    (Kind::Rise, _) => second.write_str("The fallen back up"),
+                    (Kind::Cover, _) => second.write_str("Struck in their place"),
                     (Kind::Scan, _) => second.write_str("Its HP and element"),
                     // Partners gone, or not for a battle: its line says it.
                     (
@@ -321,8 +326,10 @@ impl Battle {
         // A bar under each of the party, and with a Scan Scroll worn, under
         // the monsters. Not while running off.
         if !matches!(self.phase, Phase::Fled(_)) {
-            for (m, stats) in party.iter().enumerate() {
-                let at = self.spots[m] + self.look(Fighter::Party(m), party).offset;
+            let shown = party.iter().enumerate();
+            for (m, stats) in shown.filter(|&(m, _)| self.gone & 1 << m == 0) {
+                let who = Fighter::Party(m);
+                let at = self.at(who) + self.astray(who, party);
                 draw_health(d, at + Point::new(8, 17), stats.hp, stats.most_hp())?;
             }
             if party
@@ -332,7 +339,7 @@ impl Battle {
                 for (e, enemy) in self.enemies.iter().enumerate() {
                     if enemy.hp > 0 && !enemy.weak {
                         let who = Fighter::Enemy(e);
-                        let body = self.body(who).translate(self.look(who, party).offset);
+                        let body = self.body(who).translate(self.astray(who, party));
                         let below = Point::new(
                             body.center().x + 1,
                             body.top_left.y + body.size.height as i32 + 1,
@@ -374,33 +381,43 @@ impl Battle {
             Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in pointed_at(item, party) {
-                        ui::cursor(d, above(self.spots[m]), true)?;
+                        ui::cursor(d, above(self.at(Fighter::Party(m))), true)?;
                     }
                 }
             }
             Phase::ItemTarget {
                 who: Fighter::Party(member),
                 ..
-            } => ui::cursor(d, above(self.spots[member]), true)?,
+            } => ui::cursor(d, above(self.at(Fighter::Party(member))), true)?,
             Phase::ItemTarget { who, .. } => ui::cursor(d, above(self.over(who)), true)?,
             // Healing everyone: everyone standing, blinking.
             Phase::SkillTarget { skill, .. } if at_all(skill) => {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
-                        ui::cursor(d, above(self.spots[m]), true)?;
+                        ui::cursor(d, above(self.at(Fighter::Party(m))), true)?;
                     }
                 }
             }
-            Phase::SkillTarget { member, .. } => ui::cursor(d, above(self.spots[member]), true)?,
+            Phase::SkillTarget { skill, .. } if SKILLS[skill].kind == Kind::Rise => {
+                if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
+                    for m in (0..party.len()).filter(|m| fallen(party) & 1 << m != 0) {
+                        ui::cursor(d, above(self.at(Fighter::Party(m))), true)?;
+                    }
+                }
+            }
+            Phase::SkillTarget { member, .. } => {
+                ui::cursor(d, above(self.at(Fighter::Party(member))), true)?
+            }
             Phase::Confirm(_) => {
                 if let Fighter::Party(m) = self.turn {
-                    ui::cursor(d, above(self.spots[m]), true)?;
+                    ui::cursor(d, above(self.at(Fighter::Party(m))), true)?;
                 }
             }
             // Whose turn it is: corners round them and their HP bar.
             Phase::Command(_) | Phase::Item | Phase::Skill(_) => {
                 if let Fighter::Party(i) = self.turn {
-                    let at = self.spots[i] + self.look(Fighter::Party(i), party).offset;
+                    let who = Fighter::Party(i);
+                    let at = self.at(who) + self.astray(who, party);
                     let around = Rectangle::new(at - Point::new(2, 2), Size::new(20, 25));
                     ui::corners(d, &around, 4)?;
                 }
@@ -637,6 +654,14 @@ impl Battle {
             Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
             Phase::SkillTarget { skill, .. } if at_all(skill) => {
                 self.message_box(d, "Everyone", false)?
+            }
+            // Whom it's for, when it isn't about HP.
+            Phase::SkillTarget { skill, member } if !heals(skill) => {
+                let who = match SKILLS[skill].kind {
+                    Kind::Rise => "The fallen",
+                    _ => party[member].name,
+                };
+                self.message_box(d, who, false)?
             }
             Phase::SkillTarget { skill, member } => {
                 // Who gets it, and their HP before and after.

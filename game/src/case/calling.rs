@@ -1,7 +1,11 @@
-//! Call: the Cards opened to pick who's called.
+//! Call and Call★: the Cards opened to pick who's called.
 
 use super::*;
-use crate::{assets::SKILLS, items::Stats, skills};
+use crate::{
+    assets::{MONSTERS, SKILLS},
+    items::Stats,
+    skills,
+};
 
 /// What [`Calling::update`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,28 +19,43 @@ pub enum Pick {
 /// The Cards opened to call a monster by one of them: A on a kind that can
 /// be called shows its copies, best first, to choose which, from the
 /// weakest: it's used up. Only from two of a kind up: the last is kept.
+/// With Call★, one that's one of a kind, not at rest.
 #[derive(Default)]
 pub struct Calling {
+    /// Whether it's Call★.
+    star: bool,
     pub(crate) grid: Grid,
     /// Choosing which of the kind with the cursor: the copy, best first.
     which: Option<usize>,
 }
 
-/// Why no `card` of the player's can be called; `None` if one can.
-fn refused(card: usize, owned: u8) -> Option<&'static str> {
-    match (owned, CARDS[card].calls) {
-        (0, _) => Some("Not found yet."),
-        (_, None) => Some("It won't come."),
-        (1, _) => Some("It takes two or more."),
-        _ => None,
-    }
-}
-
 impl Calling {
+    /// For Call, or Call★ if it's `star`.
+    pub fn new(star: bool) -> Self {
+        Self {
+            star,
+            ..Self::default()
+        }
+    }
+
+    /// Why no `card` of the player's can be called; `None` if one can.
+    fn refused(&self, card: usize, owned: &Collection) -> Option<&'static str> {
+        let copies = owned.count(card);
+        match (CARDS[card].unique, self.star) {
+            _ if copies == 0 => Some("Not found yet."),
+            _ if CARDS[card].calls.is_empty() => Some("It won't come."),
+            (true, false) => Some("It's fast asleep."),
+            (false, true) => Some("Call alone will do."),
+            (true, true) if owned.resting.contains(&(card as u8)) => Some("Asleep till morning."),
+            (false, false) if copies == 1 => Some("It takes two or more."),
+            _ => None,
+        }
+    }
+
     /// The best of the copies of `card` up to be picked.
     #[cfg(test)]
-    pub fn on(card: usize) -> Self {
-        let mut calling = Self::default();
+    pub fn on(self, card: usize) -> Self {
+        let mut calling = self;
         (calling.grid.cursor, calling.which) = (card, Some(0));
         calling
     }
@@ -70,7 +89,7 @@ impl Calling {
             return (Pick::Closed, Some(Sfx::Close));
         }
         if pressed.a {
-            if refused(card, copies.len() as u8).is_some() {
+            if self.refused(card, cards).is_some() {
                 return (Pick::Open, Some(Sfx::Denied));
             }
             self.which = Some(copies.len() - 1);
@@ -96,10 +115,14 @@ impl Calling {
         let right = area.top_left.x + area.size.width as i32 - 6;
         let top = area.top_left.y + 5;
         ui::text(d, "Call", Point::new(left, top), WHITE)?;
+        if self.star {
+            let after = Point::new(left + 4 * CHAR.width as i32 + 1, top);
+            skills::star(d, after, skills::YELLOW)?;
+        }
         divider(d, area, top + 12)?;
         divider(d, area, top + 16 + HEIGHT + 1)?;
         let spare: [u8; CARD_COUNT] =
-            core::array::from_fn(|c| match refused(c, cards[c]).is_some() {
+            core::array::from_fn(|c| match self.refused(c, owned).is_some() {
                 true => 0,
                 false => cards[c],
             });
@@ -119,7 +142,7 @@ impl Calling {
         let copies = owned.of(card);
         let copy = copies.get(self.which.unwrap_or(copies.len().saturating_sub(1)));
         let comes = copy.and_then(|&i| Stats::called(caster, owned.all[usize::from(i)]));
-        match (refused(card, cards[card]), comes) {
+        match (self.refused(card, owned), comes) {
             (None, Some(stats)) => {
                 let name = CARDS[card].name.len() as i32 + 1;
                 let mut x = left + name * CHAR.width as i32;
@@ -136,6 +159,10 @@ impl Calling {
                 );
                 for (skill, _) in stats.spells() {
                     let _ = write!(s, " {}", SKILLS[skill].name);
+                }
+                // And who comes along.
+                for &other in CARDS[card].calls.iter().skip(1) {
+                    let _ = write!(s, " +{}", MONSTERS[usize::from(other)].name);
                 }
                 let (width, ticks) = ((right - left) as u32, self.grid.shown_ticks);
                 ui::marquee(d, &s, at, width, ticks, WHITE)?;

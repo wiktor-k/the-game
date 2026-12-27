@@ -823,9 +823,12 @@ fn a_held_blow_hurried() {
 fn the_next_to_fall_gets_back_up() {
     let (mut game, wind) = duet(|d| d == Duet::Wind, &[monster("Slime")]);
     let hp = skills::duet_power(&game.party, 0, wind, None).unwrap();
-    assert!(game.battle.as_ref().unwrap().allows(wind));
+    assert!(game.battle.as_ref().unwrap().allows(wind, &game.party));
     act_out(&mut game, wind, Fighter::Party(0), false);
-    assert!(!game.battle.as_ref().unwrap().allows(wind), "still blowing");
+    assert!(
+        !game.battle.as_ref().unwrap().allows(wind, &game.party),
+        "still blowing"
+    );
     // Down to one HP each, defending, till someone falls.
     let falls = |game: &mut Game| {
         for stats in game.party.iter_mut() {
@@ -841,7 +844,10 @@ fn the_next_to_fall_gets_back_up() {
         game.update(PRESS_NONE);
     }
     assert_eq!(game.party[fell].hp, hp);
-    assert!(game.battle.as_ref().unwrap().allows(wind), "used up");
+    assert!(
+        game.battle.as_ref().unwrap().allows(wind, &game.party),
+        "used up"
+    );
     let fell = falls(&mut game);
     for _ in 0..150 {
         game.update(PRESS_NONE);

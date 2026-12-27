@@ -88,7 +88,7 @@ fn the_night_fang() {
     }
     // Someone else's, dark scroll or none: that's why.
     let theirs = (0..ITEM_COUNT)
-        .find(|&i| ITEMS[i].teaches.is_some() && !ITEMS[i].fits(stats.character))
+        .find(|&i| ITEMS[i].teaches.is_some() && !ITEMS[i].fits(&stats))
         .expect("a scroll only for others");
     let whom = ITEMS[theirs].only.unwrap().whom;
     for stats in [&stats, &Stats::new(0)] {

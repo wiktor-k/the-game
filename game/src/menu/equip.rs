@@ -110,9 +110,7 @@ impl Menu {
                     self.confirm = Some((Asking::Gear(SLOTS[slot]), false));
                 } else {
                     // On the first piece that fits, if any, not on Remove.
-                    let any = fitting(inventory, SLOTS[slot], stats.character)
-                        .next()
-                        .is_some();
+                    let any = fitting(inventory, SLOTS[slot], stats).next().is_some();
                     self.pick = Some(usize::from(any));
                 }
                 Action::Play(Sfx::Open)
@@ -185,15 +183,14 @@ impl Menu {
             (self.slot, self.pick) = (None, None);
             return Action::Play(Sfx::Close);
         }
-        let who = stats.character;
-        let chosen = ui::step(pick, pressed, 1 + fitting(inventory, slot, who).count());
+        let chosen = ui::step(pick, pressed, 1 + fitting(inventory, slot, stats).count());
         self.pick = Some(chosen);
         if pressed.a {
             let sound = match chosen.checked_sub(1) {
                 None if stats.unequip(inventory, slot) => Sfx::Close,
                 None => return Action::Play(Sfx::Denied),
                 Some(n) => {
-                    let item = fitting(inventory, slot, who).nth(n);
+                    let item = fitting(inventory, slot, stats).nth(n);
                     match item {
                         Some(item) if stats.refuses(item) => {
                             self.message = stats.refusal(self.dice);
@@ -293,7 +290,7 @@ pub(super) fn scrolls(inventory: &[u8], slot: usize) -> impl Iterator<Item = usi
 
 /// The gear in the bag that goes in `slot`, the best first: what raises
 /// its stat most, the later in the list of items of two the same.
-pub(super) fn fitting(inventory: &[u8], slot: Slot, who: u16) -> impl Iterator<Item = usize> {
+pub(super) fn fitting(inventory: &[u8], slot: Slot, who: &Stats) -> impl Iterator<Item = usize> {
     let raise = |item: usize| match ITEMS[item].effect {
         Effect::Equip(s, _, n) if s == slot => Some(n),
         _ => None,

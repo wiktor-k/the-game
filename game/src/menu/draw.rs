@@ -359,7 +359,7 @@ impl Menu {
             Using::Heal { skill, .. } => skills::heals_all(skill),
         };
         let effect = |stats: &Stats| match using {
-            Using::Item(item, _) if ITEMS[item].fits(stats.character) => stats.effect_of(item),
+            Using::Item(item, _) if ITEMS[item].fits(stats) => stats.effect_of(item),
             Using::Item(..) => None,
             Using::Heal { power, .. } => {
                 let after = match stats.hp {
@@ -691,7 +691,7 @@ pub(super) fn draw_details<D: DrawTarget<Color = Rgb565>>(
     let effects = || {
         party
             .iter()
-            .filter(|stats| def.fits(stats.character))
+            .filter(|stats| def.fits(stats))
             .filter_map(|stats| Some((stats, stats.effect_of(item)?, others(stats, item))))
     };
     // As tall as what's in it, in the middle of the menu.

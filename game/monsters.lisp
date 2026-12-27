@@ -30,6 +30,9 @@
 ; - (anim name): optional, how its plain attack plays out, one of
 ;   anims.lisp's; claw if not. (anim drain name) and (anim sap name): its
 ;   bite that drains, as its plain attack if not, and its sap, ice if not.
+; - (knows skill …): optional, skills of skills.lisp's it can use when it's
+;   called by its card, besides those its script uses: for one that holds
+;   back in its fight.
 ; - (sight n): optional, 1 if not: how many tiles ahead it sees the party,
 ;   placed without a `reach`. 2 at most: the screen shows some four each
 ;   way, and the party should see it first.
@@ -84,11 +87,11 @@
 ; ringed in red: its next turn is a blow at them, twice as hard. Healing goes
 ; to a hurt one of its side,
 ; itself too, Haste to one not hasted, a friend first, a Mirror on itself;
-; with nobody to help, the script goes on. Those it uses here are the ones
-; it knows when its card calls it. (defend), bracing itself, ringed in blue:
-; twice the defense till its next turn; (flee), running away, leaving
-; nothing; (revive), bringing the fallen others back, if there are any, else
-; the script goes on; (pass), nothing this turn. A last word aims attack
+; Rise brings the fallen others back, Cover stands in for the others when
+; they're struck; with nobody to help, the script goes on. Those it uses
+; here are the ones it knows when its card calls it, with those of (knows …).
+; (defend), bracing itself, ringed in blue: twice the defense till its next
+; turn; (flee), running away, leaving nothing; (pass), nothing this turn. A last word aims attack
 ; and skill: last (the last to attack it), giver (the last to give it an
 ; item) or random; (skill heal giver) heals that one of the party.
 ; (hurt id n), not an action: monster id in the battle loses n HP, where
@@ -356,7 +359,12 @@
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0)
   (about "The dojo master, testing, not hating.")
   (timed 70)
-  (anim palm))
+  (anim palm)
+  (knows still-blade falling-petals quick-draw))
+; Never fought: who sleeps in the Guard's card (cards.lisp).
+(monster guard "Guard" "Knight" (hp 240) (attack 16) (defense 16) (speed 7) (ap 0) (gold 0)
+  (about "None shall pass.")
+  (knows cover))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
 ; they've fallen it counts down, and brings them back on its third turn.
 (monster cyclops "Cyclops" "DemonCyclop" (hp 360) (attack 24) (defense 8) (speed 6) (ap 300) (gold 400)
@@ -368,7 +376,7 @@
     (when (alone 2) (say "Three..."))
     (when (alone 3) (say "Two..."))
     (when (alone 4) (say "One..."))
-    (when (alone 5) (say "Rise, my Flams!") (revive))
+    (when (alone 5) (say "Rise, my Flams!") (skill rise))
     (attack))
   (on attacked
     (unless (alone) (say "Counter: Fire!") (skill fire)))

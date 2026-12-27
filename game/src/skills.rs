@@ -53,6 +53,7 @@ impl SkillDef {
                 | Kind::Star { .. }
                 | Kind::Redeem { .. }
                 | Kind::Reveal { .. }
+                | Kind::Wake { .. }
         )
     }
 
@@ -231,14 +232,15 @@ impl Stats {
     }
 
     /// Whether `skill` has a star after its name for them: mastered, in its
-    /// place or beside it. Card's is Card★, beside it, as Scan's is Scan★.
+    /// place or beside it. Card's is Card★, beside it, as Scan's is Scan★
+    /// and Call's Call★.
     pub fn starred(&self, skill: usize) -> bool {
         let kind = SKILLS[skill].kind;
         matches!(
             kind,
-            Kind::Star { .. } | Kind::Redeem { .. } | Kind::Reveal { .. }
+            Kind::Star { .. } | Kind::Redeem { .. } | Kind::Reveal { .. } | Kind::Wake { .. }
         ) || self.mastered(skill)
-            && !matches!(kind, Kind::Card | Kind::Scan)
+            && !matches!(kind, Kind::Card | Kind::Scan | Kind::Call)
             && matches!(SKILLS[skill].master, Some(Master::Better { .. }))
     }
 
@@ -402,10 +404,13 @@ impl Stats {
                 | Kind::Drain(_)
                 | Kind::Charge { .. }
                 | Kind::Stance(_)
+                | Kind::Rise
+                | Kind::Cover
                 | Kind::Scan
                 | Kind::Card
                 | Kind::Redeem { .. }
                 | Kind::Reveal { .. }
+                | Kind::Wake { .. }
                 | Kind::Double { .. }
                 | Kind::Star { .. } => {}
             }
@@ -426,7 +431,7 @@ impl Stats {
     /// no opposite.
     pub fn lean_with(&mut self, skill: usize, by: i8) {
         let skill = match SKILLS[skill].kind {
-            Kind::Star { of, .. } => of,
+            Kind::Star { of, .. } | Kind::Wake { of } => of,
             _ => skill,
         };
         match SKILLS[skill].kind {
@@ -507,9 +512,7 @@ impl Stats {
     pub fn keeps_out(&self, scroll: usize) -> Option<heapless::String<40>> {
         let mut why = heapless::String::new();
         let _ = match ITEMS[scroll].only {
-            Some(only) if !ITEMS[scroll].fits(self.character) => {
-                write!(why, "Only {} can use it.", only.whom)
-            }
+            Some(only) if !ITEMS[scroll].fits(self) => only.told(&mut why, "use"),
             _ if leafy(scroll) && self.curses().next().is_some() => {
                 write!(why, "Its dark scroll keeps leaf ones out.")
             }
@@ -626,7 +629,10 @@ impl Stats {
     /// learnt (with how far along), cheapest first; see [`by_mp`].
     pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
         let learnt = (0..SKILL_COUNT).filter(|&s| match SKILLS[s].kind {
-            Kind::Star { of, .. } | Kind::Redeem { of } | Kind::Reveal { of } => self.mastered(of),
+            Kind::Star { of, .. }
+            | Kind::Redeem { of }
+            | Kind::Reveal { of }
+            | Kind::Wake { of } => self.mastered(of),
             _ => SKILLS[s].cast() && self.knows(s),
         });
         let mut spells: heapless::Vec<_, { SKILL_COUNT + MAX_SLOTS }> =
@@ -723,6 +729,9 @@ impl Stats {
             | Kind::Call
             | Kind::Redeem { .. }
             | Kind::Reveal { .. }
+            | Kind::Wake { .. }
+            | Kind::Rise
+            | Kind::Cover
             | Kind::Boost(_) => 100,
             Kind::Mirror(turns) => turns.into(),
         };
@@ -784,7 +793,9 @@ pub fn scroll_of(skill: usize) -> usize {
     // teaches Drain: it looks like Sap, which draws something out too.
     match SKILLS[skill].kind {
         Kind::Double { spell, .. } => return scroll_of(spell),
-        Kind::Star { of, .. } | Kind::Redeem { of } | Kind::Reveal { of } => return scroll_of(of),
+        Kind::Star { of, .. } | Kind::Redeem { of } | Kind::Reveal { of } | Kind::Wake { of } => {
+            return scroll_of(of);
+        }
         Kind::Drain(_) => {
             let sap = (0..SKILL_COUNT).find(|&s| matches!(SKILLS[s].kind, Kind::Sap(_)));
             return sap.map_or(0, scroll_of);
@@ -798,13 +809,14 @@ pub fn scroll_of(skill: usize) -> usize {
         .unwrap_or(0)
 }
 
-/// Whether `skill` is cast at the party: healing, or a Mirror.
+/// Whether `skill` is cast at the party: healing, a Mirror, or what someone
+/// does for the others.
 pub fn on_party(skill: usize) -> bool {
     heals(skill)
         || at_all(skill)
         || matches!(
             SKILLS[skill].kind,
-            Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_)
+            Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_) | Kind::Rise | Kind::Cover
         )
 }
 

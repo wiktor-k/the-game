@@ -54,7 +54,8 @@
 ;   fished with while it's worn. Any gear may be for one character only:
 ;   (only hiro), or for the girls or the boys of party.lisp: (only girls).
 ;   scroll: only goes in a weapon's slot, to learn its skill; (only hana)
-;   after it, or girls or boys, only in theirs.
+;   after it, or girls or boys, only in theirs. For whoever's as much at
+;   home in an element, or leaf magic: (only (leaf 30)), gear too.
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
 ; - price: optional; what shops ask for it, and they buy it back for half.
@@ -393,7 +394,7 @@
 ; The shrine's own, for Hana alone: Sumire gives it (sumire.lisp).
 (item call-scroll "Call Scroll" "Object/ScrollPlant.png" scroll
   "Pressed leaves, hundreds of them, and a name on each."
-  (teaches call) (only hana))
+  (teaches call) (only (leaf 30)))
 
 (item mirror-scroll "Glass Scroll" "Object/ScrollIce.png" scroll
   "It shows your face back."

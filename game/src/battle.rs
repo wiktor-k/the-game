@@ -183,7 +183,6 @@ enum Deed {
     /// Healing a hurt one of its side by so much, or all of them.
     Heal(u16),
     HealAll(u16),
-    Revive,
     /// Running away: gone, leaving nothing.
     Flee,
     /// Leaving in a puff of smoke, beaten as if fallen.
@@ -262,6 +261,10 @@ pub(crate) const BOOST_TURNS: u8 = 3;
 const FOCUS_CRITICAL: u32 = 30;
 /// Ticks between an action's end and the next turn.
 const AFTER: u16 = 12;
+/// How far before whoever's struck at the one covering them stands, in
+/// pixels, and how many ticks it takes to get there.
+const STEP_IN: i32 = 16;
+const STEP_IN_TICKS: u16 = 6;
 /// How long the party runs back the way it came after getting away.
 pub(crate) const FLEE_TICKS: u16 = 16;
 /// How long a battle a monster ended takes to be over, after what it said.
@@ -845,6 +848,12 @@ fn standing(party: &Party) -> u8 {
     up.fold(0, |mask, m| mask | 1 << m)
 }
 
+/// Those of the party called and fallen, a bit each: whom Rise brings back.
+fn fallen(party: &Party) -> u8 {
+    let down = (0..party.len()).filter(|&m| party[m].hp == 0 && party[m].called.is_some());
+    down.fold(0, |mask, m| mask | 1 << m)
+}
+
 /// What party member `m` can do: Skill only with a spell to cast.
 fn commands(party: &Party, m: usize) -> &'static [Command] {
     let called = party[m].called.is_some();
@@ -1013,8 +1022,23 @@ pub struct Battle {
     redeeming: Option<case::Redeeming>,
     calling: Option<case::Calling>,
     /// Whoever isn't on the field, and whose place it is: who called a
-    /// monster, while it's there; or the monster, till it's come.
-    away: Option<(usize, Stats)>,
+    /// monster, first, then those whose places others took who came along,
+    /// while they're there; or the monsters, till they've come.
+    away: heapless::Vec<(usize, Stats), MAX_PARTY>,
+    /// How big each party member's sprite is, a side: a monster called may
+    /// be bigger than people are.
+    sizes: [u32; MAX_PARTY],
+    /// Those called who fell, a bit each, not seen again till they rise.
+    gone: u8,
+    /// Who's defending the others, a bit each by [`Battle::slot`]: see
+    /// [`Battle::step_in`].
+    covering: u8,
+    /// How far from their spot each of them stands, by [`Battle::slot`]:
+    /// before someone they cover, or a big monster they came along with.
+    shift: [Point; FIGHTERS],
+    /// Who stepped in for another, how far from their spot they stood, till
+    /// they're back, and when, see `tick`.
+    stepped: Option<(Fighter, Point, u16)>,
     /// Monsters to come into the battle, see [`Battle::join`].
     summons: heapless::Vec<Summon, MAX_ENEMIES>,
     /// The first NPC made for one, all of them gone when it's over.
@@ -1093,7 +1117,12 @@ impl Battle {
             items: None,
             redeeming: None,
             calling: None,
-            away: None,
+            away: heapless::Vec::new(),
+            sizes: [16; MAX_PARTY],
+            gone: 0,
+            covering: 0,
+            shift: [Point::zero(); FIGHTERS],
+            stepped: None,
             summons: heapless::Vec::new(),
             summoned_from: None,
             using: None,
@@ -1275,17 +1304,18 @@ impl Battle {
     fn pay(&mut self, party: &mut Party, m: usize, price: Price) {
         party[m].pay(price);
         if let Price::Hp(hp) = price {
-            self.popup(self.spots[m], hp, Number::Damage);
+            self.popup(self.at(Fighter::Party(m)), hp, Number::Damage);
         }
     }
 
     /// Whether `skill` can be used here, the MP aside: Card only with the
-    /// Cards, to keep a card in; Call, one monster at a time; and Second
-    /// Wind till it's used up.
-    pub(crate) fn allows(&self, skill: usize) -> bool {
+    /// Cards, to keep a card in; Call, one card at a time; Rise with someone
+    /// fallen; and Second Wind till it's used up.
+    pub(crate) fn allows(&self, skill: usize, party: &Party) -> bool {
         match SKILLS[skill].kind {
             Kind::Card | Kind::Redeem { .. } => self.cards,
-            Kind::Call => self.cards && self.away.is_none(),
+            Kind::Call | Kind::Wake { .. } => self.cards && self.away.is_empty(),
+            Kind::Rise => fallen(party) != 0,
             Kind::Double { .. } => self.wind.is_none() || skills::duet(skill) != Some(Duet::Wind),
             _ => true,
         }

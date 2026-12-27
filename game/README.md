@@ -151,8 +151,9 @@ worn (see Fishing).
 Any gear with `(only id)` is for that character alone, with `(only
 girls)` or `(only boys)` for those with `(girl)` or `(boy)` in
 `party.lisp`: it's not among the others' gear to put on, and using it on
-them from the bag says "Only Hero can wear it." The Fishing Rod is the
-Hero's only; Ayame in Shiohama sews a kimono for girls and a tunic for
+them from the bag says "Only Hero can wear it." `(only (leaf n))`, or
+an element for leaf, is for whoever's at home in it by that much (see
+Affinity, in Skills). The Fishing Rod is the Hero's only; Ayame in Shiohama sews a kimono for girls and a tunic for
 boys.
 
 An accessory may have one or two scrolls burned in too, of a gain to
@@ -353,8 +354,9 @@ just patrol.
 
 What a monster does in battle is its script: see
 [`script/README.md`](../script/README.md), Battle scripts. Its skills are the
-party's, from `skills.lisp`, `(skill id)`; those its script uses are what it
-knows when its card calls it (see Call, in Skills). What it leaves
+party's, from `skills.lisp`, `(skill id)`; those its script uses, and
+those `(knows skill …)` lists that its fight goes without, are what it knows
+when its card calls it (see Call, in Skills). What it leaves
 (its `drop`s) goes in the bag as it vanishes, kept even if the party then
 loses or runs (a note each then). Won, the party cheers for a second
 (`WIN_POSE`, cut short by any button held, so holding a way walks
@@ -579,9 +581,9 @@ x2", "Onigiri and Apple"); A asks "Redeem Slime for Onigiri and Apple?"
 answer at first, No for a `unique` card, which warns it may be gone for
 good. Not without the MP, or without room in the bag for both.
 
-Call, `(call id "Name" (mp n) (learn n) "About.")` (`battle/call.rs`; the
-Call Scroll teaches it, only to Hana), is leaf magic: it puts a monster in the caster's
-place by its card, for the rest of a battle. It opens the Cards
+Call, `(call id "Name" (mp n) (learn n) (master n) "About.")`
+(`battle/call.rs`; the Call Scroll teaches it, to whoever's at home in leaf
+magic by 30), is leaf magic: it puts a monster in the caster's place by its card, for the rest of a battle. It opens the Cards
 (`case/calling.rs`): those with no `(calls …)` in `cards.lisp` dimmed, and
 those there's only one of, as the last is kept; A on another shows its
 copies, best first, the worst chosen, and what comes: its kind's stats and, for each point
@@ -595,11 +597,28 @@ absorbs heals it, the opposite hurts it twice or three times over.
 The copy is used up (not if it fizzles, being learnt). The monster acts at
 once, commanded like one of the party but for the bag: Attack, as its kind
 strikes, what that `(inflicts …)` too, in the element it absorbs if any; the
-skills its kind's script uses; Defend; and Return, a turn, asking first as
+skills its kind knows; Defend; and Return, a turn, asking first as
 Defend does. In the
 battle it's the `Stats` in the caster's place (`Stats::called`), theirs
 kept in `Battle::away` till it falls, returns or the battle's over: then
 they're back as they were, and learn from it if it's won.
+
+A card's `(calls …)` may name two more: they come along, in the others'
+places, with half of what the card's strength gives, and go when the first
+does. One of them fallen is gone (`Battle::gone`) till Rise, `(rise id
+"Name" (mp n) "About.")`, brings back all who fell, with all their HP; a
+monster's script brings back its side with it.
+
+Each call counts the copy's strength towards mastering Call. Mastered, it
+brings `(wake id "Name" (of call) (mp n) "About.")`, Call★: the same by a
+`unique` card, which to Call is fast asleep. The card isn't used up, but
+rests till a night's sleep (`Collection::resting`, saved).
+
+Cover, `(cover id "Name" (mp n) "About.")`, is for monsters, called ones
+too: it defends, and till its next turn it steps in before anyone else on its
+side who's struck at (`Battle::step_in`), taking the blow: an Attack, a
+charge's, a bite, a technique at one of them. Spells, and what reaches
+several, it lets by.
 
 A charge, `(charge id "Name" (hit n) (broken what …) (mp n) (learn n)
 "About.")` (`Battle::held`, `Battle::release`), is a blow held back: chosen
@@ -981,8 +1000,8 @@ blocker, half blue half red: put down, it's like the board's rocks, no
 one's, never flipped or counted, so never won or lost, but a perfect game
 takes it with the rest. `(becomes item item)`, after the line about it,
 is what Card★ redeems it for (see Skills); every card has one. `(calls
-monster)`, if there, is who comes when it's called (see Call, in Skills);
-not on a `unique` one.
+monster …)`, if there, is who comes when it's called, and who along with it
+(see Call, in Skills); on a `unique` one, by Call★.
 
 Cards come from chests (`chest` naming a card), `(give …)` and monsters'
 `(drop …)`, but only once the player has the `card-case` item; until then

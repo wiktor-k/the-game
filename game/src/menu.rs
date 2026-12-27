@@ -876,8 +876,8 @@ impl Menu {
             Asking::Gear(slot) => match self.target {
                 Some(target) => self.use_on_target(inventory, party, target),
                 None => {
-                    let who = party.get(self.member).map_or(0, |s| s.character);
-                    let any = fitting(inventory, slot, who).next().is_some();
+                    let any = (party.get(self.member))
+                        .is_some_and(|who| fitting(inventory, slot, who).next().is_some());
                     self.pick = Some(usize::from(any));
                     Action::Play(Sfx::Open)
                 }

@@ -186,13 +186,15 @@ impl Battle {
                 {
                     sound = Some(Sfx::Cursor);
                     self.with = with;
-                    if !affordable(party, member, (skill, progress, with)) || !self.allows(skill) {
+                    if !affordable(party, member, (skill, progress, with))
+                        || !self.allows(skill, party)
+                    {
                         sound = Some(Sfx::Denied);
                     } else if let Kind::Redeem { .. } = SKILLS[skill].kind {
                         self.redeeming = Some(case::Redeeming::default());
                         self.phase = Phase::Redeem(skill);
-                    } else if SKILLS[skill].kind == Kind::Call {
-                        self.calling = Some(case::Calling::default());
+                    } else if let kind @ (Kind::Call | Kind::Wake { .. }) = SKILLS[skill].kind {
+                        self.calling = Some(case::Calling::new(kind != Kind::Call));
                         self.phase = Phase::Call(skill);
                     } else if let Kind::Reveal { .. } = SKILLS[skill].kind {
                         self.scan_star(party, member, (skill, progress));
@@ -226,9 +228,9 @@ impl Battle {
                 skill,
                 member: before,
             } => {
-                // A stance is for themselves alone.
+                // Some are for nobody else.
                 let who = match SKILLS[skill].kind {
-                    Kind::Stance(_) => before,
+                    Kind::Stance(_) | Kind::Rise | Kind::Cover => before,
                     _ => ui::step(before, pressed, party.len()),
                 };
                 if who != before {
@@ -434,7 +436,7 @@ impl Battle {
                     let healed = party[who].hp - before;
                     let restored = party[who].mp - mp;
                     if restored > 0 {
-                        self.popup(self.spots[who], restored, Number::Mp);
+                        self.popup(self.at(Fighter::Party(who)), restored, Number::Mp);
                     }
                     // A golden dish: what it raised, for good.
                     let grown = match ITEMS[item].effect {
@@ -466,7 +468,7 @@ impl Battle {
                         // What it gives, even past their max.
                         if let Some(heal) = party[who].heal_of(item) {
                             self.cure(Fighter::Party(who));
-                            self.popup(self.spots[who], heal, Number::Hp);
+                            self.popup(self.at(Fighter::Party(who)), heal, Number::Hp);
                         }
                         let anim = match before {
                             0 => ANIM_REVIVE,
@@ -496,7 +498,12 @@ impl Battle {
                 sound = Some(Sfx::Cursor);
             }
             Phase::Scan(_) => {}
-            Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
+            Phase::Show(ticks) if ticks > 0 => {
+                self.phase = Phase::Show(ticks - 1);
+                if ticks == 1 {
+                    self.step_back();
+                }
+            }
             Phase::Show(_) if let Some(m) = self.leaving(party) => {
                 sound = Some(self.send_home(m));
             }
@@ -643,7 +650,7 @@ impl Battle {
         for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
             if let Some(heal) = party[m].heal_of(item) {
                 self.cure(Fighter::Party(m));
-                self.popup(self.spots[m], heal, Number::Hp);
+                self.popup(self.at(Fighter::Party(m)), heal, Number::Hp);
             }
             if let Some(boost) = boost {
                 self.give_boost(Fighter::Party(m), boost, false);

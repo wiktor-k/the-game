@@ -25,8 +25,10 @@ pub struct CardDef {
     pub unique: bool,
     /// The two items it's redeemed for (Card★), indices into `ITEMS`.
     pub becomes: [u16; 2],
-    /// The monster Call brings with it, an index into `MONSTERS`, if it can.
-    pub calls: Option<u16>,
+    /// The monster Call brings with it, if it can, or Call★ when it's one
+    /// of a kind, then those who come along in the others' places: indices
+    /// into `MONSTERS`.
+    pub calls: &'static [u16],
 }
 
 pub const INK: Rgb565 = Rgb565::new(2, 4, 3);
@@ -374,6 +376,13 @@ fn nth_bit(bits: u8, n: u32) -> u8 {
     set.map(|b| 1u8 << b).nth(n as usize % count).unwrap_or(0)
 }
 
+/// Whether Call brings someone by `card`, having two; if not, Call★ may,
+/// by the one there is, see [`CardDef::unique`].
+#[cfg(test)]
+pub fn callable(card: usize) -> bool {
+    !CARDS[card].calls.is_empty() && !CARDS[card].unique
+}
+
 /// The player's cards, each its own.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Collection {
@@ -384,6 +393,8 @@ pub struct Collection {
     /// What those set free are worth, in Scales, till the snake pays for
     /// them.
     pub freed: u8,
+    /// The kinds Call★ woke today, at rest till a night's sleep.
+    pub resting: heapless::Vec<u8, CARD_COUNT>,
 }
 
 impl Collection {

@@ -77,13 +77,16 @@ impl Battle {
                 self.begin(anim, Fighter::Party(member), target, steal)
             }
             // A technique: a strike, `power` in a hundred of a plain one.
-            (Kind::Tech(_, Reach::One), Fighter::Enemy(e)) => {
+            (Kind::Tech(_, Reach::One), Fighter::Enemy(_)) => {
+                let who = Fighter::Party(member);
+                let (e, target) = self.met(who, target, party);
                 let strike = Impact::strike(self.tech_damage(member, e, power, party));
-                let (phase, sound) = self.stage(anim, Fighter::Party(member), target, strike);
+                let (phase, sound) = self.stage(anim, who, target, strike);
                 self.phase = phase.tripping(skill);
                 sound
             }
-            (Kind::Drain(_), Fighter::Enemy(e)) => {
+            (Kind::Drain(_), Fighter::Enemy(_)) => {
+                let (e, target) = self.met(Fighter::Party(member), target, party);
                 let bite = Impact::Strike {
                     damage: self.tech_damage(member, e, power, party),
                     critical: false,
@@ -106,6 +109,19 @@ impl Battle {
             (Kind::Stance(_), Fighter::Party(m)) => {
                 self.brace(target, skill, power);
                 self.help(anim, target, 1 << m, Impact::Aid)
+            }
+            (Kind::Cover, Fighter::Party(m)) => {
+                self.cover(target);
+                self.help(anim, target, 1 << m, Impact::Aid)
+            }
+            // Those called along, all their HP back; their turns come again.
+            (Kind::Rise, Fighter::Party(_)) => {
+                let risen = fallen(party);
+                for m in (0..party.len()).filter(|&m| risen & 1 << m != 0) {
+                    party[m].hp = party[m].most_hp();
+                    self.wait[m] = self.delay(Fighter::Party(m), party);
+                }
+                self.help(anim, Fighter::Party(member), risen, Impact::Revive)
             }
             // At a line or a zone of them, one after another.
             (Kind::Tech(_, reach), Fighter::Enemy(e)) => {
@@ -185,6 +201,48 @@ impl Battle {
         self.held[Self::slot(who)] = Some(Held { skill, power, at });
     }
 
+    /// `who` defends, and stands in for the others till their next turn: see
+    /// [`Battle::step_in`].
+    pub(super) fn cover(&mut self, who: Fighter) {
+        self.guarding |= 1 << Self::slot(who);
+        self.covering |= 1 << Self::slot(who);
+    }
+
+    /// Who meets `who`'s strike at `target`: someone covering the others on
+    /// its side steps in between, till it's over; or else `target`.
+    pub(super) fn step_in(&mut self, who: Fighter, target: Fighter, party: &Party) -> Fighter {
+        let ours = |f: Fighter| matches!(f, Fighter::Party(_));
+        let covers = |f: Fighter| self.covering & 1 << Self::slot(f) != 0;
+        let guard = (0..FIGHTERS)
+            .map(|i| self.fighter(i))
+            .find(|&f| covers(f) && ours(f) == ours(target) && self.alive(f, party));
+        let Some(guard) = guard.filter(|_| !covers(target) && ours(who) != ours(target)) else {
+            return target;
+        };
+        let way = self.middle(who) - self.middle(target);
+        let far = (way.x * way.x + way.y * way.y).isqrt().max(1);
+        let between = self.at(target) + way * STEP_IN.min(far / 2) / far;
+        self.step_back();
+        let slot = Self::slot(guard);
+        self.stepped = Some((guard, self.shift[slot], self.tick));
+        self.shift[slot] += between - self.at(guard);
+        guard
+    }
+
+    /// [`Battle::step_in`], and their number on their side.
+    pub(super) fn met(&mut self, who: Fighter, target: Fighter, party: &Party) -> (usize, Fighter) {
+        let by = self.step_in(who, target, party);
+        let (Fighter::Party(n) | Fighter::Enemy(n)) = by;
+        (n, by)
+    }
+
+    /// Whoever stepped in is back where they stood.
+    pub(super) fn step_back(&mut self) {
+        if let Some((guard, shift, _)) = self.stepped.take() {
+            self.shift[Self::slot(guard)] = shift;
+        }
+    }
+
     /// What `who` holds back in a stance, if they are in one: no more.
     pub(super) fn unbrace(&mut self, who: Fighter) -> Option<Held> {
         let stance = |held: &mut Held| matches!(SKILLS[held.skill].kind, Kind::Stance(_));
@@ -203,6 +261,7 @@ impl Battle {
             }
             Fighter::Enemy(_) => self.someone(held.at, party).map(Fighter::Party),
         };
+        let target = target.map(|target| self.step_in(who, target, party));
         let (phase, sound) = match target {
             Some(target) => self.strike_with(who, held, target, party),
             None => (self.after_act(), None),

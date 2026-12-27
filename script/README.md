@@ -1537,7 +1537,8 @@ party's just learnt, for no MP; its rank says how far away the monster's
 next turn is, as for the party. Doing one where it stands, a monster hops
 where the party raise their arms or weapon (`(pose …)` in
 `game/anims.lisp`). Called by its card, the monster knows those its script
-uses anywhere, and no others. What each kind does:
+uses anywhere, and those `(knows skill …)` lists beside its stats, for one
+that holds back in its fight. What each kind does:
 
 - A spell: at one of the party, whatever the defense, varying by `SPREAD`.
 - `sap`: MP, no more than they have, from whoever in the party has most
@@ -1560,12 +1561,16 @@ uses anywhere, and no others. What each kind does:
 - `mirror`: a Mirror on itself, its ring showing it, unless it has one; the
   party's spells at it come back at whoever cast them.
 
+- `rise`: the others that fell are back, with all their HP.
+- `cover`: it defends, and till its next turn steps in before whoever else of
+  its side is struck at, taking the blow; spells, and what reaches several,
+  it lets by.
 - A double that heals (`leaf-wheel`): all of its side, together with another
   there whose own script uses the other half of it, Care to its Pinwheel or
   the other way round; both hop. That one's next turn waits as if it had
   done it alone.
 
-Healing, `haste`, `mirror` and doubles only with someone to help, and to do
+Healing, `haste`, `mirror`, `rise`, `cover` and doubles only with someone to help, and to do
 it with; else the script goes on. The build refuses the rest: doubles that
 strike, gains, other boosts, and what
 cards or the map are for.
@@ -1608,19 +1613,6 @@ party's Use.
 
 ```lisp
 (on turn (when (hp-below 50) (use onigiri)) (attack))
-```
-
-## `revive`
-
-```
-(revive)
-```
-
-Battle action. Brings back the others that fell. Only if any did; else the
-script goes on.
-
-```lisp
-(when (alone 5) (say "Rise, my Flams!") (revive))
 ```
 
 ## `flee`
@@ -1775,8 +1767,8 @@ Map:
 - `(cursed)`: someone in the party wears something cursed.
 - `(worn item)`: someone in the party wears it.
 - `(picked item)`: what the last `pick-item` got.
-- `(can-cast spell)`: someone has learnt it, or a scroll teaching it is in
-  the bag.
+- `(can-cast skill)`: someone has learnt it, or a scroll teaching it is in
+  the bag; one for battles too, like Call.
 - `(won)`, `(lost)`: the last `fight` or `cards`; running away is neither.
 - `(enough-cards)`: the Cards and a hand's worth to play.
 - `(all-cards)`: every card there is.

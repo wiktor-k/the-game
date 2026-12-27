@@ -5,17 +5,18 @@ use super::*;
 impl Battle {
     /// Where a fighter's sprite stands.
     pub(super) fn at(&self, who: Fighter) -> Point {
-        match who {
+        let spot = match who {
             Fighter::Party(m) => self.spots[m],
             Fighter::Enemy(e) => self.enemies[e].at,
-        }
+        };
+        spot + self.shift[Self::slot(who)]
     }
 
-    /// What a fighter's sprite covers: 16×16 at [`Battle::at`], or a boss
-    /// standing on that square.
+    /// What a fighter's sprite covers: 16×16 at [`Battle::at`], or a bigger
+    /// monster standing on that square.
     pub(super) fn body(&self, who: Fighter) -> Rectangle {
         let size = match who {
-            Fighter::Party(_) => 16,
+            Fighter::Party(m) => self.sizes[m] as i32,
             Fighter::Enemy(e) => self.enemies[e].sprite.size() as i32,
         };
         Rectangle::new(
@@ -44,11 +45,16 @@ impl Battle {
             .collect()
     }
 
+    /// How far from where they stand a fighter's drawn now, stepping about.
+    pub(super) fn astray(&self, who: Fighter, party: &Party) -> Point {
+        self.look(who, party).offset - self.shift[Self::slot(who)]
+    }
+
     /// How to draw a fighter now: stepping in to strike, arms up casting, or
     /// a monster hopping, blinking from a hit, down, cheering.
     pub fn look(&self, who: Fighter, party: &Party) -> Look {
         let mut look = Look {
-            offset: Point::zero(),
+            offset: self.shift[Self::slot(who)],
             hop: 0,
             visible: true,
             pose: Pose::Stand,
@@ -65,7 +71,7 @@ impl Battle {
             let down = party.get(m).is_some_and(|s| s.hp == 0);
             if down && party[m].called.is_some() {
                 // A monster called blinks till it's gone.
-                look.visible = (self.tick / 2).is_multiple_of(2);
+                look.visible = (self.tick / 2).is_multiple_of(2) && self.gone & 1 << m == 0;
             } else if down {
                 look.pose = Pose::Down;
             } else if matches!(self.phase, Phase::Won(_)) {
@@ -88,6 +94,19 @@ impl Battle {
                 look.face = Some(Dir::towards(from, at));
                 look.walk = u32::from(t) + 1;
             }
+        }
+        // Covering someone, it's there in a few steps, and back after.
+        if let Some((guard, was, since)) = self.stepped
+            && guard == who
+        {
+            let there = self.tick.wrapping_sub(since).min(STEP_IN_TICKS);
+            let left = match self.phase {
+                Phase::Show(t) => t.min(STEP_IN_TICKS),
+                _ => STEP_IN_TICKS,
+            };
+            let to_go = i32::from(STEP_IN_TICKS - there.min(left));
+            look.offset += (was - look.offset) * to_go / i32::from(STEP_IN_TICKS);
+            look.walk = if to_go > 0 { u32::from(self.tick) } else { 0 };
         }
         if let Phase::Act(played, t) = self.phase {
             self.look_playing(&mut look, who, &played, t);
@@ -118,7 +137,8 @@ impl Battle {
         }
         if who == played.who {
             let shot = play.shot(t);
-            (look.offset, look.trail) = (shot.offset, shot.trail);
+            look.trail = shot.trail.map(|t| t.map(|t| look.offset + t));
+            look.offset += shot.offset;
             look.face = shot.face.or(look.face);
             if party && shot.pose != Pose::Stand {
                 look.pose = shot.pose;
@@ -215,7 +235,7 @@ impl Battle {
             let (sum, n) = points.fold((Point::zero(), 0), |(sum, n), p| (sum + p, n + 1));
             (n > 0).then(|| sum / n)
         };
-        let party_at = middle(&mut (0..party.len()).map(|m| self.spots[m]))?;
+        let party_at = middle(&mut (0..party.len()).map(|m| self.at(Fighter::Party(m))))?;
         let alive = |e: &&Enemy| e.hp > 0;
         let weak = middle(
             &mut (self.enemies.iter())

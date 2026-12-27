@@ -377,7 +377,7 @@ impl Battle {
                 if matches!(self.turn, Fighter::Party(_)) {
                     self.practise(party, gave);
                 }
-                self.popup(self.spots[m], hp, Number::Hp);
+                self.popup(self.at(Fighter::Party(m)), hp, Number::Hp);
             }
             Fighter::Enemy(e) => {
                 let enemy = &mut self.enemies[e];
@@ -395,7 +395,7 @@ impl Battle {
             (_, Fighter::Party(m)) => {
                 let taken = mp.min(party[m].mp);
                 party[m].mp -= taken;
-                self.popup(self.spots[m], taken, Number::MpLost);
+                self.popup(self.at(Fighter::Party(m)), taken, Number::MpLost);
             }
             // A Mirror on it: nothing.
             (Fighter::Party(m), Fighter::Enemy(e)) if self.enemies[e].mirror == 0 => {
@@ -403,7 +403,7 @@ impl Battle {
                 party[m].mp = had.saturating_add(mp).min(party[m].most_mp());
                 let drawn = party[m].mp - had;
                 self.practise(party, drawn);
-                self.popup(self.spots[m], mp, Number::Mp);
+                self.popup(self.at(Fighter::Party(m)), mp, Number::Mp);
             }
             // Bounced back to a monster, it has none.
             _ => {}
@@ -623,7 +623,7 @@ impl Battle {
             let back = damage.div_ceil(n).min(party[m].hp.saturating_sub(1));
             if back > 0 {
                 party[m].hp -= back;
-                self.popup(self.spots[m], back, Number::Damage);
+                self.popup(self.at(Fighter::Party(m)), back, Number::Damage);
             }
         }
         let sound = match target {
@@ -662,9 +662,9 @@ impl Battle {
                     true => Number::Timed,
                     false => Number::Damage,
                 };
-                self.popup(self.spots[m], damage, kind);
+                self.popup(self.at(Fighter::Party(m)), damage, kind);
                 if parried > 0 {
-                    self.popup(self.spots[m], parried, Number::Parried);
+                    self.popup(self.at(Fighter::Party(m)), parried, Number::Parried);
                     if let Phase::Act(_, ticks) = self.phase {
                         self.timing.spared = Some(ticks);
                     }

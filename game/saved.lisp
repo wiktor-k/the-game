@@ -364,6 +364,7 @@
 (flag 321 auction-held "Sat down at the auction yesterday.")
 (flag 322 chest:bridge:15 "Kagemaru's card, left behind on the bridge.")
 (flag 323 snake-row-sly "The snake paid for the row of sly ones.")
+(flag 324 sumire-gave-hers "Sumire gave Hana her own Call Scroll too, to master it.")
 
 ; Items.
 (item 0 onigiri)

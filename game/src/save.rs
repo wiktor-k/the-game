@@ -475,6 +475,11 @@ impl Save {
         w.marks(cards().map(|c| self.unseen.is_new(Gain::Card(c))));
         w.put(&[self.cards.freed]);
         w.put(&[self.dice_level]);
+        // The cards at rest, till a night's sleep.
+        w.put(&[self.cards.resting.len() as u8]);
+        for &c in &self.cards.resting {
+            w.name(CARD_IDS[usize::from(c)]);
+        }
         w.seal()
     }
 
@@ -531,6 +536,11 @@ impl Save {
         }
         cards.freed = r.u8().unwrap_or(0);
         let dice_level = r.u8().unwrap_or(0);
+        for _ in 0..r.u8().unwrap_or(0) {
+            if let Some(c) = find(CARD_IDS, r.u32()?) {
+                let _ = cards.resting.push(c as u8);
+            }
+        }
         Some(Self {
             ticks,
             map,
@@ -913,6 +923,7 @@ pub(super) mod tests {
                     .collect(),
                 lost: false,
                 freed: 7,
+                resting: heapless::Vec::from_slice(&[3, 1]).unwrap(),
             },
             hand: heapless::Vec::from_slice(&[(1, 0), (2, 1), (1, 2), (4, 0), (5, 0)]).unwrap(),
             taken: Taken::from_slice(&[
@@ -975,6 +986,7 @@ pub(super) mod tests {
             own
         };
         assert_eq!(own(&back.cards), own(&save.cards));
+        assert_eq!(back.cards.resting, save.cards.resting);
         assert_eq!((back.hand, back.taken), (save.hand, save.taken));
         assert_eq!(back.bench[0].attack, 5);
     }

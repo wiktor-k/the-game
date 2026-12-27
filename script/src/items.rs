@@ -120,24 +120,37 @@ pub enum Only {
     Girls,
     /// `(only boys)`: every `(boy)`.
     Boys,
+    /// `(only (leaf 30))`: whoever's as much at home in an element, or in
+    /// leaf magic, `None`.
+    Home(Option<Spell>, i8),
 }
 
 impl Only {
     /// As `(only …)` names them.
-    fn named(who: &str) -> Self {
-        match who {
+    fn named(who: &Expr) -> Result<Self, String> {
+        if let Ok((home, [n], line)) = form(who) {
+            let spell = Spell::named(home);
+            if spell.is_none() && home != "leaf" {
+                return Err(format!(
+                    "line {line}: (only (home n)): fire, ice, thunder, rock or leaf"
+                ));
+            }
+            return Ok(Only::Home(spell, int(n, 1..=50)? as i8));
+        }
+        Ok(match symbol(who)? {
             "girls" => Only::Girls,
             "boys" => Only::Boys,
             id => Only::One(id.to_owned()),
-        }
+        })
     }
 
-    /// Whether `character` can wear it.
+    /// Whether `character` can wear it, whatever they're at home in.
     pub fn fits(&self, character: &Character) -> bool {
         match self {
             Only::One(id) => *id == character.id,
             Only::Girls => character.girl == Some(true),
             Only::Boys => character.girl == Some(false),
+            Only::Home(..) => true,
         }
     }
 }
@@ -275,7 +288,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 }
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
                 ("only", [who], _) if only_scroll.is_none() => {
-                    only_scroll = Some(Only::named(symbol(who)?));
+                    only_scroll = Some(Only::named(who)?);
                 }
                 ("most", [n], _) => most = int(n, 1..=250)? as u8,
                 ("teaches", [skill], _) if teaches.is_none() => {
@@ -485,7 +498,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                 (slots, rod) = (1, true);
                             }
                             (_, ("only", [who], _)) if only.is_none() => {
-                                only = Some(Only::named(symbol(who)?));
+                                only = Some(Only::named(who)?);
                             }
                             (Slot::Weapon | Slot::Accessory, ("burned", scrolls, _))
                                 if !scrolls.is_empty() && burned.is_empty() =>

@@ -302,16 +302,18 @@ pub fn cards(ctx: &mut Context) -> String {
                 )
             }),
         };
-        let calls = card.calls.as_ref().map(|id| {
-            let monster = ctx.monsters.iter().position(|m| m.id == *id);
-            monster.unwrap_or_else(|| {
-                panic!("cards.lisp: {} calls {id}, not in monsters.lisp", card.id)
+        let calls: Vec<usize> = (card.calls.iter())
+            .map(|id| {
+                let monster = ctx.monsters.iter().position(|m| m.id == *id);
+                monster.unwrap_or_else(|| {
+                    panic!("cards.lisp: {} calls {id}, not in monsters.lisp", card.id)
+                })
             })
-        });
+            .collect();
         writeln!(
             code,
             "    CardDef {{ name: {:?}, sprite: &{sprite}, strength: {}, arrows: {:#010b}, about: {:?}, \
-             unique: {}, becomes: [{}, {}], calls: {calls:?} }},",
+             unique: {}, becomes: [{}, {}], calls: &{calls:?} }},",
             card.name,
             card.strength,
             card.arrows,
@@ -485,8 +487,16 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 },
                 script::Only::Girls => "girls",
                 script::Only::Boys => "boys",
+                script::Only::Home(Some(spell), _) => spell.name(),
+                script::Only::Home(None, _) => "leaf",
             };
-            format!("Some(Only {{ whom: {whom:?}, who: &{who:?} }})")
+            // By its place in `Stats::affinity`, leaf magic after the
+            // elements.
+            let home = match only {
+                script::Only::Home(spell, n) => Some((spell.map_or(4, |s| s as u8), *n)),
+                _ => None,
+            };
+            format!("Some(Only {{ whom: {whom:?}, who: &{who:?}, home: {home:?} }})")
         });
         // A finer one's is that of the one it's finer than.
         let base = item.finer.as_ref().map(|(than, _)| ctx.item_index(than));

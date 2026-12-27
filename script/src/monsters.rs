@@ -70,12 +70,15 @@ pub struct Monster {
     pub anim: Option<String>,
     pub drain_anim: Option<String>,
     pub sap_anim: Option<String>,
+    /// Skills it knows besides those its script uses, by id, for when it's
+    /// called: `(knows skill …)`.
+    pub knows: Vec<String>,
 }
 
 impl Monster {
-    /// The skills its script uses, by number among `all`, each once: what
-    /// it knows, called by its card. No doubles: those are by what each
-    /// knows.
+    /// The skills its script uses, by number among `all`, each once, and
+    /// those it `knows` besides: what it can do, called by its card. No
+    /// doubles: those are by what each knows.
     pub fn skills(&self, all: &[Skill]) -> Vec<u16> {
         let mut skills = Vec::new();
         for op in &self.script.ops {
@@ -83,6 +86,12 @@ impl Monster {
                 && !matches!(all[usize::from(n)].kind, Kind::Double { .. })
                 && !skills.contains(&n)
             {
+                skills.push(n);
+            }
+        }
+        let known = |n: &u16| self.knows.contains(&all[usize::from(*n)].id);
+        for n in (0..all.len() as u16).filter(known) {
+            if !skills.contains(&n) {
                 skills.push(n);
             }
         }
@@ -95,7 +104,7 @@ impl Monster {
 /// ```text
 /// (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3))
 /// (monster cyclops "Cyclops" "DemonCyclop" (hp 350) ... (music "34  - Fight") (boss)
-///   (on turn (when (alone 5) (revive)) (attack)))
+///   (on turn (when (alone 5) (skill rise)) (attack)))
 /// ```
 pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>, String> {
     let mut monsters: Vec<Monster> = Vec::new();
@@ -138,6 +147,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             anim: None,
             drain_anim: None,
             sap_anim: None,
+            knows: Vec::new(),
         };
         once_each(stats, &["on", "steal", "routine", "anim"])?;
         let mut sections = Vec::new();
@@ -180,6 +190,17 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 }
                 ("anim", name, line) => {
                     m.anim = Some(crate::anims::named(name, line)?.0);
+                    continue;
+                }
+                ("knows", skills, line) if !skills.is_empty() => {
+                    for skill in skills {
+                        let id = symbol(skill)?;
+                        let kind = defs.skills.iter().find(|s| s.id == id).map(|s| s.kind);
+                        if !kind.is_some_and(|k| crate::compile::for_monsters(k, defs.skills)) {
+                            return Err(format!("line {line}: no skill {id} for a monster"));
+                        }
+                        m.knows.push(id.to_owned());
+                    }
                     continue;
                 }
                 ("sight", [n], _) => {

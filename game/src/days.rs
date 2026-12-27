@@ -85,6 +85,8 @@ impl Game {
             if let Some(init) = self.npcs.iter_mut().find(|n| n.def.name == ":init") {
                 init.restart();
             }
+            // Who Call★ woke is rested.
+            self.cards.resting.clear();
             // Who's away is back.
             for &flag in assets::AWAY {
                 self.flags[usize::from(flag)] = false;

@@ -84,7 +84,6 @@ impl Battle {
                     | Op::Flee
                     | Op::Snatch(_)
                     | Op::Retreat
-                    | Op::Revive
             );
             if ending && action {
                 continue;
@@ -101,7 +100,6 @@ impl Battle {
                 }
                 Op::Defend => Some(Deed::Defend),
                 Op::Snatch(item) => Some(Deed::Snatch(item)),
-                Op::Revive if self.fallen_others(e) != 0 => Some(Deed::Revive),
                 // An item, as the party would; food and revives only with
                 // someone for them.
                 Op::UseOwn(item) => match ITEMS[usize::from(item)].effect {
@@ -362,7 +360,9 @@ impl Battle {
             };
             return self.do_deed(e, (deed, None), Some(0), party, npcs);
         }
-        if deed == Deed::Revive {
+        if let Deed::Skill(skill) = deed
+            && SKILLS[skill].kind == Kind::Rise
+        {
             let revived = self.fallen_others(e);
             self.enemies[e].alone = 0;
             self.revive(revived, None, party, npcs);
@@ -414,6 +414,7 @@ impl Battle {
                 self.stage(SCROLL_ANIMS[spell as usize], who, at, cast)
             }
             _ => {
+                let (target, at) = self.met(who, Fighter::Party(target), party);
                 // Defended against, a hard one's as any other.
                 let hard = match deed {
                     Deed::Attack(hard) if self.guards(at) => hard.min(100),
@@ -439,14 +440,16 @@ impl Battle {
     }
 
     /// Whether monster `e` using `skill` now would do anything: healing with
-    /// one of its side hurt, Haste with one not hasted, a Mirror without
-    /// one; a double with another who does the other half of it, too; the
+    /// one of its side hurt, Rise with one fallen, Cover with one to cover,
+    /// Haste with one not hasted, a Mirror without one; a double with another who does the other half of it, too; the
     /// rest always.
     fn helps(&self, e: usize, skill: usize) -> bool {
         match SKILLS[skill].kind {
             Kind::Heal(_) => self.hurt().next().is_some(),
             Kind::Boost(_) => self.unhurried().next().is_some(),
             Kind::Mirror(_) => self.enemies[e].mirror == 0,
+            Kind::Rise => self.fallen_others(e) != 0,
+            Kind::Cover => self.targets().any(|o| o != e),
             Kind::Double { .. } => self.hurt().next().is_some() && self.pair(e, skill).is_some(),
             _ => true,
         }
@@ -517,6 +520,10 @@ impl Battle {
                 let (phase, sound) = self.stage_at(anim, (doer, doer), side, Impact::Heal { hp });
                 return (phase.with(giver, None), sound);
             }
+            Kind::Cover => {
+                self.cover(who);
+                return self.stage(anim, who, who, Impact::Aid);
+            }
             Kind::Stance(answer) => {
                 self.brace(who, skill, answer);
                 return self.stage(anim, who, who, Impact::Aid);
@@ -535,7 +542,12 @@ impl Battle {
         let Some(target) = self.someone(target, party) else {
             return (self.after_act(), None);
         };
-        let at = Fighter::Party(target);
+        // One blow at one of them: someone covering steps in.
+        let one = matches!(kind, Kind::Drain(_) | Kind::Tech(_, Reach::One));
+        let (target, at) = match one {
+            true => self.met(who, Fighter::Party(target), party),
+            false => (target, Fighter::Party(target)),
+        };
         let attack = self.enemies[e].def.attack;
         match kind {
             Kind::Heal(hp) => self.stage(anim, who, at, Impact::Heal { hp }),
@@ -765,10 +777,11 @@ impl Battle {
         target: usize,
         party: &Party,
     ) -> (Phase, Option<Sfx>) {
+        let who = Fighter::Party(member);
+        let (target, at) = self.met(who, Fighter::Enemy(target), party);
         let attack = self.attack(member, party);
         let damage = self.damage(attack, self.defense(target));
         let weapon = party[member].worn(Slot::Weapon);
-        let who = Fighter::Party(member);
         let focus = match self.boost(who) {
             Some(Boost::Focus) if self.sung(who) => FOCUS_CRITICAL / 2,
             Some(Boost::Focus) => FOCUS_CRITICAL,
@@ -799,7 +812,7 @@ impl Battle {
             strike = Impact::spell(spell, damage);
         }
         let anim = Self::strike_anim(&party[member]);
-        self.stage(anim, who, Fighter::Enemy(target), strike)
+        self.stage(anim, who, at, strike)
     }
 
     /// How `stats` strikes: a monster called as its kind does, the rest as

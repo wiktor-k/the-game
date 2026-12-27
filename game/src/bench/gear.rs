@@ -111,7 +111,7 @@ pub(super) fn outfit(Kit { party, bag, .. }: &mut Kit, taste: Taste) {
         let weapon = |o: usize| party[o].worn(Slot::Weapon);
         let of = |o: usize| worth(&party[m], weapon(o), taste);
         let better = (order[k + 1..].iter().copied())
-            .filter(|&o| weapon(o).is_some_and(|i| ITEMS[i].fits(party[m].character)))
+            .filter(|&o| weapon(o).is_some_and(|i| ITEMS[i].fits(&party[m])))
             .filter(|&o| !weapon(m).is_some_and(cursed) && !weapon(o).is_some_and(cursed))
             .max_by_key(|&o| of(o))
             .filter(|&o| taste.slots_first && of(o) > of(m));
@@ -163,7 +163,7 @@ pub(super) fn gain(party: &Party, item: usize, taste: Taste) -> i32 {
     let Effect::Equip(slot, ..) = ITEMS[item].effect else {
         return 0;
     };
-    let wears = |s: &&Stats| ITEMS[item].fits(s.character) && !s.refuses(item);
+    let wears = |s: &&Stats| ITEMS[item].fits(s) && !s.refuses(item);
     let more = |s: &Stats| worth(s, Some(item), taste).1 - worth(s, s.worn(slot), taste).1;
     let most = party.iter().filter(wears).map(more).max();
     most.unwrap_or(0).max(0)
@@ -249,7 +249,7 @@ pub(super) fn better(stats: &Stats, item: usize, taste: Taste) -> bool {
     let Effect::Equip(slot, ..) = ITEMS[item].effect else {
         return false;
     };
-    let fits = ITEMS[item].fits(stats.character) && !stats.refuses(item);
+    let fits = ITEMS[item].fits(stats) && !stats.refuses(item);
     fits && worth(stats, Some(item), taste) > worth(stats, stats.worn(slot), taste)
 }
 

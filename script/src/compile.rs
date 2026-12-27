@@ -2,6 +2,7 @@
 
 mod asking;
 mod deeds;
+pub(crate) use deeds::for_monsters;
 mod habits;
 mod sure;
 
@@ -223,7 +224,6 @@ const MONSTER_COMMANDS: &[&str] = &[
     "attack",
     "skill",
     "defend",
-    "revive",
     "drop",
     "flee",
     "retreat",
@@ -2056,10 +2056,14 @@ impl<'a> Compiler<'a> {
                 });
                 Ok(())
             }
-            ("can-cast", [spell]) => {
-                let spell = self.spell(spell)?;
+            // Any skill: what isn't cast here may be of use elsewhere.
+            ("can-cast", [skill]) => {
+                let id = symbol(skill)?;
+                let Some(n) = self.skills.iter().position(|s| s.id == id) else {
+                    return Err(format!("line {}: no skill {id}", skill.pos()));
+                };
                 self.ops.push(Op::JumpIfCanCast {
-                    spell,
+                    spell: n as u16,
                     value: when,
                     target,
                 });
