@@ -434,7 +434,8 @@ overkill's word before it. Strikes, the party's and monsters', land the striker'
 hundred of the target's (10 for anyone without), from `MIN_HIT` (25) to
 `MAX_HIT` (95) times in a hundred; a miss shows "Miss". Only plain attacks
 miss: spells, techniques, charges, bites and a stance's answer always land,
-whoever's (`Impact::sure`). A monster's skills take MP too, out of its
+whoever's (`Impact::sure`). A monster's Steal fails as often as an attack
+misses, the party's by each item's chance. A monster's skills take MP too, out of its
 `(mp n)`: without enough, its script goes on (`Battle::affords`). Monsters' HP at the start of a battle and spells' damage vary by
 `SPREAD` (10%) either way; hits already vary with attack.
 
