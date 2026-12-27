@@ -73,12 +73,15 @@ impl Battle {
         // The standing learn from their scrolls.
         let mut sound = Sfx::Win;
         // Two scrolls of a spell or technique learn and master it together,
-        // and crumble together; a gain's, each its own.
-        let crumble = |skill: usize, scrolls: &[Option<skills::Socketed>]| {
-            let of = |s: &&Option<skills::Socketed>| {
+        // and crumble together, but one burned into the weapon, that stays;
+        // a gain's, each its own.
+        type Scrolls = [Option<skills::Socketed>];
+        let crumble = |skill: usize, had: &Scrolls, left: &Scrolls| {
+            let of = |s: Option<skills::Socketed>| {
                 s.and_then(|s| skills::taught(usize::from(s.scroll))) == Some(skill)
             };
-            match scrolls.iter().filter(of).count() {
+            let gone = |&(had, left): &(&_, &Option<_>)| of(*had) && left.is_none();
+            match had.iter().zip(left).filter(gone).count() {
                 2.. if !matches!(SKILLS[skill].kind, Kind::Gain(..)) => {
                     "Both scrolls crumble away."
                 }
@@ -94,7 +97,7 @@ impl Battle {
                 if let Kind::Gain(growth, n) = def.kind {
                     let _ = write!(line, " {} +{n}", growth.short());
                 }
-                let _ = write!(line, " {}", crumble(skill, &had));
+                let _ = write!(line, " {}", crumble(skill, &had, &stats.scrolls));
                 let _ = self.results.push((line, true, None));
                 sound = Sfx::LevelUp;
             }
@@ -122,7 +125,7 @@ impl Battle {
             for skill in stats.master() {
                 let mut line = heapless::String::new();
                 let _ = write!(line, "{} mastered {}!", stats.name, SKILLS[skill].name);
-                let _ = write!(line, " {}", crumble(skill, &had));
+                let _ = write!(line, " {}", crumble(skill, &had, &stats.scrolls));
                 let _ = self.results.push((line, true, None));
                 sound = Sfx::LevelUp;
             }

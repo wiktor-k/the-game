@@ -1224,6 +1224,41 @@ fn battles_teach_scrolls() {
     assert!(hero.attack > attack);
 }
 
+/// Learnt by a scroll beside the same burned into the weapon, only that one
+/// crumbles, and only that's said.
+#[test]
+fn a_burned_scroll_doesnt_crumble() {
+    let taught = |weapon: usize| {
+        let of = &assets::ITEMS[weapon];
+        let scroll = *of.burned.first().filter(|_| of.slots > 1)?;
+        let skill = crate::skills::taught(scroll.into())?;
+        let spell = assets::SKILLS[skill].cast() && of.only.is_none();
+        spell.then_some((weapon, usize::from(scroll)))
+    };
+    let (weapon, scroll) = (0..assets::ITEM_COUNT).find_map(taught).unwrap();
+    let mut game = fight(monster("Slime"));
+    let hero = &mut game.party[0];
+    hero.learnt = [0; assets::SKILL_COUNT];
+    let mut bag = [0; assets::ITEM_COUNT];
+    (bag[weapon], bag[scroll]) = (1, 1);
+    hero.use_item(&mut bag, weapon);
+    hero.socket(&mut bag, 1, Some(scroll));
+    hero.scrolls[1].as_mut().unwrap().ap = 9999;
+    let mut said = std::string::String::new();
+    for _ in 0..2000 {
+        let Some(battle) = &game.battle else {
+            break;
+        };
+        said += &battle.result().unwrap_or_default();
+        game.update(A);
+        game.update(Buttons::default());
+    }
+    assert!(said.contains("learnt"), "{said}");
+    assert!(said.contains("The scroll crumbles away."), "{said}");
+    let hero = &game.party[0];
+    assert!(hero.burned(0) && hero.scrolls[1].is_none());
+}
+
 /// A scroll of a spell known already, in the weapon, masters it: what
 /// its casts take off foes counts, no more than they had (more for an
 /// overkill); once it's enough, after the battle, it's mastered and the
