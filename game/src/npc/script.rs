@@ -764,22 +764,24 @@ impl Npc {
                 }
                 Op::AskMoney {
                     text,
-                    least,
-                    usual,
-                    most,
+                    amounts,
                     otherwise,
                 } => {
                     if world.dialogue.is_some() {
                         thread.pc -= 1;
                         break;
                     }
-                    let most = most.min(*world.gold);
+                    let least = world.num(amounts.least).max(1);
+                    let usual = world.num(amounts.usual);
+                    let most = world.num(amounts.most).min(*world.gold);
+                    let step = amounts.step.map_or(least, |n| world.num(n)).max(1);
                     if most < least {
                         let _ = world.traps.push("ask-money: there isn't as much");
                         thread.wait = Wait::Done;
                         break;
                     }
-                    let offer = Dialogue::offer(text, Some(me), (least, usual, most));
+                    let asked = (least, usual, most, step);
+                    let offer = Dialogue::offer(text, Some(me), asked, amounts.back);
                     *world.dialogue = Some(match otherwise {
                         Some(_) => offer.or_none(),
                         None => offer,
@@ -852,6 +854,13 @@ impl Npc {
                 Op::Emote(emote, who) => {
                     let who = who.map_or(Bubbler::Npc(me), Bubbler::Member);
                     let _ = world.emotes.push((who, emote));
+                }
+                Op::Bubble { number, leader } => {
+                    let who = match world.party.first() {
+                        Some(first) if leader => Bubbler::Member(first.character),
+                        _ => Bubbler::Npc(me),
+                    };
+                    *world.bubble = number.map(|n| (who, world.num(n)));
                 }
                 Op::Heal => {
                     for stats in world.party.iter_mut() {

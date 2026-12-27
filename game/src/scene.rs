@@ -725,6 +725,14 @@ impl Game {
             let head = npc.actor.px() + CROWN;
             ui::bubble(&mut world, assets::EMOTES[assets::SLEEPY], head)?;
         }
+        if let Some((who, number, t)) = self.bubble
+            && let Some(actor) = self.bubbling(who)
+        {
+            // It pops up.
+            let pop = [3, 1, -1].get(usize::from(t / 3)).copied();
+            let tip = actor.px() + CROWN + Point::new(0, pop.unwrap_or(0));
+            ui::number_bubble(&mut world, number, tip)?;
+        }
         for &(who, emote, _) in &self.emotes {
             if let Some(actor) = self.bubbling(who) {
                 let sheet = match npc::shown_key(emote) {
@@ -790,7 +798,12 @@ impl Game {
             if self.menu.is_none() {
                 screen.inner().light = 8;
             }
-            dialogue.draw(&mut screen, self.dialogue_top(), self.tick)?;
+            let top = self.dialogue_top();
+            dialogue.draw(&mut screen, top, self.tick)?;
+            // Asked for money, what A and B do, in the box's corner.
+            if let Some(back) = dialogue.back(size.width) {
+                self.draw_answers(&mut screen, &dialogue.area(size, top), back)?;
+            }
         }
         if let Some(battle) = &self.battle {
             battle.draw_ui(&mut screen, &self.party, &self.inventory, &self.cards)?;

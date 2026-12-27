@@ -508,6 +508,28 @@ impl Game {
         )
     }
 
+    /// The buttons in the lower right corner of a text box, `area`: A lit,
+    /// and B with what it does, `back`, against its edge.
+    pub(crate) fn draw_answers<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        screen: &mut Scaled<D>,
+        area: &Rectangle,
+        back: &str,
+    ) -> Result<(), D::Error> {
+        let scale = screen.scale() as i32;
+        let letters = back.len() as i32 * HINT_FONT.character_size.width as i32;
+        // B's word starts five pixels off its middle; A sticks out less.
+        let word = 5 + (letters + scale) / scale;
+        let corner = area.top_left + area.size;
+        let middle = corner - Point::new(3 + word.max(11), 14);
+        draw_pad(
+            screen,
+            middle,
+            [None, None, Some(""), Some(back)],
+            HINT_FADE,
+        )
+    }
+
     /// What A would start now, see [`Game::npc_in_front`]: an NPC with
     /// something to say, not saying it yet, when nothing else is up.
     pub(crate) fn actionable(&self) -> Option<usize> {

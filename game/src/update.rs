@@ -369,6 +369,9 @@ impl Game {
         for (_, _, t) in &mut self.emotes {
             *t += 1;
         }
+        if let Some((_, _, t)) = &mut self.bubble {
+            *t = t.saturating_add(1);
+        }
         // A scene's fade: an eighth of the light every few ticks.
         let (light, to) = &mut self.scene_light;
         if self.tick.is_multiple_of(u32::from(FADE / 8)) && light != to {
@@ -430,13 +433,8 @@ impl Game {
     /// there, or back.
     fn pan_camera(&mut self) {
         if self.battle.is_none() && (self.panning || self.camera_on.is_some()) {
-            let target = self.camera_on.and_then(|name| {
-                let npc = self
-                    .npcs
-                    .iter()
-                    .find(|n| n.def.name == name && n.present())?;
-                Some(npc.actor.px() - self.player.px())
-            });
+            let followed = self.followed();
+            let target = followed.map(|npc| npc.actor.px() - self.player.px());
             self.shift_to = target.unwrap_or_default();
             self.panning = self.camera_on.is_some() || self.shift != self.shift_to;
         }

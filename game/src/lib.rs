@@ -494,6 +494,9 @@ pub struct Game {
     /// Bubbles over heads, see [`npc::Op::Emote`]: whose, which, and ticks
     /// since.
     emotes: heapless::Vec<(npc::Bubbler, u8, u16), 4>,
+    /// The number in a bubble, see [`npc::Op::Bubble`]: over whom, which,
+    /// and ticks since.
+    bubble: Option<(npc::Bubbler, u32, u16)>,
     /// Notes rising, see [`npc::Op::Notes`]: from where, and ticks since.
     notes_up: heapless::Vec<(Point, u16), 8>,
     /// A battle a script asked for, while it's on, and how it went.
@@ -558,12 +561,18 @@ impl Game {
     }
 
     /// Whether the dialogue box goes at the top: where Y put it, or out of
-    /// the player's way.
+    /// the way of whom the camera's on, the player or someone in a scene.
     fn dialogue_top(&self) -> bool {
         let view = self.world_view();
-        let player_y = self.player.px().y + 8 - self.camera(view).y;
-        self.dialogue_top
-            .unwrap_or(player_y > view.height as i32 / 2)
+        let seen = self.followed().map_or(&self.player, |npc| &npc.actor);
+        let y = seen.px().y + 8 - self.camera(view).y;
+        self.dialogue_top.unwrap_or(y > view.height as i32 / 2)
+    }
+
+    /// Whom a script has the camera follow, while they're there.
+    fn followed(&self) -> Option<&Npc> {
+        let name = self.camera_on?;
+        (self.npcs.iter()).find(|n| n.def.name == name && n.present())
     }
 
     /// A new game with the player's feet at `feet`.
@@ -668,6 +677,7 @@ impl Game {
             hops: heapless::Vec::new(),
             sounding: 0,
             emotes: heapless::Vec::new(),
+            bubble: None,
             notes_up: heapless::Vec::new(),
             spell_fx: None,
             talk_range: None,
@@ -751,6 +761,8 @@ impl Game {
         let mut lead = self.lead.as_ref().map(|lead| lead.to);
         let quiet = self.sounding == 0;
         let mut hops = heapless::Vec::new();
+        let had = self.bubble.map(|(who, number, _)| (who, number));
+        let mut bubble = had;
         let flute = self.flute_useful();
         let raining = self.raining_here();
         for (i, npc) in self.npcs.iter_mut().enumerate() {
@@ -790,6 +802,7 @@ impl Game {
                 leaves: &mut self.leaves,
                 puffs: &mut self.puffs,
                 emotes: &mut emotes,
+                bubble: &mut bubble,
                 notes: &mut notes,
                 camera: &mut camera,
                 music: &mut music,
@@ -836,6 +849,9 @@ impl Game {
         for (who, emote) in emotes {
             self.emotes.retain(|&(w, _, _)| w != who);
             let _ = self.emotes.push((who, emote, 0));
+        }
+        if bubble != had {
+            self.bubble = bubble.map(|(who, number)| (who, number, 0));
         }
         if let (Some(to), None) = (lead, &self.lead) {
             self.lead = Some(walking::Lead::new(to));

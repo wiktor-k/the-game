@@ -309,6 +309,8 @@ pub struct World<'a> {
     pub puffs: &'a mut heapless::Vec<(Point, u16), 4>,
     /// Bubbles scripts put up this tick, see [`Op::Emote`].
     pub emotes: &'a mut heapless::Vec<(Bubbler, u8), 4>,
+    /// The number in a bubble, see [`Op::Bubble`]: over whom, and which.
+    pub bubble: &'a mut Option<(Bubbler, u32)>,
     /// Who hops from this tick on, see [`Op::Hop`].
     pub hops: &'a mut heapless::Vec<Bubbler, 4>,
     /// Where notes start rising this tick, see [`Op::Notes`].

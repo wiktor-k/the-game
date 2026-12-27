@@ -415,24 +415,52 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// `(ask-money "Question?" least usual most (else commands…))`.
+    /// `(ask-money "Question?" least usual most (step n) (else "word"
+    /// commands…))`, the last two maybe.
     pub(super) fn ask_money(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
         let (amounts, otherwise) = split_else(args);
+        let (amounts, step) = match amounts.split_last() {
+            Some((last, rest)) if let Ok(("step", [step], _)) = form(last) => (rest, Some(step)),
+            _ => (amounts, None),
+        };
         let [text, least, usual, most] = amounts else {
             return Err(format!(
                 "line {line}: expected (ask-money \"text\" least usual most)"
             ));
         };
         let prompt = self.boxed(text)?;
-        self.box_full(prompt, 1, line);
-        let most = int(most, 1..=9999)?;
-        let usual = int(usual, 1..=most)?;
+        // Under it, the money and the buttons.
+        self.box_full(prompt, 2, line);
+        // Those written out are checked now.
+        let mut up_to = 9999;
+        let mut amount = |c: &mut Self, expr: &Expr| match expr {
+            Expr::Int(..) => {
+                up_to = int(expr, 1..=up_to)?;
+                Ok(Num::Int(up_to as u32))
+            }
+            _ => c.num(expr),
+        };
+        let most = amount(self, most)?;
+        let (usual, least) = (amount(self, usual)?, amount(self, least)?);
+        let step = match step {
+            Some(Expr::Int(0, at)) => return Err(format!("line {at}: a step of 0")),
+            step => step.map(|step| self.num(step)).transpose()?,
+        };
+        // What B does, in a word first.
+        let (back, otherwise) = match otherwise {
+            Some([Expr::Str(word, at), body @ ..]) => (button_word(word, *at)?, Some(body)),
+            _ => ("NO".into(), otherwise),
+        };
         let none = otherwise.map(|_| self.label());
         self.ops.push(Op::AskMoney {
             text: prompt,
-            least: int(least, 1..=usual)? as u32,
-            usual: usual as u32,
-            most: most as u32,
+            amounts: &keep_all([Amounts {
+                least,
+                usual,
+                most,
+                step,
+                back: keep(&back),
+            }])[0],
             otherwise: none,
         });
         if let (Some(none), Some(body)) = (none, otherwise) {

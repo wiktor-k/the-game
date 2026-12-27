@@ -351,6 +351,35 @@ pub fn bubble<D: DrawTarget<Color = Rgb565>>(
     sheet.draw_all(d, tip - Point::new(w / 2, h - 1))
 }
 
+/// Draws `number` in a bubble, like [`bubble`]'s, as wide as it needs.
+pub fn number_bubble<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    number: u32,
+    tip: Point,
+) -> Result<(), D::Error> {
+    const PAPER: Rgb565 = Rgb565::new(31, 56, 25);
+    const INK: Rgb565 = Rgb565::new(9, 18, 9);
+    let mut digits = heapless::String::<10>::new();
+    let _ = write!(digits, "{number}");
+    let width = digits.len() as u32 * CHAR.width + 7;
+    let left = tip.x - width as i32 / 2;
+    // Its middle, wider in the middle rows: round corners; then the tail.
+    for (inset, top, height) in [(2, 14, 13), (1, 13, 11), (0, 11, 7)] {
+        let at = Point::new(left + inset as i32, tip.y - top);
+        d.fill_solid(
+            &Rectangle::new(at, Size::new(width - 2 * inset, height)),
+            PAPER,
+        )?;
+    }
+    for (x, y, width) in [(-1, -1, 2), (0, 0, 1)] {
+        d.fill_solid(
+            &Rectangle::new(tip + Point::new(x, y), Size::new(width, 1)),
+            PAPER,
+        )?;
+    }
+    text(d, &digits, Point::new(left + 4, tip.y - 12), INK)
+}
+
 /// An [`arrow`] for what's chosen, bobbing back and forth: a pixel back,
 /// away from its tip, every other `BOB` ticks.
 pub fn cursor<D: DrawTarget<Color = Rgb565>>(

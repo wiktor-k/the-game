@@ -74,12 +74,15 @@ pub struct Dialogue {
     rows: usize,
 }
 
-/// An amount of money being picked, a multiple of the least.
+/// An amount of money being picked, so many steps from the least.
 #[derive(Clone, Copy)]
 struct Offer {
     least: u32,
     most: u32,
+    step: u32,
     now: u32,
+    /// What B does, in a word.
+    back: &'static str,
     /// A was pressed: that much.
     done: bool,
 }
@@ -178,20 +181,27 @@ impl Dialogue {
         }
     }
 
-    /// Asks for money, from `least` to `most`, `usual` to begin with, or as
-    /// close as that gets.
+    /// Asks for money, from `least` to `most` by `step`, `usual` to begin
+    /// with, or as close as that gets; `back` is what B does.
     pub fn offer(
         text: &'static str,
         speaker: Option<usize>,
-        (least, usual, most): (u32, u32, u32),
+        (least, usual, most, step): (u32, u32, u32, u32),
+        back: &'static str,
     ) -> Self {
-        let most = most - most % least;
-        let rows = lines(text, PAGE_COLUMNS).count() + 1;
+        let stepped = |n: u32| n - (n - least) % step;
+        let most = stepped(most);
+        // The money's line, and one more for the buttons, unless they've
+        // room beside it.
+        let asked = lines(text, PAGE_COLUMNS).count();
+        let rows = asked + 1 + usize::from(asked > 1);
         Self {
             offer: Some(Offer {
                 least,
                 most,
-                now: usual.min(most),
+                step,
+                now: stepped(usual.clamp(least, most)),
+                back,
                 done: false,
             }),
             rows: rows.max(BOX_LINES),
@@ -313,13 +323,18 @@ impl Dialogue {
         self.choosing(width) || self.offering(width) || self.code.is_some()
     }
 
-    /// Changes the money offered: left and right by the least there can be,
-    /// up and down by five of it; returns whether it did.
+    /// What B does while an amount of money's up, in a word.
+    pub fn back(&self, width: u32) -> Option<&'static str> {
+        self.offer.filter(|_| self.offering(width)).map(|o| o.back)
+    }
+
+    /// Changes the money offered: left and right by a step, up and down by
+    /// five; returns whether it did.
     pub fn move_offer(&mut self, pressed: Buttons) -> bool {
         let Some(offer) = &mut self.offer else {
             return false;
         };
-        let (before, step) = (offer.now, offer.least);
+        let (before, step) = (offer.now, offer.step);
         let to = match () {
             _ if pressed.right => before + step,
             _ if pressed.left => before.saturating_sub(step),
@@ -421,15 +436,9 @@ impl Dialogue {
         self.rows as u32 * CHAR.height + 2 * PADDING
     }
 
-    /// Draws the box at the bottom of `screen`, or at the top if `top`; a
-    /// big window in the middle.
-    pub fn draw<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        screen: &mut D,
-        top: bool,
-        tick: u32,
-    ) -> Result<(), D::Error> {
-        let size = screen.bounding_box().size;
+    /// Where the box goes on a screen this `size`: at the bottom, or at the
+    /// top if `top`; a big window in the middle.
+    pub fn area(&self, size: Size, top: bool) -> Rectangle {
         let width = size.width.saturating_sub(2 * MARGIN);
         let height = self.height();
         let y = match () {
@@ -437,10 +446,22 @@ impl Dialogue {
             _ if top => MARGIN,
             _ => size.height.saturating_sub(height + MARGIN),
         };
-        let area = Rectangle::new(
+        Rectangle::new(
             Point::new(MARGIN as i32, y as i32),
             Size::new(width, height),
-        );
+        )
+    }
+
+    /// Draws the box, see [`Dialogue::area`].
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        screen: &mut D,
+        top: bool,
+        tick: u32,
+    ) -> Result<(), D::Error> {
+        let size = screen.bounding_box().size;
+        let area = self.area(size, top);
+        let Size { width, height } = area.size;
         let ink = match self.thought {
             true => {
                 thought_bubble(screen, &area, top)?;
@@ -632,9 +653,8 @@ mod tests {
         }
     }
 
-    /// Money goes up and down by the least there can be, or five of it,
-    /// never past the most, nor what's not a multiple; A picks it, B offers
-    /// none.
+    /// Money goes up and down by a step, or five, never past the most there
+    /// can be; A picks it, B offers none.
     #[test]
     fn money_is_offered() {
         let press = |set: fn(&mut Buttons)| {
@@ -642,10 +662,12 @@ mod tests {
             set(&mut buttons);
             buttons
         };
-        let mut d = Dialogue::offer("How much?", None, (10, 50, 87));
+        let mut d = Dialogue::offer("How much?", None, (10, 50, 87, 10), "NO");
+        assert_eq!(d.back(120), None);
         assert!(!d.offering(120), "before it's asked");
         assert!(!d.advance(120), "A shows the whole text");
         assert!(d.offering(120));
+        assert_eq!(d.back(120), Some("NO"));
         let mut at = |set| {
             d.move_offer(press(set));
             d.offering_now().unwrap()
@@ -661,7 +683,15 @@ mod tests {
         assert!(!d.advance(120), "it stays till it's taken");
         assert_eq!(d.offered(), Some(10));
 
-        let mut d = Dialogue::offer("How much?", None, (10, 50, 30));
+        // From the least by a step of its own.
+        let mut d = Dialogue::offer("How much?", None, (45, 45, 61, 5), "NO");
+        d.shown = usize::MAX;
+        d.move_offer(press(|b| b.right = true));
+        assert_eq!(d.offering_now(), Some(50));
+        d.move_offer(press(|b| b.up = true));
+        assert_eq!(d.offering_now(), Some(60));
+
+        let mut d = Dialogue::offer("How much?", None, (10, 50, 30, 10), "NO");
         assert_eq!(d.offering_now(), Some(30), "no more than there is");
         d.shown = usize::MAX;
         assert!(d.cancel(120) && d.offered().is_none());

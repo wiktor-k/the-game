@@ -733,6 +733,22 @@ fn with_someone_else() {
     assert!(wrong("(with Frog)").contains("wrong number of arguments"));
 }
 
+/// A number in a bubble, over the NPC or the leader, or none.
+#[test]
+fn numbers_in_bubbles() {
+    let src = "(on interact (bubble (money)) (bubble 5 party) (bubble))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let bubble = |number, leader| Op::Bubble { number, leader };
+    let ops = [
+        bubble(Some(Num::Money), false),
+        bubble(Some(Num::Int(5)), true),
+        bubble(None, false),
+        Op::End,
+    ];
+    assert_eq!(script.ops, ops);
+    assert!(err("(on interact (bubble 5 rin))").contains("(bubble n party)"));
+}
+
 #[test]
 fn curses() {
     let src = r#"(on interact (if (cursed) (do (lift-curse) (say "lifted")) (say "clean")))"#;
@@ -3045,12 +3061,27 @@ fn asking_for_money() {
     .unwrap();
     let asked = Op::AskMoney {
         text: "How much?",
-        least: 10,
-        usual: 50,
-        most: 100,
+        amounts: &Amounts {
+            least: Num::Int(10),
+            usual: Num::Int(50),
+            most: Num::Int(100),
+            step: None,
+            back: "NO",
+        },
         otherwise: None,
     };
     assert_eq!(script.ops[..2], [asked, Op::TakeGold(Num::Offered)]);
+    // Worked out, by a step of its own, and a word for B.
+    let src = r#"(on interact (ask-money "Your bid?" (+ here:bid 5) here:bid (money)
+        (step 5) (else "pass" (hide))))"#;
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let Op::AskMoney { amounts, .. } = script.ops[0] else {
+        panic!("{:?}", script.ops);
+    };
+    assert_eq!(amounts.usual, Num::Held(0));
+    assert_eq!(amounts.most, Num::Money);
+    assert_eq!((amounts.step, amounts.back), (Some(Num::Int(5)), "PASS"));
+    assert!(err(r#"(on interact (ask-money "?" 1 2 3 (else "withdraw")))"#).contains("5 letters"));
     // B's, past what's done with it.
     let src = r#"(on interact (ask-money "How much?" 10 50 100 (else (say "Pity."))) (end))"#;
     let script = compile(src, &mut Flags::default(), defs()).unwrap();

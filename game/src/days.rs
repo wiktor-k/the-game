@@ -186,6 +186,7 @@ impl Game {
         self.puffs.clear();
         self.spark = None;
         self.emotes.clear();
+        self.bubble = None;
         self.notes_up.clear();
         // Left in the dark, `(fade out)`: it gets light again here.
         self.scene_light.0 = if self.scene_light.0 == 0 { 0 } else { 8 };

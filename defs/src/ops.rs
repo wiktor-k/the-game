@@ -190,14 +190,12 @@ pub enum Op {
     /// target of the `Key` right after it that's entered, or goes on past
     /// them.
     Code(&'static str, u8),
-    /// Asks for an amount of money, at least and at most so much, `usual`
-    /// to begin with; [`Num::Offered`] is what's picked. Backed out of, it's
-    /// none, and the script goes on at `otherwise`, or ends without.
+    /// Asks for an amount of money; [`Num::Offered`] is what's picked.
+    /// Backed out of, it's none, and the script goes on at `otherwise`, or
+    /// ends without.
     AskMoney {
         text: &'static str,
-        least: u32,
-        usual: u32,
-        most: u32,
+        amounts: &'static Amounts,
         otherwise: Option<u16>,
     },
     /// A code's buttons, see [`NOTES`].
@@ -246,6 +244,12 @@ pub enum Op {
     /// A bubble over the NPC's head for a moment, `EMOTES[n]`, or over a
     /// party member's, this character.
     Emote(u8, Option<u16>),
+    /// A number in a bubble over the NPC's head, or the leader's, till the
+    /// next one; none at all without a number.
+    Bubble {
+        number: Option<Num>,
+        leader: bool,
+    },
     /// Notes rising over the NPC's head, as it plays.
     Notes,
     /// Something that shouldn't happen: told on the console where there's
@@ -543,6 +547,19 @@ impl Num {
             n => Some(leaf(n)),
         }
     }
+}
+
+/// The money [`Op::AskMoney`] asks for: at least and at most so much, or
+/// what there is, `usual` to begin with, going up and down by `step`, or by
+/// the least; and what B does, in a word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub struct Amounts {
+    pub least: Num,
+    pub usual: Num,
+    pub most: Num,
+    pub step: Option<Num>,
+    pub back: &'static str,
 }
 
 /// Working two numbers out: never below 0 nor past the most there can be;

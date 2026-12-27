@@ -8,8 +8,9 @@ mod sure;
 use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
-    Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE, MAX_NOTES,
-    MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
+    Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE,
+    MAX_NOTES, MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules,
+    Spell,
 };
 
 pub use self::habits::{backs_out, tidy};
@@ -250,6 +251,16 @@ fn arity(
     match range.contains(&args.len()) {
         true => Ok(()),
         false => Err(format!("line {line}: wrong number of arguments for {head}")),
+    }
+}
+
+/// What a button does, `word`, as it's shown beside it.
+fn button_word(word: &str, at: Pos) -> Result<String, String> {
+    match word.is_empty() || ascii(word, at)?.len() > HINT {
+        true => Err(format!(
+            "line {at}: what the button does, a word of {HINT} letters at most"
+        )),
+        false => Ok(word.to_uppercase()),
     }
 }
 
@@ -650,12 +661,7 @@ impl<'a> Compiler<'a> {
         // What A does there, in a word: (on interact "rest" …).
         let body = match (section, args.get(body)) {
             (Some("interact"), Some(Expr::Str(word, at))) => {
-                if word.is_empty() || ascii(word, *at)?.len() > HINT {
-                    return Err(format!(
-                        "line {at}: what the button does, a word of {HINT} letters at most"
-                    ));
-                }
-                script.hint = Some(word.to_uppercase());
+                script.hint = Some(button_word(word, *at)?);
                 body + 1
             }
             _ => body,
@@ -1177,6 +1183,21 @@ impl<'a> Compiler<'a> {
                 };
                 let who = args.get(1).map(|c| self.character(c)).transpose()?;
                 self.ops.push(Op::Emote(n as u8, who));
+            }
+            "bubble" if !self.monster => {
+                arity(0..=2)?;
+                let number = args.first().map(|n| self.num(n)).transpose()?;
+                let leader = match args.get(1) {
+                    None => false,
+                    Some(who) if symbol(who) == Ok("party") => true,
+                    Some(who) => {
+                        let at = who.pos();
+                        return Err(format!(
+                            "line {at}: expected (bubble n) or (bubble n party)"
+                        ));
+                    }
+                };
+                self.ops.push(Op::Bubble { number, leader });
             }
             "vanish" => {
                 arity(0..=0)?;

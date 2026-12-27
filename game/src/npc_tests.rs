@@ -10,6 +10,7 @@ use crate::{
     npc::{NpcDef, Op},
     pastimes::SONG_REACH,
 };
+use defs::{Amounts, Num};
 
 static OPEN: [u8; 64] = [0; 64];
 
@@ -438,9 +439,13 @@ fn b_closes_a_question() {
     let money: &[Op] = &[
         Op::AskMoney {
             text: "Well?",
-            least: 10,
-            usual: 50,
-            most: 100,
+            amounts: &Amounts {
+                least: Num::Int(10),
+                usual: Num::Int(50),
+                most: Num::Int(100),
+                step: None,
+                back: "NO",
+            },
             otherwise: Some(3),
         },
         Op::Set(0),
@@ -653,6 +658,53 @@ fn with_someone_else() {
         assert_eq!(game.take_traps()[..], [told]);
         assert!(game.flags[1]);
     }
+}
+
+/// The text box is at the bottom while the player's in the upper half of
+/// the screen, else at the top; with the camera on someone, it's about them.
+#[test]
+fn the_text_box_out_of_the_way() {
+    use crate::tests::press;
+    let mut game = game();
+    game.player.pos = Actor::pos_for(Point::new(40, 120));
+    press(&mut game, NONE, 2);
+    assert!(game.dialogue_top());
+    game.camera_on = Some("talker");
+    press(&mut game, NONE, 60);
+    assert!(!game.dialogue_top());
+    game.camera_on = None;
+    press(&mut game, NONE, 60);
+    assert!(game.dialogue_top());
+}
+
+/// A number in a bubble stays till the next one, over the NPC or the
+/// leader, or till there's to be none; and it's there to be seen.
+#[test]
+fn a_number_in_a_bubble() {
+    use crate::{npc::Bubbler, tests::press};
+    let bubble = |number, leader| Op::Bubble { number, leader };
+    let ops = vec![
+        bubble(Some(Num::Money), false),
+        Op::Wait(200),
+        bubble(Some(Num::Int(5)), true),
+        Op::Wait(200),
+        bubble(None, false),
+        Op::End,
+    ];
+    let mut game = starting(ops.leak());
+    let shown = |game: &Game| game.bubble.map(|(who, number, _)| (who, number));
+    let look = |game: &mut Game| crate::shots::drawn(game).0;
+    game.gold = 40;
+    game.npcs[0].restart();
+    press(&mut game, NONE, 150);
+    assert_eq!(shown(&game), Some((Bubbler::Npc(0), 40)));
+    let seen = look(&mut game);
+    press(&mut game, NONE, 150);
+    let leader = Bubbler::Member(game.party[0].character);
+    assert_eq!(shown(&game), Some((leader, 5)));
+    assert!(seen != look(&mut game), "nothing moved");
+    press(&mut game, NONE, 150);
+    assert_eq!(shown(&game), None);
 }
 
 /// The Pan Flute from the bag: the menu closed, the Lullaby, the one

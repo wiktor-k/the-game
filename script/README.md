@@ -645,17 +645,19 @@ one tells, or a hint of a code no lock has.
 
 ```
 (ask-money "text" least usual most)
-(ask-money "text" least usual most (else …))
+(ask-money "text" least usual most (step n) (else "word" …))
 ```
 
 Map. Asks for an amount of money, in the text's box: from `least` to
-`most`, or to what there is, `usual` to begin with. Left and right change
-it by `least`, up and down by five times that; it's always a multiple of
-it. A picks it, `(offered-money)` then (see Numbers); it takes nothing by
+`most`, or to what there is, `usual` to begin with, any of them a number to
+work out (see Numbers). Left and right change it by `step`, or without one
+by `least`; up and down by five times that; it's always so many of them
+from `least`. A picks it, `(offered-money)` then; it takes nothing by
 itself. B runs what's after `else`, `(offered-money)` being 0, and the
 script goes on after; without one it ends, as walking away from `ask` does.
-With less than `least` it isn't asked, the script ends and it traps: ask
-`(money)` first.
+The buttons are in the box's corner, B with what it does, the `else`'s
+word, 5 letters at most, or NO. With less than `least` it isn't asked, the
+script ends and it traps: ask `(money)` first.
 
 ```lisp
 (if (< (money) 10)
@@ -664,6 +666,11 @@ With less than `least` it isn't asked, the script ends and it traps: ask
     (ask-money "How much?" 10 50 100)
     (take-money (offered-money))
     (say "Thank you kindly!")))
+```
+
+```lisp
+(ask-money "Your bid?" (+ here:bid 5) (+ here:bid 5) (money)
+  (step 5) (else "pass" (set here:out)))
 ```
 
 ## `simon`
@@ -1096,6 +1103,23 @@ A big blow, warned of a turn before:
   (attack))
 ```
 
+## `bubble`
+
+```
+(bubble n)
+(bubble n party)
+(bubble)
+```
+
+Map. A number (see Numbers) in a bubble over the NPC's head, or the
+leader's, till the next one: there's one on the map at a time. `(bubble)`
+takes it away. The script goes on.
+
+```lisp
+(set here:bid (+ here:bid 5))
+(bubble here:bid)
+```
+
 ## `notes`
 
 ```
@@ -1171,8 +1195,9 @@ after it for what it reached.
 ```
 
 Map. The camera pans to the NPC named `npc` and follows it while it's
-there, or back to the party: for scenes, with `lock`. A battle takes the
-camera back.
+there, or back to the party: for scenes, with `lock`. The text box keeps
+out of their way then, at the top or at the bottom, instead of the player's.
+A battle takes the camera back.
 
 ## `music`
 
