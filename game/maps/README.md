@@ -166,7 +166,7 @@ map. The way in, `entrance`, is for you to join to another map.
   the map's pixels: the build rejects monsters there.
 - A map property `overworld`, a bool, makes it an overworld: it's `far`,
   and its warps are places, which stop the party. By one its `name` comes
-  up, and A goes in. A `secret` one doesn't stop them, and nothing says
+  up over it, small, and A goes in. A `secret` one doesn't stop them, and nothing says
   it's there, though A goes in all the same, till it's been to (a flag
   `visited:<map>` remembers it) or Scan★ reveals it.
   `overworld.tmx`, an island with Grod in the north and Shiohama, the

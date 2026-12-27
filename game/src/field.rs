@@ -28,6 +28,16 @@ use crate::{
 const PLACE_TICKS: u16 = 150;
 /// Ticks it takes to fade in, and out.
 const PLACE_FADE: u16 = 24;
+/// A place's name, drawn so many times: edged in black, to read on snow
+/// too.
+const EDGED: [(Point, Rgb565); 6] = [
+    (Point::new(-1, 0), Rgb565::BLACK),
+    (Point::new(1, 0), Rgb565::BLACK),
+    (Point::new(0, -1), Rgb565::BLACK),
+    (Point::new(0, 1), Rgb565::BLACK),
+    (Point::new(1, 1), Rgb565::BLACK),
+    (Point::new(0, 0), ui::WHITE),
+];
 /// How far from a place on an overworld, in pixels, the leader's at it.
 const PLACE_REACH: i32 = 4;
 /// The words by the buttons, smaller than the buttons' letters.
@@ -508,30 +518,69 @@ impl Game {
         }
     }
 
-    /// The name of the place arrived at, or on an overworld of the one the
-    /// leader's at, near the top, faded in and out.
+    /// On an overworld, the name of the place the leader's at, over it on
+    /// the map, small; or just inside, with the party in the way, all of it
+    /// within `view`.
+    pub(crate) fn draw_label<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        view: &Rectangle,
+    ) -> Result<(), D::Error> {
+        let Some((place, t)) = self.place.filter(|_| self.map.overworld()) else {
+            return Ok(());
+        };
+        let feet = self.player.feet();
+        // The nearest way in, if it has more.
+        let ways = self.map.warps().iter().filter(|warp| warp.map == place);
+        let far = |warp: &&Warp| {
+            let off = warp.area.center() - feet;
+            off.x.abs() + off.y.abs()
+        };
+        let Some(area) = ways.min_by_key(far).map(|warp| warp.area) else {
+            return Ok(());
+        };
+        let name = assets::MAPS[usize::from(place)].name;
+        let wide = name.len() as i32 * ui::CHAR.width as i32;
+        let (left, top) = (view.top_left.x + 2, area.top_left.y);
+        let right = left + view.size.width as i32 - 4 - wide;
+        let y = match feet.y <= top {
+            true => top + 6,
+            false => top - 4 - ui::CHAR.height as i32,
+        };
+        let at = Point::new((area.center().x - wide / 2).min(right).max(left), y);
+        let mut d = Dim {
+            inner: d,
+            light: (t.min(PLACE_TICKS - t) / 3).min(8) as u8,
+        };
+        if d.light == 0 {
+            return Ok(());
+        }
+        for (off, color) in EDGED {
+            ui::text(&mut d, name, at + off, color)?;
+        }
+        Ok(())
+    }
+
+    /// The name of the place arrived at, near the top, faded in and out.
     pub(crate) fn draw_place<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
     ) -> Result<(), D::Error> {
-        let Some((place, t)) = self.place else {
+        let (Some(name), Some((_, t))) = (self.map.announced(), self.place) else {
             return Ok(());
         };
         let light = t.min(PLACE_TICKS - t) / 3;
-        if light == 0 || !(self.map.overworld() || self.map.announced().is_some()) {
+        if light == 0 || self.map.overworld() {
             return Ok(());
         }
-        let name = assets::MAPS[usize::from(place)].name;
         let wide = name.len() as i32 * ui::CHAR.width as i32;
         let at = Point::new((d.bounding_box().size.width as i32 - wide) / 2, 12);
         let mut d = Dim {
             inner: d,
             light: light.min(8) as u8,
         };
-        // Edged in black, to read on snow too.
-        let edge = [(-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)].map(|off| (off, Rgb565::BLACK));
-        for ((x, y), color) in edge.into_iter().chain([((0, 0), ui::WHITE)]) {
-            let at = at + Point::new(x, y);
+        for (off, color) in EDGED {
+            let at = at + off;
             ui::text(&mut d, name, at, color)?;
             let line = Rectangle::new(at + Point::new(-4, 12), Size::new(wide as u32 + 7, 1));
             d.fill_solid(&line, color)?;

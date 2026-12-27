@@ -761,6 +761,7 @@ impl Game {
         if let Some(battle) = &self.battle {
             battle.draw_world(&mut world, &self.party)?;
         }
+        self.draw_label(&mut world, &view)?;
 
         // Everything else at the scale chosen. Battles mix the two, but
         // there are none where it's far.
