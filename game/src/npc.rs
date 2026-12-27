@@ -327,6 +327,8 @@ pub struct World<'a> {
     pub grade: u8,
     /// The money picked last, see [`Op::AskMoney`].
     pub offered: &'a mut u32,
+    /// The level whoever plays dice plays at.
+    pub dice_level: u8,
     /// The journal, and what in it is news, of `ERRANDS`.
     pub journal: &'a mut Journal,
     pub news: &'a mut Option<u8>,
@@ -390,6 +392,7 @@ impl World<'_> {
             Num::Money => *self.gold,
             Num::Grade => u32::from(self.grade),
             Num::Offered => *self.offered,
+            Num::DiceLevel => self.dice_level.into(),
             Num::Count(item) => u32::from(self.inventory[usize::from(item)]),
             Num::Held(name) => self.held[usize::from(name)],
             Num::Price(name) => {

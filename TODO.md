@@ -103,6 +103,9 @@ What the game can do that no map or list uses yet, to use where it fits:
   or Raindrop yet.
 - Cards: the `sudden-death` rule of `(cards …)`: after a draw it goes on,
   each with the cards that are theirs on the board.
+- Dice: a level for each person who plays, as wins at cards are kept
+  (`Game::wins`), once there's a second; now there's one for all, saved, and
+  `(dice-level)` reads it.
 - Items: `(kill n)` on a weapon; accessories raising LUK.
 - Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
   names from `consts.lisp`, `take-items`.

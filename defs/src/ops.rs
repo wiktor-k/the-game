@@ -484,6 +484,8 @@ pub enum Num {
     Grade,
     /// The money picked last, see [`Op::AskMoney`].
     Offered,
+    /// The level whoever plays dice plays at, from 0, see [`Op::Dice`].
+    DiceLevel,
     Count(u16),
     /// What a `here:` name holds: a number, 0 to begin with; an item's is
     /// one more than its place in the list, 0 for none.

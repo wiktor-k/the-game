@@ -819,6 +819,7 @@ impl Game {
                 journal: &mut self.journal,
                 grade: self.grade,
                 offered: &mut self.offered,
+                dice_level: self.dice_level,
                 news: &mut news,
                 flute,
                 raining,

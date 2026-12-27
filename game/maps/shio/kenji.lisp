@@ -11,8 +11,9 @@
     (say "Nine cats. There were eight in spring. I've asked them. They deny it."))
   (face down))
 
+; The crab walks its mailbox's code (crab.lisp), till it's been opened today.
 (on cast scan
-  (one-of
+  (if tomorrow:mailbox-crab
     (think "Fifty-two. Or was that fifty-three? ...I'll go and check.")
     (think "The crab on the beach. Five steps out, every time. Every time! ...Why five?")))
 
@@ -22,3 +23,12 @@
   (expect (said "a polite one"))
   (interact)
   (expect (not (said "a polite one"))))
+
+(test "the crab on his mind, till its mailbox is opened"
+  (master scan)
+  (at Kenji)
+  (cast scan)
+  (expect (thought "Why five"))
+  (tomorrow mailbox-crab)
+  (cast scan)
+  (expect (thought "fifty-three")))

@@ -1833,8 +1833,8 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// A number: `5`, `here:bid`, `(money)`, `(offered-money)`, `(count
-    /// item)`, `(price item)`, or `+`, `-`, `*` or `/` of two or more of
+    /// A number: `5`, `here:bid`, `(money)`, `(offered-money)`,
+    /// `(dice-level)`, `(count item)`, `(price item)`, or `+`, `-`, `*` or `/` of two or more of
     /// them, from the left: `(- (money) 5)`. In a monster's script, `(turn)`
     /// and no money or items.
     fn num(&mut self, expr: &Expr) -> Result<Num, String> {
@@ -1857,14 +1857,15 @@ impl<'a> Compiler<'a> {
             ("turn", [], _) if self.monster => Ok(Num::Turn),
             ("damage", [], _) if self.monster => Ok(Num::Damage),
             ("damage", [], line) => Err(format!("line {line}: (damage) is a monster's")),
-            (head @ ("money" | "offered-money" | "count" | "grade" | "price"), _, line)
-                if self.monster =>
-            {
-                Err(format!("line {line}: battles don't see ({head} …)"))
-            }
+            (
+                head @ ("money" | "offered-money" | "dice-level" | "count" | "grade" | "price"),
+                _,
+                line,
+            ) if self.monster => Err(format!("line {line}: battles don't see ({head} …)")),
             ("turn", [], line) => Err(format!("line {line}: (turn) is a monster's")),
             ("money", [], _) => Ok(Num::Money),
             ("offered-money", [], _) => Ok(Num::Offered),
+            ("dice-level", [], _) => Ok(Num::DiceLevel),
             ("grade", [], _) => Ok(Num::Grade),
             ("count", [item], _) => Ok(Num::Count(self.item(item)?)),
             ("price", [item], _) => Ok(match self.item_held(item)? {
@@ -1888,8 +1889,8 @@ impl<'a> Compiler<'a> {
             }
             (_, _, line) => Err(format!(
                 "line {line}: expected a number, a here: name holding one, (money), \
-                 (offered-money), (count item), (price item), (grade), or (+ a b), (- a b), \
-                 (* a b), (/ a b) or (% a b)"
+                 (offered-money), (dice-level), (count item), (price item), (grade), or \
+                 (+ a b), (- a b), (* a b), (/ a b) or (% a b)"
             )),
         }
     }

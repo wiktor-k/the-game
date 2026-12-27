@@ -14,8 +14,9 @@
     (say "Play me something, if you've got a flute. Indoors it only calls the neighbours."))
   (face down))
 
+; What the tune's for, till his mailbox has been opened today.
 (on cast scan
-  (one-of
+  (if tomorrow:mailbox-musician
     (think "One day I'll play on the pier. One note. A small one.")
     (think "That one's only for my mailbox. Good thing nobody listens.")))
 
@@ -44,3 +45,12 @@
   (expect (said "earned one"))
   (play raindrop)
   (expect (knows-song raindrop)))
+
+(test "his mailbox on his mind, till it's opened"
+  (master scan)
+  (at Uta)
+  (cast scan)
+  (expect (thought "only for my mailbox"))
+  (tomorrow mailbox-musician)
+  (cast scan)
+  (expect (thought "on the pier")))

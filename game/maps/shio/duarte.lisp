@@ -37,8 +37,13 @@
       (say "The sea takes, the cup takes. Tomorrow?")
       (say "You told me everything, and didn't notice."))))
 
+; What he makes of the player, by how well he plays now.
 (on cast scan
-  (think "Nobody sees my eyes. It's just so warm under this hat."))
+  (if (= (dice-level) 0)
+    (think "Nobody sees my eyes. It's just so warm under this hat.")
+    (if (= (dice-level) 1)
+      (think "That was luck. The next one, I call a lie.")
+      (think "No more stories. This one listens."))))
 
 (test "how it goes, then for fun as often as asked"
   (interact)
@@ -85,3 +90,26 @@
   (answer "For money")
   (offer 10)
   (expect (up dice)))
+
+(test "he thinks better of the player the better they play"
+  (master scan)
+  (cast scan)
+  (expect (thought "so warm"))
+  (interact)
+  (interact)
+  (answer "For fun")
+  (dice win)
+  (cast scan)
+  (expect (thought "luck"))
+  (interact)
+  (interact)
+  (answer "For fun")
+  (dice win)
+  (cast scan)
+  (expect (thought "listens"))
+  (interact)
+  (interact)
+  (answer "For fun")
+  (dice lose)
+  (cast scan)
+  (expect (thought "luck")))

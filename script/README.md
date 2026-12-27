@@ -1346,7 +1346,7 @@ Waits until it's over, then `(won)` says whether the player won and
   likelier false than not. They never look at the player's dice.
 - Several levels: they begin at the first, and play the next one after a
   game the player wins, the one before after one they lose. It's saved,
-  and the same for whoever plays dice.
+  and the same for whoever plays dice; `(dice-level)` is which, see Numbers.
 - `each`: how many dice each begins with, 1 to 3, 3 if left out. A game
   with two takes about 3 to 6 rounds, with three 7 to 11.
 - `lesson`: the first round with the cups off, to show how it goes, their
@@ -1817,6 +1817,8 @@ Where a number is compared or given:
 - `5`: a whole number.
 - `(money)`: the money there is. Map.
 - `(offered-money)`: what was picked last, as `(ask-money …)` asked. Map.
+- `(dice-level)`: the level whoever plays `dice` plays at now, 0 the
+  first. Map.
 - `(count item)`: how many are in the bag. Map.
 - `here:name`: what it holds, see `set`. Map.
 - `(price item)`, `(price here:name)`: what a shop asks for it, `(price n)`

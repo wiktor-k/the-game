@@ -92,7 +92,7 @@ fn num(n: &Num, state: &State) -> u32 {
     let leaf = |n: Num| match n {
         Num::Int(n) => n,
         Num::Money => state.gold,
-        Num::Grade | Num::Offered => 0,
+        Num::Grade | Num::Offered | Num::DiceLevel => 0,
         Num::Count(item) => u32::from(state.items[usize::from(item)]),
         Num::Held(name) => state.held[usize::from(name)],
         _ => 0,
@@ -3047,6 +3047,10 @@ fn playing_dice() {
     assert!(err("(on interact (dice (level (bluff 101))))").contains("0..=100"));
     assert!(err("(on interact (dice (each 4) (level)))").contains("1..=3"));
     assert!(err("(on interact (dice friendly (level)))").contains("(lesson flag)"));
+    // How well they play, a number.
+    let src = "(on interact (give-money (dice-level)))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    assert_eq!(script.ops[0], Op::GiveGold(Num::DiceLevel));
 }
 
 /// Money's asked for from the least, a usual to begin with, to the most;
