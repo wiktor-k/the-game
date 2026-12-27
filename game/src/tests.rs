@@ -144,6 +144,43 @@ fn ways_out_are_open() {
     assert!(walled.is_empty(), "walled up: {walled:?}");
 }
 
+/// An overworld ends in deep water: nobody gets off it over ice.
+#[test]
+fn overworlds_end_in_deep_water() {
+    for data in assets::MAPS.iter().filter(|data| data.overworld) {
+        let map = Map::new(data);
+        let (w, h) = (data.width as i32, data.height as i32);
+        let edge = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .filter(|&(x, y)| x == 0 || y == 0 || x == w - 1 || y == h - 1);
+        for (x, y) in edge {
+            let middle = Point::new(x, y) * map::TILE + Point::new(8, 8);
+            let walked = !map.is_blocked(&Rectangle::new(middle, Size::new(1, 1)), 0);
+            assert!(!walked && !map.freezable(x, y), "{}: {x}, {y}", data.id);
+        }
+    }
+}
+
+/// Its edge doesn't freeze either, or they'd stand on the deep water.
+#[test]
+fn the_edge_of_deep_water_doesnt_freeze() {
+    let data = assets::MAPS.iter().find(|data| data.overworld).unwrap();
+    let map = Map::new(data);
+    let (w, h) = (data.width as i32, data.height as i32);
+    let ground = data.levels[0].layers[0];
+    // The corner's deep, all of it.
+    let deep = |x: i32, y: i32| ground[(y * w + x) as usize] == ground[0];
+    let beside = (1..h - 1)
+        .flat_map(|y| (1..w - 1).map(move |x| (x, y)))
+        .filter(|&(x, y)| !deep(x, y) && [-1, 1].iter().any(|d| deep(x + d, y) || deep(x, y + d)));
+    let mut edges = 0;
+    for (x, y) in beside {
+        assert!(!map.freezable(x, y), "{x}, {y}");
+        edges += 1;
+    }
+    assert!(edges > 20, "{edges}");
+}
+
 /// Saved where there's no standing any more, the map painted anew since,
 /// it goes on where one comes in to it.
 #[test]

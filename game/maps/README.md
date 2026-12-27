@@ -122,7 +122,9 @@ map. The way in, `entrance`, is for you to join to another map.
   river's say, with `flow` the way it goes (`up`, `down`, `left` or
   `right`): light glints drift that way on its water, and now and then a
   leaf floats by along the middle. Water is a tile with the pack's water
-  colour in it, on level 0, with collision. Rectangle objects named `ice`
+  colour in it, on level 0, with collision: deep water (`deep.tsx`, with
+  a terrain brush) is darker, so it doesn't freeze. An overworld ends in it,
+  or the party could walk off its edge; a test checks. Rectangle objects named `ice`
   mark ice painted on the map, slid on the same way: rocks on it are what
   one stops at. Several make up a shape, land left out, to stop on.
   A test slides every way there is, and fails where there's no way back.

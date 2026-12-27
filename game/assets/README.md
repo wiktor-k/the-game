@@ -33,6 +33,10 @@ Drawn or changed for this game, in the pack's style:
 - `Items/Treasure/Scale.png`: drawn for the snake's Scales.
 - `Backgrounds/Tilesets/TilesetWaterForest.png`: the water in a meadow of
   `TilesetWater.png`, its banks in the green of the forest's grass.
+- `Backgrounds/Tilesets/TilesetDeep.png`: drawn, deep water out at sea and
+  its edge to `TilesetWater.png`'s, by corners; `Water Ripples` recoloured.
+  The edge's light water is a shade off the pack's, so that it doesn't
+  freeze either: nobody's to stand half over the deep.
 - `Items/Object/StarQube.png`: drawn, a blue glass cube with a yellow star
   inside, the game's emblem in small.
 - `Backgrounds/Animated/Campfire`: put together from the camp tileset's
