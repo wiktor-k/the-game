@@ -101,12 +101,12 @@ pub fn draw<D: DrawTarget<Color = Rgb565>>(
 /// How big a picture is at most in a line of a text box, in the screen's
 /// pixels, `scale` of them to one of the game's; and how wide its room is,
 /// in the game's: no more than two letters'. Icons all take the same, so
-/// what's after them in a list lines up.
+/// what's after them in a list lines up, and don't touch it.
 fn line_room(picture: char, scale: u32) -> (Size, u32) {
     let most = Size::new_equal(ICON.width.min((CHAR.height - 1) * scale));
     let wide = match (Picture::of(picture), icon_of(picture)) {
         (Some(Picture::Button(_)), Some(key)) => key.fit_size(most).width,
-        _ => most.width,
+        _ => most.width + scale,
     };
     (most, wide.div_ceil(scale) + 1)
 }

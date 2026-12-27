@@ -10,7 +10,7 @@
   (expect (has rock-scroll))
   (at villager)
   (interact)
-  (expect (said "Read that rock scroll"))
+  (expect (said "rock scroll at the rubble"))
   (expect (= (count rock-scroll) 1)))
 
 (test "teaches her three songs once there's a flute"

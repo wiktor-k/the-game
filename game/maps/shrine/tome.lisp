@@ -22,7 +22,7 @@
   (if shrine-tome
     (do
       (face player)
-      (say "'Shio by morning, then the boat to Tsukishiro.' If you see a ladle there, it's mine."))
+      (say "'{highlight Shio} by morning, then the boat to Tsukishiro.' If you see a ladle there, it's mine."))
     (do
       (unless (can-cast heal) (say "He's breathing. One eye is open. Now it isn't."))
       (take-spell))))
@@ -33,7 +33,7 @@
   (face player)
   (emote dizzy)
   (wait 40)
-  (say "Tome: I shut my eyes and kept my ears open. 'Shio by morning,' they said. 'Then the boat to Tsukishiro.'"
+  (say "Tome: I shut my eyes and kept my ears open. '{highlight Shio} by morning,' they said. 'Then the boat to Tsukishiro.'"
     "Four of them, and him. They took my good ladle."))
 (on cast else)
 

@@ -8,7 +8,7 @@
     (if shrine-found
       (say "And the gate held? Hah. Course it held.")
       (if met-tetsu
-        (say "West out of the gate. Fire for the snow. Go on, before my tea's cold.")
+        (say "{highlight West out of the gate}. Fire for the snow. Go on, before my tea's cold.")
         (if (and met-hana (in-party hana))
           (do
             (say "Tetsu: The old man in Hinoki sent you? He still owes me for a sword.")
@@ -16,7 +16,7 @@
             (wait 40)
             (say "Tetsu: That wand. Lotus shrine. I hung the gate up there, forty years back. No lock on it. It listens for the bells.")
             (say "Hana: The river road is buried, sir. Might there be another way?")
-            (say "Tetsu: Over the mountain. Pilgrims' Way, west of town, and snowed in by the look of it."
+            (say "Tetsu: Over the mountain. Pilgrims' Way, {highlight west of town}, and snowed in by the look of it."
               "Here. Mind your eyebrows.")
             (give fire-scroll)
             (set met-tetsu)

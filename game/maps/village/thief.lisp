@@ -20,7 +20,7 @@
                    ("..." (say "Chicken?")))
                  (say "You'll need more cards for that. Come back when you've got a handful.")))
              (do
-               (say "Then get me some apples. From the shop. And don't you dare pay.")
+               (say "Then get me some {icon apple}apples. From the shop. And don't you dare pay.")
                (errand apples "Steal apples" apple "From the shop, to impress the thief."))))
     ("No" (say "Then beat it!"))))
 

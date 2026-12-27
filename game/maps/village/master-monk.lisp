@@ -9,7 +9,7 @@
         (say "Quick hands, and no anger in them. Somebody trained that ninja well, and long."))))
   (if (not (has gold-cup))
     (say "Something has been moving down the mine at night."
-      "If you go, take this dojo's ring from the chest.")
+      "If you go, take this dojo's ring from the {highlight chest}.")
     ; With Rin along: his quick draw, for her.
     (if (and (in-party rin) (not got-draw-scroll))
         (do

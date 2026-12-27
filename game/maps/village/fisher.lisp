@@ -27,7 +27,7 @@
           (do
             (unless asked-stew
               (set asked-stew)
-              (say "What I'd give for a warm veggie stew, out here on the cold bank..."))
+              (say "What I'd give for a warm {icon veggie-stew}veggie stew, out here on the cold bank..."))
             (errand stew "Warm stew" veggie-stew "The fisher wants a warm veggie stew."))))
       (if (has silver-cup)
         (say "Any luck? Try the pond too.")
@@ -44,8 +44,8 @@
               (take picked)
               (say "Mmm! ...Mmm. Here, take my rod. I've had enough of fish for a while.")
               (give (worms 10) fishing-rod)
-              (say "Face the water, hold A and let go to cast. When it bites, A, quick!"
-                   "Hold A to reel in, and ease off when it thrashes."
+              (say "Face the water, hold {icon a} and let go to cast. When it bites, {icon a}, quick!"
+                   "Hold {icon a} to reel in, and ease off when it thrashes."
                    "A worm a bite. When they run out, I've got more.")
               (set fed-fisher))))
         ("No" (say "Oh... I'll just sit here and starve, then.")))))

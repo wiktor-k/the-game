@@ -12,7 +12,7 @@
   (face player)
   (if shrine-open
     (say "You rang them right. You only got them wrong a bit.")
-    (say "Sumire's inside. She shut the gate. It only listens to the bells.")))
+    (say "Sumire's inside. She shut the gate. It only listens to {highlight the bells}.")))
 
 (test "where Sumire is"
   (set shrine-suzu)

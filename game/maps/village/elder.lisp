@@ -12,7 +12,7 @@
   (if got-permit
     (do
       (unless (has gold-cup)
-        (say "The Gold Cup lies at the bottom of the mine.")
+        (say "The Gold Cup lies at the {highlight bottom of the mine}.")
         (goal "The Gold Cup" "Bring it back from the old mine."))
       ; The Hinoki Cup (hinoki-cup.lisp).
       (when (and hinoki-cup-told (enough-cards) (not tomorrow:hinoki-cup))
@@ -45,7 +45,7 @@
         (gold-cup
           (set brought-gold-cup)
           (say "The Gold Cup! Ho ho! Tonight I'm going to sleep."
-               "With nothing left to chase, the workers have cleared that tree past the bridge.")
+               "With nothing left to chase, the workers have cleared that tree {highlight past the bridge}.")
           (if (has card-case)
             (do
               (say "Now sit. The hardest game of cards in the village, and no mercy.")
@@ -70,13 +70,13 @@
         (set asked-for-help))
       (if (not (has silver-cup))
         (do
-          (say "Nobody goes down there without the Silver Cup, our token of courage. And it's gone missing.")
+          (say "Nobody goes down there without the {highlight Silver Cup}, our token of courage. And it's gone missing.")
           (goal "The Silver Cup" "Find it, our token of courage."))
         (if (not (in-party rin))
           (do
             (done river)
             (say "The Silver Cup! Ho! I never lost it, mind."
-                 "But it's dangerous to go alone. Take Rin with you.")
+                 "But it's dangerous to go alone. Take {highlight Rin} with you.")
             (goal "Take Rin along" "She trains at the dojo."))
           (do
             (done river)

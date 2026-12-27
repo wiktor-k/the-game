@@ -6,7 +6,7 @@
   (if rubble-cleared
     (say "And one of those slimes was solid gold, I swear. My pick bounced right off.")
     (do
-      (say "The stairs down are buried, and my lunch with them. My wife keeps a rock scroll for that; she walks the village square.")
+      (say "The stairs down are buried, and my lunch with them. My wife keeps a {icon rock-scroll}rock scroll for that; she walks the {highlight village square}.")
       (errand rubble "The rubble" rock-scroll "Ask the miner's wife for a scroll."))))
 
 (on cast scan

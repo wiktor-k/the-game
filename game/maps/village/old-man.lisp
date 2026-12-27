@@ -18,7 +18,7 @@
       (do
         (say "Still here? Then make yourself useful. Seeds.")
         (give (turnip-seeds 3) (carrot-seeds 2))
-        (say "Plant them in soft soil. They'll be ready the next day."
+        (say "Plant them in {highlight soft soil}. They'll be ready the next day."
              "If you want more, they're 10 gold a bag.")
         (set ben-seeds))
       (do

@@ -103,7 +103,7 @@
           (else (say "Nothing? A cold pot is no use to anyone, dear."))))
       ("Nothing"))
     (if (not asked-for-help)
-      (say "The elder is still waiting for you, dear. Off you go!")
+      (say "{highlight The elder} is still waiting for you, dear. Off you go!")
       (say "Come home when it's done, dear. We'll cook something nice."))))
 
 (include "mom.test.lisp")

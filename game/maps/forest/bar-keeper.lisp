@@ -11,7 +11,7 @@
   (wait 150)
   (when (and (>= (grade) 2) (not got-club-card))
     (set got-club-card)
-    (say "Mole: You've got an ear. My sister keeps a club too, under the cliff in Shio. Show them this.")
+    (say "Mole: You've got an ear. My sister keeps a club too, {highlight under the cliff in Shio}. Show them this.")
     (give club-card)
     (errand club "The Low Tide" club-card "A monsters' club under Shio."))
   (face down))

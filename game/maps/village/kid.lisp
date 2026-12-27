@@ -38,7 +38,7 @@
         (do
           (unless asked-takoyaki
             (set asked-takoyaki)
-            (say "I'd trade my lucky card for some takoyaki..."))
+            (say "I'd trade my lucky card for some {icon takoyaki}takoyaki..."))
           (errand takoyaki "Takoyaki" takoyaki "The kid swaps his lucky card for it."))))
     (say "You've got cards? Play me!")
     (ask "For fun, or real?"

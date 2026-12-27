@@ -2,7 +2,7 @@
 ; keeps; then he stands aside for good (guard-aside.lisp).
 (on interact
   (face player)
-  (say "Halt! Entry to the mine requires the elder's permit.")
+  (say "Halt! Entry to the mine requires the {highlight elder's permit}.")
   (pick-item "Show what?"
     (permit
       (take permit)

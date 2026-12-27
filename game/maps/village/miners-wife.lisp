@@ -23,7 +23,7 @@
   ; none: one to read at the rubble, not to use up in battles.
   (unless rubble-cleared
     (if (has rock-scroll)
-      (say "Read that rock scroll at the rubble, and stand well back!")
+      (say "Read that {icon rock-scroll}rock scroll at the {highlight rubble}, and stand well back!")
       (if seen-rubble
         (do
           (say "Rubble in the old mine? My husband works down there."

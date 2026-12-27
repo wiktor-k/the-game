@@ -13,7 +13,7 @@
 
 (on interact "talk"
   (if (cursed)
-    (say "Ribbit. Something dark clings to one of you. Ginseng would draw it out.")
+    (say "Ribbit. Something dark clings to one of you. {icon ginseng}Ginseng would draw it out.")
     (one-of
       (say "Ribbit. The pond never hurries, yet the lilies always bloom.")
       (say "Ribbit. Even the longest road is crossed one hop at a time.")

@@ -46,7 +46,7 @@
       (do
         (unless asked-carrots
           (set asked-carrots)
-          (say "Three carrots, and my soup would be perfect..."))
+          (say "Three {icon carrot}carrots, and my soup would be perfect..."))
         (errand carrots "Three carrots" carrot "Ben's wife needs them for her soup."))))
   (ask "A friendly game?"
     ("Yes"
