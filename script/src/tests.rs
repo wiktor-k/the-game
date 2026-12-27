@@ -1086,6 +1086,11 @@ fn monsters_skills() {
     assert!(err("(knows bite)").contains("no skill bite"));
     let cover = &skills(r#"(cover c "C" (mp 8) "C.")"#).unwrap()[0];
     assert_eq!((cover.kind, cover.mp, cover.learn), (Kind::Cover, 8, 0));
+    for (who, allies) in [("anyone", false), ("allies", true)] {
+        let mime = &skills(&format!(r#"(mime m "M" (of {who}) (mp 0) "M.")"#)).unwrap()[0];
+        assert_eq!((mime.kind, mime.learn), (Kind::Mime { allies }, 0));
+    }
+    assert!(skills(r#"(mime m "M" (of nobody) (mp 0) "M.")"#).is_err());
     let spell = &skills(r#"(spell s "S" (rock 9) (mp 8) "S.")"#).unwrap()[0];
     assert_eq!((spell.kind, spell.learn), (Kind::Spell(Spell::Rock, 9), 0));
     let recall = |of: &str| skills(&format!(r#"{SKILLS} (recall r "R" (of {of}) (mp 8) "R.")"#));

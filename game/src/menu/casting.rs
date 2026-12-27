@@ -216,6 +216,7 @@ pub fn casts(
                         | Kind::Call
                         | Kind::Wake { .. }
                         | Kind::Recall { .. }
+                        | Kind::Mime { .. }
                         | Kind::Cover
                         | Kind::Redeem { .. }
                 ),

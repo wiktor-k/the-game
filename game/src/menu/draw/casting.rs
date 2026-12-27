@@ -402,6 +402,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         Kind::Call => write!(does, "A monster by its card"),
         Kind::Wake { .. } => write!(does, "Who's one of a kind"),
         Kind::Recall { .. } => write!(does, "The fallen, again"),
+        Kind::Mime { .. } => write!(does, "The last thing done, again"),
         Kind::Cover => write!(does, "Struck in their place"),
         Kind::Scan => write!(does, "Sees into a foe, a mind"),
         Kind::Redeem { .. } => write!(does, "A card for its two items"),

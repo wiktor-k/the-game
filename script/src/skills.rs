@@ -219,7 +219,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         // Nobody learns what has no (learn n): it's for monsters.
         let own = matches!(
             head,
-            "spell" | "charge" | "stance" | "drain" | "recall" | "cover"
+            "spell" | "charge" | "stance" | "drain" | "recall" | "mime" | "cover"
         );
         let learns = |arg: &Expr| matches!(form(arg), Ok(("learn", ..)));
         if own && !args.iter().any(learns) {
@@ -239,6 +239,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  (drain id \"Name\" (hit n) (mp n) \"About.\"); \
                  (recall id \"Name\" (of spell) (mp n) \"About.\"); \
                  (cover id \"Name\" (mp n) \"About.\"); \
+                 (mime id \"Name\" (of anyone) (mp n) \"About.\"), or (of allies); \
                  (scan id \"Name\" (mp n) (learn n) \"About.\"); \
                  (card id \"Name\" (mp n) (learn n) \"About.\"); \
                  (call id \"Name\" (mp n) (learn n) \"About.\"); \
@@ -275,13 +276,21 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let kind = Kind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
-            (head @ ("drain" | "stance" | "recall"), [id, name, what, mp, learn, about]) => {
+            (
+                head @ ("drain" | "stance" | "recall" | "mime"),
+                [id, name, what, mp, learn, about],
+            ) => {
                 let ("mp", [mp], _) = form(mp)? else {
                     return Err(usage());
                 };
                 let kind = match (head, form(what)?) {
                     ("drain", ("hit", [n], _)) => Kind::Drain(int(n, 1..=100)? as u16),
                     ("stance", ("answer", [n], _)) => Kind::Stance(int(n, 1..=999)? as u16),
+                    ("mime", ("of", [who], _)) => match symbol(who)? {
+                        "anyone" => Kind::Mime { allies: false },
+                        "allies" => Kind::Mime { allies: true },
+                        _ => return Err(usage()),
+                    },
                     // By the spell, for its element and its look.
                     ("recall", ("of", [spell], line)) => {
                         let id = symbol(spell)?;

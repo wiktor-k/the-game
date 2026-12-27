@@ -416,6 +416,7 @@ impl Stats {
                 | Kind::Charge { .. }
                 | Kind::Stance(_)
                 | Kind::Recall { .. }
+                | Kind::Mime { .. }
                 | Kind::Cover
                 | Kind::Scan
                 | Kind::Card
@@ -742,6 +743,7 @@ impl Stats {
             | Kind::Reveal { .. }
             | Kind::Wake { .. }
             | Kind::Recall { .. }
+            | Kind::Mime { .. }
             | Kind::Cover
             | Kind::Boost(_) => 100,
             Kind::Mirror(turns) => turns.into(),

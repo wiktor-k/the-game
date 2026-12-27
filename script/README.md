@@ -1563,6 +1563,9 @@ that holds back in its fight. What each kind does:
 
 - `fire-call`, a recall: the others that fell are back, with all their HP;
   the box says so by itself, "Call: Flams" after a Fire Scroll.
+- `mime`: what anyone else did last, done again, "Mime!", if it can be and
+  is of use: an attack, defending, a skill of the party's, a mastered one as
+  its plain one. `me-too`: the same, by its side only.
 - `cover`: it defends, and till its next turn steps in before whoever else of
   its side is struck at, taking the blow; spells, and what reaches several,
   it lets by.
@@ -1571,7 +1574,7 @@ that holds back in its fight. What each kind does:
   the other way round; both hop. That one's next turn waits as if it had
   done it alone.
 
-Healing, `haste`, `mirror`, a recall, `cover` and doubles only with someone to help, and to do
+Healing, `haste`, `mirror`, a recall, `mime`, `cover` and doubles only with someone to help, and to do
 it with; else the script goes on. The build refuses the rest: doubles that
 strike, gains, other boosts, and what
 cards or the map are for.

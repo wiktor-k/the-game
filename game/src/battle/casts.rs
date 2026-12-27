@@ -32,14 +32,21 @@ impl Battle {
         if let Kind::Double { .. } = SKILLS[skill].kind {
             return self.double(party, member, skill, target);
         }
-        let spells = party[member].spells();
-        let (_, progress) = *spells.iter().find(|&&(s, _)| s == skill)?;
-        let stats = &mut party[member];
-        let (price, power) = (stats.price(skill, progress), stats.power(skill, progress));
-        self.pay(party, member, price);
+        // Copying it, they needn't know it, nor pay.
+        let progress = match self.miming {
+            Some(_) => None,
+            None => {
+                let spells = party[member].spells();
+                let (_, progress) = *spells.iter().find(|&&(s, _)| s == skill)?;
+                self.pay(party, member, party[member].price(skill, progress));
+                progress
+            }
+        };
+        let power = party[member].power(skill, progress);
         if self.fizzles(skill, progress) {
             return Some(Sfx::Denied);
         }
+        self.did_skill(Fighter::Party(member), skill);
         self.practising = Some((member, skill));
         // One called, as its kind does.
         let anim = match party[member].monster() {
@@ -253,6 +260,9 @@ impl Battle {
     /// anyone.
     pub(super) fn release(&mut self, who: Fighter, party: &Party) -> Option<Sfx> {
         let held = self.held[Self::slot(who)].take()?;
+        if let Kind::Charge { .. } = SKILLS[held.skill].kind {
+            self.did_skill(who, held.skill);
+        }
         let target = match who {
             Fighter::Party(m) => {
                 self.practising = Some((m, held.skill));

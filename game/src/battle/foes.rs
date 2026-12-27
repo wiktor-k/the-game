@@ -90,6 +90,9 @@ impl Battle {
                 continue;
             }
             let deed = match op {
+                Op::Skill(mime) if let Kind::Mime { .. } = SKILLS[usize::from(mime)].kind => {
+                    self.mimics(e, mime.into())
+                }
                 Op::Attack(hard) => Some(Deed::Attack(hard)),
                 Op::Pass => Some(Deed::Pass),
                 Op::Flee => Some(Deed::Flee),
@@ -243,6 +246,13 @@ impl Battle {
         party: &Party,
         npcs: &mut [Npc],
     ) -> (Phase, Option<Sfx>) {
+        let who = Fighter::Enemy(e);
+        match deed {
+            Deed::Attack(_) => self.did(who, Did::Attack),
+            Deed::Defend => self.did(who, Did::Defend),
+            Deed::Skill(skill) => self.did_skill(who, skill),
+            _ => {}
+        }
         let (phase, sound) = self.do_deed(e, (deed, aim), target, party, npcs);
         self.catch(deed, phase, party);
         (phase, sound)
@@ -446,7 +456,7 @@ impl Battle {
     /// one of its side hurt, a recall with one fallen, Cover with one to cover,
     /// Haste with one not hasted, a Mirror without one; a double with another who does the other half of it, too; the
     /// rest always.
-    fn helps(&self, e: usize, skill: usize) -> bool {
+    pub(super) fn helps(&self, e: usize, skill: usize) -> bool {
         match SKILLS[skill].kind {
             Kind::Heal(_) => self.hurt().next().is_some(),
             Kind::Boost(_) => self.unhurried().next().is_some(),
@@ -806,6 +816,7 @@ impl Battle {
         party: &Party,
     ) -> (Phase, Option<Sfx>) {
         let who = Fighter::Party(member);
+        self.did(who, Did::Attack);
         let (target, at) = self.met(who, Fighter::Enemy(target), party);
         let attack = self.attack(member, party);
         let damage = self.damage(attack, self.defense(target));

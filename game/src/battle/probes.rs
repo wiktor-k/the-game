@@ -489,6 +489,46 @@ impl Battle {
         self.sure_statuses = sure;
     }
 
+    /// Whoever's turn it is does nothing.
+    #[cfg(test)]
+    pub fn skip(&mut self) {
+        self.phase = Phase::Show(0);
+    }
+
+    /// Foe 0's done its attack, as far as copying goes.
+    #[cfg(test)]
+    pub fn foe_attacked(&mut self) {
+        self.did(Fighter::Enemy(0), Did::Attack);
+    }
+
+    /// What party member `m` would copy, doing `mime`.
+    #[cfg(test)]
+    pub fn would_mime(&self, m: usize, mime: usize) -> Option<&'static str> {
+        self.mimed(Fighter::Party(m), mime).map(Did::name)
+    }
+
+    /// The cursor on `skill` in party member `m`'s list.
+    #[cfg(test)]
+    pub fn pick(&mut self, party: &Party, m: usize, skill: usize) {
+        self.phase = Phase::Skill(self.skill_cursor(party, m, skill));
+    }
+
+    /// The element of the spell a monster's casting at the party now.
+    #[cfg(test)]
+    pub fn spell_at_party(&self) -> Option<Spell> {
+        match self.phase {
+            Phase::Act(
+                Played {
+                    impact: Impact::Spell { spell, .. },
+                    target: Fighter::Party(_),
+                    ..
+                },
+                _,
+            ) => Some(spell),
+            _ => None,
+        }
+    }
+
     /// Whether the Cards are open to call from.
     #[cfg(test)]
     pub fn calling(&self) -> bool {

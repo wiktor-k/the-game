@@ -624,6 +624,15 @@ brings `(wake id "Name" (of call) (mp n) "About.")`, Call★: the same by a
 `unique` card, which to Call is fast asleep. The card isn't used up, but
 rests till a night's sleep (`Collection::resting`, saved).
 
+Mime, `(mime id "Name" (of anyone) (mp n) "About.")` (`battle/mime.rs`), does
+again what was done last in the battle, by anyone else, or with `(of
+allies)` by someone else on their side: an Attack, Defend or a skill, as
+strong as whoever does it, for no MP but its own, keeping them as long as
+that would. Not doubles, items, or what takes a card. The list says what it
+would be, "Now: Fire". Copied, it's gone till somebody does something else,
+so nobody goes on with the same alone (`Battle::did`). For monsters, called
+ones too: the Mimic's copies anyone, in its own fight too, Ponta's his side.
+
 Cover, `(cover id "Name" (mp n) "About.")`, is for monsters, called ones
 too: it defends, and till its next turn it steps in before anyone else on its
 side who's struck at (`Battle::step_in`), taking the blow: an Attack, a

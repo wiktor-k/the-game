@@ -127,7 +127,7 @@ impl Battle {
     }
 
     pub(super) fn next_turn(&mut self, party: &mut Party) {
-        (self.practising, self.first_strike) = (None, None);
+        (self.practising, self.first_strike, self.miming) = (None, None, None);
         let Some(next) = self.first(&self.wait, party) else {
             return;
         };
@@ -230,7 +230,7 @@ impl Battle {
         let Fighter::Party(m) = self.turn else {
             return None;
         };
-        let skill = |s: usize| u32::from(party[m].rank(s));
+        let skill = |s: usize| self.rank_of(m, s, party);
         match self.phase {
             Phase::Command(cursor) => Some(match commands(party, m).get(cursor)? {
                 Command::Attack | Command::Skill => NORMAL_RANK,

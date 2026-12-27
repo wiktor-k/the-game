@@ -57,6 +57,10 @@ pub enum Kind {
     /// the element of spell `of`: Fire Call. Nobody learns it: monsters
     /// know it.
     Recall { of: usize },
+    /// What was done last is done again, for nothing: by anyone else in the
+    /// battle, or only by others of whoever does it's side. Nobody learns
+    /// it.
+    Mime { allies: bool },
     /// Defending till their next turn, and stepping in when one of the
     /// others is struck at, taking it for them: Cover. Nobody learns it.
     Cover,

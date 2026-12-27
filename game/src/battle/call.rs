@@ -264,6 +264,7 @@ impl Battle {
             (self.boosts[m], self.held[m]) = (None, None);
             self.cure(Fighter::Party(m));
             (self.mirrors[m], self.hearts[m]) = (0, 0);
+            self.deeds[m] = None;
             let off = !(1 << m);
             self.sung &= off;
             self.guarding &= off;

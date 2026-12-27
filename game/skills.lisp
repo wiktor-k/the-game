@@ -128,6 +128,12 @@
 ;   monster's side, or by a card those along with it. It has that spell's
 ;   scroll for its look, which a monster doing it shows, and who's called.
 ;   For monsters, called ones too: no scroll teaches it.
+; (mime id "Name" (of anyone) (mp n) "About.")
+; - what was done last in the battle is done again, for no more than its own
+;   MP and as strong as whoever does it: an attack, a skill, or defending;
+;   not doubles, items, or what takes a card. (of allies): the last by
+;   someone else on their side. Copied, it's gone, till somebody does
+;   something else. For monsters, called ones too.
 ; (cover id "Name" (mp n) "About.")
 ; - defends till the next turn, and steps in between when one of the
 ;   others is struck at, taking it for them; spells, and what reaches
@@ -246,6 +252,11 @@
 ; A card's, too: the Rock's.
 (spell rockfall "Rockfall" (rock 140) (mp 12) (anim rockfall)
   "Rocks, on everyone over there.")
+; The Mimic's, and Ponta's.
+(mime mime "Mime" (of anyone) (mp 0)
+  "Whatever was done last, done again.")
+(mime me-too "Me Too" (of allies) (mp 0)
+  "Whatever your side did last, done again.")
 (stance coil "Coil" (answer 150) (mp 3) (rank 2)
   "Braces, and strikes back at the first blow.")
 (charge crush "Crush" (hit 350) (broken thunder) (mp 7) (rank 5)

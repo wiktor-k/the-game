@@ -183,7 +183,7 @@
   (card ponta-card "Ponta" "MaskRacoon" (strength 6) (arrows n e s w)
     "Does as you do, a moment later."
     unique
-    (becomes honey honey)))
+    (becomes honey honey) (calls ponta)))
 
 ; Quick, sly or quick and sly: the smugglers' way's, the golden ones, and
 ; what a thief left behind on the bridge.

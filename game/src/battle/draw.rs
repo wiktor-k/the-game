@@ -240,6 +240,7 @@ impl Battle {
                 let _ = second.push_str(match SKILLS[skill].kind {
                     Kind::Double { .. } => "It's blowing already",
                     Kind::Recall { .. } => "Nobody has fallen",
+                    Kind::Mime { .. } => "Nothing to copy",
                     _ => "Needs the Cards",
                 });
                 GREY
@@ -303,6 +304,10 @@ impl Battle {
                     (Kind::Wake { .. }, _) => second.write_str("Who's one of a kind"),
                     (Kind::Recall { .. }, _) => second.write_str("The fallen, again"),
                     (Kind::Cover, _) => second.write_str("Struck in their place"),
+                    (Kind::Mime { .. }, _) => {
+                        let what = self.mimed(Fighter::Party(member), skill);
+                        write!(second, "Now: {}", what.map_or("", Did::name))
+                    }
                     (Kind::Scan, _) => second.write_str("Its HP and element"),
                     // Partners gone, or not for a battle: its line says it.
                     (
@@ -964,6 +969,8 @@ impl Battle {
 
     /// Where `skill` is among `member`'s spells, for the cursor.
     pub(super) fn skill_cursor(&self, party: &Party, member: usize, skill: usize) -> usize {
+        // Copied, it's by what copies it that it was picked.
+        let skill = self.miming.unwrap_or(skill);
         let spells = skill_list(party, member);
         let listed = |&(s, _, with): &Listed| s == skill && (with.is_none() || with == self.with);
         spells.iter().position(listed).unwrap_or(0)

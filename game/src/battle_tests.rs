@@ -4,6 +4,7 @@ mod casting;
 mod charges;
 mod gear;
 mod meeting;
+mod mime;
 mod monsters;
 mod statuses;
 mod timing;

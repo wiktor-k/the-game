@@ -157,6 +157,7 @@ impl Battle {
                 }
                 if pressed.a {
                     sound = Some(Sfx::Cursor);
+                    self.miming = None;
                     self.phase = match commands[cursor] {
                         Command::Attack => Phase::Target {
                             enemy: self.targets().next().unwrap_or(0),
@@ -185,30 +186,39 @@ impl Battle {
                     && let Some(&(skill, progress, with)) = spells.get(cursor)
                 {
                     sound = Some(Sfx::Cursor);
-                    self.with = with;
-                    if !affordable(party, member, (skill, progress, with))
-                        || !self.allows(skill, party)
-                    {
-                        sound = Some(Sfx::Denied);
-                    } else if let Kind::Redeem { .. } = SKILLS[skill].kind {
-                        self.redeeming = Some(case::Redeeming::default());
-                        self.phase = Phase::Redeem(skill);
-                    } else if let kind @ (Kind::Call | Kind::Wake { .. }) = SKILLS[skill].kind {
-                        self.calling = Some(case::Calling::new(kind != Kind::Call));
-                        self.phase = Phase::Call(skill);
-                    } else if let Kind::Reveal { .. } = SKILLS[skill].kind {
-                        self.scan_star(party, member, (skill, progress));
-                    } else if skills::on_party(skill) {
-                        self.phase = Phase::SkillTarget { skill, member };
-                    } else {
-                        let enemy = self.targets().next().unwrap_or(0);
-                        self.phase = Phase::Target {
-                            enemy,
-                            item: None,
-                            skill: Some(skill),
-                        };
+                    // Copying: on as if they'd picked what's copied.
+                    let mime = matches!(SKILLS[skill].kind, Kind::Mime { .. });
+                    let what = match mime {
+                        true => self.mimed(Fighter::Party(member), skill),
+                        false => Some(Did::Skill(skill)),
+                    };
+                    let can = affordable(party, member, (skill, progress, with))
+                        && self.allows(skill, party);
+                    (self.with, self.miming) = (with, mime.then_some(skill));
+                    match what.filter(|_| can) {
+                        Some(Did::Attack) => {
+                            let enemy = self.targets().next().unwrap_or(0);
+                            self.phase = Phase::Target {
+                                enemy,
+                                item: None,
+                                skill: None,
+                            };
+                        }
+                        Some(Did::Defend) => self.phase = Phase::Confirm(Command::Defend),
+                        Some(Did::Skill(skill)) => {
+                            self.pick_skill(party, member, (skill, progress));
+                        }
+                        None => {
+                            self.miming = None;
+                            sound = Some(Sfx::Denied);
+                        }
                     }
                 }
+            }
+            Phase::Confirm(_) | Phase::Target { skill: None, .. }
+                if let (true, Some(mime)) = (pressed.b, self.miming) =>
+            {
+                self.phase = Phase::Skill(self.skill_cursor(party, member, mime));
             }
             Phase::Confirm(what) if pressed.b => {
                 let at = commands(party, member).iter().position(|&c| c == what);
@@ -221,6 +231,7 @@ impl Battle {
                 sound = Some(Sfx::Cursor);
                 // Guarding needs no words, just a beat before the next turn.
                 self.guarding |= 1 << member;
+                self.did(Fighter::Party(member), Did::Defend);
                 self.phase = Phase::Show(SHOW_TICKS / 4);
             }
             Phase::Confirm(_) => {}
@@ -563,6 +574,36 @@ impl Battle {
     /// it, then [`Battle::played`].
     pub fn fluting(&self) -> bool {
         self.phase == Phase::Flute
+    }
+
+    /// `skill` picked by `member`, `progress` along: whom it's for, or by
+    /// which card, or done at once.
+    fn pick_skill(
+        &mut self,
+        party: &mut Party,
+        member: usize,
+        (skill, progress): (usize, Option<Progress>),
+    ) {
+        match SKILLS[skill].kind {
+            Kind::Redeem { .. } => {
+                self.redeeming = Some(case::Redeeming::default());
+                self.phase = Phase::Redeem(skill);
+            }
+            kind @ (Kind::Call | Kind::Wake { .. }) => {
+                self.calling = Some(case::Calling::new(kind != Kind::Call));
+                self.phase = Phase::Call(skill);
+            }
+            Kind::Reveal { .. } => self.scan_star(party, member, (skill, progress)),
+            _ if skills::on_party(skill) => self.phase = Phase::SkillTarget { skill, member },
+            _ => {
+                let enemy = self.targets().next().unwrap_or(0);
+                self.phase = Phase::Target {
+                    enemy,
+                    item: None,
+                    skill: Some(skill),
+                };
+            }
+        }
     }
 
     /// The Pan Flute put away, after `step`: a song played, or a note

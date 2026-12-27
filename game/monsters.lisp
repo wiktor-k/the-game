@@ -88,7 +88,8 @@
 ; to a hurt one of its side,
 ; itself too, Haste to one not hasted, a friend first, a Mirror on itself;
 ; fire-call brings the fallen others back, Cover stands in for the others when
-; they're struck; with nobody to help, the script goes on. Those it uses
+; they're struck, mime does again what was done last; with nobody to help,
+; or nothing done, the script goes on. Those it uses
 ; here are the ones it knows when its card calls it, with those of (knows …).
 ; (defend), bracing itself, ringed in blue: twice the defense till its next
 ; turn; (flee), running away, leaving nothing; (pass), nothing this turn. A last word aims attack
@@ -351,7 +352,10 @@
 (monster mimic "Mimic" "Mimic" (hp 260) (attack 42) (defense 10) (speed 12) (ap 120) (gold 150)
   (about "All teeth. What it eats, it keeps.")
   (anim bite)
-  (on turn (when (chance 25) (say "Gulp!") (skill steal)) (attack))
+  (on turn
+    (when (chance 25) (say "Gulp!") (skill steal))
+    (when (chance 30) (skill mime))
+    (attack))
   (steal glass-charm 20) (steal ginseng 50)
   (on dead (drop mimic-card 100) (drop question-seed 5) (drop spring-water 40)))
 
@@ -362,10 +366,13 @@
   (timed 70)
   (anim palm)
   (knows still-blade falling-petals quick-draw))
-; Never fought: who sleeps in the Guard's card (cards.lisp).
+; Never fought: those who sleep in the Guard's card and Ponta's (cards.lisp).
 (monster guard "Guard" "Knight" (hp 240) (attack 16) (defense 16) (speed 7) (ap 0) (gold 0)
   (about "None shall pass.")
   (knows cover))
+(monster ponta "Ponta" "MaskRacoon" (hp 160) (attack 15) (defense 7) (speed 12) (ap 0) (gold 0)
+  (about "Does as you do, a moment later.")
+  (knows me-too))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
 ; they've fallen it counts down, and calls them again: what Call does by
 ; leaves, long before Hana has that.

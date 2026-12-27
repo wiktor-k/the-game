@@ -11,6 +11,7 @@ mod draw;
 mod foes;
 mod lands;
 mod looks;
+mod mime;
 mod orders;
 #[cfg(test)]
 mod probes;
@@ -20,6 +21,7 @@ mod timing;
 mod turns;
 
 pub use draw::windows;
+use mime::Did;
 use spoils::overkill_bonus;
 #[cfg(test)]
 pub(crate) use spoils::steal_practice;
@@ -1039,6 +1041,12 @@ pub struct Battle {
     /// How far from their spot each of them stands, by [`Battle::slot`]:
     /// before someone they cover, or a big monster they came along with.
     shift: [Point; FIGHTERS],
+    /// What each did last that's to be copied, by [`Battle::slot`], and as
+    /// the how manyth thing done; see `mime.rs`.
+    deeds: [Option<(Did, u16)>; FIGHTERS],
+    done: u16,
+    /// The Mime skill being done, till what it copies is.
+    miming: Option<usize>,
     /// Who stepped in for another, how far from their spot they stood, till
     /// they're back, and when, see `tick`.
     stepped: Option<(Fighter, Point, u16)>,
@@ -1125,6 +1133,9 @@ impl Battle {
             gone: 0,
             covering: 0,
             shift: [Point::zero(); FIGHTERS],
+            deeds: [None; FIGHTERS],
+            done: 0,
+            miming: None,
             stepped: None,
             summons: heapless::Vec::new(),
             summoned_from: None,
@@ -1313,12 +1324,16 @@ impl Battle {
 
     /// Whether `skill` can be used here, the MP aside: Card only with the
     /// Cards, to keep a card in; Call, one card at a time; a recall with
-    /// someone fallen; and Second Wind till it's used up.
+    /// someone fallen; Mime with something done; and Second Wind till it's used up.
     pub(crate) fn allows(&self, skill: usize, party: &Party) -> bool {
         match SKILLS[skill].kind {
             Kind::Card | Kind::Redeem { .. } => self.cards,
             Kind::Call | Kind::Wake { .. } => self.cards && self.away.is_empty(),
             Kind::Recall { .. } => fallen(party) != 0,
+            Kind::Mime { .. } => match self.mimed(self.turn, skill) {
+                Some(Did::Skill(skill)) => self.allows(skill, party),
+                what => what.is_some(),
+            },
             Kind::Double { .. } => self.wind.is_none() || skills::duet(skill) != Some(Duet::Wind),
             _ => true,
         }
