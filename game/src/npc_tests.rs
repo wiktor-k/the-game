@@ -587,6 +587,74 @@ fn acting() {
     assert!(game.flags[2] && game.sounding == 0);
 }
 
+/// One script has someone else do things, as if they were in theirs, and
+/// goes on once they're done; nobody by that name, or themselves, is a
+/// trap.
+#[test]
+fn with_someone_else() {
+    use crate::tests::press;
+    const SCENE: &[Op] = &[
+        Op::With {
+            npc: "frog",
+            end: 6,
+        },
+        Op::Walk(Dir::Down, 1),
+        Op::Hop(None),
+        Op::Set(0),
+        Op::Say("Mine!"),
+        Op::End,
+        Op::Set(1),
+        Op::End,
+    ];
+    let meet = |ops: &'static [Op]| {
+        let host = NpcDef {
+            name: "host",
+            ops,
+            ..NPC_MAP.npcs[1]
+        };
+        let frog = NpcDef {
+            name: "frog",
+            feet: Point::new(40, 14),
+            ops: &[Op::Wait(500), Op::Set(2), Op::End],
+            ..NPC_MAP.npcs[1]
+        };
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            npcs: vec![host, frog].leak(),
+            ..NPC_MAP
+        }));
+        Game::with_map(Map::new(map), Point::new(100, 100))
+    };
+    let mut game = meet(SCENE);
+    let at = |game: &Game| [0, 1].map(|i| game.npcs[i].actor.feet());
+    let before = at(&game);
+    while game.dialogue.is_none() {
+        assert!(!game.flags[1], "went on before they were done");
+        game.update(NONE);
+    }
+    assert!(game.flags[0]);
+    let down = Point::new(0, map::TILE);
+    assert_eq!(at(&game), [before[0], before[1] + down]);
+    assert_eq!(game.dialogue.as_ref().unwrap().speaker, Some(1));
+    press(&mut game, A, 1);
+    press(&mut game, NONE, 1);
+    press(&mut game, A, 1);
+    press(&mut game, NONE, 3);
+    assert!(game.flags[1] && !game.flags[2], "not on, or their own lost");
+    press(&mut game, NONE, 500);
+    assert!(game.flags[2], "back to their own");
+
+    for (npc, told) in [
+        ("owl", "with: nobody there by that name"),
+        ("host", "with: themselves, or too many at once"),
+    ] {
+        let ops = vec![Op::With { npc, end: 2 }, Op::End, Op::Set(1), Op::End].leak();
+        let mut game = meet(ops);
+        press(&mut game, NONE, 5);
+        assert_eq!(game.take_traps()[..], [told]);
+        assert!(game.flags[1]);
+    }
+}
+
 /// The Pan Flute from the bag: the menu closed, the Lullaby, the one
 /// song learnt, there to play at once, its notes on the buttons; played
 /// to the end it puts the monster nearby to sleep: still, and no fight

@@ -56,6 +56,8 @@ pub struct MapParts {
     pub npcs: Vec<String>,
     /// The names of all objects, for tests to find NPCs by.
     pub names: Vec<String>,
+    /// Those with a character's sprite: name, place in `npcs`, character.
+    pub characters: Vec<(String, usize, String)>,
     /// The names of its mimics, which their scripts' fights are with.
     pub mimics: Vec<String>,
     /// `BirdDef` expressions.
@@ -169,6 +171,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         warps: Vec::new(),
         npcs: Vec::new(),
         names: Vec::new(),
+        characters: Vec::new(),
         mimics: Vec::new(),
         birds: Vec::new(),
         dir: path.parent().unwrap().to_owned(),
@@ -257,6 +260,24 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
     ctx.place.clone_from(&parts.title);
     for layer in map.layers() {
         add_layer(&mut parts, layer, 0, ctx).unwrap_or_else(|e| fail(&e));
+    }
+    // Whom scripts have do something is there, with the poses they strike
+    // for it.
+    for (name, posed) in std::mem::take(&mut ctx.with) {
+        if !parts.names.contains(&name) {
+            fail(&format!("a script's (with {name} …): no {name} here"));
+        }
+        if posed {
+            let mut characters = parts.characters.iter();
+            let Some((_, at, character)) = characters.find(|(n, ..)| *n == name) else {
+                fail(&format!(
+                    "(stance …) in a (with {name} …) needs a character's sprite"
+                ));
+            };
+            let poses = poses(character, ctx).unwrap_or_else(|e| fail(&e));
+            let npc = &mut parts.npcs[*at];
+            *npc = npc.replacen("poses: None", &format!("poses: Some(&{poses})"), 1);
+        }
     }
     for mimic in &parts.mimics {
         if parts.names.iter().filter(|name| *name == mimic).count() > 1 {
@@ -626,6 +647,13 @@ pub fn add_layer(
                     }
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
+                    if let Some(tiled::PropertyValue::StringValue(sprite)) =
+                        object.properties.get("sprite")
+                        && npc.contains("Sprite::Character")
+                    {
+                        let at = parts.npcs.len();
+                        (parts.characters).push((object.name.clone(), at, sprite.clone()));
+                    }
                     parts.npcs.push(npc);
                 } else if ["chest", "contains"].iter().any(has) {
                     only(props::CHEST)?;
@@ -991,16 +1019,10 @@ pub fn convert_npc(
         None => (object.x as i32, object.y as i32),
     };
     // A character striking poses: theirs.
-    let stance = script
-        .ops
-        .iter()
-        .any(|op| matches!(op, script::Op::Stance(_)));
+    let (stance, _) = stances(&script.ops);
     let poses = match object.properties.get("sprite") {
         Some(StringValue(name)) if stance && sprite.starts_with("Sprite::Character") => {
-            let [attack, down, cheer, jump] = ctx.poses(name)?;
-            Some(format!(
-                "Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer}, jump: &{jump} }}"
-            ))
+            Some(poses(name, ctx)?)
         }
         _ if stance => return Err("(stance …) needs a character's sprite".into()),
         _ => None,
@@ -1027,6 +1049,32 @@ pub fn convert_npc(
         facing,
         &script,
     )
+}
+
+/// Whether a script of these `ops` has its own NPC strike a pose; and whom
+/// it has do something, `(with name …)`, each with whether they strike one.
+fn stances(ops: &[script::Op]) -> (bool, Vec<(String, bool)>) {
+    let (mut own, mut others, mut theirs) = (false, Vec::new(), 0);
+    for (n, op) in ops.iter().enumerate() {
+        match (op, others.last_mut()) {
+            (script::Op::With { npc, end }, _) => {
+                theirs = usize::from(*end);
+                others.push((npc.to_string(), false));
+            }
+            (script::Op::Stance(_), Some((_, posed))) if n < theirs => *posed = true,
+            (script::Op::Stance(_), _) => own = true,
+            _ => {}
+        }
+    }
+    (own, others)
+}
+
+/// `Poses` of `character`, as code.
+fn poses(character: &str, ctx: &mut Context) -> Result<String, String> {
+    let [attack, down, cheer, jump] = ctx.poses(character)?;
+    Ok(format!(
+        "Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer}, jump: &{jump} }}"
+    ))
 }
 
 /// A tile object's sprite, its tile `id` in its tileset: drawn flat, or
@@ -1643,6 +1691,8 @@ pub fn npc_def(
     script: &script::Script,
 ) -> Result<String, String> {
     let name = &object.name;
+    // Others strike theirs once the whole map's read.
+    ctx.with.extend(stances(&script.ops).1);
     let mut flag = |key: &str| match object.properties.get(key) {
         Some(tiled::PropertyValue::StringValue(flag)) => Ok(Some(ctx.flags.id(flag))),
         None => Ok(None),

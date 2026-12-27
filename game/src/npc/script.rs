@@ -82,6 +82,8 @@ pub(super) enum Wait {
     Fade,
     /// Until the player picks an item, or doesn't; where to go then.
     Pick(Option<u16>),
+    /// Until the one with this name has done what they were to.
+    With(&'static str),
     /// Until the battle is over.
     Fight,
     Done,
@@ -115,8 +117,10 @@ pub fn shown_key(emote: u8) -> Option<usize> {
     usize::from(emote).checked_sub(EMOTES.len())
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub(super) struct Thread {
+    /// Whose script it runs: its own, or someone else's, see [`Op::With`].
+    pub(super) def: &'static NpcDef,
     pub(super) pc: u16,
     pub(super) wait: Wait,
     /// See [`Op::Open`] and [`Op::Lock`].
@@ -125,20 +129,16 @@ pub(super) struct Thread {
 }
 
 impl Thread {
-    pub(super) fn new(entry: Option<u16>) -> Self {
-        match entry {
-            Some(pc) => Thread {
-                pc,
-                wait: Wait::Ready,
-                open: false,
-                locked: false,
+    pub(super) fn new(def: &'static NpcDef, entry: Option<u16>) -> Self {
+        Thread {
+            def,
+            pc: entry.unwrap_or_default(),
+            wait: match entry {
+                Some(_) => Wait::Ready,
+                None => Wait::Done,
             },
-            None => Thread {
-                pc: 0,
-                wait: Wait::Done,
-                open: false,
-                locked: false,
-            },
+            open: false,
+            locked: false,
         }
     }
 }
@@ -240,6 +240,7 @@ impl Npc {
             {
                 return Waits::Still;
             }
+            Wait::With(npc) if world.helping.contains(&npc) => return Waits::Still,
             Wait::Shop if world.shop.is_some() => return Waits::Still,
             Wait::Giving if *world.giving => return Waits::Still,
             Wait::Save if *world.saving => return Waits::Still,
@@ -289,7 +290,7 @@ impl Npc {
                     if let Op::AskMoney {
                         otherwise: Some(target),
                         ..
-                    } = self.def.ops[usize::from(at)]
+                    } = thread.def.ops[usize::from(at)]
                         && offered == 0
                     {
                         thread.pc = target;
@@ -307,7 +308,7 @@ impl Npc {
                         return Waits::Still;
                     };
                     let mut keys =
-                        (self.def.ops[usize::from(at) + 1..].iter()).map_while(|op| match op {
+                        (thread.def.ops[usize::from(at) + 1..].iter()).map_while(|op| match op {
                             Op::Key(code, target) => Some((*code, *target)),
                             _ => None,
                         });
@@ -367,7 +368,7 @@ impl Npc {
                         return Waits::Still;
                     };
                     *world.dialogue = None;
-                    let ops = &self.def.ops[usize::from(at)..];
+                    let ops = &thread.def.ops[usize::from(at)..];
                     // Past the choices: none of them.
                     if let Some(&Op::Choice(_, target)) = ops.get(1 + answer) {
                         thread.pc = target;
@@ -400,13 +401,13 @@ impl Npc {
                 (me, self.def.name),
                 thread.pc,
                 self.talk.is_none(),
-                self.def.lines,
+                thread.def.lines,
             ) {
                 thread.wait = Wait::Ready;
                 break;
             }
             thread.wait = Wait::Ready;
-            let op = self.def.ops[usize::from(thread.pc)];
+            let op = thread.def.ops[usize::from(thread.pc)];
             thread.pc += 1;
             match op {
                 Op::Say(_) | Op::Think(_) | Op::Page(_) | Op::Describe(_) => {
@@ -570,6 +571,17 @@ impl Npc {
                     }
                 }
                 Op::EndBattle => {}
+                // They start once everyone's had their tick.
+                Op::With { npc, end } => {
+                    let asked = (npc, thread.def, thread.pc);
+                    thread.pc = end;
+                    if npc == self.def.name || world.with.push(asked).is_err() {
+                        let _ = world.traps.push("with: themselves, or too many at once");
+                        continue;
+                    }
+                    thread.wait = Wait::With(npc);
+                    break;
+                }
                 Op::Trigger(event) => {
                     if world.events.push(event).is_err() {
                         let _ = world.traps.push("trigger: too many events at once");
@@ -727,7 +739,7 @@ impl Npc {
                         break;
                     }
                     let at = thread.pc - 1;
-                    let choices = self.def.ops[usize::from(thread.pc)..]
+                    let choices = thread.def.ops[usize::from(thread.pc)..]
                         .iter()
                         .map_while(|op| match op {
                             Op::Choice(text, _) => Some(*text),

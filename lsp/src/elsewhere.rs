@@ -156,7 +156,9 @@ fn look(expr: &Expr, path: &Path, files: &Files, found: &mut Vec<Unknown>) {
             }
             Some(_) => {}
         },
-        (head @ ("lead" | "walk-to" | "spark" | "camera"), Some(name), _) if name != "party" => {
+        (head @ ("lead" | "walk-to" | "spark" | "camera" | "with"), Some(name), _)
+            if name != "party" =>
+        {
             let names = files.once("around", || files.around(path));
             if !names.is_empty() && !names.contains(name) {
                 let what = format!("nothing on its map is called {name}");

@@ -36,6 +36,9 @@ pub struct Context {
     /// for the journal.
     pub map: String,
     pub place: String,
+    /// Whom the scripts of that map have do something, `(with name …)`, and
+    /// whether they strike a pose for it.
+    pub with: Vec<(String, bool)>,
     /// The journal's entries, numbered as in `ERRANDS`; and the favours
     /// scripts say are done, each with the map it's on.
     pub errands: Vec<Noted>,

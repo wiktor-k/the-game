@@ -343,6 +343,11 @@ pub struct World<'a> {
     pub events: &'a mut heapless::Vec<&'static str, 4>,
     /// Those NPCs are acting on, see [`Op::JumpIfOver`].
     pub acting: &'a [&'static str],
+    /// What scripts have others do this tick, see [`Op::With`]: who, whose
+    /// script it's in, and where.
+    pub with: &'a mut heapless::Vec<(&'static str, &'static NpcDef, u16), 4>,
+    /// Those doing it.
+    pub helping: &'a [&'static str],
     /// Whether nothing's on its way or fading, see [`Game::calm`].
     ///
     /// [`Game::calm`]: crate::Game::calm
@@ -477,7 +482,7 @@ impl Npc {
             idle: None,
             danced: false,
             monster: def.monster,
-            start: Thread::new(def.start),
+            start: Thread::new(def, def.start),
             talk: None,
             acting: None,
             picked: None,
@@ -499,7 +504,7 @@ impl Npc {
 
     /// Runs its `start` section again from the top.
     pub fn restart(&mut self) {
-        self.start = Thread::new(self.def.start);
+        self.start = Thread::new(self.def, self.def.start);
         self.idle = None;
     }
 
@@ -554,7 +559,7 @@ impl Npc {
     /// A thread for the section from `entry`: locked already if it starts
     /// with `(lock)`, so the player doesn't get a step away first.
     fn section(&self, entry: Option<u16>) -> Thread {
-        let mut thread = Thread::new(entry);
+        let mut thread = Thread::new(self.def, entry);
         let first = entry.and_then(|pc| self.def.ops.get(usize::from(pc)));
         thread.locked = matches!(first, Some(Op::Lock));
         thread
@@ -608,6 +613,18 @@ impl Npc {
             self.talk = Some(self.section(Some(start)));
             self.acting = Some(event);
         }
+    }
+
+    /// Does what's at `pc` in the script of `other`, like talking.
+    pub fn help(&mut self, other: &'static NpcDef, pc: u16) {
+        self.talk = Some(Thread::new(other, Some(pc)));
+        self.acting = None;
+    }
+
+    /// Whether it's doing something out of someone else's script, see
+    /// [`Op::With`].
+    pub fn helping(&self) -> bool {
+        (self.talk).is_some_and(|thread| !core::ptr::eq(thread.def, self.def))
     }
 
     /// The event it's acting on, till it's done.

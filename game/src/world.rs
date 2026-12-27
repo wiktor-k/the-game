@@ -253,6 +253,27 @@ fn songs_wait_for_the_flute() {
     assert!(!have.plays(SONG_ELSE), "no song at all");
 }
 
+/// What someone else does for a script is a part of it.
+#[test]
+fn a_way_goes_on_after_someone_else() {
+    let def = NpcDef {
+        ops: &[
+            Op::With {
+                npc: "frog",
+                end: 3,
+            },
+            Op::Set(0),
+            Op::End,
+            Op::Set(1),
+            Op::End,
+        ],
+        ..NpcDef::PROBE
+    };
+    let ways = paths(&def, 0);
+    assert_eq!(ways.len(), 1);
+    assert_eq!(ways[0].gains, [Gain::Flag(0), Gain::Flag(1)]);
+}
+
 /// What a code locks opens only once it's told, by a way through a script
 /// that goes by the hint.
 #[test]

@@ -1333,6 +1333,27 @@ Waits until it's over, then `(won)` says whether the player won and
   (level (bluff 30) (trust 25) (call 40) (sweat 30)))
 ```
 
+## `with`
+
+```
+(with name command …)
+```
+
+Map. The one with this name on the map does the commands, as if they were
+in their own script, instead of what they were at, as for an event; the
+script goes on once they're done. For a scene told in one place, instead of
+an event in each one's file:
+
+```lisp
+(with Frog (hop) (hop) (emote love))
+(say "Host: Sold!")
+```
+
+What's `(picked …)`, `(won)` or `(player-on)` in it is theirs; flags and
+`prop:` are the script's it's in. No `(break)` or `(end)` out of it, nor one
+`with` in another. For several at the same time, `trigger` an event. The
+build checks that they're there.
+
 ## `trap`, `log`
 
 ```

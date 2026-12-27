@@ -738,6 +738,10 @@ impl Game {
         let mut events = heapless::Vec::new();
         let acting: heapless::Vec<&'static str, MAX_NPCS> =
             self.npcs.iter().filter_map(Npc::acting).collect();
+        let mut with = heapless::Vec::new();
+        let helping = self.npcs.iter().filter(|npc| npc.helping());
+        let helping: heapless::Vec<&'static str, MAX_NPCS> =
+            helping.map(|npc| npc.def.name).collect();
         #[cfg(debug_assertions)]
         self.trace.update();
         let calm = self.calm();
@@ -791,6 +795,8 @@ impl Game {
                 music: &mut music,
                 events: &mut events,
                 acting: &acting,
+                with: &mut with,
+                helping: &helping,
                 calm,
                 joined_at: &mut self.joined_at,
                 stage: &mut stage,
@@ -841,6 +847,17 @@ impl Game {
         for event in events {
             for npc in self.npcs.iter_mut() {
                 npc.trigger(event);
+            }
+        }
+        // Or have someone do; there, if there are more so called.
+        for (name, def, pc) in with {
+            let named = |npc: &Npc| npc.def.name == name;
+            let there = self.npcs.iter().position(|n| named(n) && n.present());
+            match there.or_else(|| self.npcs.iter().position(named)) {
+                Some(i) => self.npcs[i].help(def, pc),
+                None => {
+                    let _ = self.traps.push("with: nobody there by that name");
+                }
             }
         }
         for sfx in sounds {

@@ -63,7 +63,8 @@ scripts use them. What each command does is in [`README.md`](README.md).
 - A scene that plays once: a touch trigger that `(lock)`s and `(hide)`s
   itself, sets its flag at the end, and starts `(on start (when
   ambush-done (hide)))` (`ambush.lisp`). The others in it act on its
-  events (`girl.lisp`, `villain.lisp`).
+  events (`girl.lisp`, `villain.lisp`). Someone who has only one thing to
+  do at a time can do it in the scene's own file, `(with Frog (hop))`.
 
 ## Brief
 

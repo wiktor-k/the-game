@@ -76,6 +76,7 @@ fn compile_with(
         monsters: defs.monsters,
         monster,
         loops: Vec::new(),
+        with: false,
         skills: defs.skills,
         cast: None,
         cast_blocks: Vec::new(),
@@ -173,6 +174,8 @@ struct Compiler<'a> {
     /// The end of each loop the commands are in, innermost last, for
     /// `(break)`.
     loops: Vec<u16>,
+    /// Whether they're someone else's to do, in a `(with …)`.
+    with: bool,
     /// The `(on cast …)` sections' asking label, once `(take-spell)` or a
     /// section needs it.
     cast: Option<u16>,
@@ -1103,6 +1106,26 @@ impl<'a> Compiler<'a> {
                 arity(1..=2)?;
                 let (item, count) = self.item_count(args)?;
                 self.ops.push(Op::Take(item, count));
+            }
+            // Someone else on the map does it; it's a script of its own to
+            // them, so nothing in it leaves it.
+            "with" if !self.monster => {
+                arity(2..=usize::MAX)?;
+                if self.with {
+                    return Err(format!("line {line}: a (with …) in another"));
+                }
+                let end = self.label();
+                let npc = keep(symbol(&args[0])?);
+                self.ops.push(Op::With { npc, end });
+                let loops = std::mem::take(&mut self.loops);
+                self.with = true;
+                self.run(&args[1..])?;
+                (self.loops, self.with) = (loops, false);
+                self.ops.push(Op::End);
+                self.place(end);
+            }
+            "end" if self.with => {
+                return Err(format!("line {line}: (end) in a (with …) ends only that"));
             }
             "end" => {
                 arity(0..=0)?;

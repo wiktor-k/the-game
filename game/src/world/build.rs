@@ -520,6 +520,11 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     pc = usize::from(target);
                     continue;
                 }
+                // Of what someone else does: the script goes on.
+                Op::End
+                    if ops.iter().any(
+                        |op| matches!(op, Op::With { end, .. } if usize::from(*end) == pc + 1),
+                    ) => {}
                 Op::End => {
                     out.push(path);
                     break;

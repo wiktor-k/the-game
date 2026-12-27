@@ -706,6 +706,33 @@ fn names_that_hold_something() {
     assert!(wrong("(on interact (set here:bid ham))").contains("expected"));
 }
 
+/// Someone else's to do, up to its end, then the script goes on; nothing in
+/// it leaves it.
+#[test]
+fn with_someone_else() {
+    let src = "(on interact (loop (with Frog (hop) (stance down)) (break)) (hide))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let ops = [
+        Op::With {
+            npc: "Frog",
+            end: 4,
+        },
+        Op::Hop(None),
+        Op::Stance(Some(Pose::Down)),
+        Op::End,
+        Op::Jump(6),
+        Op::Jump(0),
+        Op::Hide,
+        Op::End,
+    ];
+    assert_eq!(script.ops, ops);
+    let wrong = |body: &str| err(&format!("(on interact (loop {body} (wait 5)))"));
+    assert!(wrong("(with Frog (break))").contains("break outside a loop"));
+    assert!(wrong("(with Frog (end))").contains("ends only that"));
+    assert!(wrong("(with Frog (with Owl (hop)))").contains("in another"));
+    assert!(wrong("(with Frog)").contains("wrong number of arguments"));
+}
+
 #[test]
 fn curses() {
     let src = r#"(on interact (if (cursed) (do (lift-curse) (say "lifted")) (say "clean")))"#;

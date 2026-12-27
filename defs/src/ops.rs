@@ -99,6 +99,12 @@ pub enum Op {
     },
     /// A monster's: the battle is over, nobody won.
     EndBattle,
+    /// The NPC with this name does what comes next, up to its `End`, right
+    /// away; the script goes on at `end` once they're done.
+    With {
+        npc: &'static str,
+        end: u16,
+    },
     /// Every NPC on the map with an `(on event name …)` runs it: right
     /// away in a map's script, once the battle's over in a monster's.
     Trigger(&'static str),
@@ -493,6 +499,7 @@ impl Op {
     pub fn target(&mut self) -> Option<&mut u16> {
         match self {
             Op::Jump(target)
+            | Op::With { end: target, .. }
             | Op::Choice(_, target)
             | Op::Key(_, target)
             | Op::JumpIf { target, .. }
