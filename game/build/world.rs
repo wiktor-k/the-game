@@ -183,6 +183,10 @@ pub fn tests(ctx: &Context) -> String {
 /// The flags, and those a night's sleep or entering a map changes.
 pub fn flags(ctx: &mut Context) -> String {
     let mut code = String::new();
+    let flag = |name: &&str| ctx.flags.names().iter().any(|flag| flag == name);
+    if let Some(both) = ctx.flags.all_held().find(flag) {
+        panic!("{both} holds something in one script, and is only set or not in another");
+    }
     // `(tomorrow flag)`'s flags and the ones a night's sleep sets for them.
     let names = ctx.flags.names().to_vec();
     let tomorrow: Vec<(u16, u16)> = names
@@ -217,6 +221,13 @@ pub fn flags(ctx: &mut Context) -> String {
          #[cfg(any(test, debug_assertions))]\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
         ctx.flags.names().len(),
         ctx.flags.names()
+    )
+    .unwrap();
+    // Names that hold a number or an item; one at least, for tests.
+    let held = ctx.flags.all_held().len().max(1);
+    writeln!(
+        code,
+        "/// How many `here:` names hold something, a number or an item.\npub const HELD_COUNT: usize = {held};"
     )
     .unwrap();
     code

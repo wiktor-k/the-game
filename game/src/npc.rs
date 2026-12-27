@@ -16,8 +16,8 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{
-        CARD_CASE, CHATTER, EMOTES, NOTE_SFX, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS,
-        Warp,
+        CARD_CASE, CHATTER, EMOTES, ITEMS, NOTE_SFX, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet,
+        WEEDS, Warp,
     },
     battle::Pose,
     cards::Card,
@@ -253,6 +253,8 @@ pub const CAST_EVENT: &str = ":cast";
 pub struct World<'a> {
     pub map: &'a Map,
     pub flags: &'a mut [bool],
+    /// What `here:` names hold, see [`Num::Held`].
+    pub held: &'a mut [u32],
     /// How many of each item the player has.
     pub inventory: &'a mut [u8],
     /// How many of each card the player has.
@@ -356,6 +358,20 @@ pub struct World<'a> {
 }
 
 impl World<'_> {
+    /// Puts `count` of `item` in the bag, held up to be seen.
+    fn give(&mut self, item: usize, count: u8) {
+        if !items::add(self.inventory, item, count) {
+            let told = "give: no room for all of it, the rest is lost";
+            let _ = self.traps.push(told);
+        }
+        *self.given = Some(item);
+    }
+
+    /// The item `name` holds, if any.
+    fn item_held(&self, name: u16) -> Option<usize> {
+        (self.held[usize::from(name)] as usize).checked_sub(1)
+    }
+
     /// What `n` comes to; a trap and 0 for a division by 0.
     fn num(&mut self, n: Num) -> u32 {
         let leaf = |n: Num| match n {
@@ -364,6 +380,11 @@ impl World<'_> {
             Num::Grade => u32::from(self.grade),
             Num::Offered => *self.offered,
             Num::Count(item) => u32::from(self.inventory[usize::from(item)]),
+            Num::Held(name) => self.held[usize::from(name)],
+            Num::Price(name) => {
+                let price = self.item_held(name).and_then(|item| ITEMS[item].price);
+                price.unwrap_or_default().into()
+            }
             // A monster's, never in an NPC's script.
             Num::Turn | Num::Damage | Num::Calc(..) => 0,
         };

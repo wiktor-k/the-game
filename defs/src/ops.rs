@@ -24,8 +24,16 @@ pub enum Op {
     Wait(u16),
     Set(u16),
     Clear(u16),
+    /// A `here:` name holds this number from now on, or this item, see
+    /// [`Num::Held`].
+    Hold(u16, Num),
+    HoldItem(u16, u16),
     /// Item and count.
     Give(u16, u8),
+    /// The item a `here:` name holds.
+    GiveHeld(u16),
+    /// What's written of it in `items.lisp`, said.
+    Describe(u16),
     Take(u16, u8),
     /// A card and how many; only taken in with the Cards (`card-case`).
     GiveCard(u16, u8),
@@ -455,7 +463,7 @@ pub enum Op {
 }
 
 /// A number: a constant, the money there is, how many of an item are in
-/// the bag, or two worked out.
+/// the bag, what's held, or two worked out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
 pub enum Num {
@@ -467,6 +475,12 @@ pub enum Num {
     /// The money picked last, see [`Op::AskMoney`].
     Offered,
     Count(u16),
+    /// What a `here:` name holds: a number, 0 to begin with; an item's is
+    /// one more than its place in the list, 0 for none.
+    Held(u16),
+    /// What a shop asks for the item a `here:` name holds; 0 for none, or
+    /// one no shop sells.
+    Price(u16),
     /// A monster's: its turn, from 1.
     Turn,
     /// A monster's, in `(on hit …)`: the damage of the blow that hit it.

@@ -81,13 +81,18 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         });
     };
     Some(match (head, n) {
-        ("take" | "has" | "worn" | "picked" | "drop" | "steal" | "use", 0) | ("give", _) => {
-            Arg::Item
-        }
+        (
+            "take" | "has" | "worn" | "picked" | "drop" | "steal" | "use" | "count" | "price"
+            | "describe",
+            0,
+        )
+        | ("give", _)
+        | ("set", 1) => Arg::Item,
         ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Arg::Item,
         (
             "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag"
-            | "expect" | "until" | "free",
+            | "expect" | "until" | "free" | "<" | "<=" | ">" | ">=" | "=" | "+" | "-" | "*" | "/"
+            | "%",
             _,
         ) => Arg::Flag,
         ("once" | "lesson", 0) => Arg::Flag,

@@ -239,6 +239,22 @@ battle, a battle message, 40 letters at most.
      "The elder's asked for you twice already.")
 ```
 
+## `describe`
+
+```
+(describe item)
+(describe here:name)
+```
+
+Map. Says what `items.lisp` has written of an item, or of the one a name
+holds (see `set`), in a text box as `say`: for something shown but not
+named.
+
+```lisp
+(on interact "look"
+  (describe here:lot))
+```
+
 ## `page`
 
 ```
@@ -418,6 +434,9 @@ Map. A chest's lid opens until the talk ends, or till `close`. In a mimic's
 ```
 (set flag)
 (clear flag)
+(set here:name n)
+(set here:name item)
+(clear here:name)
 ```
 
 Both. Sets or clears a flag; in battle, one of the monster's own,
@@ -428,6 +447,18 @@ Both. Sets or clears a flag; in battle, one of the monster's own,
   (say "Here's your allowance. Don't spend it all at once!")
   (give-money 200)
   (set got-allowance))
+```
+
+On the map, a `here:` name may hold something instead, till the player
+leaves the map: a number (see Numbers), 0 to begin with, and used as one
+from then on; or an item, for `give`, `describe` and `(price …)`, none to
+begin with, and none once it's `clear`ed. A name holds one kind of thing,
+and is no flag, in every script; the build checks.
+
+```lisp
+(set here:lot honey)
+(set here:bid (/ (price here:lot) 3))
+(set here:bid (+ here:bid 5))
 ```
 
 ## `tomorrow`
@@ -498,6 +529,7 @@ flute, NPCs within `SONG_REACH` run their `(on song id …)`.
 ```
 (give item …)
 (give (item n) …)
+(give here:name)
 (take item n)
 (take picked)
 ```
@@ -507,7 +539,8 @@ with its count, up to 8 at once: the items first, then the cards. The
 last item is held up. `take`'s `n` is optional, 1 by default. `(take
 picked)` takes one of what the last `pick-item` got. A card is given only
 if the player has the Cards (`card-case`), so the Cards and cards can
-come together.
+come together. `(give here:name)` gives one of the item the name holds, see
+`set`.
 
 ```lisp
 (give (turnip-seeds 3) carrot-seeds)
@@ -1739,6 +1772,9 @@ Where a number is compared or given:
 - `(money)`: the money there is. Map.
 - `(offered-money)`: what was picked last, as `(ask-money …)` asked. Map.
 - `(count item)`: how many are in the bag. Map.
+- `here:name`: what it holds, see `set`. Map.
+- `(price item)`, `(price here:name)`: what a shop asks for it, `(price n)`
+  in `items.lisp`; 0 for one no shop sells, or none. Map.
 - `(grade)`: how well the last song on the Pan Flute was played, 0 to 4,
   the letters D to S (see the flute in
   [`game/README.md`](../game/README.md)). Map.

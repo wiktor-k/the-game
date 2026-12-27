@@ -42,7 +42,8 @@ scripts use them. What each command does is in [`README.md`](README.md).
   ```
 
 - How long a flag lasts: `here:` while the player's on the map
-  (`here:water-evaporated`); set by `tomorrow` after a night's sleep
+  (`here:water-evaporated`), as does what such a name holds, a number or an
+  item; set by `tomorrow` after a night's sleep
   (`(tomorrow egg-laid)`); `self:` a monster's own, across its turns.
   `prop:` isn't a flag but a property, written in when it's built.
 - Whether something's there: the object's `when` or `unless` property, a

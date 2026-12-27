@@ -564,7 +564,9 @@ pub fn named_flags(src: &str) -> Vec<Named> {
                 Some(h) => {
                     let flag =
                         script::arg(Some(h), *n, parent.as_deref()) == Some(script::Arg::Flag);
-                    if flag && word.parse::<i64>().is_err() && !word.starts_with('"') {
+                    // Not a number, nor a card's in an `(each-row …)`.
+                    let name = word.parse::<i64>().is_err() && !word.starts_with(['"', '{']);
+                    if flag && name {
                         found.push(Named {
                             at: *at,
                             name: word.clone(),

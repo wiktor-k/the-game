@@ -170,6 +170,7 @@ impl Game {
         for &flag in assets::HERE {
             self.flags[usize::from(flag)] = false;
         }
+        self.held.fill(0);
         self.map = map;
         self.npcs = npcs(&self.map);
         self.rare_monsters();

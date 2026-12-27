@@ -2,10 +2,7 @@
 //! build time: what a script waits for, and its ops, one after another.
 
 use super::*;
-use crate::{
-    assets::{ITEMS, SCALE},
-    way,
-};
+use crate::{assets::SCALE, way};
 
 /// Walking speed in sub-pixels per tick, a stroll; and running speed, as
 /// fast as the party runs.
@@ -412,12 +409,22 @@ impl Npc {
             let op = self.def.ops[usize::from(thread.pc)];
             thread.pc += 1;
             match op {
-                Op::Say(text) | Op::Think(text) | Op::Page(text) => {
+                Op::Say(_) | Op::Think(_) | Op::Page(_) | Op::Describe(_) => {
                     if world.dialogue.is_some() {
                         // Someone else is talking: try again next tick.
                         thread.pc -= 1;
                         break;
                     }
+                    let text = match op {
+                        Op::Say(text) | Op::Think(text) | Op::Page(text) => text,
+                        Op::Describe(name) if let Some(item) = world.item_held(name) => {
+                            ITEMS[item].description
+                        }
+                        _ => {
+                            let _ = world.traps.push("describe: nothing held");
+                            continue;
+                        }
+                    };
                     let said = Dialogue::new(text, Some(me));
                     *world.dialogue = Some(match op {
                         Op::Think(_) => said.thought(),
@@ -465,14 +472,18 @@ impl Npc {
                 Op::Wait(ticks) => thread.wait = Wait::Ticks(ticks),
                 Op::Set(flag) => world.flags[usize::from(flag)] = true,
                 Op::Clear(flag) => world.flags[usize::from(flag)] = false,
-                Op::Give(item, count) => {
-                    if !items::add(world.inventory, item.into(), count) {
-                        let _ = world
-                            .traps
-                            .push("give: no room for all of it, the rest is lost");
-                    }
-                    *world.given = Some(usize::from(item));
+                Op::Hold(name, number) => {
+                    let number = world.num(number);
+                    world.held[usize::from(name)] = number;
                 }
+                Op::HoldItem(name, item) => world.held[usize::from(name)] = u32::from(item) + 1,
+                Op::GiveHeld(name) => match world.item_held(name) {
+                    Some(item) => world.give(item, 1),
+                    None => {
+                        let _ = world.traps.push("give: nothing held");
+                    }
+                },
+                Op::Give(item, count) => world.give(item.into(), count),
                 Op::GiveCard(card, count) if world.inventory[CARD_CASE] > 0 => {
                     for _ in 0..count {
                         let new = crate::cards::Card::new(usize::from(card), world.rng);

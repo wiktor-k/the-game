@@ -80,6 +80,8 @@ struct State {
     /// Which of `(one-of …)` happens.
     one_of: usize,
     gold: u32,
+    /// What names hold.
+    held: [u32; 4],
     /// Whether anyone wears something cursed; what's worn.
     cursed: bool,
     worn: Vec<u16>,
@@ -92,6 +94,7 @@ fn num(n: &Num, state: &State) -> u32 {
         Num::Money => state.gold,
         Num::Grade | Num::Offered => 0,
         Num::Count(item) => u32::from(state.items[usize::from(item)]),
+        Num::Held(name) => state.held[usize::from(name)],
         _ => 0,
     };
     n.value(&leaf).unwrap_or(0)
@@ -109,6 +112,10 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
             }
             Op::Set(f) | Op::Clear(f) => {
                 state.flags[*f as usize] = matches!(script.ops[pc], Op::Set(_));
+                None
+            }
+            Op::Hold(name, n) => {
+                state.held[usize::from(*name)] = num(n, state);
                 None
             }
             Op::Give(item, n) => {
@@ -523,6 +530,18 @@ fn args_are_what_the_compiler_takes() {
         ((Some("give"), 0, None), Arg::Item, "(give {})", "potion"),
         ((Some("take"), 0, None), Arg::Item, "(take {})", "potion"),
         (
+            (Some("describe"), 0, None),
+            Arg::Item,
+            "(describe {})",
+            "potion",
+        ),
+        (
+            (Some("price"), 0, None),
+            Arg::Item,
+            "(give-money (price {}))",
+            "potion",
+        ),
+        (
             (Some("has"), 0, None),
             Arg::Item,
             "(when (has {}) (say \"a\"))",
@@ -645,6 +664,48 @@ fn money_and_comparisons() {
 }
 
 /// `(cursed)` and `(lift-curse)`, for the frog.
+/// A `here:` name holds a number, worked out and compared as any other, or
+/// an item; one kind of thing, in every script there is.
+#[test]
+fn names_that_hold_something() {
+    let src = r#"(on interact
+            (set here:bid 20)
+            (set here:bid (+ here:bid 5))
+            (when (= here:bid 25) (say "More."))
+            (give-money here:bid))"#;
+    let mut state = State::default();
+    assert_eq!(talk(src, &mut state), ["More.", "25 gold"]);
+
+    let mut flags = Flags::default();
+    let mut ops = |src: &str| compile(src, &mut flags, defs()).map(|script| script.ops);
+    let lot = r#"(on interact (clear here:lot) (set here:lot key) (describe here:lot)
+            (give here:lot) (give-money (price here:lot)))"#;
+    let held = [
+        Op::Hold(0, Num::Int(0)),
+        Op::HoldItem(0, 2),
+        Op::Describe(0),
+        Op::GiveHeld(0),
+        Op::GiveGold(Num::Price(0)),
+        Op::End,
+    ];
+    assert_eq!(ops(lot).unwrap(), held);
+    // One written out is known already; without a price it's 0.
+    let known =
+        ops("(on interact (describe key) (give-money (price potion)) (give-money (price key)))");
+    let known = known.unwrap();
+    assert_eq!(known[0], Op::Say("Opens a door."));
+    assert_eq!(known[1..3], [30, 0].map(|n| Op::GiveGold(Num::Int(n))));
+    // One kind of thing.
+    let mut wrong = |src: &str| ops(src).unwrap_err();
+    assert!(wrong("(on interact (set here:lot 5))").contains("holds an item, not a number"));
+    assert!(wrong("(on interact (set here:lot))").contains("holds an item, it isn't set or not"));
+    assert!(
+        wrong("(on interact (set here:on) (set here:on 5))").contains("is set or not elsewhere")
+    );
+    assert!(wrong("(on interact (set bid 5))").contains("only a here: name"));
+    assert!(wrong("(on interact (set here:bid ham))").contains("expected"));
+}
+
 #[test]
 fn curses() {
     let src = r#"(on interact (if (cursed) (do (lift-curse) (say "lifted")) (say "clean")))"#;

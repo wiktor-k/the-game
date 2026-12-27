@@ -291,6 +291,9 @@ pub struct Game {
     weather: weather::Weather,
     prints: prints::Prints,
     flags: [bool; assets::FLAG_COUNT],
+    /// What `here:` names hold, see [`npc::Num::Held`]; none on entering a
+    /// map.
+    held: [u32; assets::HELD_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
     /// What in it hasn't been looked at yet.
@@ -574,6 +577,7 @@ impl Game {
             prints: prints::Prints::default(),
             map,
             flags: [false; assets::FLAG_COUNT],
+            held: [0; assets::HELD_COUNT],
             inventory: [0; assets::ITEM_COUNT],
             unseen: unseen::Unseen::default(),
             cards: cards::Collection::default(),
@@ -749,6 +753,7 @@ impl Game {
             let mut world = World {
                 map: &self.map,
                 flags: &mut self.flags,
+                held: &mut self.held,
                 inventory: &mut self.inventory,
                 cards: &mut self.cards,
                 gold: &mut self.gold,

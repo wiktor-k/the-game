@@ -25,6 +25,7 @@ const PAUSES: &[&str] = &[
     "dance",
     "chat",
     "say",
+    "describe",
     "think",
     "page",
     "ask",

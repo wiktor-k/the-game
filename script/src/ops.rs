@@ -131,10 +131,28 @@ impl std::fmt::Display for Warning {
     }
 }
 
-/// Flag names, numbered in order of first use.
+/// What a `here:` name holds, one that's more than set or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    Number,
+    Item,
+}
+
+impl std::fmt::Display for Held {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(match self {
+            Held::Number => "a number",
+            Held::Item => "an item",
+        })
+    }
+}
+
+/// Flag names, numbered in order of first use; and those that hold
+/// something, numbered on their own.
 #[derive(Debug, Default)]
 pub struct Flags {
     names: Vec<String>,
+    held: Vec<(String, Held)>,
 }
 
 impl Flags {
@@ -151,6 +169,38 @@ impl Flags {
 
     pub fn names(&self) -> &[String] {
         &self.names
+    }
+
+    /// The number of `name`, which holds `what`: one kind of thing all over,
+    /// and it isn't a flag.
+    pub fn held(&mut self, name: &str, what: Held) -> Result<u16, String> {
+        if self.names.iter().any(|n| n == name) {
+            return Err(format!(
+                "{name} is set or not elsewhere, it doesn't hold {what}"
+            ));
+        }
+        let at = match self.held.iter().position(|(n, _)| n == name) {
+            Some(at) if self.held[at].1 != what => {
+                return Err(format!("{name} holds {}, not {what}", self.held[at].1));
+            }
+            Some(at) => at,
+            None => {
+                self.held.push((name.to_owned(), what));
+                self.held.len() - 1
+            }
+        };
+        Ok(u16::try_from(at).expect("too many names"))
+    }
+
+    /// What `name` holds, if it's one that does.
+    pub fn holds(&self, name: &str) -> Option<Held> {
+        let held = self.held.iter().find(|(n, _)| n == name)?;
+        Some(held.1)
+    }
+
+    /// The names that hold something, in the order of their numbers.
+    pub fn all_held(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.held.iter().map(|(name, _)| name.as_str())
     }
 }
 

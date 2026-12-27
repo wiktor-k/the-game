@@ -19,7 +19,7 @@ use crate::{
     items::Item,
     monsters::Monster,
     names::{Defs, EMOTES, fill, is_const, names, script_consts},
-    ops::{CAST_EVENT, Errand, Flags, Line, Name, Script, TOMORROW, Warning},
+    ops::{CAST_EVENT, Errand, Flags, HERE, Held, Line, Name, Script, TOMORROW, Warning},
     party::Character,
     read::{Expr, Pos, ascii, dir, form, int, read, string, symbol, wrapped},
     skills::Skill,
@@ -401,6 +401,7 @@ impl<'a> Compiler<'a> {
         depth: usize,
     ) -> Result<(), String> {
         let forms = each_row(&read(src)?, self.cards)?;
+        forms.iter().try_for_each(|form| self.items_held(form))?;
         self.sources += src;
         let including = core::mem::replace(&mut self.source, src.to_owned());
         let defs = Defs {
@@ -462,6 +463,48 @@ impl<'a> Compiler<'a> {
         }
         self.source = including;
         Ok(())
+    }
+
+    /// Notes the names in `expr` that hold an item: `(clear …)` doesn't say,
+    /// and may come first.
+    fn items_held(&mut self, expr: &Expr) -> Result<(), String> {
+        let Expr::List(list, _) = expr else {
+            return Ok(());
+        };
+        if let [Expr::Symbol(head, _), Expr::Symbol(name, at), rest @ ..] = list.as_slice()
+            && name.starts_with(HERE)
+        {
+            let item = match (head.as_str(), rest) {
+                ("set", [value]) => self.item(value).is_ok(),
+                ("give" | "describe" | "price", _) => true,
+                _ => false,
+            };
+            if item {
+                self.held(name, Held::Item, *at)?;
+            }
+        }
+        list.iter().try_for_each(|e| self.items_held(e))
+    }
+
+    /// The number of the `here:` name `name`, at `at`, holding `what`.
+    fn held(&mut self, name: &str, what: Held, at: Pos) -> Result<u16, String> {
+        if !name.starts_with(HERE) || self.monster {
+            return Err(format!(
+                "line {at}: {name}: only a here: name of an NPC's script holds {what}"
+            ));
+        }
+        let held = self.flags.held(name, what);
+        held.map_err(|e| format!("line {at}: {e}"))
+    }
+
+    /// The `here:` name `expr` is, if it's one, holding an item.
+    fn item_held(&mut self, expr: &Expr) -> Result<Option<u16>, String> {
+        match expr {
+            Expr::Symbol(name, at) if name.starts_with(HERE) => {
+                self.held(name, Held::Item, *at).map(Some)
+            }
+            _ => Ok(None),
+        }
     }
 
     /// Compiles one `(on name …)` section into `script`.
@@ -964,6 +1007,36 @@ impl<'a> Compiler<'a> {
                 let flag = self.flags.id(&format!("{TOMORROW}{}", symbol(&args[0])?));
                 self.ops.push(Op::Set(flag));
             }
+            // A number or an item for a `here:` name to hold.
+            "set" if args.len() == 2 => {
+                let (name, at) = (symbol(&args[0])?, args[0].pos());
+                let op = match self.item(&args[1]) {
+                    Ok(item) => Op::HoldItem(self.held(name, Held::Item, at)?, item),
+                    Err(_) => {
+                        let number = self.num(&args[1])?;
+                        Op::Hold(self.held(name, Held::Number, at)?, number)
+                    }
+                };
+                self.ops.push(op);
+            }
+            "clear"
+                if let [Expr::Symbol(name, at)] = args
+                    && self.flags.holds(name) == Some(Held::Item) =>
+            {
+                let name = self.held(name, Held::Item, *at)?;
+                self.ops.push(Op::Hold(name, Num::Int(0)));
+            }
+            "describe" if !self.monster => {
+                arity(1..=1)?;
+                let op = match self.item_held(&args[0])? {
+                    Some(name) => Op::Describe(name),
+                    None => {
+                        let item = self.item(&args[0])?;
+                        Op::Say(keep(&self.items[usize::from(item)].description))
+                    }
+                };
+                self.ops.push(op);
+            }
             "set" | "clear" => {
                 arity(1..=1)?;
                 let set = head == "set";
@@ -1001,6 +1074,10 @@ impl<'a> Compiler<'a> {
                 // them.
                 let (mut items, mut cards) = (Vec::new(), Vec::new());
                 for arg in args {
+                    if let Some(name) = self.item_held(arg)? {
+                        items.push(Op::GiveHeld(name));
+                        continue;
+                    }
                     let (id, count) = match arg {
                         Expr::List(pair, _) if let [id, n] = pair.as_slice() => {
                             (id, int(n, 1..=99)? as u8)
@@ -1681,6 +1758,11 @@ impl<'a> Compiler<'a> {
     fn flag(&mut self, expr: &Expr) -> Result<Flag, String> {
         let name = symbol(expr)?;
         let line = expr.pos();
+        if let Some(held) = self.flags.holds(name) {
+            return Err(format!(
+                "line {line}: {name} holds {held}, it isn't set or not"
+            ));
+        }
         match (name.strip_prefix("self:"), self.monster) {
             (None, false) => Ok(Flag::Global(self.flags.id(name))),
             (Some(_), false) => Err(format!(
@@ -1707,12 +1789,17 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// A number: `5`, `(money)`, `(offered-money)`, `(count item)`, or `+`, `-`, `*` or `/`
-    /// of two or more of them, from the left: `(- (money) 5)`. In a
-    /// monster's script, `(turn)` and no money or items.
-    fn num(&self, expr: &Expr) -> Result<Num, String> {
-        if let Expr::Int(..) = expr {
-            return Ok(Num::Int(int(expr, 0..=i64::from(u32::MAX))? as u32));
+    /// A number: `5`, `here:bid`, `(money)`, `(offered-money)`, `(count
+    /// item)`, `(price item)`, or `+`, `-`, `*` or `/` of two or more of
+    /// them, from the left: `(- (money) 5)`. In a monster's script, `(turn)`
+    /// and no money or items.
+    fn num(&mut self, expr: &Expr) -> Result<Num, String> {
+        match expr {
+            Expr::Int(..) => return Ok(Num::Int(int(expr, 0..=i64::from(u32::MAX))? as u32)),
+            Expr::Symbol(name, at) if name.starts_with(HERE) => {
+                return Ok(Num::Held(self.held(name, Held::Number, *at)?));
+            }
+            _ => {}
         }
         let calc = |op: &str| match op {
             "+" => Some(Calc::Add),
@@ -1726,7 +1813,9 @@ impl<'a> Compiler<'a> {
             ("turn", [], _) if self.monster => Ok(Num::Turn),
             ("damage", [], _) if self.monster => Ok(Num::Damage),
             ("damage", [], line) => Err(format!("line {line}: (damage) is a monster's")),
-            (head @ ("money" | "offered-money" | "count" | "grade"), _, line) if self.monster => {
+            (head @ ("money" | "offered-money" | "count" | "grade" | "price"), _, line)
+                if self.monster =>
+            {
                 Err(format!("line {line}: battles don't see ({head} …)"))
             }
             ("turn", [], line) => Err(format!("line {line}: (turn) is a monster's")),
@@ -1734,6 +1823,14 @@ impl<'a> Compiler<'a> {
             ("offered-money", [], _) => Ok(Num::Offered),
             ("grade", [], _) => Ok(Num::Grade),
             ("count", [item], _) => Ok(Num::Count(self.item(item)?)),
+            ("price", [item], _) => Ok(match self.item_held(item)? {
+                Some(name) => Num::Price(name),
+                None => {
+                    let item = self.item(item)?;
+                    let price = self.items[usize::from(item)].price;
+                    Num::Int(price.unwrap_or_default().into())
+                }
+            }),
             (op, [first, rest @ ..], _)
                 if !rest.is_empty()
                     && let Some(calc) = calc(op) =>
@@ -1746,8 +1843,9 @@ impl<'a> Compiler<'a> {
                 })
             }
             (_, _, line) => Err(format!(
-                "line {line}: expected a number, (money), (offered-money), (count item), \
-                 (grade), or (+ a b), (- a b), (* a b), (/ a b) or (% a b)"
+                "line {line}: expected a number, a here: name holding one, (money), \
+                 (offered-money), (count item), (price item), (grade), or (+ a b), (- a b), \
+                 (* a b), (/ a b) or (% a b)"
             )),
         }
     }

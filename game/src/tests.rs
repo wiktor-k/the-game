@@ -1214,6 +1214,57 @@ fn money_worked_out() {
     assert_eq!(game.take_traps()[..], ["division by 0"]);
 }
 
+/// A name holds a number, or an item: what's written of it said, its price
+/// a number, and it's given. Holding none, that's a trap. On another map
+/// it's nothing again.
+#[test]
+fn a_name_holds_a_number_or_an_item() {
+    use defs::{Calc, Num};
+    let price = |item: &crate::items::ItemDef| item.price;
+    let item = assets::ITEMS.iter().position(|i| price(i).is_some());
+    let item = item.unwrap();
+    let ops = |ops: Vec<npc::Op>| crate::npc_tests::starting(ops.leak());
+    let mut game = ops(vec![
+        npc::Op::Hold(0, Num::Int(20)),
+        npc::Op::Hold(0, Num::Calc(Calc::Add, &Num::Held(0), &Num::Int(5))),
+        npc::Op::End,
+    ]);
+    game.npcs[0].restart();
+    game.update(Buttons::default());
+    assert_eq!(game.held[0], 25);
+
+    let mut game = ops(vec![
+        npc::Op::HoldItem(0, item as u16),
+        npc::Op::GiveGold(Num::Price(0)),
+        npc::Op::GiveHeld(0),
+        npc::Op::Describe(0),
+        npc::Op::End,
+    ]);
+    (game.gold, game.inventory[item]) = (0, 0);
+    game.npcs[0].restart();
+    game.update(Buttons::default());
+    assert_eq!(game.gold, price(&assets::ITEMS[item]).unwrap().into());
+    assert_eq!(game.inventory[item], 1);
+    let said = game.dialogue.as_ref().map(|d| d.text);
+    assert_eq!(said, Some(assets::ITEMS[item].description));
+    let map = Map::new(assets::MAPS[game.map.index()]);
+    game.arrive(map, &assets::SCRIPT_WARPS[0]);
+    assert_eq!(game.held[0], 0);
+
+    let mut game = ops(vec![
+        npc::Op::GiveHeld(0),
+        npc::Op::Describe(0),
+        npc::Op::End,
+    ]);
+    game.take_traps();
+    game.npcs[0].restart();
+    game.update(Buttons::default());
+    assert_eq!(
+        game.take_traps()[..],
+        ["give: nothing held", "describe: nothing held"]
+    );
+}
+
 /// `(trap "text")` tells the console, as does joining a full party;
 /// `(log "text")` notes something, apart from them.
 #[test]
