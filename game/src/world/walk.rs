@@ -218,6 +218,12 @@ fn walk_on(world: &World, mut have: Have, left: impl Fn(&Rule) -> bool) -> Have 
             if triggered && !left(rule) && rule.path.needs.iter().all(|&n| have.has(n)) {
                 have.ran.entry(r).or_insert(round);
                 gains.extend(rule.path.gains.iter().map(|g| (r, g.clone())));
+                let things = rule.path.pockets.iter().flat_map(|p| p.things);
+                gains.extend(things.filter_map(|&(loot, _)| match loot {
+                    Loot::Item(item) => Some((r, Gain::Item(item))),
+                    // By chance: no more counted on than those monsters leave.
+                    Loot::Card(_) | Loot::Gold(_) => None,
+                }));
             }
         }
         for (r, gain) in gains {

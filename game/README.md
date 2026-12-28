@@ -1347,6 +1347,13 @@ the same food less. Expert knows what each monster has, casual what they've
 seen with Scan, which they try on new ones; the Thief Scroll goes in a free
 slot first, and expert has it ready for a boss with something worth it.
 
+Once someone's learnt Steal, casual and expert rob the people they've met, too
+(`thief::rob`, `rob=0` and they don't), when they're home: each once, for as
+many things as there are tries, three, drawn by the chances in their
+`(steals …)`, not try by try. So they always get three, where a player may
+get none, and rare things more often than their chance says. What it costs in
+leaf affinity, and teaches the thief, is as if they'd tried.
+
 `BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).
@@ -1374,7 +1381,7 @@ things on the maps take, spells, Scan★, or a code heard from someone, with
 how many of a hundred of each player have it in the end (`just reach Bear`:
 by then), and where it opens something. Then the same of all gear, and all
 there is to eat and drink: how many ever had it, and where it comes from; and
-what they steal, how many a journey, from whom.
+what they steal, how many a journey, from which monsters and people.
 Grod's only passed through, nothing there counting, as it's unfinished.
 
 `just doubles` weighs the double techniques (`bench/duets.rs`): by parties who

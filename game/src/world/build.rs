@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::actor::overlaps;
-use defs::Loot;
 
 /// Where warp `to` (feet) puts the player on `map`: its component.
 pub(super) fn arrival(world: &World, map: usize, to: Point) -> Option<usize> {
@@ -450,15 +449,8 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     break;
                 }
                 Op::Steals { pockets, caught } => {
-                    let gains = pockets.things.iter().filter_map(|&(loot, _)| match loot {
-                        Loot::Item(item) => Some(Gain::Item(item)),
-                        Loot::Card(card) => Some(Gain::Card(card)),
-                        Loot::Gold(_) => None,
-                    });
                     jump(caught, None, picked);
-                    path.gains.extend(gains);
-                    // A few times ever, not again and again.
-                    path.takes = true;
+                    path.pockets = Some(pockets);
                 }
                 Op::Forge { wares, otherwise } => {
                     if let Some(o) = otherwise {

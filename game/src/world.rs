@@ -28,6 +28,7 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 use std::{format, vec};
 
+use defs::{Loot, Pockets};
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::Rectangle;
 
@@ -111,6 +112,8 @@ struct Path {
     sealed: BTreeSet<u16>,
     clears: BTreeSet<u16>,
     hides: bool,
+    /// What's to be stolen there, a few tries at it.
+    pockets: Option<&'static Pockets>,
     /// The shops it opens: wares and prices; and those for Scales.
     shops: Vec<Wares>,
     scale_shops: Vec<Wares>,

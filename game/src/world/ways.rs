@@ -39,6 +39,8 @@ pub(crate) struct Way {
     pub swaps: Vec<Swap>,
     /// The weapons a forge makes by then, from which round on each.
     pub forges: Vec<(usize, u16)>,
+    /// Whom there's something to steal from by then.
+    pub victims: Vec<Victim>,
     /// The songs taught by then: from which round on, which, and what it
     /// takes to be taught it.
     pub songs: Vec<(usize, usize, Takes)>,
@@ -72,6 +74,16 @@ pub(crate) struct Ware {
     pub item: u16,
     pub price: u16,
     pub takes: Takes,
+}
+
+/// Someone to steal from, on a map, one of its NPCs: from which round on, and
+/// what it takes besides getting there.
+#[derive(Clone, Copy)]
+pub(crate) struct Victim {
+    pub round: usize,
+    pub takes: Takes,
+    pub name: &'static str,
+    pub pockets: &'static Pockets,
 }
 
 /// Items for others: a dish cooked, seeds sown, a worm for the hen, bad gear
@@ -463,7 +475,8 @@ pub(crate) fn takes() -> BTreeMap<Option<usize>, BTreeSet<String>> {
     let mut takes: BTreeMap<Option<usize>, BTreeSet<String>> = BTreeMap::new();
     for rule in &world.rules {
         let data = assets::MAPS[rule.map];
-        if !finished(rule.map) || rule.path.gains.is_empty() {
+        let nothing = rule.path.gains.is_empty() && rule.path.pockets.is_none();
+        if !finished(rule.map) || nothing {
             continue;
         }
         let place = format!("{} {}", data.id, who(&data.npcs[rule.npc]));
@@ -523,6 +536,10 @@ pub(crate) fn sources(wanted: impl Fn(usize) -> bool) -> Vec<(usize, BTreeSet<St
             } else if path.gains.contains(&gain) {
                 let how = if path.takes { "made" } else { "given" };
                 places.insert(format!("{how} {}", who()));
+            }
+            let mut things = path.pockets.iter().flat_map(|p| p.things);
+            if things.any(|&(loot, _)| loot == Loot::Item(item as u16)) {
+                places.insert(format!("stolen {}", who()));
             }
             for gain in &path.gains {
                 let Gain::Fight(m) = gain else { continue };
@@ -736,6 +753,28 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
     let songs = (taught.into_iter())
         .map(|(n, (got, takes))| (got, n, takes))
         .collect();
+    // Each by the soonest and easiest way to them.
+    let mut victims: Vec<Victim> = Vec::new();
+    for (r, rule) in world.rules.iter().enumerate() {
+        let there = |&&got: &&usize| got < round && finished(rule.map);
+        let ran = have.ran.get(&r).filter(there);
+        let (Some(&got), Some(pockets)) = (ran, rule.path.pockets) else {
+            continue;
+        };
+        let takes = takes(r);
+        match (victims.iter_mut()).find(|v| v.pockets.who == pockets.who) {
+            Some(known) => {
+                known.round = known.round.min(got);
+                known.takes.0 &= takes.0;
+            }
+            None => victims.push(Victim {
+                round: got,
+                takes,
+                name: assets::MAPS[rule.map].npcs[rule.npc].name,
+                pockets,
+            }),
+        }
+    }
     let rests: BTreeSet<usize> = (world.rules.iter().enumerate())
         .filter(|(r, rule)| rule.path.rests && have.ran.get(r).is_some_and(|&got| got <= round))
         .map(|(_, rule)| rule.map)
@@ -777,6 +816,7 @@ fn way_by(world: &World, have: &Have, boss: u16, round: usize, met: &Rule) -> Wa
         round,
         finds: finds(world, have, round, takes),
         songs,
+        victims,
         late,
         foes,
         boss: boss_group,

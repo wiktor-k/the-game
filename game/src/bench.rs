@@ -40,6 +40,8 @@ use std::string::String;
 use std::vec::Vec;
 use std::{format, println};
 
+use defs::Loot;
+
 use crate::assets::{
     self, CARD_COUNT, CARDS, ITEM_COUNT, ITEMS, MONSTERS, ROW_SCALES, SKILLS, SONGS,
 };
@@ -136,6 +138,8 @@ struct Player {
     slow: u32,
     /// What they cook and grow.
     kitchen: Kitchen,
+    /// Whether they steal from people, once someone can.
+    robs: bool,
     /// How often they get a song right on the Pan Flute, in a hundred; none,
     /// they never play it.
     flute: u32,
@@ -170,6 +174,7 @@ impl Player {
             bites: 0,
             slow: 30,
             kitchen: Kitchen::Never,
+            robs: false,
             flute: 0,
         },
         Player {
@@ -187,6 +192,7 @@ impl Player {
             bites: 3,
             slow: 22,
             kitchen: Kitchen::AtHand,
+            robs: true,
             flute: 70,
         },
         Player {
@@ -204,6 +210,7 @@ impl Player {
             bites: 6,
             slow: 14,
             kitchen: Kitchen::Keen,
+            robs: true,
             flute: 95,
         },
     ];
@@ -216,6 +223,7 @@ impl Player {
     /// `tactics=0` to `2`, see [`Tactics`], `bites=6` (fished for in each
     /// water), `slow=20` (ticks to see and do something), `cook=0` to `2`,
     /// see [`Kitchen`], `flute=70` (songs played right, in a hundred),
+    /// `rob=0` or `1` (steals from people),
     /// `without=item` (no shop sells it), `with=item` (one from the start).
     fn tweaked(mut self) -> Player {
         for tweak in std::env::var("BENCH_TWEAK")
@@ -247,6 +255,7 @@ impl Player {
                 "bites" => self.bites = n().into(),
                 "slow" => self.slow = n().into(),
                 "flute" => self.flute = n().into(),
+                "rob" => self.robs = n() > 0,
                 "cook" => {
                     self.kitchen = match n() {
                         0 => Kitchen::Never,
@@ -332,7 +341,9 @@ struct Kit {
     /// they've tried to steal, and what from whom.
     seen: Vec<&'static str>,
     tries: u32,
-    stolen: Vec<(&'static str, u16)>,
+    stolen: Vec<(&'static str, Loot)>,
+    /// The people they've stolen from, by `Pockets::who`.
+    robbed: Vec<u32>,
     /// Gold spent.
     spent: u32,
     /// What makes each card found its own.
@@ -361,6 +372,7 @@ impl Kit {
             seen: Vec::new(),
             tries: 0,
             stolen: Vec::new(),
+            robbed: Vec::new(),
             spent: 0,
             rng: 1,
         }
@@ -867,7 +879,7 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         if let (Some((e, had)), Some(battle)) = (&robbing, &game.battle)
             && let Some(&(item, _)) = had.iter().find(|i| !battle.steal_list(*e).contains(i))
         {
-            kit.stolen.push((battle.foe(*e).name, item));
+            kit.stolen.push((battle.foe(*e).name, Loot::Item(item)));
             kit.see(battle.foe(*e).name);
             robbing = None;
         }
@@ -1357,6 +1369,8 @@ fn has(kit: &Kit, skill: usize) -> bool {
         Kind::Star { of, .. } | Kind::Reveal { of } | Kind::Redeem { of } | Kind::Wake { of } => {
             kit.party.iter().any(|s| s.mastered(of))
         }
+        // Its scroll's no good for that.
+        Kind::Steal => kit.party.iter().any(|s| s.knows(skill)),
         _ => {
             let scroll = |i: usize| kit.bag[i] > 0 && crate::skills::taught(i) == Some(skill);
             let knows = |s: &Stats| s.spells().iter().any(|&(known, _)| known == skill);
@@ -1469,6 +1483,9 @@ fn home(kit: &mut Kit, way: &Way, now: usize, player: Player, seed: u32) {
         barter(kit, &by_now(kit, &way.scale_wares, now));
     }
     search(kit, way, now);
+    if player.robs {
+        thief::rob(kit, way, now);
+    }
     outfit(kit, taste);
     kit.note();
     if taste.all {
@@ -1573,6 +1590,9 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
         false => home(&mut kit, way, way.round, player, mix(at) | 1),
     }
     search(&mut kit, way, way.round);
+    if player.robs {
+        thief::rob(&mut kit, way, way.round);
+    }
     kit.note();
     if player.gear == Gear::SlotsThenPower {
         outfit(&mut kit, player.gear.taste(true));
@@ -1883,18 +1903,22 @@ fn reach() {
         println!("{row}  {from}");
     };
     mean("tries", &|kit| kit.tries as usize, "");
+    mean("robbed", &|kit| kit.robbed.len(), "people");
     mean("taken", &|kit| kit.stolen.len(), "");
-    for def in MONSTERS {
-        for &(item, _) in def.steals {
-            let of = |kit: &Kit| {
-                kit.stolen
-                    .iter()
-                    .filter(|s| **s == (def.name, item))
-                    .count()
-            };
-            if journeys.iter().flatten().any(|j| of(&j.kit) > 0) {
-                mean(ITEMS[usize::from(item)].name, &of, def.name);
-            }
+    let monsters = MONSTERS.iter().flat_map(|def| {
+        let things = def.steals.iter().map(|&(item, _)| Loot::Item(item));
+        things.map(|loot| (def.name, loot))
+    });
+    let people = way.victims.iter().flat_map(|victim| {
+        let things = victim.pockets.things.iter().map(|&(loot, _)| loot);
+        things.map(|loot| (victim.name, loot))
+    });
+    let mut told: Vec<(&str, Loot)> = Vec::new();
+    for thing in monsters.chain(people) {
+        let of = |kit: &Kit| kit.stolen.iter().filter(|s| **s == thing).count();
+        if !told.contains(&thing) && journeys.iter().flatten().any(|j| of(&j.kit) > 0) {
+            told.push(thing);
+            mean(&crate::stealing::named(thing.1).1, &of, thing.0);
         }
     }
 }
@@ -1918,6 +1942,7 @@ fn nowhere() -> Way {
         forges: Vec::new(),
         songs: Vec::new(),
         swaps: Vec::new(),
+        victims: Vec::new(),
     }
 }
 

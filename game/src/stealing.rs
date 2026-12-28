@@ -33,7 +33,7 @@ pub type Robbed = heapless::Vec<(u32, u8, u16), ROBBED>;
 
 /// How much further from leaf magic a try takes whoever tries, and the rest
 /// of the party half of it.
-const GUILT: i8 = 2;
+pub(crate) const GUILT: i8 = 2;
 
 /// Things shown at once, and how tall the row of one is.
 const SHOWN: usize = 3;
@@ -62,7 +62,7 @@ fn left(robbed: &Robbed, pockets: &Pockets, cards: bool) -> heapless::Vec<usize,
 }
 
 /// A thing's icon and what it's called: money by how much.
-fn named(loot: Loot) -> (&'static crate::ui::Sheet<'static>, heapless::String<20>) {
+pub(crate) fn named(loot: Loot) -> (&'static crate::ui::Sheet<'static>, heapless::String<20>) {
     let mut name = heapless::String::new();
     let (icon, text) = match loot {
         Loot::Item(item) => (ITEMS[usize::from(item)].icon, ITEMS[usize::from(item)].name),
