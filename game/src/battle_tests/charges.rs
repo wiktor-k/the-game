@@ -72,6 +72,59 @@ fn a_blow_held_back_lands_next_turn() {
     assert!((20..=30).contains(&guarded), "{guarded}");
 }
 
+/// Held back for someone, whoever struck last say, it rings them in red;
+/// for anyone, nobody knows yet.
+#[test]
+fn a_blow_held_for_someone_rings_them() {
+    let skill = Op::Skill(charge().0 as u16);
+    let last = Op::Aim(defs::Aim::Last);
+    for (ops, ringed) in [(vec![last, skill], 1), (vec![skill], 0)] {
+        let mut game = against(skill);
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, doing(ops));
+        battle.set_enemy_most(0, 999);
+        game.party[0].attack = 1;
+        let struck = |game: &Game| game.battle.as_ref().unwrap().enemy_hp(0) < 999;
+        fight_until(&mut game, &[A, A], struck);
+        fight_until(&mut game, &DEFEND, |game| !holding(game, FOE));
+        fight_until(&mut game, &DEFEND, |game| holding(game, FOE));
+        assert_eq!(game.battle.as_ref().unwrap().rings(HERO).len(), ringed);
+    }
+}
+
+/// A boss with frames of it holds what it strikes with up till the blow
+/// lands, then is seen striking, then stands as before.
+#[test]
+fn a_boss_is_seen_raising_and_striking() {
+    use crate::battle::Act;
+    let Some(boss) = (assets::MONSTERS.iter()).find(|m| m.raise.is_some() && m.strike.is_some())
+    else {
+        return;
+    };
+    let mut game = against(Op::Pass);
+    let charge = Op::Skill(charge().0 as u16);
+    let foe = MonsterDef {
+        sprite: boss.sprite,
+        raise: boss.raise,
+        strike: boss.strike,
+        anim: boss.anim,
+        ..*doing(vec![charge])
+    };
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_def(0, Box::leak(Box::new(foe)));
+    battle.set_enemy_most(0, 999);
+    let act = |game: &Game| {
+        let look = game.battle.as_ref().unwrap().look(FOE, &game.party);
+        look.act.map(|(act, _)| act)
+    };
+    assert_eq!(act(&game), None);
+    fight_until(&mut game, &DEFEND, |game| holding(game, FOE));
+    fight_until(&mut game, &DEFEND, |game| act(game) != Some(Act::Raise));
+    assert!(!holding(&game, FOE), "down too soon");
+    fight_until(&mut game, &DEFEND, |game| act(game) == Some(Act::Strike));
+    fight_until(&mut game, &DEFEND, |game| act(game).is_none());
+}
+
 /// Its element breaks it, and a hard blow; then it starts over.
 #[test]
 fn what_breaks_a_blow() {

@@ -444,7 +444,10 @@ quickly.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`;
 hit in battle, it plays its `Hit.png` (frames as tall, `HIT_FRAME` ticks
-each, `MonsterDef::flinch`) instead of blinking. Plus `(music "track")` for its own battle music and `(boss)`: no running
+each, `MonsterDef::flinch`) instead of blinking. With a `Charge.png` and an
+`Attack.png`, it's seen raising what it strikes with, where its animation has
+`(pose raise)`, and striking at `(pose attack)`; a blow it holds back, it
+keeps raised (`MonsterDef::act`). Plus `(music "track")` for its own battle music and `(boss)`: no running
 away by a smoke bomb, no first strike and no Card. `(immune status)`, which
 each of them has too, keeps every status off it, met or called
 (`Battle::may_have`). Effects come from
@@ -730,7 +733,8 @@ A charge, `(charge id "Name" (hit n) (broken what …) (mp n) (learn n)
 "About.")` (`Battle::held`, `Battle::release`), is a blow held back: chosen
 and paid for, whoever does it is ringed in yellow, and on their next turn, as
 far away as its rank, it lands by itself, on whom it was for or, them gone,
-another. n in a hundred of their attack, before the defense is taken off
+another. A monster's is for nobody yet, unless its script aims it, `(skill id
+last)`, say: then they're ringed in red. n in a hundred of their attack, before the defense is taken off
 (techniques' is after), at most 100 on whoever defends. They do nothing else
 meanwhile. Haste and Slow change the wait, a stun only puts it off; being
 hurt by a spell of `broken`'s element, or a blow taking so many in a hundred

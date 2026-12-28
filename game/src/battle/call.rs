@@ -287,7 +287,7 @@ impl Battle {
             self.tripped &= off;
             self.gone &= off;
             self.focus = self.focus.filter(|&holder| holder != m);
-            self.sizes[m] = party[m].sprite().size();
+            self.bodies[m] = party[m].sprite().body();
             self.shift[m] = match party[m].called {
                 Some(_) if n > 0 => self.before(first),
                 _ => Point::zero(),
@@ -312,7 +312,7 @@ impl Battle {
         let foes = || self.targets().map(|e| self.at(Fighter::Enemy(e)));
         let sum = foes().fold(Point::zero(), |sum, at| sum + at);
         let way = sum / foes().count().max(1) as i32 - self.spots[m];
-        let far = match self.sizes[m] {
+        let far = match self.bodies[m].size.height {
             ..=16 => 0,
             size => size as i32 / 2,
         };

@@ -765,7 +765,7 @@ fn no_status_sticks_to_it() {
         let battle = game.battle.as_ref().unwrap();
         assert_eq!(battle.party_status(0).is_some(), poisoned);
         let look = battle.look(Fighter::Party(0), &game.party);
-        assert_eq!(look.flinch.is_some(), !poisoned);
+        assert_eq!(look.act.is_some(), !poisoned);
     }
 }
 

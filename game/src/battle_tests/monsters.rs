@@ -533,8 +533,8 @@ fn a_boss_hit_flinches() {
                 break;
             };
             let look = battle.look(Fighter::Enemy(0), &game.party);
-            if look.flinch.is_some() && frames.last() != Some(&look.flinch) {
-                frames.push(look.flinch);
+            if look.act.is_some() && frames.last() != Some(&look.act) {
+                frames.push(look.act);
             }
             blinked |= !look.visible;
             game.update(A);
@@ -544,7 +544,7 @@ fn a_boss_hit_flinches() {
     };
     let (frames, blinked) = flinches("Cyclops");
     assert!(
-        frames.starts_with(&[Some(0), Some(1), Some(2)]),
+        frames.starts_with(&[0, 1, 2].map(|n| Some((crate::battle::Act::Flinch, n)))),
         "{frames:?}"
     );
     assert!(!blinked, "blinked");

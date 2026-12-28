@@ -277,7 +277,7 @@
   <object id="11" name="to mine-1" x="160" y="48" width="16" height="16">
    <properties>
     <property name="map" value="mine-1"/>
-    <property name="to" value="start"/>
+    <property name="to" value="entrance"/>
    </properties>
   </object>
   <object id="14" name="mine" x="168" y="78">

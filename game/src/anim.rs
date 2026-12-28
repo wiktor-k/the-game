@@ -154,6 +154,8 @@ pub struct Shot {
     /// Facing, if not the usual.
     pub face: Option<Dir>,
     pub pose: Pose,
+    /// How long they've held it, in ticks.
+    pub posed: u16,
     /// Afterimages, dashing: from where they stand.
     pub trail: [Option<Point>; 2],
 }
@@ -394,13 +396,14 @@ impl Play {
             offset: Point::zero(),
             face: None,
             pose: Pose::Stand,
+            posed: 0,
             trail: [None; 2],
         };
         let face = Dir::towards(self.from, self.to);
         for span in self.spans().take_while(|s| s.start <= t) {
             let k = (t - span.start).min(span.len);
             match (span.beat, &span.course) {
-                (Beat::Pose(pose), _) => shot.pose = pose,
+                (Beat::Pose(pose), _) => (shot.pose, shot.posed) = (pose, t - span.start),
                 (Beat::Lunge(_) | Beat::StepBack(_) | Beat::Run(_) | Beat::Back(_), _) => {
                     shot.offset = lerp(span.before, span.after, k, span.len);
                     shot.face = Some(face);

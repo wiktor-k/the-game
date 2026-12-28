@@ -399,6 +399,10 @@
 (flag 356 chest:mine-3:13)
 (flag 357 chest:mine-3:14)
 (flag 358 chest:mine-4:3)
+(flag 359 snake-row-island)
+(flag 360 kurogane-beaten)
+(flag 361 chest:mine-4:4)
+(flag 362 chest:mine-4:5)
 
 ; Items.
 (item 0 onigiri)
@@ -578,3 +582,5 @@
 (item 174 feast-scroll)
 (item 175 laugh-scroll)
 (item 176 ship-papers)
+(item 177 blade-scroll)
+(item 178 iron-glaive)

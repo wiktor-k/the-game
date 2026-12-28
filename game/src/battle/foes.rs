@@ -800,6 +800,7 @@ impl Battle {
         let share = u32::from(enemy.hp) * u32::from(def.hp) / u32::from(enemy.max_hp.max(1));
         enemy.hp = if full { def.hp } else { (share as u16).max(1) };
         (enemy.def, enemy.max_hp, enemy.sprite) = (def, def.hp, def.sprite);
+        enemy.body = def.sprite.body();
         enemy.mp = def.mp;
         (enemy.flags, enemy.turns) = (0, 0);
         enemy.steals = def.steals.iter().copied().take(MAX_STEALS).collect();

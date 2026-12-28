@@ -21,29 +21,13 @@ impl Battle {
     }
 
     /// What a fighter's sprite covers: 16×16 at [`Battle::at`], or a bigger
-    /// monster standing on that square.
+    /// monster standing on that square; of a boss, as it first is.
     pub(super) fn body(&self, who: Fighter) -> Rectangle {
-        let size = match who {
-            Fighter::Party(m) => self.sizes[m] as i32,
-            Fighter::Enemy(e) => self.enemies[e].sprite.size() as i32,
+        let body = match who {
+            Fighter::Party(m) => self.bodies[m],
+            Fighter::Enemy(e) => self.enemies[e].body,
         };
-        Rectangle::new(
-            self.at(who) + Point::new(8 - size / 2, 16 - size),
-            Size::new(size as u32, size as u32),
-        )
-    }
-
-    /// What's drawn of a fighter: of a big monster, as it first is, there's
-    /// room around it in its sprite.
-    pub(super) fn drawn(&self, who: Fighter) -> Rectangle {
-        let body = self.body(who);
-        let part = match who {
-            Fighter::Enemy(e) if let Sprite::Big(sheet) = self.enemies[e].sprite => {
-                sheet.outline(Rectangle::new(Point::zero(), body.size))
-            }
-            _ => None,
-        };
-        part.map_or(body, |part| part.translate(body.top_left))
+        body.translate(self.at(who))
     }
 
     /// Where numbers and bubbles go over a fighter's head: the top left of
@@ -82,8 +66,17 @@ impl Battle {
             face: None,
             walk: 0,
             trail: [None; 2],
-            flinch: None,
+            act: None,
         };
+        // What it strikes with stays up while it holds a blow back.
+        if self.held[Self::slot(who)].is_some() {
+            let raising = match self.phase {
+                Phase::Act(played, t) if played.who == who => t,
+                _ => u16::MAX,
+            };
+            let kind = self.kind(who, party);
+            look.act = kind.and_then(|kind| kind.act(Act::Raise, raising));
+        }
         // A weak point shows only through Scan★.
         if self.weak(who) && self.focus.is_none() {
             look.visible = false;
@@ -167,6 +160,13 @@ impl Battle {
             look.trail = shot.trail.map(|t| t.map(|t| look.offset + t));
             look.offset += shot.offset;
             look.face = shot.face.or(look.face);
+            let act = match shot.pose {
+                Pose::Raise => Some(Act::Raise),
+                Pose::Attack => Some(Act::Strike),
+                _ => None,
+            };
+            let act = act.and_then(|act| kind?.act(act, shot.posed));
+            look.act = act.or(look.act);
             if party && shot.pose != Pose::Stand {
                 look.pose = shot.pose;
             }
@@ -221,7 +221,7 @@ impl Battle {
 
     /// Hit at tick `at` of what's happening, now `t`: it blinks and
     /// shakes a moment; a monster of a `kind` with frames of being hit plays them
-    /// instead of blinking, [`HIT_FRAME`] ticks each.
+    /// instead of blinking, [`ACT_FRAME`] ticks each.
     pub(super) fn flinch(&self, look: &mut Look, (t, at): (u16, u16), kind: Option<&MonsterDef>) {
         let Some(since) = t.checked_sub(at) else {
             return;
@@ -229,8 +229,10 @@ impl Battle {
         match kind.and_then(|def| def.flinch) {
             Some(sheet) => {
                 let frames = sheet.size().width / sheet.size().height.max(1);
-                let frame = u32::from(since / HIT_FRAME);
-                look.flinch = (frame < frames).then_some(frame);
+                let frame = u32::from(since / ACT_FRAME);
+                if frame < frames {
+                    look.act = Some((Act::Flinch, frame));
+                }
             }
             None if since < 8 => look.visible = (t / 2).is_multiple_of(2),
             None => {}

@@ -267,7 +267,8 @@ impl Game {
         let foe = self.npcs[first].actor.feet();
         let monsters: heapless::Vec<Rectangle, MAX_ENEMIES> = foes
             .iter()
-            .map(|&(i, _)| self.npcs[i].actor.bounds_at(self.npcs[i].actor.px()))
+            .map(|&(i, _)| &self.npcs[i].actor)
+            .map(|actor| actor.sprite.body().translate(actor.px()))
             .collect();
         let party_from = self.spread_out(foe, &monsters);
         // Everyone in view: the camera moves to show the party clear of
@@ -298,7 +299,7 @@ impl Game {
         // where it stands (a message may come over it now and then): a
         // boss is too big to walk into view.
         let actor = &self.npcs[first].actor;
-        let touched = actor.bounds_at(actor.px());
+        let touched = actor.sprite.body().translate(actor.px());
         let area = |r: Rectangle| r.size.width * r.size.height;
         let hidden = |camera: Point| {
             let on_screen = touched.translate(-camera);
@@ -331,16 +332,17 @@ impl Game {
                 self.npcs[i].actor.sprite = battle::kind_of(m).sprite;
             }
             let start = self.npcs[i].actor.px();
+            let body = self.npcs[i].actor.sprite.body();
             let spot = rings(4, MONSTER_REACH)
                 .map(|d| start + d)
                 .find(|&at| {
-                    let sprite = self.npcs[i].actor.bounds_at(at);
+                    let sprite = body.translate(at);
                     shows(&sprite, camera)
                         && taken.iter().all(|t| !overlaps(&t.offset(GAP), &sprite))
                         && self.can_walk(&self.npcs[i].actor, Some(i), start, at)
                 })
                 .unwrap_or(start);
-            let _ = taken.push(self.npcs[i].actor.bounds_at(spot));
+            let _ = taken.push(body.translate(spot));
             // An ambush springs right where it's seen.
             let _ = from.push(if self.npcs[i].lurking { spot } else { start });
             let npc = &mut self.npcs[i].actor;

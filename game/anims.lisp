@@ -10,7 +10,8 @@
 ; time, the next waits for them.
 ; - (sound name): a sound effect, as scripts' (sound …).
 ; - (pose raise), the weapon up, (pose attack), (pose cheer), arms up, or
-;   (pose stand): the party's; monsters have none, and hop at (pose cheer)
+;   (pose stand): the party's, and the first two a boss's with pictures of
+;   it, Charge.png and Attack.png; monsters have none, and hop at (pose cheer)
 ;   and (pose raise), a quarter of a second, if nothing else here moves them.
 ;   So one that moves nobody needs a pose, to show who does it. (pose cheer
 ;   partner): the other of a double's.
@@ -211,6 +212,11 @@
 (anim palm (step-back 12) (wait 16) (run-to 6) (effect star 3) (wait 3) (shake 4) (hit) (wait 10) (back))
 (anim smash (lunge 16) (wait 14) (run-to 6) (effect star) (wait 4) (shake 14) (hit) (wait 14) (back 14))
 (anim squash (step-back 14) (wait 6) (run-to 2) (effect spores 4) (wait 4) (shake 18) (hit) (wait 14) (back 16))
+; Kurogane's: a blade up, and down. The one held high takes its time, and the
+; floor feels it; both, and the embers fly.
+(anim cleave (pose raise) (step-back) (wait 14) (pose attack) (lunge 6) (hit) (wait 16) (back 10))
+(anim high-blade (pose raise) (step-back 14) (wait 18) (pose attack) (run-to 6) (effect star) (shake 18) (hit) (wait 20) (back 14))
+(anim both-blades (pose raise) (step-back) (wait 12) (spin ember slash) (wait 6) (back))
 ; Two cuts, there and back in between.
 (anim two-cuts (step-back 6) (wait 24) (run-to 8) (effect slash 3) (wait 3) (hit) (wait 4) (back 8) (wait 4)
   (run-to 8) (effect cuts 3) (wait 3) (hit) (wait 6) (back 6))

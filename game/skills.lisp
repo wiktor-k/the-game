@@ -275,6 +275,11 @@
   "Braces, and strikes back at the first blow.")
 (charge crush "Crush" (hit 350) (broken thunder) (mp 7) (rank 5)
   "Swells up, and drops. Lightning breaks it.")
+; Kurogane's, and his glaive's; and his alone, once he's hot.
+(charge high-blade "High Blade" (hit 220) (broken thunder) (mp 5) (rank 4) (anim high-blade)
+  "One blade, held up high. Lightning finds it.")
+(tech both-blades "Both Blades" (hit 90) (zone spin) (mp 3) (anim both-blades)
+  "Around, and around again.")
 (drain drain "Drain" (hit 50) (mp 1)
   "A bite that heals the biter.")
 

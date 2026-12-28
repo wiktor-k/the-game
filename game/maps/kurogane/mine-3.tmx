@@ -159,7 +159,7 @@
 </data>
  </layer>
  <objectgroup id="5" name="markers">
-  <object id="1" name="start" x="232" y="238">
+  <object id="1" name="entrance" x="232" y="238">
    <properties>
     <property name="facing" value="down"/>
    </properties>
@@ -172,7 +172,7 @@
   </object>
   <object id="3" name="way-on" gid="1448" x="400" y="224" width="16" height="16">
    <properties>
-    <property name="script" value="(on touch (warp mine-4 start))"/>
+    <property name="script" value="(on touch (warp mine-4 entrance))"/>
    </properties>
   </object>
   <object id="4" name="octopus" x="216" y="286">

@@ -134,13 +134,13 @@ impl Battle {
 
     /// The colours of the rings around `who`: a boost's, a status's, a
     /// Mirror's and a blow's held back, a monster's bracing itself,
-    /// someone's it stares at.
+    /// someone's whom it stares at, or holds a blow back for.
     pub(crate) fn rings(&self, who: Fighter) -> heapless::Vec<Rgb565, 6> {
         let (mirror, own) = match who {
             Fighter::Party(m) => {
-                let stared = (self.held[MAX_PARTY..].iter().flatten())
-                    .any(|held| SKILLS[held.skill].kind == Kind::Scan && held.at == Some(m));
-                (self.mirrors[m], stared.then_some(STARED_RING))
+                let mut held = self.held[MAX_PARTY..].iter().flatten();
+                let aimed = held.any(|held| held.at == Some(m));
+                (self.mirrors[m], aimed.then_some(STARED_RING))
             }
             Fighter::Enemy(e) => {
                 let braced = self.guards(who).then(|| boost_color(Boost::Guard));

@@ -69,6 +69,19 @@ impl Sprite {
             _ => 16,
         }
     }
+
+    /// What it covers, from the usual 16×16 square: a boss has room around
+    /// it in its frames, for its blades say. That's worked out by its
+    /// pixels, not for every frame.
+    pub fn body(self) -> Rectangle {
+        let side = self.size() as i32;
+        let square = Rectangle::new(Point::zero(), Size::new_equal(side as u32));
+        let body = match self {
+            Sprite::Big(sheet) => sheet.outline(square).unwrap_or(square),
+            _ => square,
+        };
+        body.translate(Point::new(8 - side / 2, 16 - side))
+    }
 }
 
 #[derive(Clone, Copy)]

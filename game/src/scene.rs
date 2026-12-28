@@ -38,6 +38,16 @@ impl Game {
     }
 }
 
+/// A boss seen doing something, `shown` by its frames of that, in place of
+/// its own: they're as tall.
+fn look_like(shown: &mut Actor, look: &battle::Look, kind: &battle::MonsterDef) {
+    if let Some((act, frame)) = look.act
+        && let Some(sheet) = kind.frames(act)
+    {
+        (shown.sprite, shown.walk) = (Sprite::Big(sheet), frame * 8);
+    }
+}
+
 /// The top of a head, where a bubble's tail points, from the top left of
 /// its sprite.
 pub(crate) const CROWN: Point = Point::new(8, -1);
@@ -246,11 +256,7 @@ impl Game {
                 // Monsters fidget while they wait; a status blinks a ring
                 // around them.
                 shown.walk = self.tick / 2 + 1;
-                // A boss just hit: its frames of being hit, in place of
-                // its own, as tall.
-                if let (Some(frame), Some(sheet)) = (look.flinch, battle.foe(e).flinch) {
-                    (shown.sprite, shown.walk) = (Sprite::Big(sheet), frame * 8);
-                }
+                look_like(&mut shown, &look, battle.foe(e));
                 if let Some(color) = battle.ring(Fighter::Enemy(e)) {
                     let area = shown.bounds_at(shown.px()).offset(1);
                     scaled::ring(d, area, color, None, |mask| shown.draw(mask))?;
@@ -262,9 +268,7 @@ impl Game {
         if let Some(kind) = self.party[m].monster() {
             shown.sprite = kind.sprite;
             shown.walk = self.tick / 2 + 1;
-            if let (Some(frame), Some(sheet)) = (look.flinch, kind.flinch) {
-                (shown.sprite, shown.walk) = (Sprite::Big(sheet), frame * 8);
-            }
+            look_like(&mut shown, &look, kind);
         }
         // Afterimages, dashing, every other tick.
         if self.tick.is_multiple_of(2) {

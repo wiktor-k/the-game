@@ -4,7 +4,9 @@
 ;
 ; (monster id "Name" "Sprite" (hp n) (mp n) (attack n) (defense n) (speed n) (ap n) (gold n))
 ; - Sprite: a folder in Actor/Monster in the assets, or for a boss in
-;   Actor/Boss, whose Idle.png (square frames side by side) it plays.
+;   Actor/Boss, whose Idle.png (square frames side by side) it plays; hit,
+;   Hit.png, if there is one, raising its weapon Charge.png, and striking
+;   Attack.png, their frames as big.
 ; - (mp n): the most MP it has, 0 if not said: its skills cost what the
 ;   party's do, and without the MP for one it goes on in its script; what Sap
 ;   draws out of it goes, what it Saps itself comes back. Called by its card
@@ -104,7 +106,7 @@
 ; here are the ones it knows when its card calls it, with those of (knows …).
 ; (defend), bracing itself, ringed in blue: twice the defense till its next
 ; turn; (flee), running away, leaving nothing; (pass), nothing this turn. A last word aims attack
-; and skill: last (the last to attack it), giver (the last to give it an
+; and skill, a charge too: last (the last to attack it), giver (the last to give it an
 ; item) or random; (skill heal giver) heals that one of the party.
 ; (hurt id n), not an action: monster id in the battle loses n HP, where
 ; (damage) in (on hit …) or (on hurt …) is the blow's damage.
@@ -446,6 +448,38 @@
     (when (= (% (turn) 4) 3) (emote alarm) (say "The slime swells up!") (skill crush))
     (attack))
   (on dead (drop small-key 100) (drop mind-scroll 100) (drop question-seed 2)))
+
+; The deepest mine's, on Kurogane: iron, cold or hot. Cold, blows hardly
+; scratch him, and he holds a blade up high for whoever struck him last;
+; lightning strikes it down. Every few turns he heats up, or at once by Fire:
+; soft then, and quick, both blades around him and burning. Ice cools him
+; down again, or he does by himself, till a third of his HP is left.
+(monster kurogane "Kurogane" "KuroganeCold" (hp 1500) (mp 30) (attack 44) (defense 34) (speed 7) (ap 700) (gold 900)
+  (about "Black iron, all through. Cold, nothing dents him.")
+  (anim cleave)
+  (music "34  - Fight") (boss) (immune ice) (immune status)
+  (on turn
+    (when (= (turn) 2) (skill high-blade last))
+    (when (> (turn) 4) (become kurogane-hot))
+    (attack))
+  (on cast fire (become kurogane-hot))
+  (on dead (drop iron-glaive 100) (drop question-seed 2)))
+(monster kurogane-hot "Kurogane" "KuroganeHot" (hp 1500) (mp 30) (attack 41) (defense 6) (speed 13) (ap 700) (gold 900)
+  (about "Red hot, and soft with it. Quick, too.")
+  (anim cleave)
+  (music "34  - Fight") (boss) (immune fire) (immune status) (inflicts burn 20)
+  (on turn
+    (unless (hp-below 34) (when (> (turn) 5) (become kurogane)))
+    (when (= (% (turn) 3) 1) (skill both-blades))
+    (attack last))
+  (on cast ice (become kurogane))
+  (on dead (drop iron-glaive 100) (drop question-seed 2)))
+; Never fought: how he is in his card, not yet quite awake.
+(monster kurogane-woken "Kurogane" "KuroganeCold" (hp 240) (mp 30) (attack 18) (defense 20) (speed 5) (ap 0) (gold 0)
+  (about "Black iron, all through. On your side, today.")
+  (anim cleave)
+  (boss) (immune ice) (immune status)
+  (knows high-blade both-blades))
 
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (mp 8) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)
   (about "Saps MP.")

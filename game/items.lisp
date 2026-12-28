@@ -479,6 +479,9 @@
 (item laugh-scroll "Laugh Scroll" "Object/ScrollWritten.png" scroll
   "One word, over and over."
   (teaches last-laugh))
+(item blade-scroll "Blade Scroll" "Object/ScrollWritten.png" scroll
+  "Hammered, not written."
+  (teaches high-blade))
 
 ; Burned into a weapon: its other slot gets twice or three times the
 ; battles' AP.
@@ -752,6 +755,11 @@
   (price 200))
 
 ; Racoon's, hidden at the auction: Steal for whoever wears them.
+; Kurogane's own, as he falls.
+(item iron-glaive "Iron Glaive" "WeaponCharacter/Lance/Sprite.png"
+  (weapon (attack 12) (critical 12) (slots 2) (burned blade-scroll) (anim heavy-cut))
+  "Black iron, still warm.")
+
 (item thief-gloves "Thief Gloves" "Equipment/Hand/GlovesLeather.png" (accessory (burned thief-scroll))
   "Soft leather. They fit every pocket."
   (price 300))

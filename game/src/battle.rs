@@ -95,8 +95,12 @@ pub struct MonsterDef {
     /// How it looks as a rare kind come instead of a usual one.
     pub sprite: Sprite,
     /// A boss's frames of being hit, as tall as its sprite's, played
-    /// instead of blinking when it's hit, see [`Look::flinch`].
+    /// instead of blinking when it's hit, see [`Look::act`].
     pub flinch: Option<&'static Sheet>,
+    /// A boss's frames of raising what it strikes with, the last kept up
+    /// while it holds a blow back, and of striking.
+    pub raise: Option<&'static Sheet>,
+    pub strike: Option<&'static Sheet>,
     /// How it strikes, bites to drain and saps, see `anims.lisp`.
     pub anim: usize,
     pub drain_anim: usize,
@@ -133,6 +137,23 @@ pub struct MonsterDef {
 }
 
 impl MonsterDef {
+    /// Its frames of `act`, if it's a boss with those.
+    pub fn frames(&self, act: Act) -> Option<&'static Sheet> {
+        match act {
+            Act::Flinch => self.flinch,
+            Act::Raise => self.raise,
+            Act::Strike => self.strike,
+        }
+    }
+
+    /// Which of its frames of `act` shows `since` it began, the last once
+    /// they've played; none if it has none.
+    fn act(&self, act: Act, since: u16) -> Option<(Act, u32)> {
+        let size = self.frames(act)?.size();
+        let last = (size.width / size.height.max(1)).saturating_sub(1);
+        Some((act, u32::from(since / ACT_FRAME).min(last)))
+    }
+
     /// The element of its plain attacks, met or called: what it feeds on.
     fn strikes_in(&self) -> Option<Spell> {
         match self.element {
@@ -249,9 +270,9 @@ const POPUP_TICKS: u16 = 40;
 const PREVIEW: usize = 5;
 /// Ticks per frame of an effect (32×32 frames side by side).
 pub(crate) const FX_FRAME: u16 = 4;
-/// Ticks each of a boss's frames of being hit shows, as the pack's
+/// Ticks each of a boss's frames of being hit, say, shows, as the pack's
 /// preview plays them (a tenth of a second).
-const HIT_FRAME: u16 = 6;
+const ACT_FRAME: u16 = 6;
 /// Someone coming back blinks this long.
 pub(crate) const BLINK: u16 = 12;
 
@@ -368,6 +389,8 @@ struct Enemy {
     ambush: bool,
     /// How it looks: its NPC's sprite, which may not be its kind's.
     sprite: Sprite,
+    /// What that covers, see [`Sprite::body`].
+    body: Rectangle,
     /// Its turns since the others fell, for `revive`.
     alone: u8,
     /// What its script has over its head, one of `EMOTES`, till its next
@@ -422,6 +445,7 @@ impl Enemy {
             ambush: false,
             alone: 0,
             sprite: body.actor.sprite,
+            body: body.actor.sprite.body(),
             emote: None,
             fled: false,
             retreated: false,
@@ -798,8 +822,20 @@ pub struct Look {
     pub walk: u32,
     /// Afterimages, dashing: from where it stands.
     pub trail: [Option<Point>; 2],
-    /// A boss just hit: which of its [`MonsterDef::flinch`] frames shows.
-    pub flinch: Option<u32>,
+    /// What a boss is seen doing, if there are frames of that, and which of
+    /// them shows.
+    pub act: Option<(Act, u32)>,
+}
+
+/// What a boss may have frames of, in place of standing there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// Being hit, [`MonsterDef::flinch`].
+    Flinch,
+    /// Raising what it strikes with, [`MonsterDef::raise`].
+    Raise,
+    /// Striking, [`MonsterDef::strike`].
+    Strike,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1055,9 +1091,9 @@ pub struct Battle {
     /// monster, first, then those whose places others took who came along,
     /// while they're there; or the monsters, till they've come.
     away: heapless::Vec<(usize, Stats), MAX_PARTY>,
-    /// How big each party member's sprite is, a side: a monster called may
-    /// be bigger than people are.
-    sizes: [u32; MAX_PARTY],
+    /// What each party member's sprite covers, see [`Sprite::body`]: a
+    /// monster called may be bigger than people are.
+    bodies: [Rectangle; MAX_PARTY],
     /// Those called who fell, a bit each, not seen again till they're called again.
     gone: u8,
     /// Who's defending the others, a bit each by [`Battle::slot`]: see
@@ -1155,7 +1191,7 @@ impl Battle {
             redeeming: None,
             calling: None,
             away: heapless::Vec::new(),
-            sizes: [16; MAX_PARTY],
+            bodies: [Rectangle::new(Point::zero(), Size::new(16, 16)); MAX_PARTY],
             gone: 0,
             covering: 0,
             shift: [Point::zero(); FIGHTERS],

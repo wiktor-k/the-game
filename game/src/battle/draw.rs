@@ -365,7 +365,7 @@ impl Battle {
         party: &Party,
     ) -> Result<(), D::Error> {
         // Over them, or beside them at the edge of the screen.
-        let mark = |d: &mut D, who, color| ui::cursor_by(d, &self.drawn(who), color);
+        let mark = |d: &mut D, who, color| ui::cursor_by(d, &self.body(who), color);
         // A technique's line or zone, dotted.
         if let (Phase::Target { enemy, .. }, Aim::Reach(doer, reach)) =
             (self.phase, self.aim(party))

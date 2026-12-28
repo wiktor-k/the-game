@@ -224,6 +224,8 @@ fn test_monsters() -> Vec<MonsterDef> {
                 // being hit.
                 sprite: MONSTERS[n].sprite,
                 flinch: flinching.filter(|_| m.boss).and_then(|m| m.flinch),
+                raise: None,
+                strike: None,
                 anim: strike,
                 drain_anim: anim(&m.drain_anim, strike),
                 sap_anim: anim(&m.sap_anim, anims.named("ice").unwrap()),

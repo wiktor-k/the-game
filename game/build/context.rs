@@ -447,32 +447,34 @@ impl Context {
         Ok(format!("Sprite::Character(&{sheet})"))
     }
 
-    /// How monster `name` flinches when hit: a boss's `Hit.png` in
-    /// `BOSSES`, frames as tall as its `Idle.png`'s, if it has one.
-    /// Returns the expression for it, an `Option`.
-    pub fn monster_flinch(&mut self, name: &str) -> Result<String, String> {
+    /// Monster `name` doing something: a boss's `file` in `BOSSES`, frames
+    /// as tall as its `Idle.png`'s, if it has one: `Hit` as it flinches,
+    /// `Charge` raising what it strikes with, or `Attack`. Returns the
+    /// expression for it, an `Option`.
+    pub fn monster_act(&mut self, name: &str, file: &str) -> Result<String, String> {
         let Some(boss) = folder(BOSSES, name) else {
             return Ok("None".into());
         };
-        let hit = asset(boss.join("Hit.png"));
-        if !hit.exists() {
+        let act = asset(boss.join(file).with_extension("png"));
+        if !act.exists() {
             return Ok("None".into());
         }
         let height = |path: &Path| {
             let image = decode(path);
             image.pixels.len() as u32 / image.width.max(1)
         };
-        if height(&hit) != height(&asset(boss.join("Idle.png"))) {
+        if height(&act) != height(&asset(boss.join("Idle.png"))) {
             return Err(format!(
-                "{}: Hit.png not as tall as Idle.png",
+                "{}: {file}.png not as tall as Idle.png",
                 boss.display()
             ));
         }
         let static_name = format!(
-            "SPRITE_MONSTER_{}_HIT",
-            name.to_uppercase().replace(['-', ' '], "_")
+            "SPRITE_MONSTER_{}_{}",
+            name.to_uppercase().replace(['-', ' '], "_"),
+            file.to_uppercase()
         );
-        self.sheets.insert(static_name.clone(), hit);
+        self.sheets.insert(static_name.clone(), act);
         Ok(format!("Some(&{static_name})"))
     }
 

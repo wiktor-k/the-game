@@ -204,3 +204,10 @@
     "Quick hands. Count your cards."
     unique
     (becomes thorn-blade smoke-bomb)))
+
+; Kurogane's.
+(row island (scales 18)
+  (card kurogane-card "Kurogane" "SamuraiBlue" (strength 9) (arrows n e se sw w)
+    "The island's named after him. Or the other way round."
+    unique
+    (becomes wall-scroll gold-mochi) (calls kurogane-woken)))

@@ -114,9 +114,10 @@ pub fn monsters(ctx: &mut Context) -> String {
         let sprite = ctx
             .monster_sheet(&m.sprite)
             .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
-        let flinch = ctx
-            .monster_flinch(&m.sprite)
-            .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+        let [flinch, raise, strike_with] = ["Hit", "Charge", "Attack"].map(|act| {
+            ctx.monster_act(&m.sprite, act)
+                .unwrap_or_else(|e| panic!("monsters.lisp: {e}"))
+        });
         let rare = m.rare.as_ref().map(|(kind, chance)| {
             let n = ctx.monsters.iter().position(|other| other.id == *kind);
             (n.expect("checked by the script crate"), *chance)
@@ -156,7 +157,7 @@ pub fn monsters(ctx: &mut Context) -> String {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, mp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, no_status: {}, \
-             element: {}, affinity: {:?}, inflicts: {}, timed: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
+             element: {}, affinity: {:?}, inflicts: {}, timed: {}, sprite: {sprite}, flinch: {flinch}, raise: {raise}, strike: {strike_with}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.mp,

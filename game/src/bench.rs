@@ -2021,7 +2021,7 @@ fn a_journey_goes_step_by_step() {
     let strongest = (0..MONSTERS.len()).max_by_key(|&m| (MONSTERS[m].attack, MONSTERS[m].hp));
     let weakest = (0..MONSTERS.len())
         .filter(|&m| MONSTERS[m].attack > 0)
-        .min_by_key(|&m| MONSTERS[m].hp * MONSTERS[m].attack);
+        .min_by_key(|&m| u32::from(MONSTERS[m].hp) * u32::from(MONSTERS[m].attack));
     let (safe, wild) = (0, 1);
     let find = |round, map, what| Find {
         round,

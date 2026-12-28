@@ -74,6 +74,9 @@ Drawn or changed for this game, in the pack's style:
   `GoldRamen.png`: the pack's `Noodle.png` recoloured, with toppings drawn.
 - `Actor/Monster/Mimic`: drawn, out of the pack's red chest
   (`Items/Treasure/BigTreasureChest.png`).
+- `Actor/Boss/KuroganeCold` and `KuroganeHot`: the pack's
+  `GiantBlueSamurai` and `GiantRedSamurai`, one side of them, cut to square
+  frames, their feet in one place.
 - `Actor/Character/Hayate`: drawn, a ship for the overworld, in the
   colours of the pack's `Backgrounds/Vehicles/Boat.png`.
 - `Actor/Animal/Gull`: drawn, the size and pose of the pack's parrots;
