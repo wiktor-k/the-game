@@ -51,6 +51,7 @@
   (at Ben)
   (cast steal)
   (expect (up stealing))
+  (wait 30)
   (shot stealing)
   (pick turnip-seeds)
   (press b)
