@@ -628,6 +628,60 @@ fn fire_lights_the_dark() {
     assert!(!game.lantern, "still lit on another map");
 }
 
+/// With Scan★ on, letting it go is free, but Fire for light isn't: it's
+/// not to be cast without the MP for it, and takes that.
+#[test]
+fn with_scan_star_on_fire_still_costs() {
+    let skill = |id: &str| assets::SKILL_IDS.iter().position(|&s| s == id).unwrap();
+    let (scan, star, fire) = (skill("scan"), skill("scan-star"), skill("fire"));
+    let cost = assets::SKILLS[fire].mp;
+    // The leader's MP after casting `chosen`, and whether that did it.
+    let cast = |chosen: usize, mp: u16| {
+        let map = MapData {
+            dark: true,
+            ..drawn(&[&["......"; 6]])
+        };
+        let mut game = game_on(map, 3, 3);
+        (game.party[0].learnt[scan], game.party[0].learnt[fire]) = (2, 1);
+        (game.reveal, game.party[0].mp) = (Some(game.player.feet()), mp);
+        tap(
+            &mut game,
+            Buttons {
+                y: true,
+                ..Buttons::default()
+            },
+        );
+        // The cursor's on the first that can be cast: Scan★ without the MP
+        // for Fire.
+        let spells = game.party[0].spells();
+        let row = |skill| spells.iter().position(|&(s, _)| s == skill).unwrap();
+        let first = match mp < cost {
+            true => row(star),
+            false => row(star).min(row(fire)),
+        };
+        for _ in 0..(row(chosen) + spells.len() - first) % spells.len() {
+            tap(
+                &mut game,
+                Buttons {
+                    down: true,
+                    ..Buttons::default()
+                },
+            );
+        }
+        tap(&mut game, PRESS_A);
+        let done = game.menu.is_none();
+        if done {
+            until_cast(&mut game);
+        }
+        assert_eq!(game.lantern, done && chosen == fire);
+        assert_eq!(game.reveal.is_none(), done && chosen == star);
+        (game.party[0].mp, done)
+    };
+    assert_eq!(cast(star, 0), (0, true));
+    assert_eq!(cast(fire, cost - 1), (cost - 1, false));
+    assert_eq!(cast(fire, cost), (0, true));
+}
+
 /// Only whoever stands under a bridge goes under it; beside it, it
 /// doesn't cut anyone in half. A tree top is over those as far back as it
 /// is, from where their sprite touches it, not those in front of it.

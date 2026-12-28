@@ -257,8 +257,8 @@ pub enum Need {
     /// The spell's MP.
     #[default]
     Mp,
-    /// Nothing: Scan★ letting go what it revealed.
-    Free,
+    /// The spell's MP, but nothing for Scan★, letting go what it revealed.
+    LetGo,
     /// The spell's MP, but nothing for this one: Steal, only to look.
     But(u16),
 }
@@ -268,7 +268,7 @@ impl Need {
     pub fn free(self, skill: usize) -> bool {
         match self {
             Need::Mp => false,
-            Need::Free => true,
+            Need::LetGo => crate::assets::REVEAL_SPELLS.contains(&(skill as u16)),
             Need::But(free) => usize::from(free) == skill,
         }
     }

@@ -218,12 +218,8 @@ impl Game {
             // A spell, for its caster's MP.
             Action::Cast(member, skill) => {
                 self.menu = None;
-                // Scan★ let go is free; Fire for light isn't.
                 let free = match self.pick {
-                    Pick::Casting { at, .. } => {
-                        self.casting_needs(at).free(skill)
-                            && !assets::LIGHT_SPELLS.contains(&(skill as u16))
-                    }
+                    Pick::Casting { at, .. } => self.casting_needs(at).free(skill),
                     _ => false,
                 };
                 let caster = &mut self.party[member];
@@ -316,7 +312,7 @@ impl Game {
     fn casting_needs(&self, at: CastAt) -> menu::Need {
         let steal = (assets::SKILLS.iter()).position(|s| s.kind == Kind::Steal);
         match (at, steal) {
-            (CastAt::Dispel, _) => menu::Need::Free,
+            (CastAt::Dispel, _) => menu::Need::LetGo,
             (CastAt::Npc(npc), Some(steal)) if self.no_tries(npc) => menu::Need::But(steal as u16),
             _ => menu::Need::Mp,
         }

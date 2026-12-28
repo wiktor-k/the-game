@@ -227,7 +227,7 @@ fn scan_star_beside_scan() {
         Action::Cast(1, star)
     );
     party[1].mp = 0;
-    let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::Free);
+    let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::LetGo);
     assert_eq!(
         press(&mut menu, A, &mut inventory, &mut party),
         Action::Cast(1, star)
