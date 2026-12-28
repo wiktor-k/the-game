@@ -17,6 +17,7 @@ pub fn pictures(ctx: &mut Context) {
         ("JOURNAL_ICON", JOURNAL),
         ("EMOTE_WAIT", EMOTE_WAIT),
         ("EMOTE_BITE", EMOTE_BITE),
+        ("EMOTE_MUSIC", EMOTE_MUSIC),
     ]
     .iter()
     .chain(&GARDEN)

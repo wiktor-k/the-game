@@ -30,6 +30,7 @@ Drawn or changed for this game, in the pack's style:
   `Items/Resource/feather.png`; `Garden/Weeds.png` out of
   `TilesetNature.png`.
 - `Items/Resource/Ore.png`: `Rock.png` with specks.
+- `Ui/Emote/Music.png`: the pack's bubble with a note in it.
 - `Items/Treasure/Scale.png`: drawn for the snake's Scales.
 - `Backgrounds/Tilesets/TilesetWaterForest.png`: the water in a meadow of
   `TilesetWater.png`, its banks in the green of the forest's grass.

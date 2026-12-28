@@ -830,7 +830,9 @@ let it get that far.
 Each try takes whoever does it 2 away from leaf magic, and the rest of the
 party 1, see `affinity`. It takes someone who knows Steal, right in front;
 mastered, or with the Thief Gloves on, they have more goes at each thing,
-which the chances shown count.
+which the chances shown count. So does a song played on the Pan Flute just
+before, by its `(grade)`: while they listen, each thing's up to half as much
+again likely.
 
 ```lisp
 (on cast steal

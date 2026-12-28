@@ -752,6 +752,14 @@ impl Game {
             let head = npc.actor.px() + CROWN;
             ui::bubble(&mut world, assets::EMOTES[assets::SLEEPY], head)?;
         }
+        // Whoever's lost in a song, a note over them, blinking as it ends.
+        for npc in self.npcs.iter().filter(|n| n.present()) {
+            if let Some((_, left)) = npc.listening
+                && (left > crate::stealing::LISTEN_BLINK || (left / 8).is_multiple_of(2))
+            {
+                ui::bubble(&mut world, &assets::EMOTE_MUSIC, npc.actor.px() + CROWN)?;
+            }
+        }
         if let Some((who, number, t)) = self.bubble
             && let Some(actor) = self.bubbling(who)
         {

@@ -7,7 +7,7 @@ use std::string::String;
 
 use core::fmt::Write as _;
 
-use defs::{LEAF, Loot, MAX_LOOT, Pockets};
+use defs::{LEAF, Loot, MAX_LOOT, MAX_NPCS, Pockets};
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
@@ -18,10 +18,12 @@ use crate::{
     dialogue,
     items::{self, Gain},
     leaves::Shed,
-    npc::{self, Op, Pick},
+    npc::{self, Pick},
+    pastimes::SONG_REACH,
     scaled::Dim,
     skills::{self, Kind},
-    ui::{self, CHAR, GREY, WHITE},
+    ui::{self, CHAR, GREY, WHITE, YELLOW},
+    within,
 };
 
 /// The most people stolen from that a game keeps: then nobody else has
@@ -35,6 +37,11 @@ pub type Robbed = heapless::Vec<(u32, u8, u16), ROBBED>;
 /// How much further from leaf magic a try takes whoever tries, and the rest
 /// of the party half of it.
 pub(crate) const GUILT: i8 = 2;
+
+/// How long someone listens to a song, minding their pockets less, while
+/// nothing's up over the map; and how long before that's over it shows.
+pub(crate) const LISTENS: u16 = 10 * crate::TICKS_PER_SECOND as u16;
+pub(crate) const LISTEN_BLINK: u16 = 3 * crate::TICKS_PER_SECOND as u16;
 
 /// Things shown at once, and how tall the row of one is.
 const SHOWN: usize = 3;
@@ -76,6 +83,12 @@ impl Left {
     }
 }
 
+/// A `chance` with whoever has it listening to a song played this well, 0
+/// to 4: at best half as much again.
+fn distracted(chance: u8, grade: u8) -> u8 {
+    (u32::from(chance) * (8 + u32::from(grade)) / 8).min(100) as u8
+}
+
 /// How likely something had at this `chance` is, in a hundred, with so many
 /// `goes` at it, see [`crate::items::Stats::goes`].
 pub(crate) fn likely(chance: u8, goes: u8) -> u8 {
@@ -113,6 +126,10 @@ pub(crate) struct Stealing {
     /// Who of the party does it, and how many goes they have at each thing.
     thief: usize,
     goes: u8,
+    /// Whose pockets they are, by their place on the map; and how well the
+    /// song was played that they're listening to, 0 for none.
+    npc: Option<usize>,
+    song: u8,
     row: usize,
     /// Asking whether to take what's in the row, the arrow on Yes if so.
     asking: Option<bool>,
@@ -123,7 +140,7 @@ pub(crate) struct Stealing {
 impl Stealing {
     /// How likely thing `n` is to be had, in a hundred.
     fn chance(&self, n: usize) -> u8 {
-        likely(self.pockets.things[n].1, self.goes)
+        likely(distracted(self.pockets.things[n].1, self.song), self.goes)
     }
 
     /// A tick with the buttons newly `pressed`, with this `left`: what came
@@ -185,10 +202,10 @@ impl Stealing {
             if n == self.row {
                 ui::cursor(d, at(7, y + 5), false)?;
             }
-            let (color, light) = match left.open(thing) {
-                true => (WHITE, 8),
-                false => (GREY, 4),
-            };
+            let open = left.open(thing);
+            let (color, light) = if open { (WHITE, 8) } else { (GREY, 4) };
+            // More likely than it was, by a song.
+            let chance = if open && self.song > 0 { YELLOW } else { color };
             let (icon, name) = named(self.pockets.things[thing].0);
             skills::crisp(&mut Dim { inner: d, light }, icon, at(10, y - 1))?;
             ui::text(d, &name, at(24, y + 1), color)?;
@@ -197,7 +214,7 @@ impl Stealing {
                 true => line.push_str("Got").map_err(|_| core::fmt::Error),
                 false => write!(line, "{}%", self.chance(thing)),
             };
-            ui::text_right(d, &line, at(right, y + 1), color)?;
+            ui::text_right(d, &line, at(right, y + 1), chance)?;
         }
         let bar = (first, SHOWN, left.shown.len());
         ui::scrollbar(d, at(right + 1, 0).x, at(0, list).y, 3 * ROW as u32, bar)?;
@@ -220,11 +237,33 @@ impl Game {
 
     /// The same, of `npc`'s, if they have any.
     fn left_of(&self, npc: usize) -> Option<Left> {
-        let pockets = self.npcs[npc].def.ops.iter().find_map(|op| match op {
-            Op::Steals { pockets, .. } => Some(pockets),
-            _ => None,
-        });
-        pockets.map(|pockets| self.left(pockets))
+        self.npcs[npc].pockets().map(|pockets| self.left(pockets))
+    }
+
+    /// Who's near enough to hear the flute, with something left in their
+    /// pockets and a try at it, if anyone along steals: by their place on
+    /// the map.
+    pub(crate) fn pockets_near(&self) -> impl Iterator<Item = usize> + '_ {
+        let steal = SKILLS.iter().position(|s| s.kind == Kind::Steal);
+        let thief = steal.is_some_and(|steal| self.party.iter().any(|s| s.knows(steal)));
+        let feet = self.player.feet();
+        let worth = |left: Left| left.shown.iter().any(|&thing| left.open(thing));
+        (0..self.npcs.len()).filter(move |&i| {
+            let npc = &self.npcs[i];
+            thief
+                && npc.present()
+                && within(npc.actor.feet(), feet, SONG_REACH)
+                && self.left_of(i).is_some_and(worth)
+        })
+    }
+
+    /// A song played, as well as `grade` says: whoever has pockets near
+    /// enough to hear it listens to it, for a while, unless it's bad.
+    pub(crate) fn distract(&mut self) {
+        let near: heapless::Vec<usize, MAX_NPCS> = self.pockets_near().collect();
+        for i in near {
+            self.npcs[i].listening = (self.grade > 0).then_some((self.grade, LISTENS));
+        }
     }
 
     /// Whether Steal would do something at `npc`, who does something about it:
@@ -255,7 +294,12 @@ impl Game {
         }
         let steal = SKILLS.iter().position(|s| s.kind == Kind::Steal);
         let thief = thief.min(self.party.len() - 1);
+        let theirs = |npc: &npc::Npc| npc.pockets().is_some_and(|p| p.who == pockets.who);
+        let npc = self.npcs.iter().position(theirs);
+        let song = npc.and_then(|npc| self.npcs[npc].listening);
         self.stealing = Some(Stealing {
+            npc,
+            song: song.map_or(0, |(grade, _)| grade),
             pockets,
             thief,
             goes: steal.map_or(1, |steal| self.party[thief].goes(steal)),
@@ -302,6 +346,10 @@ impl Game {
         skills::sway(&mut self.party, thief, LEAF, -GUILT);
         self.shed = Some(Shed::new(thief, true));
         if !works {
+            // They notice: no more listening.
+            if let Some(npc) = stealing.npc {
+                self.npcs[npc].listening = None;
+            }
             (self.stealing, self.pick) = (None, Pick::Stolen(Some(false)));
             self.play(Sfx::Denied);
             return;
@@ -370,11 +418,12 @@ impl Game {
 mod tests {
     use super::*;
     use crate::{
+        assets::PAN_FLUTE,
         fixtures::leak,
-        npc::NpcDef,
+        npc::{NpcDef, Op},
         npc_tests::{NPC_MAP, alone_with},
         skills::MAX_SLOTS,
-        tests::{PRESS_A, tap, until_cast},
+        tests::{PRESS_A, press, tap, until_cast},
     };
 
     const B: Buttons = button(1);
@@ -584,6 +633,8 @@ mod tests {
             }),
             thief: 0,
             goes: 1,
+            npc: None,
+            song: 0,
             row: 0,
             asking: None,
             stole: false,
@@ -593,6 +644,46 @@ mod tests {
         assert_eq!([0, 1, 2].map(|n| stealing.chance(n)), [75, 100, 16]);
         stealing.goes = 3;
         assert_eq!([0, 1, 2].map(|n| stealing.chance(n)), [88, 100, 23]);
+    }
+
+    /// Whoever hears a song minds their pockets less, the better it's played
+    /// the more; for a while, not counting what's up over the map, or till
+    /// they catch the thief. Without a thief nobody's distracted.
+    #[test]
+    fn a_song_takes_their_mind_off_it() {
+        const THINGS: [(Loot, u8); 2] = [(APPLE, 40), (APPLE, 1)];
+        let mut game = before(&THINGS, 1);
+        game.inventory[PAN_FLUTE] = 1;
+        assert!(game.flute_useful());
+        let mut played = |grade| {
+            game.grade = grade;
+            game.distract();
+            cast(&mut game);
+            let chance = game.stealing.as_ref().unwrap().chance(0);
+            tap(&mut game, B);
+            heard(&mut game);
+            chance
+        };
+        assert_eq!([0, 1, 2, 3, 4].map(&mut played), [40, 45, 50, 55, 60]);
+        assert!(game.npcs[0].listening.is_some());
+        press(&mut game, Buttons::default(), LISTENS.into());
+        assert!(game.npcs[0].listening.is_none(), "still listening");
+
+        game.distract();
+        cast(&mut game);
+        press(&mut game, Buttons::default(), LISTENS.into());
+        assert!(game.npcs[0].listening.is_some(), "over with the window up");
+        game.rng = 1;
+        tap(&mut game, DOWN);
+        take(&mut game);
+        assert!(game.npcs[0].listening.is_none(), "caught, still listening");
+        heard(&mut game);
+        // Nothing left to try for.
+        assert!(!game.flute_useful());
+        game.robbed.clear();
+        game.party[1].learnt[steal()] = 0;
+        game.distract();
+        assert!(game.npcs[0].listening.is_none() && !game.flute_useful());
     }
 
     /// `(affinity …)`: the leader's moved, the others half as far, both

@@ -479,6 +479,9 @@ pub struct Npc {
     /// A monster set dancing by a song: dancing, seeing nothing, its
     /// script still, until the map's left.
     pub danced: bool,
+    /// Lost in a song, minding their pockets less: how well it was played,
+    /// 1 to 4, and ticks left of it, see [`Npc::listen`].
+    pub listening: Option<(u8, u16)>,
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
@@ -514,6 +517,7 @@ impl Npc {
             asleep: false,
             idle: None,
             danced: false,
+            listening: None,
             monster: def.monster,
             start: Thread::new(def, def.start),
             talk: None,
@@ -677,6 +681,20 @@ impl Npc {
     /// Whether it's there and does something on `event`.
     pub fn hears(&self, event: &str) -> bool {
         self.present() && self.def.events.iter().any(|&(e, _)| e == event)
+    }
+
+    /// What they have to steal, if their script says.
+    pub fn pockets(&self) -> Option<&'static defs::Pockets> {
+        self.def.ops.iter().find_map(|op| match *op {
+            Op::Steals { pockets, .. } => Some(pockets),
+            _ => None,
+        })
+    }
+
+    /// A tick less of listening to a song.
+    pub fn listen(&mut self) {
+        let left = |(grade, left): (u8, u16)| left.checked_sub(1).map(|left| (grade, left));
+        self.listening = self.listening.and_then(left);
     }
 
     /// Talking, or handling an event: a monster doesn't attack then.

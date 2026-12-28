@@ -820,6 +820,7 @@ impl Game {
             } else if !npc.asleep {
                 npc.update(i, &mut world);
             }
+            npc.listen();
             actors[i + 1] = presence(npc);
         }
         if camera != self.camera_on {

@@ -106,8 +106,8 @@ impl Game {
     }
 
     /// Whether the Pan Flute would do something here: someone near enough
-    /// to hear it listening for a tune, or any song, the player's own too;
-    /// or with a song learnt, someone
+    /// to hear it listening for a tune, or any song, the player's own too,
+    /// or with pockets to take their mind off; or with a song learnt, someone
     /// who'd react to songs, a monster for a song that lulls or sets
     /// dancing, rain for one that clears it, or a dry day where it can
     /// rain for one that brings it.
@@ -119,7 +119,7 @@ impl Game {
         if self.inventory[assets::PAN_FLUTE] == 0 {
             return false;
         }
-        if self.npcs.iter().filter(near).any(tune) {
+        if self.npcs.iter().filter(near).any(tune) || self.pockets_near().next().is_some() {
             return true;
         }
         let learnt = |s: usize| self.flags[usize::from(assets::SONGS[s].flag)];
@@ -176,7 +176,8 @@ impl Game {
             // Nobody to hear it: another, if they like.
             flute::Step::Free(ref grade) => {
                 let near = |npc: &&Npc| within(npc.actor.feet(), feet, SONG_REACH);
-                let heard = (self.npcs.iter().filter(near)).any(|npc| npc.hears(SONG_ELSE));
+                let heard = (self.npcs.iter().filter(near)).any(|npc| npc.hears(SONG_ELSE))
+                    || self.pockets_near().next().is_some();
                 self.log(format_args!("{grade}"));
                 if !heard {
                     return self.play(Sfx::Cursor);
@@ -208,6 +209,7 @@ impl Game {
                         npc.trigger(SONG_ELSE);
                     }
                 }
+                self.distract();
             }
             flute::Step::Taught(right) => {
                 let song = self.teach.take().map(usize::from);
@@ -254,7 +256,7 @@ impl Game {
 
     /// A song played on the Pan Flute: those within `SONG_REACH` hear it,
     /// their `(on song …)`, or `(on song else …)` for a song without one;
-    /// and what it does on the map: monsters there asleep, or dancing, the
+    /// those with pockets mind them less; and what it does on the map: monsters there asleep, or dancing, the
     /// rain cleared away for the day, or rain for the day where it can.
     pub(crate) fn sing(&mut self, song: usize) {
         let feet = self.player.feet();
@@ -273,6 +275,7 @@ impl Game {
             let own = npc.def.events.iter().any(|&(e, _)| e == event);
             npc.trigger(if own { event } else { SONG_ELSE });
         }
+        self.distract();
         let raining = usize::from(assets::RAINING);
         let falls = self.map.rain() || self.map.snow();
         let rains = match effect {

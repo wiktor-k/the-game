@@ -594,6 +594,15 @@ cast; Hana may put on a cursed weapon then, and the Call Scroll wait for her
 to be at home enough in it again. It counts towards mastering Steal as in
 battle.
 
+A song on the Pan Flute (see there) takes the mind of whoever hears it, with
+something left in their pockets and a try at it, off them, if anyone along
+steals (`Game::distract`): for ten seconds out on the map (`LISTENS`; not
+while a menu or the window's up), a note in a bubble over them, blinking the
+last three, each thing's an eighth likelier for each grade of the song's, D
+to S: at best half as much again. The window has those chances in yellow. A
+failed try ends it. The songs learnt are a C to an A; an S takes a tune of
+the player's own.
+
 Card, `(card id "Name" (mp n) (learn n) (master n) "About.")` (the Card
 Scroll teaches it), needs the Cards (grey in the list without them, "Needs
 the Cards"). Aimed at a monster, it turns it into its card, the first
@@ -876,10 +885,10 @@ drawn as someone shows, not what's painted on the map.
 The Pan Flute (`PAN_FLUTE`, a key item) from the bag closes the menu and
 plays (`flute.rs`, the music turned down). Y offers it too, at the top of
 its items (`Menu::also`), where it'd do something (`Game::flute_useful`):
-someone near enough to hear it who reacts to a song, a monster awake for
-the Lullaby, rain for the Sun Song, or a dry day where it can rain, or snow hard, for
-a rain song. First a song learnt is chosen
-(from `songs.lisp`, `Flute::choosing`): they're stacked along the top,
+someone near enough to hear it who reacts to a song or has pockets to pick
+(see Steal), a monster awake for the Lullaby, rain for the Sun Song, or a
+dry day where it can rain, or snow hard, for a rain song. First a song
+learnt is chosen (from `songs.lisp`, `Flute::choosing`): they're stacked along the top,
 on parchment like the staff, set apart from the menus,
 the one on top with its name and notes and an edge of the next few
 showing under it, arrows for more above or below, the staff faded; up and
@@ -896,9 +905,9 @@ song learnt bring that one on top instead. B goes back to choosing.
 Notes of no song are a song of the player's own: after `melody::FEWEST`
 (4) of them, a pause of two seconds (`PAUSE`), or `MAX_NOTES` (13) a
 moment after the last, ends it, graded (`melody::grade`, `Step::Free`).
-Those within `SONG_REACH` pixels with an `(on song else …)` hear it, the
-flute put away; without any it goes back to choosing. Its grade: shape (mostly
-steps; turning up and down, a leap wider than a fifth turning back at
+Those within `SONG_REACH` pixels with an `(on song else …)`, or pockets to
+pick, hear it, the flute put away; without any it goes back to choosing.
+Its grade: shape (mostly steps; turning up and down, a leap wider than a fifth turning back at
 once; no note thrice in a row, three different at least), intervals (how
 sweet its moves sound on average, by their size: steps and thirds best,
 the tritone and the seventh worst) and ending (the last note, as it came
