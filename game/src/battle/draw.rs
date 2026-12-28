@@ -553,19 +553,27 @@ impl Battle {
         Some([None, None, Some(does), Some("BACK")])
     }
 
-    /// The buttons and what each does, see [`pad_area`].
+    /// The buttons and what each does, see [`pad_area`]; `lit`, unless it's
+    /// a dark place.
     pub fn draw_buttons<D: DrawTarget<Color = Rgb565>>(
         &self,
         screen: &mut Scaled<D>,
         party: &Party,
+        lit: bool,
     ) -> Result<(), D::Error> {
         let Some(words) = self.buttons(party) else {
             return Ok(());
         };
-        let area = pad_area(screen.size(), self.window_rows(party), self.panel_top);
-        // Nothing sticking out of a window for what isn't there.
-        let rings = self.phase == Phase::Command;
-        ui::draw_pad(screen, area.center(), words, rings, false, 8)
+        let rows = self.window_rows(party);
+        let pad = ui::Pad {
+            words,
+            // Nothing sticking out of a window for what isn't there.
+            rings: self.phase == Phase::Command,
+            soft: lit && rows == 0,
+            ..ui::Pad::default()
+        };
+        let area = pad_area(screen.size(), rows, self.panel_top);
+        pad.draw(screen, area.center())
     }
 
     /// How many rows the window has that says what it does for whom it's

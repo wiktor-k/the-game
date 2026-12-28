@@ -854,7 +854,9 @@ FISH are the game's own. Y's is always USE, as it opens the picker with
 all there is to choose from, spells, scrolls and the flute; X's is BAG.
 
 They fade in over `HINT_FADE` ticks, and out while neither would, or while
-something else is up.
+something else is up. Lit ones and their words have a black outline a pixel
+of the screen's own wide, to read on sand and snow (`ui::Pad`), its corners
+grey, but in dark places and on windows, where grey would stick out.
 
 ## Ice on water
 

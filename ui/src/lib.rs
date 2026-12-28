@@ -15,7 +15,7 @@ pub mod scaled;
 mod sheet;
 
 pub use look::{Look, draw_line};
-pub use pad::{HINT_FONT, draw_pad};
+pub use pad::{HINT_FONT, Pad};
 pub use sheet::Sheet;
 
 use core::{

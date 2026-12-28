@@ -10,7 +10,7 @@ use embedded_graphics::{
 
 use crate::{
     GREY, WHITE,
-    scaled::{Dim, Scaled},
+    scaled::{self, Dim, Scaled},
 };
 
 /// The words by the buttons, smaller than the buttons' letters.
@@ -18,75 +18,116 @@ pub const HINT_FONT: MonoFont = FONT_5X7;
 /// The word of what can't be done yet: greyer than what can, lighter than
 /// its button, to read on sand too.
 const UNLIT: Rgb565 = Rgb565::new(24, 48, 25);
-/// The action buttons round `middle`: X, Y, A and B lit with what each does
-/// beside it in a word, if anything, Y `grey` if it can't be done yet;
-/// `light` eighths bright. Those that do nothing are empty `rings`, or not
-/// there at all. The words are in the screen's own pixels, thinner
-/// than the game's.
-pub fn draw_pad<D: DrawTarget<Color = Rgb565>>(
-    screen: &mut Scaled<D>,
-    middle: Point,
-    [x, y, a, b]: [Option<&str>; 4],
-    rings: bool,
-    grey: bool,
-    light: u8,
-) -> Result<(), D::Error> {
-    let scale = screen.scale() as i32;
-    let letter = HINT_FONT.character_size.width as i32;
-    // As on a pad: X up, Y left, A right, B down: empty rings, but when
-    // lit with their letters, three pixels by five, a row a number.
-    let buttons = [
-        (0, -7, x, [5, 5, 2, 5, 5]),
-        (-7, 0, y, [5, 5, 2, 2, 2]),
-        (7, 0, a, [2, 5, 7, 5, 5]),
-        (0, 7, b, [6, 5, 6, 5, 6]),
-    ];
-    for (dx, dy, does, letters) in buttons {
-        let centre = middle + Point::new(dx, dy);
-        let mut d = Dim {
-            inner: &mut *screen,
-            light,
-        };
-        let Some(word) = does else {
-            if !rings {
-                continue;
-            }
-            Circle::with_center(centre, 7)
-                .into_styled(PrimitiveStyle::with_stroke(GREY, 1))
-                .draw(&mut d)?;
-            continue;
-        };
-        let (color, said) = match grey && dx < 0 {
-            true => (GREY, UNLIT),
-            false => (WHITE, WHITE),
-        };
-        Circle::with_center(centre, 7)
-            .into_styled(PrimitiveStyle::with_fill(color))
-            .draw(&mut d)?;
-        let pixels = (0..5).flat_map(|row| {
-            (0..3)
-                .filter(move |col| letters[row] & (4 >> col) != 0)
-                .map(move |col| Pixel(centre + Point::new(col - 1, row as i32 - 2), Rgb565::BLACK))
-        });
-        d.draw_iter(pixels)?;
-        // Beside it: Y's to its left, the others' to their right.
-        let mut d = Dim {
-            inner: screen.inner(),
-            light,
-        };
-        let left = match dx {
-            ..0 => -4 * scale - word.len() as i32 * letter,
-            _ => 5 * scale + 1,
-        };
-        let up = (HINT_FONT.character_size.height as i32 - scale) / 2;
-        let at = centre * scale + Point::new(left, -up);
-        for (off, color) in [(1, Rgb565::BLACK), (0, said)] {
-            let style = MonoTextStyle::new(&HINT_FONT, color);
-            Text::with_baseline(word, at + Point::new_equal(off), style, Baseline::Top)
-                .draw(&mut d)?;
+/// Where the outline turns a corner: half of what's usually behind it.
+const CORNER: Rgb565 = Rgb565::new(12, 24, 12);
+
+/// The action buttons, and what each does.
+pub struct Pad<'a> {
+    /// What X, Y, A and B do, in a word beside each, if anything.
+    pub words: [Option<&'a str>; 4],
+    /// Whether those that do nothing are there, as empty rings.
+    pub rings: bool,
+    /// Whether Y can't be done yet: it's grey.
+    pub grey: bool,
+    /// Whether their black outline has its corners softened, in grey: not in
+    /// the dark, nor on a window, where that's lighter than what's behind.
+    pub soft: bool,
+    /// How bright they are, in eighths.
+    pub light: u8,
+}
+
+impl Default for Pad<'_> {
+    fn default() -> Self {
+        Self {
+            words: [None; 4],
+            rings: true,
+            grey: false,
+            soft: false,
+            light: 8,
         }
     }
-    Ok(())
+}
+
+impl Pad<'_> {
+    /// Draws them round `middle`: those that do something lit, with their
+    /// letter. The words and the outlines, to read on anything, snow too,
+    /// are in the screen's own pixels, thinner than the game's.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        screen: &mut Scaled<D>,
+        middle: Point,
+    ) -> Result<(), D::Error> {
+        let scale = screen.scale() as i32;
+        let letter = HINT_FONT.character_size;
+        let light = self.light;
+        let corners = self.soft.then_some(CORNER);
+        let [x, y, a, b] = self.words;
+        // As on a pad: X up, Y left, A right, B down: empty rings, but when
+        // lit with their letters, three pixels by five, a row a number.
+        let buttons = [
+            (0, -7, x, [5, 5, 2, 5, 5]),
+            (-7, 0, y, [5, 5, 2, 2, 2]),
+            (7, 0, a, [2, 5, 7, 5, 5]),
+            (0, 7, b, [6, 5, 6, 5, 6]),
+        ];
+        for (dx, dy, does, letters) in buttons {
+            let centre = middle + Point::new(dx, dy);
+            let button = Circle::with_center(centre, 7);
+            let Some(word) = does else {
+                if self.rings {
+                    let mut d = Dim {
+                        inner: &mut *screen,
+                        light,
+                    };
+                    button
+                        .into_styled(PrimitiveStyle::with_stroke(GREY, 1))
+                        .draw(&mut d)?;
+                }
+                continue;
+            };
+            let (color, said) = match self.grey && dx < 0 {
+                true => (GREY, UNLIT),
+                false => (WHITE, WHITE),
+            };
+            let button = button.into_styled(PrimitiveStyle::with_fill(color));
+            // The word beside it: Y's to its left, the others' to their
+            // right.
+            let left = match dx {
+                ..0 => -4 * scale - (word.len() as u32 * letter.width) as i32,
+                _ => 5 * scale + 1,
+            };
+            let up = (letter.height as i32 - scale) / 2;
+            let at = centre * scale + Point::new(left, -up);
+            let style = MonoTextStyle::new(&HINT_FONT, said);
+            let word = Text::with_baseline(word, at, style, Baseline::Top);
+            let mut d = Dim {
+                inner: screen.inner(),
+                light,
+            };
+            let area = button.bounding_box();
+            let area = Rectangle::new(area.top_left * scale, area.size * scale as u32).offset(1);
+            scaled::ring(&mut d, area, Rgb565::BLACK, corners, |mask| {
+                button.draw(&mut Scaled::new(mask, scale as u32))
+            })?;
+            let area = word.bounding_box().offset(1);
+            scaled::ring(&mut d, area, Rgb565::BLACK, corners, |mask| {
+                word.draw(mask).map(drop)
+            })?;
+            word.draw(&mut d)?;
+            let mut d = Dim {
+                inner: &mut *screen,
+                light,
+            };
+            button.draw(&mut d)?;
+            let pixels = (0..5).flat_map(|row| {
+                (0..3)
+                    .filter(move |col| letters[row] & (4 >> col) != 0)
+                    .map(move |col| centre + Point::new(col - 1, row as i32 - 2))
+            });
+            d.draw_iter(pixels.map(|at| Pixel(at, Rgb565::BLACK)))?;
+        }
+        Ok(())
+    }
 }
 
 /// The buttons in the lower right corner of a text box, `area`: A lit,
@@ -102,12 +143,9 @@ pub(crate) fn draw_answers<D: DrawTarget<Color = Rgb565>>(
     let word = 5 + (letters + scale) / scale;
     let corner = area.top_left + area.size;
     let middle = corner - Point::new(3 + word.max(11), 14);
-    draw_pad(
-        screen,
-        middle,
-        [None, None, Some(""), Some(back)],
-        true,
-        false,
-        8,
-    )
+    let pad = Pad {
+        words: [None, None, Some(""), Some(back)],
+        ..Pad::default()
+    };
+    pad.draw(screen, middle)
 }

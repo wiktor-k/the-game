@@ -11,7 +11,7 @@ use super::*;
 use crate::{
     assets::DICE,
     scaled::{self, Dim, Scaled, dim},
-    ui::{CHAR, WHITE, draw_pad},
+    ui::{CHAR, Pad, WHITE},
 };
 
 /// The side it's drawn on.
@@ -175,7 +175,7 @@ fn outline<D: DrawTarget<Color = Rgb565>>(
     color: Rgb565,
 ) -> Result<(), D::Error> {
     let area = Rectangle::new(at - Point::new(9, 16), Size::new_equal(DIE as u32 + 4));
-    scaled::ring(d, area, color, |mask| draw_die(mask, kind, 1, at))
+    scaled::ring(d, area, color, None, |mask| draw_die(mask, kind, 1, at))
 }
 
 impl Dice {
@@ -274,7 +274,11 @@ impl Dice {
         if let Some(yes) = self.asking {
             return ui::question(d, "Give up?", Point::new(60, 60), yes);
         }
-        draw_pad(screen, corner + Point::new(60, 108), words, true, false, 8)
+        let pad = Pad {
+            words,
+            ..Pad::default()
+        };
+        pad.draw(screen, corner + Point::new(60, 108))
     }
 
     /// One of two colours, the second now and then.

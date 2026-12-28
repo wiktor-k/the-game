@@ -338,11 +338,13 @@ impl DrawTarget for Mask {
 }
 
 /// A ring a pixel wide around what `draw` draws within `area`, in `color`:
-/// the pixels next to it, up, down or to the side, it leaves empty.
+/// the pixels next to it, up, down or to the side, it leaves empty; and
+/// those next to it only by a corner in `corners`, if any, to smooth it.
 pub fn ring<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: Rectangle,
     color: Rgb565,
+    corners: Option<Rgb565>,
     draw: impl FnOnce(&mut Mask) -> Result<(), core::convert::Infallible>,
 ) -> Result<(), D::Error> {
     let mut mask = Mask {
@@ -355,10 +357,17 @@ pub fn ring<D: DrawTarget<Color = Rgb565>>(
         let row = rows[y];
         let above = if y > 0 { rows[y - 1] } else { 0 };
         let below = rows.get(y + 1).copied().unwrap_or(0);
-        let ring = (row << 1 | row >> 1 | above | below) & !row;
-        (0..64)
-            .filter(move |x| ring & 1 << x != 0)
-            .map(move |x| Pixel(area.top_left + Point::new(x, y as i32), color))
+        let beside = |row: u64| row << 1 | row >> 1;
+        let ring = (beside(row) | above | below) & !row;
+        let corner = beside(above | below) & !row & !ring;
+        (0..64).filter_map(move |x| {
+            let color = match (ring >> x & 1, corner >> x & 1) {
+                (1, _) => color,
+                (_, 1) => corners?,
+                _ => return None,
+            };
+            Some(Pixel(area.top_left + Point::new(x, y as i32), color))
+        })
     });
     d.draw_iter(pixels)
 }
@@ -395,6 +404,60 @@ mod tests {
             swayed(Point::new(0, 0), None, 4, SWAY_MAX),
             Point::new(0, 0)
         );
+    }
+
+    /// Round a pixel: four beside it, and the four at its corners, if
+    /// they're wanted.
+    #[test]
+    fn a_ring_and_its_corners() {
+        let area = Rectangle::new(Point::new(10, 10), Size::new(3, 3));
+        let dot = |mask: &mut Mask| Pixel(Point::new(11, 11), Rgb565::WHITE).draw(mask);
+        let drawn = |corners| -> std::vec::Vec<[u64; 3]> {
+            [Rgb565::RED, Rgb565::BLUE]
+                .map(|color| {
+                    let mut seen = Only {
+                        color,
+                        mask: Mask {
+                            area,
+                            rows: [0; 64],
+                        },
+                    };
+                    ring(&mut seen, area, Rgb565::RED, corners, dot).unwrap();
+                    core::array::from_fn(|y| seen.mask.rows[y])
+                })
+                .to_vec()
+        };
+        assert_eq!(drawn(None), [[0b010, 0b101, 0b010], [0; 3]]);
+        assert_eq!(
+            drawn(Some(Rgb565::BLUE)),
+            [[0b010, 0b101, 0b010], [0b101, 0, 0b101]]
+        );
+    }
+
+    /// Where something's drawn in one colour.
+    struct Only {
+        color: Rgb565,
+        mask: Mask,
+    }
+
+    impl Dimensions for Only {
+        fn bounding_box(&self) -> Rectangle {
+            self.mask.area
+        }
+    }
+
+    impl DrawTarget for Only {
+        type Color = Rgb565;
+        type Error = core::convert::Infallible;
+
+        fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+        where
+            I: IntoIterator<Item = Pixel<Self::Color>>,
+        {
+            let color = self.color;
+            let ours = pixels.into_iter().filter(|Pixel(_, c)| *c == color);
+            self.mask.draw_iter(ours)
+        }
     }
 
     /// Grey comes in by degrees: none leaves a colour be, all is grey.

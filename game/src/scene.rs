@@ -242,7 +242,7 @@ impl Game {
                 }
                 if let Some(color) = battle.ring(Fighter::Enemy(e)) {
                     let area = shown.bounds_at(shown.px()).offset(1);
-                    scaled::ring(d, area, color, |mask| shown.draw(mask))?;
+                    scaled::ring(d, area, color, None, |mask| shown.draw(mask))?;
                 }
                 return shown.draw(d);
             }
@@ -266,7 +266,7 @@ impl Game {
         // A dish's boost, or a status, blinks a ring around them.
         if let Some(color) = battle.ring(Fighter::Party(m)) {
             let area = shown.bounds_at(shown.px()).offset(1);
-            scaled::ring(d, area, color, |mask| {
+            scaled::ring(d, area, color, None, |mask| {
                 Self::draw_member(mask, &shown, look.pose, &self.party[m])
             })?;
         }
@@ -847,7 +847,7 @@ impl Game {
         }
         if let Some(battle) = &self.battle {
             battle.draw_ui(&mut screen, &self.party, &self.inventory, &self.cards)?;
-            battle.draw_buttons(&mut screen, &self.party)?;
+            battle.draw_buttons(&mut screen, &self.party, self.map.dark().is_none())?;
             battle.draw_numbers(&mut screen.translated(-view.top_left))?;
             if battle.flashing() {
                 screen.clear(Rgb565::WHITE)?;

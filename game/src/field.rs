@@ -17,7 +17,7 @@ use crate::{
     scaled::{Dim, Scaled},
     skills::{self, Kind},
     spell_fx,
-    ui::{self, HINT_FONT, draw_pad},
+    ui::{self, HINT_FONT, Pad},
     within,
 };
 
@@ -590,9 +590,14 @@ impl Game {
         let room = (HINT as i32 * letter + scale - 1) / scale;
         let middle = Point::new(view.width as i32 - room - 13, view.height as i32 - 13);
         let Hints { a, y, x, .. } = self.hints;
-        let grey = matches!(y, Some((_, false)));
-        let words = [x, y.map(|(word, _)| word), a, None];
-        draw_pad(screen, middle, words, true, grey, light)
+        let pad = Pad {
+            words: [x, y.map(|(word, _)| word), a, None],
+            grey: matches!(y, Some((_, false))),
+            soft: self.map.dark().is_none(),
+            light,
+            ..Pad::default()
+        };
+        pad.draw(screen, middle)
     }
 
     /// What A would start now, see [`Game::npc_in_front`]: an NPC with
