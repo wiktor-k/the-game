@@ -118,6 +118,9 @@ What the game can do that no map or list uses yet, to use where it fits:
 
 - Stealing: outside Hinoki only some in Shiohama, the shrine and the Burrow
   do anything about it (`(on cast steal …)`).
+- Fakes, to make and sell (the auction?), at a price in leaf affinity: false
+  gold that sells for much; some that turn on whoever carries them, like
+  one that drips gold away and costs money to get rid of.
 - Mirrors: things only a mirror shows, like a ghost hovering over someone,
   and someone with a `reflection` of their own: it works, no one has one.
 - Skills, more of them:
