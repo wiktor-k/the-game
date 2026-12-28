@@ -59,5 +59,6 @@
   (play bridal)
   (expect (said "price tags"))
   (expect (= here:shopkeeper-off 25))
+  (give-money 40)
   (interact)
   (shot haggled))
