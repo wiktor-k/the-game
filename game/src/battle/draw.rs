@@ -568,10 +568,10 @@ impl Battle {
         ui::draw_pad(screen, area.center(), words, rings, false, 8)
     }
 
-    /// How many rows the window has that says who's aimed at, if there's one.
+    /// How many rows the window has that says what it does for whom it's
+    /// aimed at: none, unless it says more than the cursor over them.
     fn window_rows(&self, party: &Party) -> usize {
         match self.phase {
-            Phase::Command => 0,
             Phase::SkillTarget { skill, .. } if heals(skill) && !at_all(skill) => 2,
             Phase::ItemTarget {
                 item,
@@ -585,7 +585,7 @@ impl Battle {
                 };
                 rows + usize::from(def.boost.is_some())
             }
-            _ => 1,
+            _ => 0,
         }
     }
 
@@ -695,18 +695,7 @@ impl Battle {
         let top = self.panel_top;
         match self.phase {
             Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
-            Phase::SkillTarget { skill, .. } if at_all(skill) => {
-                self.message_box(d, "Everyone", false)?
-            }
-            // Whom it's for, when it isn't about HP.
-            Phase::SkillTarget { skill, member } if !heals(skill) => {
-                let who = match SKILLS[skill].kind {
-                    Kind::Recall { .. } => "The fallen",
-                    _ => party[member].name,
-                };
-                self.message_box(d, who, false)?
-            }
-            Phase::SkillTarget { skill, member } => {
+            Phase::SkillTarget { skill, member } if self.window_rows(party) > 0 => {
                 // Who gets it, and their HP before and after.
                 let area = message_window(size, 2, top);
                 ui::window(d, &area)?;
@@ -730,24 +719,7 @@ impl Battle {
                 };
                 ui::change(d, at + Point::new(0, line), "HP", stats.hp, Some(after))?;
             }
-            Phase::Target { .. } if self.aim(party) == Aim::All => {
-                self.message_box(d, "All foes", false)?
-            }
-            Phase::Confirm(_) => {
-                if let Fighter::Party(m) = self.turn {
-                    self.message_box(d, party[m].name, false)?;
-                }
-            }
             Phase::Scan(e) => self.scan_box(d, e)?,
-            // The one pointed at, and how many more are reached.
-            Phase::Target { enemy, .. } => {
-                let mut text = heapless::String::<24>::new();
-                let _ = write!(text, "{}", self.enemies[enemy].def.name);
-                if let more @ 1.. = self.aimed(party).count_ones() - 1 {
-                    let _ = write!(text, " +{more}");
-                }
-                self.message_box(d, &text, false)?;
-            }
             // The item picker over everything; it's out of the way while
             // choosing who gets the item.
             Phase::Item => {
@@ -773,14 +745,6 @@ impl Battle {
                 }
             }
             _ => {}
-        }
-        // A monster that does something with the item: its name.
-        if let Phase::ItemTarget {
-            who: Fighter::Enemy(e),
-            ..
-        } = self.phase
-        {
-            self.message_box(d, self.enemies[e].def.name, false)?;
         }
         // Who gets the item, and what it would do for them; or for
         // everyone, a line each, or what it does.

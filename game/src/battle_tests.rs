@@ -735,3 +735,31 @@ fn a_button_for_each_command() {
         assert!(!battle(&game));
     }
 }
+
+/// Aiming at a foe, or about to defend, only the cursor says at whom: no
+/// window hides the ground. What an item does for someone is in one.
+#[test]
+fn aiming_hides_nothing() {
+    let mut game = fight(monster("Slime"));
+    let food = (ITEMS.iter()).position(|item| matches!(item.effect, Effect::Heal(_)));
+    game.inventory = [0; ITEMS.len()];
+    game.inventory[food.unwrap()] = 1;
+    game.party[0].hp = 1;
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().commanding()
+    });
+    // The bottom left corner, where windows start.
+    let corner = |game: &mut Game| -> std::vec::Vec<_> {
+        let screen = crate::shots::drawn(game);
+        let rows = screen.0.chunks(240).skip(200);
+        rows.flat_map(|row| row[..80].to_vec()).collect()
+    };
+    let ground = corner(&mut game);
+    for button in [A, B] {
+        press_all(&mut game, &[button]);
+        assert!(corner(&mut game) == ground);
+        press_all(&mut game, &[B]);
+    }
+    press_all(&mut game, &[X, A]);
+    assert!(corner(&mut game) != ground);
+}
