@@ -520,6 +520,10 @@ impl Menu {
                 draw_name(d, item, at + Point::new(20, 0), color, |_| false)?;
             }
         }
+        let color = match color == WHITE && self.cheaper(item) {
+            true => YELLOW,
+            false => color,
+        };
         // As far right as the scrollbar allows: names are up to 12 letters.
         ui::text_right(d, &s, Point::new(right + 2, at.y), color)?;
         if n == self.cursor && (!picking || usable > 0) {

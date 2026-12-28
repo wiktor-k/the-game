@@ -10,6 +10,7 @@
     (say "Goro and Juro haven't spoken in nine years. Same house! Same soup!")
     (say "Nori's fish walk off at night. The cats, I say. Tama says a ghost. Well, she would.")
     (say "Kenji counts the stairs every morning. Nobody's stolen one yet.")
+    (say "Nori sings as he guts his fish. Ding, dang, dong. Always the same bit.")
     (say "They say old Isao still talks numbers in his sleep. The bird answers.")))
 
 (on cast scan

@@ -372,7 +372,7 @@ impl Menu {
         }
         let tabs: &[Tab] = if self.wanted.is_some() {
             &USE_TABS
-        } else if let Some(Shop::Scales(_) | Shop::Forge(_)) = self.wares {
+        } else if let Some(Shop::Scales(..) | Shop::Forge(_)) = self.wares {
             &SCALE_TABS
         } else if self.wares.is_some() {
             &SHOP_TABS

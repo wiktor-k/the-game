@@ -56,6 +56,13 @@
     (else (face player) (say "The only bite in days, and it's you.")))
   (when (success) (say "Hm? Thought I had a bite.")))
 
+; No song does any good here.
+(on song else
+  (face player)
+  (emote annoyed)
+  (say "Shh! There's one fish down there, and now it knows.")
+  (face down))
+
 (test "her rod for any food"
   (give apple permit)
   (at fisher)

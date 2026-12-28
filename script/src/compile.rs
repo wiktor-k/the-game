@@ -1698,6 +1698,7 @@ impl<'a> Compiler<'a> {
     /// `(shop item… (item price)…)`: each at its own price, or at this one,
     /// even one with none.
     fn shop(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        let (off, args) = self.off(args)?;
         arity("shop", args, line, 1..=MAX_WARES)?;
         // An item at its own price, or (item price) at this one,
         // even one with none.
@@ -1724,8 +1725,23 @@ impl<'a> Compiler<'a> {
             wares.push((item, price));
         }
         self.sold_once(&wares, args)?;
-        self.ops.push(Op::Shop(keep_all(wares)));
+        self.ops.push(Op::Shop(keep_all(wares), off));
         Ok(())
+    }
+
+    /// A shop's `(off n)` before its wares, how many in a hundred its prices
+    /// are down, 0 without one; and the wares.
+    fn off<'e>(&mut self, args: &'e [Expr]) -> Result<(Num, &'e [Expr]), String> {
+        if let Some((Expr::List(parts, _), wares)) = args.split_first()
+            && let [head, n] = parts.as_slice()
+            && symbol(head) == Ok("off")
+        {
+            if let Expr::Int(..) = n {
+                int(n, 1..=99)?;
+            }
+            return Ok((self.num(n)?, wares));
+        }
+        Ok((Num::Int(0), args))
     }
 
     /// That a shop, of `wares` as in `args`, lists each once.
@@ -1744,6 +1760,7 @@ impl<'a> Compiler<'a> {
 
     /// `(shop-scales (item price)…)`.
     fn shop_scales(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        let (off, args) = self.off(args)?;
         arity("shop-scales", args, line, 1..=MAX_WARES)?;
         let mut wares = Vec::new();
         for ware in args {
@@ -1756,7 +1773,7 @@ impl<'a> Compiler<'a> {
             wares.push((self.ware(item)?, int(price, 1..=999)? as u16));
         }
         self.sold_once(&wares, args)?;
-        self.ops.push(Op::ScaleShop(keep_all(wares)));
+        self.ops.push(Op::ScaleShop(keep_all(wares), off));
         Ok(())
     }
 

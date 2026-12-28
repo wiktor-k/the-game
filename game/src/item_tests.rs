@@ -568,7 +568,7 @@ static SHOP_MAP: MapData = MapData {
         plot: None,
         ops: &[
             Op::Say("Welcome!"),
-            Op::Shop(&[(GOODS as u16, SHOP_PRICE)]),
+            Op::Shop(&[(GOODS as u16, SHOP_PRICE)], defs::Num::Int(0)),
             Op::Say("Come again!"),
             Op::End,
         ],

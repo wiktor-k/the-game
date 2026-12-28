@@ -1021,12 +1021,18 @@ Map. Plays a sound effect: `boom`, `item`, `door`, … (`SFX` in
 
 ```
 (shop item-or-(item price) …)
+(shop (off n) item-or-(item price) …)
 ```
 
 Map. Opens a shop selling these items, each at its own price, or with
 `(item price)` at this one, even an item with none, like a scroll; the
 script waits until it's closed. The shop buys back only what has a price
 of its own, at half.
+
+`(off n)` takes `n` in a hundred off, any number (see Numbers): a `here:`
+name set by a song played nearby, say, a different one for each, or 0 till
+then. It's rounded up, and never less than shops give for the item; prices
+that are down show in yellow.
 
 ```lisp
 (on interact
@@ -1035,12 +1041,17 @@ of its own, at half.
   (say "Come again!"))
 
 (on interact (shop (fire-scroll 1) (cut-scroll 1)))
+
+(on song lullaby (emote sleepy) (set here:mole-off 50))
+(on song joy (emote smile) (set here:mole-off 10))
+(on interact (shop (off here:mole-off) mud-cookie old-cheese))
 ```
 
 ## `shop-scales`
 
 ```
 (shop-scales (item price) …)
+(shop-scales (off n) (item price) …)
 ```
 
 Map. The same, selling for Scales, the snake's money, at these prices; it

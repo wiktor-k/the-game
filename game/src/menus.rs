@@ -69,7 +69,7 @@ impl Game {
     pub(crate) fn update_menu(&mut self, pressed: Buttons) {
         let Some(menu) = &mut self.menu else { return };
         // The snake's shop takes Scales, from the bag.
-        let scales = matches!(self.shop, Some(npc::Shop::Scales(_)));
+        let scales = matches!(self.shop, Some(npc::Shop::Scales(..)));
         let mut purse = u32::from(self.inventory[assets::SCALE]);
         let gold = if scales { &mut purse } else { &mut self.gold };
         let (inventory, party) = (&mut self.inventory, &mut self.party);

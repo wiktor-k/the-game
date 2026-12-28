@@ -56,7 +56,7 @@ fn y_shows_an_items_details() {
     let action = menu.update(b, &mut inventory, &mut party, &mut 0, &saves);
     assert!(!menu.details && !matches!(action, Action::Close));
     static WARES: [(u16, u16); 1] = [(0, 30)];
-    let mut shop = Menu::shop(Shop::Gold(&WARES));
+    let mut shop = Menu::shop(Shop::Gold(&WARES, 0));
     shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
     assert!(shop.details);
     shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
@@ -871,4 +871,29 @@ fn changing_a_weapon_with_scrolls_learning_asks() {
     );
     assert_eq!(inventory[wall], 1);
     assert!(party[0].defense < defense, "the gain so far went with it");
+}
+
+/// What's off a shop's prices is rounded up, and leaves them no less than
+/// shops give for a thing, so there's nothing in buying it to sell; a price
+/// lower than that to begin with stays.
+#[test]
+fn cheaper_but_never_for_profit() {
+    let item = (0..ITEM_COUNT)
+        .find(|&i| ITEMS[i].price.is_some_and(|price| price >= 15))
+        .unwrap();
+    let price = ITEMS[item].price.unwrap();
+    let asks = |price: u16, off| {
+        let wares: &'static [(u16, u16)] = Box::leak(Box::new([(item as u16, price)]));
+        (
+            Shop::Gold(wares, off).asks(item),
+            Shop::Scales(wares, off).asks(item),
+        )
+    };
+    assert_eq!(asks(price, 0), (Some(price), Some(price)));
+    let tenth = (price * 9).div_ceil(10);
+    assert_eq!(asks(price, 10), (Some(tenth), Some(tenth)));
+    let least = ITEMS[item].sell_price();
+    assert_eq!(asks(price, 100), (least, Some(1)));
+    assert_eq!(asks(1, 50), (Some(1), Some(1)));
+    assert_eq!(Shop::Gold(&[], 0).asks(item), None);
 }

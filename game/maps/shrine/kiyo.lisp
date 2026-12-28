@@ -13,9 +13,16 @@
         (say "Forty winters I've walked up there, and never needed boots."
              "It doesn't snow here. Not while the bells ring."))))
   (say "Something hot, before you go?")
-  (shop noodles hot-pot ginseng spring-water)
+  (shop (off here:kiyo-off) noodles hot-pot ginseng spring-water)
   (face right))
 
+; The bells' tune (bell-1.lisp), that he's come to hear.
+(on song (a right down)
+  (face player)
+  (emote love)
+  (set here:kiyo-off 30)
+  (say "That's them! That's how they go! Sit. Have something hot.")
+  (face right))
 (on song else (notes) (emote smile))
 
 (test "something hot; what she says of the snow, and the bells"

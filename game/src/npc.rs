@@ -88,21 +88,36 @@ pub enum Fight {
 }
 
 /// A shop a script opened: what it sells and at what prices, for gold or
-/// for Scales; or a forge.
+/// for Scales, and how many in a hundred off; or a forge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shop {
-    Gold(&'static [(u16, u16)]),
-    Scales(&'static [(u16, u16)]),
+    Gold(&'static [(u16, u16)], u8),
+    Scales(&'static [(u16, u16)], u8),
     /// Weapons forged from others and cards, for gold besides.
     Forge(&'static [(u16, u16)]),
 }
 
 impl Shop {
-    /// Its wares and their prices.
+    /// Its wares and their prices, with nothing off.
     pub fn wares(self) -> &'static [(u16, u16)] {
         match self {
-            Shop::Gold(wares) | Shop::Scales(wares) | Shop::Forge(wares) => wares,
+            Shop::Gold(wares, _) | Shop::Scales(wares, _) | Shop::Forge(wares) => wares,
         }
+    }
+
+    /// What it asks for `item`, if it sells any: with what's off, rounded
+    /// up; for gold, no less than shops give for one.
+    pub fn asks(self, item: usize) -> Option<u16> {
+        let mut wares = self.wares().iter();
+        let &(_, price) = wares.find(|&&(ware, _)| usize::from(ware) == item)?;
+        let (off, least) = match self {
+            Shop::Gold(_, off) => (off, ITEMS[item].sell_price().unwrap_or(1)),
+            Shop::Scales(_, off) => (off, 1),
+            Shop::Forge(_) => (0, 0),
+        };
+        let left = 100 - u32::from(off.min(100));
+        let asks = (u32::from(price) * left).div_ceil(100) as u16;
+        Some(asks.max(least).min(price))
     }
 }
 

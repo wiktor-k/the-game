@@ -2563,7 +2563,11 @@ fn acting() {
 fn scales_cards_and_poses() {
     let src = "(on interact (pose attack) (give-cards) (teach-monsters) (shop-scales (medipack 8) (key 40)) (pose stand))";
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    assert!(script.ops.contains(&Op::ScaleShop(&[(1, 8), (2, 40)])));
+    assert!(
+        script
+            .ops
+            .contains(&Op::ScaleShop(&[(1, 8), (2, 40)], Num::Int(0)))
+    );
     assert!(script.ops.contains(&Op::GiveCards));
     assert!(script.ops.contains(&Op::TeachMonsters));
     assert!(script.ops.contains(&Op::Pose(Some(Pose::Attack))));
@@ -2654,14 +2658,27 @@ fn forging() {
 }
 
 /// A shop sells items at their prices, or (item price) at its own,
-/// even one with none.
+/// even one with none; with so many in a hundred off, a number.
 #[test]
 fn shops_sell_priced_items() {
     let script = compile("(on interact (shop potion))", &mut Flags::default(), defs()).unwrap();
-    assert!(script.ops.contains(&Op::Shop(&[(0, 30)])));
+    assert!(script.ops.contains(&Op::Shop(&[(0, 30)], Num::Int(0))));
     let src = "(on interact (shop (medipack 5) potion))";
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    assert!(script.ops.contains(&Op::Shop(&[(1, 5), (0, 30)])));
+    assert!(
+        script
+            .ops
+            .contains(&Op::Shop(&[(1, 5), (0, 30)], Num::Int(0)))
+    );
+    let src = "(on song else (set here:less 20)) \
+        (on interact (shop (off here:less) potion) (shop-scales (off 10) (potion 8)))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let held = |op: &Op| matches!(op, Op::Shop([(0, 30)], Num::Held(_)));
+    assert!(script.ops.iter().any(held));
+    let some_off = Op::ScaleShop(&[(0, 8)], Num::Int(10));
+    assert!(script.ops.contains(&some_off));
+    assert!(err("(on interact (shop (off 100) potion))").contains("99"));
+    assert!(err("(on interact (shop (off 10)))").contains("shop"));
     for twice in [
         "shop (potion 1) potion",
         "shop-scales (potion 1) (potion 2)",

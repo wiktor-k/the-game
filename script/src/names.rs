@@ -93,8 +93,8 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Arg::Item,
         (
             "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag"
-            | "expect" | "until" | "free" | "<" | "<=" | ">" | ">=" | "=" | "+" | "-" | "*" | "/"
-            | "%",
+            | "expect" | "until" | "free" | "off" | "<" | "<=" | ">" | ">=" | "=" | "+" | "-" | "*"
+            | "/" | "%",
             _,
         ) => Arg::Flag,
         ("once" | "lesson", 0) => Arg::Flag,

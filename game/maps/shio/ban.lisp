@@ -10,7 +10,7 @@
     (say "Footsteps on my roof again! That ladder's for the tiles, not for sightseeing.")
     (say "Sit, sit. Noodles. No, I didn't ask."))
   (ask "What'll it be?"
-    ("{noodles}" (shop noodles onigiri))
+    ("{noodles}" (shop (off here:ban-off) noodles onigiri))
     ("{extras}"
       (pick-item "Noodles and what?"
         ((noodles kelp) (take noodles) (take kelp) (give kelp-soba)
@@ -27,6 +27,18 @@
 
 (on cast scan
   (think "I had the dream again. A golden turnip, turning over in my broth."))
+
+; His roof: rain on it he likes (Uta says what Raindrop's like, uta.lisp),
+; trolls he doesn't.
+(on song raindrop
+  (emote content)
+  (set here:ban-off 20)
+  (say "Rain on the roof. That, I don't mind."))
+(on song mountain
+  (face player)
+  (emote angry)
+  (set here:ban-off 0)
+  (say "Stomping! And on MY roof, I suppose?"))
 
 (test "up the ladder, and over the roofs to a chest"
   (join rin)

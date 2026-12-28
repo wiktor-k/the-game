@@ -15,7 +15,7 @@
         (say "Fresh this morning! What's left of it. Somebody helps himself, every night."
              "The cats, they say. Cats don't carry a light.")
         (errand fish "Missing fish" fish "Nori's fish vanish at night. Who?"))))
-  (shop fish shrimp calamari octopus))
+  (shop (off here:nori-off) fish shrimp calamari octopus))
 
 ; His tub iced (tub.lisp).
 (on event iced
@@ -40,6 +40,13 @@
     (if shio-fish-solved
       (say "One gone? Then there's a pearl coming.")
       (say "Now they come by day, too!"))))
+
+; What gets him up; Oshige's heard him (oshige.lisp).
+(on song frere
+  (face player)
+  (emote grin)
+  (set here:nori-off 20)
+  (say "Ding, dang, dong! That's what gets me up at four. Here, four o'clock prices."))
 
 (test "his fish gone, found out, and a scroll for it"
   (at Nori)

@@ -3,26 +3,27 @@
 use super::*;
 
 impl Menu {
-    /// What one of `item` costs in the shop's tab: the shop's price on
-    /// Buy, half its own on Sell.
+    /// What one of `item` costs in the shop's tab: what the shop asks on
+    /// Buy, half its own price on Sell.
     pub(super) fn each(&self, item: usize) -> Option<u16> {
         match (self.tab, self.wares) {
-            (Tab::Buy, Some(shop)) => {
-                let ware = shop
-                    .wares()
-                    .iter()
-                    .find(|&&(ware, _)| usize::from(ware) == item);
-                ware.map(|&(_, price)| price)
-            }
+            (Tab::Buy, Some(shop)) => shop.asks(item),
             (Tab::Buy, None) => ITEMS[item].price,
             _ => ITEMS[item].sell_price(),
         }
     }
 
+    /// Whether the shop asks less for `item` than it would with nothing off.
+    pub(super) fn cheaper(&self, item: usize) -> bool {
+        let wares = self.wares.map_or(&[][..], Shop::wares);
+        let usual = wares.iter().find(|&&(ware, _)| usize::from(ware) == item);
+        self.tab == Tab::Buy && usual.is_some_and(|&(_, price)| self.each(item) < Some(price))
+    }
+
     /// What the shop takes: a coin, or the snake's Scales.
     pub(super) fn money(&self) -> (&'static Sheet, &'static str) {
         match self.wares {
-            Some(Shop::Scales(_)) => (ITEMS[SCALE].icon, "Scales"),
+            Some(Shop::Scales(..)) => (ITEMS[SCALE].icon, "Scales"),
             _ => (&GOLD, "gold"),
         }
     }

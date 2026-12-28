@@ -292,10 +292,11 @@ pub enum Op {
         song: u16,
         flag: u16,
     },
-    /// Opens a shop selling these items for gold, at these prices.
-    Shop(&'static [(u16, u16)]),
-    /// Opens a shop selling these items for Scales, at these prices.
-    ScaleShop(&'static [(u16, u16)]),
+    /// Opens a shop selling these items for gold, at these prices, so many
+    /// in a hundred off.
+    Shop(&'static [(u16, u16)], Num),
+    /// Opens a shop selling these items for Scales, the same.
+    ScaleShop(&'static [(u16, u16)], Num),
     /// Opens the Cards to give them away, each for its strength in Scales.
     GiveCards,
     /// The player teaches a monster of their Cards a skill, for scrolls of

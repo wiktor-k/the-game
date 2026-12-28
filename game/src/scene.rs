@@ -862,7 +862,7 @@ impl Game {
         if let Some(menu) = &self.menu {
             screen.inner().light = 8;
             let gold = match self.shop {
-                Some(npc::Shop::Scales(_)) => u32::from(self.inventory[assets::SCALE]),
+                Some(npc::Shop::Scales(..)) => u32::from(self.inventory[assets::SCALE]),
                 _ => self.gold,
             };
             menu.draw(

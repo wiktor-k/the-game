@@ -23,7 +23,7 @@
         (set ben-seeds))
       (do
         (say "Still here? The river won't cross itself. Seeds?")
-        (shop turnip-seeds carrot-seeds cabbage-seeds)
+        (shop (off here:ben-off) turnip-seeds carrot-seeds cabbage-seeds)
         ; The statue's seed (statue.lisp).
         (when (chance 30)
           (say "My mother planted something once. A present from Mitsu, she said. He'd been dead three hundred years."))))))
@@ -37,6 +37,14 @@
 (on cast scan
   (think "My Dew Ring's locked away beside the dresser at home. Up, down, A, like hoeing. Safe from the cabbages.")
   (hint code up down a))
+
+; Rain, on his cabbages.
+(on song raining
+  (face player)
+  (emote love)
+  (set here:ben-off 40)
+  (say "Rain! Do that every week, and I'll put you in my will."))
+(on song sun (emote sad))
 
 (test "his pockets, a few tries at them"
   (learn steal)
