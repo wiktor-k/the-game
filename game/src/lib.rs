@@ -959,7 +959,7 @@ impl Game {
             {
                 npc.hidden = true;
             }
-            npc.hidden |= npc.beaten;
+            npc.hidden |= npc.gone;
             // An item held by name, whichever that is now.
             if let Some(name) = npc.def.shows {
                 let item = (self.held[usize::from(name)] as usize).checked_sub(1);

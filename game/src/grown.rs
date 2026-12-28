@@ -737,7 +737,7 @@ mod tests {
     fn everything_is_in_its_place() {
         for game in floors() {
             let seen = reached(&game, &BTreeSet::new());
-            let there = |npc: &&Npc| !npc.beaten && !npc.def.name.starts_with(':');
+            let there = |npc: &&Npc| !npc.gone && !npc.def.name.starts_with(':');
             let mut taken = BTreeSet::new();
             for npc in game.npcs.iter().filter(there) {
                 let at = crate::map::tile_of(npc.actor.feet());
@@ -771,7 +771,7 @@ mod tests {
         };
         game.enter(&here);
         assert_ne!(reached(&game, &BTreeSet::new()), seen);
-        let there = game.npcs.iter().filter(|npc| !npc.beaten);
+        let there = game.npcs.iter().filter(|npc| !npc.gone);
         let there: Vec<usize> = there
             .filter_map(|npc| npc.def.chest)
             .map(usize::from)

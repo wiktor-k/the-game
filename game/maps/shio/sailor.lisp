@@ -36,6 +36,23 @@
   (expect (said "the roof goes"))
   (expect pair-aboard))
 
+(test "they get out, whichever side of him it's asked from"
+  (set crew-wanted)
+  (warp shio-tavern entrance)
+  (at 9 4)
+  (press right)
+  (interact)
+  (answer "Yes")
+  (expect pair-aboard)
+  (warp shio-tavern entrance)
+  (clear pair-aboard)
+  (warp shio-tavern entrance)
+  (at 11 4)
+  (press left)
+  (interact)
+  (answer "Yes")
+  (expect pair-aboard))
+
 (test "or a song, from someone else"
   (set crew-wanted)
   (give pan-flute)

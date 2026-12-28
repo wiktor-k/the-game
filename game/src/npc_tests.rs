@@ -480,6 +480,26 @@ fn b_closes_a_question() {
 /// The number of the tests' only place, on tile (5, 1), facing up.
 const PLACE: u16 = assets::SCRIPT_WARPS.len() as u16;
 
+/// Hidden by a script, someone's gone till the map's entered again, though
+/// a flag would have them there; shown again, they're back.
+#[test]
+fn hidden_whatever_the_flags_say() {
+    use crate::tests::press;
+    let hides: &[Op] = &[Op::Hide, Op::End];
+    let and_shows: &[Op] = &[Op::Hide, Op::Wait(10), Op::Show, Op::End];
+    for (ops, hidden) in [(hides, true), (and_shows, false)] {
+        let mut game = alone_with(NpcDef {
+            ops,
+            start: Some(0),
+            talk: None,
+            unless: Some(0),
+            ..NPC_MAP.npcs[0]
+        });
+        press(&mut game, NONE, 60);
+        assert_eq!(game.npcs[0].hidden, hidden);
+    }
+}
+
 /// Walking to a point goes around walls, waits for whoever stands in the
 /// only way, and gets there facing the point's way; so does the party, led
 /// there. Nothing walked where there's no way.

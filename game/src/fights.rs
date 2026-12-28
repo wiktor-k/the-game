@@ -566,7 +566,7 @@ impl Game {
             let mut npc = self.npcs[summon.npc].clone();
             npc.actor.pos += summon.offset * SUBPX;
             npc.actor.sprite = summon.sprite;
-            (npc.hidden, npc.beaten, npc.lurking) = (false, false, false);
+            (npc.hidden, npc.gone, npc.lurking) = (false, false, false);
             if self.npcs.push(npc).is_ok() {
                 battle.join(self.npcs.len() - 1, &summon, &self.npcs, &self.party);
             }

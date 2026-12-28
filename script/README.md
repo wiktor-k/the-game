@@ -943,8 +943,8 @@ a full party does nothing and traps: check `(party-full)` first.
 (vanish)
 ```
 
-Map. Removes the NPC from the map until it's entered again, or brings it
-back, one beaten in a scene's `(fight …)` too, on its feet again; `vanish`
+Map. Removes the NPC from the map until it's entered again, whatever its
+flags say, or brings it back, one beaten in a scene's `(fight …)` too, on its feet again; `vanish`
 hides it in a puff of smoke.
 
 ```lisp

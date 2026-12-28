@@ -305,7 +305,7 @@ fn card_takes_a_monster() {
     assert!(game.battle.is_none());
     assert_eq!(game.cards.count(slime_card()), 1);
     assert_eq!(game.gold, gold);
-    assert!(game.npcs.iter().any(|npc| npc.beaten));
+    assert!(game.npcs.iter().any(|npc| npc.gone));
 }
 
 /// A miss: "It slips free!", and the turn's gone. Without the Cards,

@@ -233,7 +233,7 @@ impl Game {
                 _ => match nooks.next() {
                     Some(&nook) => nook,
                     None => {
-                        npc.beaten = true;
+                        npc.gone = true;
                         continue;
                     }
                 },

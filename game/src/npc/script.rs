@@ -859,14 +859,14 @@ impl Npc {
                         let _ = world.bench.push(stats);
                     }
                 }
-                Op::Hide => self.hidden = true,
+                Op::Hide => (self.hidden, self.gone) = (true, true),
                 Op::Vanish => {
-                    self.hidden = true;
+                    (self.hidden, self.gone) = (true, true);
                     let at = self.actor.feet() - Point::new(0, 8);
                     let _ = world.puffs.push((at, 0));
                 }
                 // Beaten in a scene's fight, it's back on its feet.
-                Op::Show => (self.hidden, self.beaten) = (false, false),
+                Op::Show => (self.hidden, self.gone) = (false, false),
                 Op::Notes => {
                     let _ = world.notes.push(self.actor.px() + Point::new(8, 0));
                 }
