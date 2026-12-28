@@ -174,8 +174,8 @@ pub struct Ahead {
     pub skills: heapless::Vec<u16, SKILL_COUNT>,
     /// What casting them needs.
     pub need: Need,
-    /// Whoever or whatever it'd be cast at, to show.
-    pub who: Option<Actor>,
+    /// Whoever or whatever it'd be cast at, to show, and their name.
+    pub who: Option<(Actor, &'static str)>,
 }
 
 pub struct Menu {

@@ -174,8 +174,8 @@ pub enum CastAt {
 
 /// An NPC as placed in Tiled.
 pub struct NpcDef {
-    /// Name in Tiled, for debugging.
-    #[allow(dead_code)]
+    /// Name in Tiled: how scripts call it, and what the Skills tab says to
+    /// heal, see `menu::Ahead`.
     pub name: &'static str,
     pub sprite: Sprite,
     /// A character's poses, for `(stance …)`: only if its script has one.

@@ -464,16 +464,24 @@ impl Menu {
             }
             y += row;
         }
-        if ahead && first + visible == rows {
+        if ahead
+            && first + visible == rows
+            && let Some((mut actor, name)) = self.ahead.who
+        {
             // As it looks, if it's no bigger than any of them.
-            if let Some(mut actor) = self.ahead.who {
-                actor.pos = Point::new(left, y) * crate::actor::SUBPX;
-                let size = actor.bounds_at(actor.px()).size;
-                if size.width <= 16 && size.height <= 16 {
-                    actor.draw(d)?;
-                }
+            actor.pos = Point::new(left, y) * crate::actor::SUBPX;
+            let size = actor.bounds_at(actor.px()).size;
+            if size.width <= 16 && size.height <= 16 {
+                actor.draw(d)?;
             }
-            ui::text(d, "Ahead", Point::new(left + 20, y + line / 2), WHITE)?;
+            // Its name in Tiled, "bamboo shoot", as a name.
+            let mut shown = heapless::String::<32>::new();
+            for (i, c) in name.chars().enumerate() {
+                let _ = shown.push(if i == 0 { c.to_ascii_uppercase() } else { c });
+            }
+            let at = Point::new(left + 20, y + line / 2);
+            let room = (right - at.x) as u32;
+            ui::marquee(d, &shown, at, room, self.shown_ticks, WHITE)?;
             if target == party.len() {
                 ui::cursor(d, Point::new(left - 2, y + line - 1), false)?;
             }

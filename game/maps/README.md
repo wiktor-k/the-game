@@ -219,8 +219,9 @@ map. The way in, `entrance`, is for you to join to another map.
 ## NPCs
 
 An object with a `sprite` or `animal` property is an NPC; use a point
-object, placed where its feet are. Its name (`Ben`, `fisher`) is how
-scripts and tests call it, and the journal, if it asks for something.
+object, placed where its feet are. Its name (`Ben`, `fisher`) is how scripts
+and tests call it, and the journal, if it asks for something, and the Skills
+tab, if it takes a healing spell: "bamboo shoot" there is "Bamboo shoot".
 Properties:
 
 - `sprite`: a character folder in `Actor/Character` in the assets

@@ -50,7 +50,7 @@ impl Game {
             skills: self.castable(spells, at),
             need: self.casting_needs(at),
             who: match at {
-                CastAt::Npc(npc) => Some(self.npcs[npc].actor),
+                CastAt::Npc(npc) => Some((self.npcs[npc].actor, self.npcs[npc].def.name)),
                 _ => None,
             },
         }
