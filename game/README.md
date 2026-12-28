@@ -503,13 +503,14 @@ if they've any; then A does it and B goes back. The cursor's over whomever
 it's aimed at, or on another side of them where that's off the screen
 (`ui::cursor_by`), with a window only for what it changes for good, or a
 dish's boost; a monster's name is Scan's to tell. The HP someone would get
-is on the bar under them, blinking, and MP on a second one, there only for
-that; confirmed, the bar fills up to it once it lands (`battle/gauges.rs`).
-The column shows where their next turn would land, for the skill or target
-under the cursor, or defending. Defending doubles their defense till their
-next turn, and makes a monster's big blow, `(attack 200)`, a plain one; it's
-warned of a turn before, by a message and a bubble over it that stays till
-then (`emote` in [`script/README.md`](../script/README.md)).
+is on the bar under them, blinking in the colour it would have then, and MP
+on a second one, there only for that; confirmed, the bar fills up to it once
+it lands (`battle/gauges.rs`). The column shows where their next turn would
+land, for the skill or target under the cursor, or defending. Defending
+doubles their defense till their next turn, and makes a monster's big blow,
+`(attack 200)`, a plain one; it's warned of a turn before, by a message and
+a bubble over it that stays till then (`emote` in
+[`script/README.md`](../script/README.md)).
 
 ### Animations
 

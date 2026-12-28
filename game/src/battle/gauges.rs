@@ -3,14 +3,13 @@
 //! they do, so there's no window for it.
 
 use super::*;
+use crate::scaled;
 
 /// How many ticks a bar takes to fill from empty.
 const FILLS: u16 = 70;
 /// How often what's to come blinks, in ticks.
 const BLINK: u16 = 10;
 
-/// What's to come of HP, paler than a bar that's half empty.
-const COMING_HP: Rgb565 = Rgb565::new(31, 62, 14);
 const MP: Rgb565 = Rgb565::new(5, 20, 27);
 const COMING_MP: Rgb565 = Rgb565::new(17, 52, 31);
 
@@ -127,7 +126,7 @@ impl Battle {
         };
         let (hp, to) = shown(gauge.hp, stats.hp, after);
         let most = stats.most_hp();
-        draw_bar(d, at, (hp, to, most), (health_color(hp, most), COMING_HP))?;
+        draw_bar(d, at, (hp, to, most), health_colors(hp, to, most))?;
         if let Some(Coming::Mp(after)) = gauge.coming {
             let (mp, to) = shown(gauge.mp, stats.mp, after);
             let below = at + Point::new(0, BAR.height as i32 - 1);
@@ -161,14 +160,16 @@ pub(super) fn in_bars(item: usize) -> bool {
 /// sides, so neighbours' don't touch.
 const BAR: Size = Size::new(14, 4);
 
-/// The colour of `hp` HP of `max`: green, yellow below a half, red below a
-/// quarter.
-fn health_color(hp: u16, max: u16) -> Rgb565 {
-    match u32::from(hp) * 4 / u32::from(max.max(1)) {
+/// The colours of `hp` HP of `max`, and of what's to come up to `to`: green,
+/// yellow below a half, red below a quarter, each as it'd be, what's to come a
+/// little paler.
+fn health_colors(hp: u16, to: u16, max: u16) -> (Rgb565, Rgb565) {
+    let color = |hp: u16| match u32::from(hp) * 4 / u32::from(max.max(1)) {
         0 => ui::RED,
         1 => ui::YELLOW,
         _ => ui::GREEN,
-    }
+    };
+    (color(hp), scaled::mix(color(to), WHITE, 5))
 }
 
 /// A health bar centred on `at`, its top.
@@ -178,7 +179,7 @@ pub(super) fn draw_health<D: DrawTarget<Color = Rgb565>>(
     hp: u16,
     max: u16,
 ) -> Result<(), D::Error> {
-    draw_bar(d, at, (hp, hp, max), (health_color(hp, max), COMING_HP))
+    draw_bar(d, at, (hp, hp, max), health_colors(hp, hp, max))
 }
 
 /// A bar centred on `at`, its top, filled as far as `now` in the first
