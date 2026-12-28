@@ -124,10 +124,10 @@ const REVEAL: i32 = 56;
 /// Ticks Scan★ shows in battle what a monster would take, once its look
 /// is all in.
 const HINT_TICKS: u16 = TICKS_PER_SECOND as u16;
-/// The beat what Scan★ shows over things on the map blinks to, in ticks, and
-/// the most notes of a song it shows.
-const PEEK_BEAT: u32 = TICKS_PER_SECOND / 2;
-const PEEK_NOTES: usize = 3;
+/// What Scan★ shows on the map blinks: for how many ticks it's there, of how
+/// many; what's in a chest, and how a song begins, long enough to read.
+const PEEK_ITEM: (u32, u32) = (TICKS_PER_SECOND, TICKS_PER_SECOND * 3 / 2);
+const PEEK_SONG: (u32, u32) = (TICKS_PER_SECOND * 5 / 2, TICKS_PER_SECOND * 3);
 
 /// Whether `a` is within `r` pixels of `b`.
 fn within(a: Point, b: Point, r: i32) -> bool {

@@ -429,19 +429,31 @@ pub fn number_bubble<D: DrawTarget<Color = Rgb565>>(
     number: u32,
     tip: Point,
 ) -> Result<(), D::Error> {
-    const PAPER: Rgb565 = Rgb565::new(31, 56, 25);
     const INK: Rgb565 = Rgb565::new(9, 18, 9);
     let mut digits = heapless::String::<10>::new();
     let _ = write!(digits, "{number}");
     let width = digits.len() as u32 * CHAR.width + 7;
     let left = tip.x - width as i32 / 2;
-    // Its middle, wider in the middle rows: round corners; then the tail.
-    for (inset, top, height) in [(2, 14, 13), (1, 13, 11), (0, 11, 7)] {
-        let at = Point::new(left + inset as i32, tip.y - top);
-        d.fill_solid(
-            &Rectangle::new(at, Size::new(width - 2 * inset, height)),
-            PAPER,
-        )?;
+    blank_bubble(d, Size::new(width, 13), tip)?;
+    text(d, &digits, Point::new(left + 4, tip.y - 12), INK)
+}
+
+/// Draws an empty bubble, `size` without its tail, like [`bubble`]'s: its
+/// middle over `tip`, its bottom row two above.
+pub fn blank_bubble<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    size: Size,
+    tip: Point,
+) -> Result<(), D::Error> {
+    const PAPER: Rgb565 = Rgb565::new(31, 56, 25);
+    let at = tip - Point::new(size.width as i32 / 2, size.height as i32 + 1);
+    // Wider in the middle rows: round corners; then the tail.
+    for (x, y) in [(2, 0), (1, 1), (0, 3)] {
+        let row = Rectangle::new(
+            at + Point::new(x, y),
+            size - Size::new(2 * x as u32, 2 * y as u32),
+        );
+        d.fill_solid(&row, PAPER)?;
     }
     for (x, y, width) in [(-1, -1, 2), (0, 0, 1)] {
         d.fill_solid(
@@ -449,7 +461,7 @@ pub fn number_bubble<D: DrawTarget<Color = Rgb565>>(
             PAPER,
         )?;
     }
-    text(d, &digits, Point::new(left + 4, tip.y - 12), INK)
+    Ok(())
 }
 
 /// An [`arrow`] for what's chosen, bobbing back and forth: a pixel back,

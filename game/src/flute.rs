@@ -168,13 +168,48 @@ pub fn tune(event: &str) -> Option<&[u8]> {
     (!digits.is_empty() && digits.iter().all(u8::is_ascii_digit)).then_some(digits)
 }
 
-/// The notes `(on song …)`'s `event` is for, a song's or a tune's, buttons as
-/// [`note`] has them; none for `(on song else …)`.
-pub fn notes(event: &str) -> Option<heapless::Vec<u8, MAX_NOTES>> {
-    match SONGS.iter().find(|song| song.event == event) {
-        Some(song) => heapless::Vec::from_slice(song.notes).ok(),
-        None => Some(tune(event)?.iter().map(|&digit| digit - b'0').collect()),
+/// The most notes of a song [`opening`] tells.
+const OPENING: usize = 3;
+
+/// The first notes of a song or a tune, see [`opening`].
+pub type Opening = heapless::Vec<u8, OPENING>;
+
+/// How what `(on song …)`'s `event` is for begins, a song or a tune: half of
+/// its notes, `OPENING` at most, buttons as [`note`] has them; none for
+/// `(on song else …)`.
+pub fn opening(event: &str) -> Option<Opening> {
+    let (notes, first) = match SONGS.iter().find(|song| song.event == event) {
+        Some(song) => (song.notes, 0),
+        None => (tune(event)?, b'0'),
+    };
+    let told = notes.iter().take(notes.len().div_ceil(2).min(OPENING));
+    Some(told.map(|&n| n - first).collect())
+}
+
+/// Draws `notes` in a bubble, the tip of its tail at `tip`, as they're
+/// written on the staff: the higher, the higher up.
+pub fn draw_opening<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    notes: &Opening,
+    tip: Point,
+) -> Result<(), D::Error> {
+    // A note's room, and how much higher the next one up is.
+    const NOTE: Size = Size::new(10, 13);
+    const HIGHER: i32 = 2;
+    let low = notes.iter().copied().min().unwrap_or(0);
+    let above = |n: u8| HIGHER * i32::from(n - low);
+    let highest = notes.iter().map(|&n| above(n)).max().unwrap_or(0) as u32;
+    let size = Size::new(
+        NOTE.width * notes.len() as u32 + 7,
+        NOTE.height + highest + 6,
+    );
+    ui::blank_bubble(d, size, tip)?;
+    let first = tip + Point::new(5 - size.width as i32 / 2, -12);
+    for (k, &n) in notes.iter().enumerate() {
+        let at = first + Point::new(NOTE.width as i32 * k as i32, -above(n));
+        eighth(d, n, at, INK, PENCIL)?;
     }
+    Ok(())
 }
 
 /// Whether the notes `played` end with the tune `event` is for.

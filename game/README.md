@@ -839,9 +839,9 @@ Ben's house. Its look comes in by degrees (`SCAN_RAMP`): the wave first,
 then the grey; let go, the other way round. All in, it shows over what's in
 the circle, in colour (`Game::peek`): over a chest that's still shut, a
 mimic too, the icon of what's in it, what it really is if it's unknown
-(`Npc::holds`), blinking; and over whoever listens for a song or a tune, a
-music note, then its first notes in turn, as keys, half of them and three at
-most, one song after another.
+(`Npc::holds`), blinking; and over whoever listens for a song or a tune, how
+it begins, in a bubble, as the flute's staff has it (`flute::draw_opening`):
+half of its notes and three at most, one song after another.
 
 In battle Scan★ is in the Skill list: held (`Battle::focus`), the same
 look plays, centred halfway from the party to the weak points (or the

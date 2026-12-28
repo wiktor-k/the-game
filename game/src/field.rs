@@ -5,10 +5,10 @@ use defs::HINT;
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
-    Game, HINT_FADE, Note, PEEK_BEAT, PEEK_NOTES, REVEAL, SCAN_RAMP,
+    Game, HINT_FADE, Note, PEEK_ITEM, PEEK_SONG, REVEAL, SCAN_RAMP,
     actor::overlaps,
     assets::{self, Sfx, Sheet, Use, Warp},
-    cards, dialogue,
+    cards,
     fishing::Fishing,
     flute,
     items::{self, Gain, Stats},
@@ -47,6 +47,15 @@ const SPARK_FADE: u16 = 7 * SPARK_GLINTS;
 /// colour it glows.
 const SPARK_ARC: u16 = 14;
 const SPARK_GLOW: Rgb565 = Rgb565::new(31, 56, 6);
+
+/// What Scan★ shows over a thing or someone on the map, see [`Game::peek`].
+#[derive(Clone, PartialEq)]
+pub(crate) enum Peek {
+    /// What's in it, by its icon.
+    Holds(&'static Sheet),
+    /// How a song they listen for begins.
+    Listens(flute::Opening),
+}
 
 /// What Y does here, see [`Game::y_does`].
 pub(crate) enum YDoes {
@@ -370,38 +379,26 @@ impl Game {
     }
 
     /// What Scan★ shows over `npc` on the map, its look all in, blinking as
-    /// the ticks go by; and whether in a bubble. In a chest that's still
-    /// shut: what. For whoever listens for a song: a music note, then the
-    /// first notes of it, half of them, [`PEEK_NOTES`] at most; one song
-    /// after another if there are more.
-    pub(crate) fn peek(&self, npc: &Npc) -> Option<(&'static Sheet, bool)> {
+    /// the ticks go by: what's in a chest that's still shut; or how a song
+    /// they listen for begins, one after another if there are more.
+    pub(crate) fn peek(&self, npc: &Npc) -> Option<Peek> {
         let at = self.reveal.filter(|_| self.battle.is_none())?;
         if self.scan.1 < 2 * SCAN_RAMP || !npc.present() || !within(npc.actor.feet(), at, REVEAL) {
             return None;
         }
-        let beat = (self.tick / PEEK_BEAT) as usize;
         if let Some(icon) = npc.holds(&self.flags) {
-            return (!beat.is_multiple_of(3)).then_some((icon, false));
-        }
-        // Off for a moment at the end of each beat: two notes alike are two.
-        if self.tick % PEEK_BEAT >= PEEK_BEAT * 4 / 5 {
-            return None;
+            return (self.tick % PEEK_ITEM.1 < PEEK_ITEM.0).then_some(Peek::Holds(icon));
         }
         let events = npc.def.events.iter().map(|&(event, _)| event);
-        let songs: heapless::Vec<_, 8> = events
+        let mut songs: heapless::Vec<_, 8> = events
             .filter(|event| npc.first_op(event, &self.flags).is_some())
-            .filter_map(flute::notes)
+            .filter_map(flute::opening)
             .collect();
-        // A beat for the music note, one a note, and two of rest.
-        let bar = PEEK_NOTES + 3;
-        let song = songs.get((beat / bar) % songs.len().max(1))?;
-        match beat % bar {
-            0 => Some((&assets::EMOTE_MUSIC, true)),
-            n if n <= PEEK_NOTES.min(song.len().div_ceil(2)) => {
-                Some((dialogue::LOOK.note(song[n - 1].into()), true))
-            }
-            _ => None,
+        if songs.is_empty() || self.tick % PEEK_SONG.1 >= PEEK_SONG.0 {
+            return None;
         }
+        let turn = (self.tick / PEEK_SONG.1) as usize % songs.len();
+        Some(Peek::Listens(songs.swap_remove(turn)))
     }
 
     /// What to use where the leader stands, if a [`Hint`](assets::Hint) there says.
