@@ -373,10 +373,12 @@ What stands on a map, trees, houses, walls and furniture, casts a shade 4
 pixels right and down on the ground beside it, as dark as people's shadows.
 The build works it out from the tiles (`build/shade.rs`), nothing's painted:
 all that isn't on a ground layer casts it, but for what's walked over with
-nothing solid on both sides, like a doormat; so do the `bridge` layer, on
-the ground layers with it and on lower levels, and higher levels and the
-`above` layers. So a bridge or a pier needs the `bridge` layer, the water
-on another under it. The ground tiles are drawn darker there as they're
+nothing solid on both sides, like a doormat, and for the ground painted on
+the same tile, a ledge's say; so do higher levels and the `above` layers.
+The `bridge` layer does on water, and from a higher level on the ground it
+leads over: not on what's as high as it is, the ground with it on its level,
+or what's walked onto off its ends, going by the collision there. So a
+bridge or a pier needs the `bridge` layer, the water on another under it. The ground tiles are drawn darker there as they're
 drawn (`Level::shade`). Objects placed as tiles cast none.
 
 ## Chests

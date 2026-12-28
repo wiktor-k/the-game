@@ -615,6 +615,36 @@ mod tests {
         }
     }
 
+    /// The ground one walks onto off a bridge, on its level, is as high as
+    /// it: no shade under its end, nor beside where it starts.
+    #[test]
+    fn no_bridge_shades_the_ground_it_ends_on() {
+        let mut ends = 0;
+        for data in assets::MAPS.iter() {
+            let (map, width) = (Map::new(data), data.width as usize);
+            for level in data.levels.iter().skip(1) {
+                // A roof, say, is no ground.
+                let bridge = |cell: usize| {
+                    let mut layers = level.layers.iter().enumerate();
+                    layers.any(|(i, layer)| level.ground & (1 << i) != 0 && layer[cell] != 0)
+                };
+                let onto = |&cell: &usize| level.collision[cell] == 0 && !bridge(cell);
+                for cell in (width..level.collision.len()).filter(onto) {
+                    let at = Point::new((cell % width) as i32, (cell / width) as i32) * TILE;
+                    let from = [
+                        (cell - width, Point::new(TILE / 2, 1)),
+                        (cell - 1, Point::new(1, TILE / 2)),
+                    ];
+                    for (_, inside) in from.into_iter().filter(|&(from, _)| bridge(from)) {
+                        assert!(!map.shaded(at + inside), "{}: {}", data.id, at + inside);
+                        ends += 1;
+                    }
+                }
+            }
+        }
+        assert!(ends > 0);
+    }
+
     /// Every cell of every map is painted: some layer has a tile there.
     /// Nothing is drawn under an empty one, so whatever was on the screen
     /// before (the menu, say) would show through.
