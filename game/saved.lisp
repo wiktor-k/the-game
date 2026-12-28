@@ -538,3 +538,4 @@
 (item 159 unknown:coral-ring)
 (item 160 unknown:storm-ring)
 (item 161 unknown:pearl-ring)
+(item 162 unknown:night-fang)

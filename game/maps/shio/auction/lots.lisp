@@ -41,6 +41,7 @@
         (set here:lot swift-boots)
         (set here:lot ink-charm)
         (do (set here:lot brawl-band) (set here:dark)))))
+  ; The last: no gear anyone knows, only what isn't gear has a name.
   (when (= here:n 3)
     (if (chance 40)
       (do
@@ -48,25 +49,17 @@
         (one-of
           (do (set here:lot haste-scroll) (set here:worth 600))
           (do (set here:lot double-scroll) (set here:worth 800))
-          (do (set here:lot star-qube) (set here:worth 700))
           (do (set here:lot golden-egg) (set here:worth 300))
           (do (set here:lot leak-scroll) (set here:worth 250) (set here:dark))
           (do (set here:lot sloth-scroll) (set here:worth 300) (set here:dark))
-          (do (set here:lot thorn-blade) (set here:worth 800) (set here:dark))
-          (do (set here:lot night-fang) (set here:worth 900) (set here:dark))))
-      (if (chance 40)
-        (one-of
-          (do (set here:lot unknown:storm-ring) (set here:worth (price storm-ring)))
-          (do (set here:lot unknown:pearl-ring) (set here:worth (price pearl-ring)))
-          (do (set here:lot unknown:coral-ring) (set here:worth (price coral-ring)))
-          (do (set here:lot unknown:harpoon) (set here:worth (price harpoon)))
-          (do (set here:lot unknown:wasp-sai) (set here:worth 500) (set here:dark))
-          (do (set here:lot unknown:thorn-blade) (set here:worth 800) (set here:dark)))
-        (one-of
-          (set here:lot storm-ring)
-          (set here:lot pearl-ring)
-          (set here:lot coral-ring)
-          (set here:lot harpoon)))))
+          (do (set here:lot unknown:thorn-blade) (set here:worth 800) (set here:dark))
+          (do (set here:lot unknown:night-fang) (set here:worth 900) (set here:dark))))
+      (one-of
+        (do (set here:lot unknown:storm-ring) (set here:worth (price storm-ring)))
+        (do (set here:lot unknown:pearl-ring) (set here:worth (price pearl-ring)))
+        (do (set here:lot unknown:coral-ring) (set here:worth (price coral-ring)))
+        (do (set here:lot unknown:harpoon) (set here:worth (price harpoon)))
+        (do (set here:lot unknown:wasp-sai) (set here:worth 500) (set here:dark)))))
   (when (= here:worth 0) (set here:worth (price here:lot))))
 
 (on cast steal (trigger thief))
