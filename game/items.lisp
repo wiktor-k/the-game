@@ -473,7 +473,7 @@
 (item coil-scroll "Coil Scroll" "Object/ScrollWritten.png" scroll
   "Rolled up tight. It won't lie flat."
   (teaches coil))
-(item feast-scroll "Feast Scroll" "Object/ScrollWritten.png" scroll
+(item feast-scroll "Feast Scroll" "Object/ScrollIce.png" scroll
   "Somebody bit off the corner."
   (teaches feast))
 (item laugh-scroll "Laugh Scroll" "Object/ScrollWritten.png" scroll

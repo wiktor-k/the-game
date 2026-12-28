@@ -513,3 +513,13 @@ fn no_percentages() {
         assert_eq!(told, ["weak", "fair", "strong", "fierce", "mighty"]);
     }
 }
+
+/// A scroll looks like the skill it teaches does in lists.
+#[test]
+fn scrolls_look_like_their_skills() {
+    let teaching = (0..ITEM_COUNT).filter_map(|i| Some((i, taught(i)?)));
+    for (scroll, skill) in teaching {
+        let listed = ITEMS[scroll_of(skill)].icon;
+        assert!(*listed == *ITEMS[scroll].icon, "{}", ITEMS[scroll].name);
+    }
+}

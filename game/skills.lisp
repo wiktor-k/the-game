@@ -196,7 +196,7 @@
 (spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (map ripen) (cures)
   "Leaf magic that heals.")
 ; The Lotus Wand's.
-(spread tend "Tend" (of heal) (all) (power 50) (mp 5)
+(spread tend "Tend" (of heal) (all) (power 50) (mp 3)
   "A little leaf magic for everyone.")
 (spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
   "A barrier of ice that sends spells back.")
@@ -271,7 +271,7 @@
   "Whatever was done last, done again.")
 (mime me-too "Me Too" (of allies) (mp 0)
   "Whatever your side did last, done again.")
-(stance coil "Coil" (answer 150) (mp 3) (rank 2)
+(stance coil "Coil" (answer 150) (mp 1) (rank 2)
   "Braces, and strikes back at the first blow.")
 (charge crush "Crush" (hit 350) (broken thunder) (mp 7) (rank 5)
   "Swells up, and drops. Lightning breaks it.")
@@ -300,16 +300,18 @@
 (cover cover "Cover" (mp 3) (rank 2)
   "Steps in when the others are struck at.")
 
-; Weapons' own, burned into them (items.lisp): there while they're held.
-(tech skewer "Skewer" (hit 130) (line dash) (mp 2)
+; Weapons' own, burned into them (items.lisp): there while they're held, and
+; cheap, as the weapon does half of it; what's no harder than a plain attack,
+; free.
+(tech skewer "Skewer" (hit 90) (line dash) (mp 0)
   "Through the first, and on into whoever's behind.")
-(spread blaze "Blaze" (of fire) (line) (power 75) (mp 5) (anim fire-star)
+(spread blaze "Blaze" (of fire) (line) (power 75) (mp 3) (anim fire-star)
   "Fire that runs on down the line.")
-(tech eight-arms "Eight Arms" (hit 110) (later 30) (zone spin) (mp 4) (rank 4) (anim eight-arms)
+(tech eight-arms "Eight Arms" (hit 110) (later 30) (zone spin) (mp 2) (rank 4) (anim eight-arms)
   "One blade, and it's everywhere. It clings.")
-(drain feast "Feast" (hit 100) (mp 4) (anim bite)
+(drain feast "Feast" (hit 100) (mp 2) (anim bite)
   "All it takes, it hands over.")
-(charge last-laugh "Last Laugh" (hit 420) (broken 10) (mp 6) (rank 5) (anim last-laugh)
+(charge last-laugh "Last Laugh" (hit 420) (broken 10) (mp 3) (rank 5) (anim last-laugh)
   "Hold it in. Hold it in. Then let it out.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder.")

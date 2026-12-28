@@ -384,8 +384,8 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         Kind::Reveal { .. } => write!(does, "Shows what's hidden"),
         Kind::Tech(_, reach) => {
             let reach = match () {
-                _ if reach.line() => ", a line",
-                _ if reach.zone() => ", a zone",
+                _ if reach.line() => " in a line",
+                _ if reach.zone() => " all round",
                 _ => "",
             };
             let _ = write!(does, "A {strength} hit{reach}");
