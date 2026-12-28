@@ -9,6 +9,7 @@ mod call;
 mod casts;
 mod draw;
 mod foes;
+mod gauges;
 mod lands;
 mod looks;
 mod mime;
@@ -1003,6 +1004,8 @@ pub struct Battle {
     timing: timing::Timing,
     /// Ticks left of the heart over a party member who ate their favorite.
     hearts: [u16; MAX_PARTY],
+    /// The bars under the party.
+    gauges: [gauges::Gauge; MAX_PARTY],
     /// Whether the menu and messages are at the top, not the bottom; Y
     /// moves them.
     pub panel_top: bool,
@@ -1124,6 +1127,7 @@ impl Battle {
             splash: heapless::Vec::new(),
             timing: timing::Timing::default(),
             hearts: [0; MAX_PARTY],
+            gauges: [gauges::Gauge::NEW; MAX_PARTY],
             panel_top: false,
             practising: None,
             #[cfg(test)]
@@ -1547,6 +1551,7 @@ impl Battle {
         {
             self.wait[Self::slot(turn)] = self.delay(turn, party) * rank / NORMAL_RANK;
         }
+        self.fill_gauges(party);
         result
     }
 

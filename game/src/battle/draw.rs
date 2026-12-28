@@ -21,28 +21,6 @@ pub(super) fn boost_color(boost: Boost) -> Rgb565 {
     }
 }
 
-/// A bar of `hp` out of `max`, its top middle `at`: green, yellow below
-/// half, red below a quarter. As wide as a sprite but a pixel at its
-/// sides, so neighbours' don't touch.
-pub(super) fn draw_health<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    at: Point,
-    hp: u16,
-    max: u16,
-) -> Result<(), D::Error> {
-    let frame = Rectangle::new(at - Point::new(7, 0), Size::new(14, 4));
-    d.fill_solid(&frame, Rgb565::BLACK)?;
-    let (hp, max) = (u32::from(hp), u32::from(max.max(1)));
-    let color = match hp * 4 / max {
-        0 => ui::RED,
-        1 => ui::YELLOW,
-        _ => ui::GREEN,
-    };
-    let full = (hp * 12).div_ceil(max);
-    let bar = Rectangle::new(frame.top_left + Point::new(1, 1), Size::new(full, 2));
-    d.fill_solid(&bar, color)
-}
-
 /// Where the windows are on a screen of `size`: fighters standing there
 /// would be hidden. Of messages, which come and go
 /// at the top, only the first line counts.
@@ -306,7 +284,7 @@ impl Battle {
             for (m, stats) in shown.filter(|&(m, _)| self.gone & 1 << m == 0) {
                 let who = Fighter::Party(m);
                 let at = self.at(who) + self.astray(who, party);
-                draw_health(d, at + Point::new(8, 17), stats.hp, stats.most_hp())?;
+                self.draw_gauge(d, m, stats, at + Point::new(8, 17))?;
             }
             if party
                 .iter()
@@ -320,7 +298,7 @@ impl Battle {
                             body.center().x + 1,
                             body.top_left.y + body.size.height as i32 + 1,
                         );
-                        draw_health(d, below, enemy.hp, enemy.max_hp)?;
+                        gauges::draw_health(d, below, enemy.hp, enemy.max_hp)?;
                     }
                 }
             }
@@ -553,7 +531,7 @@ impl Battle {
         let Some(words) = self.buttons(party) else {
             return Ok(());
         };
-        let on_window = self.window_rows(party) > 0 && !self.panel_top;
+        let on_window = self.window_rows() > 0 && !self.panel_top;
         let pad = ui::Pad {
             words,
             // Nothing sticking out of a window for what isn't there.
@@ -577,9 +555,8 @@ impl Battle {
 
     /// How many rows the window has that says what it does for whom it's
     /// aimed at: none, unless it says more than the cursor over them.
-    fn window_rows(&self, party: &Party) -> usize {
+    fn window_rows(&self) -> usize {
         match self.phase {
-            Phase::SkillTarget { skill, .. } if heals(skill) && !at_all(skill) => 2,
             Phase::ItemTarget {
                 item,
                 who: Fighter::Party(_),
@@ -587,7 +564,7 @@ impl Battle {
                 let def = &ITEMS[item];
                 let rows = match def.effect {
                     Effect::Flee => 1,
-                    _ if def.for_all() => party.len(),
+                    _ if gauges::in_bars(item) => 0,
                     _ => 2,
                 };
                 rows + usize::from(def.boost.is_some())
@@ -709,31 +686,6 @@ impl Battle {
         let top = self.panel_top;
         match self.phase {
             Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
-            Phase::SkillTarget { skill, member } if self.window_rows(party) > 0 => {
-                // Who gets it, and their HP before and after.
-                let area = message_window(size, 2, top);
-                ui::window(d, &area)?;
-                let at = area.top_left + Point::new(5, 4);
-                let stats = &party[member];
-                ui::text(d, stats.name, at, WHITE)?;
-                let caster = match self.turn {
-                    Fighter::Party(m) => &party[m],
-                    Fighter::Enemy(_) => stats,
-                };
-                let spells = caster.spells();
-                let progress = spells
-                    .iter()
-                    .find(|&&(s, _)| s == skill)
-                    .and_then(|&(_, p)| p);
-                let after = match stats.hp {
-                    0 => 0,
-                    hp => hp
-                        .saturating_add(caster.power(skill, progress))
-                        .min(stats.most_hp()),
-                };
-                let at = self.line_from(size, &area, at + Point::new(0, line));
-                ui::change(d, at, "HP", stats.hp, After::Is(after))?;
-            }
             Phase::Scan(e) => self.scan_box(d, e)?,
             // The item picker over everything; it's out of the way while
             // choosing who gets the item.
@@ -761,32 +713,24 @@ impl Battle {
             }
             _ => {}
         }
-        // Who gets the item, and what it would do for them; or for
-        // everyone, a line each, or what it does.
+        // Who gets the item, and what it would do for them, if their bars
+        // don't show it; or what it does.
+        let rows = self.window_rows();
         if let Phase::ItemTarget {
             item,
             who: Fighter::Party(member),
         } = self.phase
+            && rows > 0
         {
             let def = &ITEMS[item];
-            let rows = self.window_rows(party);
             let area = message_window(size, rows, top);
             ui::window(d, &area)?;
             let at = area.top_left + Point::new(5, 4);
             if def.effect == Effect::Flee {
                 ui::text(d, def.name, at, WHITE)?;
-            } else if def.for_all() {
-                // A face and the HP before and after, a line each.
-                for (i, stats) in party.iter().enumerate() {
-                    let at = at + Point::new(0, i as i32 * line);
-                    draw_face(d, stats.sprite(), at)?;
-                    if let Some((_, now, after)) = stats.effect_of(item) {
-                        let change = at + Point::new(TAG.width as i32 + 4, 0);
-                        let change = self.line_from(size, &area, change);
-                        ui::change(d, change, "", now, After::Is(after))?;
-                    }
-                }
-            } else if let Some(stats) = party.get(member) {
+            } else if let Some(stats) = party.get(member)
+                && !gauges::in_bars(item)
+            {
                 ui::text(d, stats.name, at, WHITE)?;
                 if let Some((label, now, after)) = stats.effect_of(item) {
                     let at = self.line_from(size, &area, at + Point::new(0, line));

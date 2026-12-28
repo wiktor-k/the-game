@@ -736,14 +736,19 @@ fn a_button_for_each_command() {
     }
 }
 
-/// Aiming at a foe, or about to defend, only the cursor says at whom: no
-/// window hides the ground. What an item does for someone is in one.
+/// Aiming at a foe, about to defend, or giving someone food, only the cursor
+/// says at whom: no window hides the ground. What a golden dish raises is in
+/// one.
 #[test]
 fn aiming_hides_nothing() {
     let mut game = fight(monster("Slime"));
-    let food = (ITEMS.iter()).position(|item| matches!(item.effect, Effect::Heal(_)));
+    let first = |is: fn(&Effect) -> bool| {
+        let mut plain = (ITEMS.iter()).map(|item| is(&item.effect) && item.boost.is_none());
+        plain.position(|is| is).unwrap()
+    };
+    let food = first(|effect| matches!(effect, Effect::Heal(_)));
+    let dish = first(|effect| matches!(effect, Effect::Grow(..)));
     game.inventory = [0; ITEMS.len()];
-    game.inventory[food.unwrap()] = 1;
     game.party[0].hp = 1;
     fight_until(&mut game, &[], |game| {
         game.battle.as_ref().unwrap().commanding()
@@ -760,6 +765,82 @@ fn aiming_hides_nothing() {
         assert!(corner(&mut game) == ground);
         press_all(&mut game, &[B]);
     }
+    for (item, hides) in [(food, false), (dish, true)] {
+        game.inventory = [0; ITEMS.len()];
+        game.inventory[item] = 1;
+        press_all(&mut game, &[X, A]);
+        assert_eq!(corner(&mut game) != ground, hides, "{}", ITEMS[item].name);
+        press_all(&mut game, &[B, B]);
+    }
+}
+
+/// What a healing spell would give is on the bar while it's chosen, and
+/// till it lands; then the bar fills up to it.
+#[test]
+fn a_bar_shows_what_is_coming() {
+    let mut game = fight(monster("Slime"));
+    game.battle.as_mut().unwrap().set_enemy_hp(0, 999);
+    let hero = &mut game.party[0];
+    hero.learnt.fill(0);
+    hero.scrolls.fill(None);
+    hero.learnt[skill_index("heal")] = 1;
+    (hero.max_hp, hero.hp, hero.max_mp, hero.mp) = (200, 50, 50, 50);
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().commanding()
+    });
+    let gauge = |game: &Game| game.battle.as_ref().unwrap().gauge(0);
+    let had = game.party[0].hp;
+    lands(&mut game);
+    assert_eq!(gauge(&game).2, None);
+    press_all(&mut game, &[Y, A]);
+    let (_, _, coming) = gauge(&game);
+    let after = coming.expect("what Care gives");
+    assert!(after > had);
+    // Not for it, back in the list; chosen again and cast.
+    press_all(&mut game, &[B]);
+    assert!(matches!(gauge(&game), (hp, _, None) if hp == had));
+    press_all(&mut game, &[A, A]);
+    for _ in 0..200 {
+        if game.party[0].hp > had {
+            break;
+        }
+        assert_eq!(gauge(&game).2, Some(after), "till it lands");
+        game.update(Buttons::default());
+    }
+    assert_eq!(game.party[0].hp, after);
+    let filled = gauge(&game).0;
+    assert!(filled < after, "bit by bit");
+    lands(&mut game);
+    assert!(gauge(&game).0 > filled);
+    // A blow shows at once.
+    game.party[0].hp = 10;
+    game.update(Buttons::default());
+    assert_eq!(gauge(&game).0, 10);
+}
+
+/// MP has a bar only while something gives it, till that's full.
+#[test]
+fn mp_has_a_bar_when_it_is_given() {
+    let mut game = fight(monster("Slime"));
+    let water = (ITEMS.iter()).position(|item| matches!(item.effect, Effect::Mp(_)));
+    game.inventory = [0; ITEMS.len()];
+    game.inventory[water.unwrap()] = 1;
+    (game.party[0].max_mp, game.party[0].mp) = (12, 0);
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().commanding()
+    });
+    lands(&mut game);
+    let gauge = |game: &Game| game.battle.as_ref().unwrap().gauge(0);
+    assert_eq!(gauge(&game).2, None);
     press_all(&mut game, &[X, A]);
-    assert!(corner(&mut game) != ground);
+    let after = gauge(&game).2.expect("what it gives");
+    press_all(&mut game, &[A]);
+    assert_eq!(game.party[0].mp, after);
+    let mut last = 0;
+    while let (_, mp, Some(_)) = gauge(&game) {
+        assert!(mp >= last && mp <= after);
+        last = mp;
+        game.update(Buttons::default());
+    }
+    assert_eq!(last, after, "gone once it's full");
 }
