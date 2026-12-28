@@ -232,6 +232,16 @@ themselves; Haste, `(boost haste)`,
 leaf magic, gives one of the party the dish's Haste for its 3 turns,
 bounced by a Mirror as healing is.
 
+A weapon can have a skill of its own, by a scroll that's only ever burned
+in, teaching a skill without `(learn n)`: there while the weapon's held
+(`Stats::lent`). Any kind will do, or `(spread id "Name" (of spell) (all)
+(power n) …)`, a spell reaching more, as one mastered beside it does
+(`Kind::Star`, `own`): the Lotus Wand's Tend, Care for everyone, half as
+strong. When what's burned into a weapon changes, older saves get it as
+they're read (`Stats::burn_in_again`). The finer forged weapons have what
+the monster they're made with does, and the Harpoon and the Ink Harpoon
+Skewer, through a line.
+
 ## Shops
 
 `(shop item …)` opens a shop selling these items, at their prices or,
@@ -566,32 +576,36 @@ Equip and Status. The Equip tab lists a character's gear, the weapon's slots
 on lines under it, scrolling with its own bar; left and right go through the
 party. A on a piece chooses what to wear, on a slot the scroll for it. The
 Skills tab lists their spells, grey without the MP for them (what costs none
-says none, in every list: `Price::shown`), then under "with Rin" and so on
-the doubles they'd do with each of the others, both MP shown ("4+6"); gains
-are in their stats. The Journal (`src/journal.rs`) lists what scripts note,
-see `errand` in [`script/README.md`](../script/README.md): the main goal on
-top, then the favours asked, the newest first, those done grey at the
-bottom; A shows who asked and where. What came into the bag, and cards, have
-a little star, glinting every second, paler once the cursor's been on them,
-gone when the Items are left (`src/unseen.rs`), the Items tab while there's
-one in it; not what's bought, taken off, or more of what's there. Status,
-Equip and Skills share a top: sprite, name, and which of the party ("1/2"),
-with a small arrow under it on Status (down goes to the next) and arrows
-either side in Equip's and Skills' lists (left and right do). Battles won
-give the monsters' `(ap n)` to each scroll in the weapons of those standing,
-75% each with both slots learning or mastering (mastering's HP shares the
-same way, rounded up, so a Card catch counts 1 either way); at `learn` AP
-the skill is learnt and the scroll crumbles away. Two of the same spell or
-technique learn or master it together, so half as fast again, and both
-crumble; two of the same gain each learn one of their own. Taking a scroll
-out, or changing the weapon, loses its progress, so both ask first once it
-has any. Y on a skill or a double, or a scroll in the Equip tab, shows all
-about it: its MP, what it does for that member (their affinity counting; a
-blow in a word, "A strong hit", `skills::strength`, a spell's damage too,
-`skills::force`), how far it's learnt or mastered, and the doubles it makes
-with the party (MP aside), scrolling with up and down when taller than the
-menu; what mastering brings stays a surprise. Y on a piece of gear in the
-Equip tab shows all about it, as in the item list.
+says none, in every list: `Price::shown`), yellow what's of use right here:
+healing, and what Y would have to choose from where they stand, at someone
+ahead, water, a monster sneaked up on, or around (`Menu::ahead`); A closes
+the menu and casts it. What heals asks who, the party, then what's ahead if
+it takes it, as it looks; then under "with Rin" and so on the doubles they'd
+do with each of the others, both MP shown ("4+6"); gains are in their stats.
+The Journal (`src/journal.rs`) lists what scripts note, see `errand` in
+[`script/README.md`](../script/README.md): the main goal on top, then the
+favours asked, the newest first, those done grey at the bottom; A shows who
+asked and where. What came into the bag, and cards, have a little star,
+glinting every second, paler once the cursor's been on them, gone when the
+Items are left (`src/unseen.rs`), the Items tab while there's one in it; not
+what's bought, taken off, or more of what's there. Status, Equip and Skills
+share a top: sprite, name, and which of the party ("1/2"), with a small
+arrow under it on Status (down goes to the next) and arrows either side in
+Equip's and Skills' lists (left and right do). Battles won give the
+monsters' `(ap n)` to each scroll in the weapons of those standing, 75% each
+with both slots learning or mastering (mastering's HP shares the same way,
+rounded up, so a Card catch counts 1 either way); at `learn` AP the skill is
+learnt and the scroll crumbles away. Two of the same spell or technique
+learn or master it together, so half as fast again, and both crumble; two of
+the same gain each learn one of their own. Taking a scroll out, or changing
+the weapon, loses its progress, so both ask first once it has any. Y on a
+skill or a double, or a scroll in the Equip tab, shows all about it: its MP,
+what it does for that member (their affinity counting; a blow in a word, "A
+strong hit", `skills::strength`, a spell's damage too, `skills::force`), how
+far it's learnt or mastered, and the doubles it makes with the party (MP
+aside), scrolling with up and down when taller than the menu; what mastering
+brings stays a surprise. Y on a piece of gear in the Equip tab shows all
+about it, as in the item list.
 
 Steal, `(steal id "Name" (mp n) (learn n) (master n) "About.")` (the
 Thief Scroll teaches it), takes an item from a foe: the first of its steal

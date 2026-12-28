@@ -132,12 +132,13 @@ pub(super) fn draw_name<D: DrawTarget<Color = Rgb565>>(
 
 /// The Skills tab for party member `m`: the [`draw_header`], their MP
 /// under the name; then their spells and the doubles they'd do with each of
-/// the others, the cursor on `row` (not counting sections).
+/// the others, the cursor on `row` (not counting sections). Yellow, those
+/// of use right here, in the menu or at what's `ahead`.
 pub(super) fn draw_skills<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     body: &Rectangle,
     party: &[Stats],
-    m: usize,
+    (m, ahead): (usize, impl Fn(&Stats, usize) -> bool),
     row: Option<usize>,
     page: &str,
 ) -> Result<(), D::Error> {
@@ -191,6 +192,7 @@ pub(super) fn draw_skills<D: DrawTarget<Color = Rgb565>>(
                 let color = match () {
                     _ if short => GREY,
                     _ if usable_here(stats, skill, progress) => YELLOW,
+                    _ if progress.is_none() && ahead(stats, skill) => YELLOW,
                     _ => WHITE,
                 };
                 let row = (skill, progress, stats.starred(skill));

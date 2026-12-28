@@ -25,7 +25,43 @@ impl Game {
         menu.escape = self.map.exit().is_some();
         menu.journal = journal::Page::new(self.journal.clone());
         menu.unseen = self.unseen;
+        menu.ahead = self.skills_ahead();
         menu
+    }
+
+    /// What can be cast from the Skills tab: what Y would have to choose
+    /// from here, at a monster sneaked up on, or what's ahead.
+    fn skills_ahead(&self) -> menu::Ahead {
+        if let Some((_, monster)) = self.monster_ahead() {
+            let no_card = self.no_card(monster).is_some();
+            let mut ahead = menu::Ahead::default();
+            for (_, skill) in menu::casts(&self.party, true) {
+                let skips = no_card && assets::SKILLS[skill].kind == Kind::Card;
+                if !skips && !ahead.skills.contains(&(skill as u16)) {
+                    let _ = ahead.skills.push(skill as u16);
+                }
+            }
+            return ahead;
+        }
+        let Some(Pick::Casting { spells, at, .. }) = self.casting_ahead() else {
+            return menu::Ahead::default();
+        };
+        menu::Ahead {
+            skills: self.castable(spells, at),
+            need: self.casting_needs(at),
+            who: match at {
+                CastAt::Npc(npc) => Some(self.npcs[npc].actor),
+                _ => None,
+            },
+        }
+    }
+
+    /// Those of `spells` of use `at` there: Steal only from someone who has
+    /// something.
+    fn castable(&self, spells: &[u16], at: CastAt) -> heapless::Vec<u16, { assets::SKILL_COUNT }> {
+        let steals = matches!(at, CastAt::Npc(npc) if self.stealable(npc));
+        let does = |&&s: &&u16| steals || assets::SKILLS[usize::from(s)].kind != Kind::Steal;
+        spells.iter().filter(does).copied().collect()
     }
 
     /// Y where a [`Hint`](assets::Hint) says to use `item`: the bag, on it.
@@ -164,6 +200,19 @@ impl Game {
                 };
                 if picked.is_none() {
                     self.play(Sfx::Close);
+                }
+            }
+            // One from the Skills tab, as if from Y.
+            Action::CastAhead(member, skill) => {
+                self.menu = None;
+                match self.monster_ahead() {
+                    Some((npc, monster)) => {
+                        self.strike_first(npc, monster, Strike::Skill { member, skill });
+                    }
+                    None => {
+                        self.precast = Some((member, skill));
+                        self.cast_ahead();
+                    }
                 }
             }
             // A spell, for its caster's MP.
@@ -319,12 +368,15 @@ impl Game {
             && self.menu.is_none()
             && self.spell_fx.is_none()
         {
+            let spells = self.castable(spells, at);
+            // Chosen already, in the Skills tab.
+            if let Some((member, skill)) = self.precast.take()
+                && spells.contains(&(skill as u16))
+            {
+                self.chosen(Action::Cast(member, skill));
+                return;
+            }
             let need = self.casting_needs(at);
-            // Steal only from someone who has something.
-            let steals = matches!(at, CastAt::Npc(npc) if self.stealable(npc));
-            let does = |&&s: &&u16| steals || assets::SKILLS[usize::from(s)].kind != Kind::Steal;
-            let spells: heapless::Vec<u16, { assets::SKILL_COUNT }> =
-                spells.iter().filter(does).copied().collect();
             let mut menu = Menu::cast(&spells, scrolls, &self.party, need);
             menu.also = self.flute_useful().then_some(assets::PAN_FLUTE);
             if let Some(Use::Spell(spell)) = self.hint() {

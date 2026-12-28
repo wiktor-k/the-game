@@ -255,6 +255,35 @@ fn a_skill_strikes_first() {
     assert_eq!(battle.popup_words(), ["SNEAK"]);
     let fire = skill_index("fire");
     assert_eq!(game.party[0].mp, 30 - game.party[0].cost(fire, None));
+    // From the menu's Skills tab as well, where it's the third tab.
+    let mut game = new();
+    game.player.dir = Dir::Left;
+    game.update(PRESS_NONE);
+    let (x, right) = (
+        Buttons {
+            x: true,
+            ..PRESS_NONE
+        },
+        Buttons {
+            right: true,
+            ..PRESS_NONE
+        },
+    );
+    for input in [x, right, right, A] {
+        game.update(input);
+        game.update(PRESS_NONE);
+    }
+    let on = |game: &Game| {
+        let menu = game.menu.as_ref().expect("no menu");
+        menu.skill_at(&game.party[0]).map(|(skill, _)| skill)
+    };
+    while on(&game) != Some(fire) {
+        game.update(down);
+        game.update(PRESS_NONE);
+    }
+    game.update(A);
+    game.update(PRESS_NONE);
+    assert!(game.menu.is_none() && game.battle.is_some(), "no strike");
 }
 
 /// A monster sees ahead of it: within its reach, in the quarter of a

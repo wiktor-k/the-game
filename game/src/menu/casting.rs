@@ -53,7 +53,8 @@ impl Menu {
 
     /// The Skills tab with the cursor on `row`: up and down move it over
     /// the skills, left and right go to the others with skills, A on a
-    /// skill that can be used here uses it, Y shows all about it; B goes
+    /// skill that can be used here uses it, or casts it at what's ahead as Y
+    /// would, Y shows all about it; B goes
     /// back.
     pub(super) fn choose_skill(&mut self, pressed: Buttons, party: &[Stats], row: usize) -> Action {
         if pressed.b {
@@ -99,6 +100,9 @@ impl Menu {
                     self.target = Some(self.member);
                     Action::Play(Sfx::Open)
                 }
+                Some((skill, None)) if self.casts_ahead(stats, skill) => {
+                    Action::CastAhead(self.member, skill)
+                }
                 _ => Action::Play(Sfx::Denied),
             };
         }
@@ -109,12 +113,20 @@ impl Menu {
     }
 
     /// The skill with the cursor in the Skills tab, if it's on one.
-    pub(super) fn skill_at(&self, stats: &Stats) -> Option<(usize, Option<Progress>)> {
+    pub(crate) fn skill_at(&self, stats: &Stats) -> Option<(usize, Option<Progress>)> {
         stats.spells().get(self.skill_row?).copied()
     }
 
+    /// Whether `stats` could cast `skill` at what's ahead right here.
+    pub(super) fn casts_ahead(&self, stats: &Stats, skill: usize) -> bool {
+        let Ahead { skills, need, .. } = &self.ahead;
+        let pays = need.free(skill) || stats.affords(stats.price(skill, None));
+        stats.hp > 0 && pays && skills.contains(&(skill as u16))
+    }
+
     /// Who the skill with the cursor heals: up and down choose, A heals,
-    /// B goes back; one that heals everyone, A heals those standing.
+    /// B goes back; one that heals everyone, A heals those standing. After
+    /// the party, what's ahead, if it takes it: healing, or ripening.
     pub(super) fn choose_healed(
         &mut self,
         pressed: Buttons,
@@ -134,10 +146,12 @@ impl Menu {
             return Action::Play(Sfx::Close);
         }
         let all = skills::heals_all(skill);
+        let ahead = self.casts_ahead(&party[self.member], skill);
+        let rows = party.len() + usize::from(ahead);
         let chosen = if all {
             target
         } else {
-            ui::step(target, pressed, party.len())
+            ui::step(target.min(rows - 1), pressed, rows)
         };
         self.target = Some(chosen);
         if !pressed.a {
@@ -145,6 +159,9 @@ impl Menu {
                 true => Action::Play(Sfx::Cursor),
                 false => Action::None,
             };
+        }
+        if chosen == party.len() {
+            return Action::CastAhead(self.member, skill);
         }
         let healer = &party[self.member];
         let (cost, power) = (healer.cost(skill, None), healer.power(skill, None));

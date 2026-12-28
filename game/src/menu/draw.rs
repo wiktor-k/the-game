@@ -243,7 +243,8 @@ impl Menu {
                 }
                 let member = at.map_or(members.first().copied(), |_| Some(self.member));
                 if let Some(m) = member {
-                    draw_skills(d, &body, party, m, self.skill_row, &page)?;
+                    let ahead = |stats: &Stats, skill| self.casts_ahead(stats, skill);
+                    draw_skills(d, &body, party, (m, ahead), self.skill_row, &page)?;
                 }
             }
             Tab::Cast => {
@@ -370,8 +371,15 @@ impl Menu {
             }
         };
         let extra = others.len() as i32 * EXTRA;
+        // What's ahead, last, if it takes the skill.
+        let healer = party.get(self.member);
+        let ahead = match using {
+            Using::Heal { skill, .. } => healer.is_some_and(|s| self.casts_ahead(s, skill)),
+            Using::Item(..) => false,
+        };
+        let rows = party.len() + usize::from(ahead);
         let room = menu.size.height as i32 - 18 - 3 - header - 6 - extra;
-        let visible = ((room / row).max(1) as usize).min(party.len().max(1));
+        let visible = ((room / row).max(1) as usize).min(rows.max(1));
         let area = Rectangle::new(
             menu.top_left + Point::new(3, 18),
             Size::new(
@@ -456,11 +464,25 @@ impl Menu {
             }
             y += row;
         }
+        if ahead && first + visible == rows {
+            // As it looks, if it's no bigger than any of them.
+            if let Some(mut actor) = self.ahead.who {
+                actor.pos = Point::new(left, y) * crate::actor::SUBPX;
+                let size = actor.bounds_at(actor.px()).size;
+                if size.width <= 16 && size.height <= 16 {
+                    actor.draw(d)?;
+                }
+            }
+            ui::text(d, "Ahead", Point::new(left + 20, y + line / 2), WHITE)?;
+            if target == party.len() {
+                ui::cursor(d, Point::new(left - 2, y + line - 1), false)?;
+            }
+        }
         let middle = (left + right) / 2;
         if first > 0 {
             ui::more(d, Point::new(middle, top + line + 1), true)?;
         }
-        if first + visible < party.len() {
+        if first + visible < rows {
             let edge = area.bottom_right().map_or(y, |p| p.y - 2);
             ui::more(d, Point::new(middle, edge), false)?;
         }

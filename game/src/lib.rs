@@ -430,6 +430,9 @@ pub struct Game {
     /// How far the player can go from who's talking before it closes, see
     /// [`TALK_RANGE`], while someone is.
     talk_range: Option<i32>,
+    /// Chosen in the Skills tab, to cast at what's ahead as soon as it asks
+    /// which: whose, and which.
+    precast: Option<(usize, usize)>,
     /// A spell cast on the map, see [`Pick::Casting`]: which, where,
     /// ticks since, and by whom in the party, arms up till it's done.
     spell_fx: Option<(usize, Point, u16, usize)>,
@@ -654,6 +657,7 @@ impl Game {
             emotes: heapless::Vec::new(),
             bubble: None,
             notes_up: heapless::Vec::new(),
+            precast: None,
             spell_fx: None,
             talk_range: None,
             fight: Fight::None,

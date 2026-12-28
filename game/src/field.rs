@@ -217,21 +217,25 @@ impl Game {
 
     /// Y: a skill at a monster sneaked up on, or a spell at what's ahead.
     pub(crate) fn press_y(&mut self) {
+        self.precast = None;
         // Sneaked up on a monster: a skill to strike first with, time
         // stopped while it's chosen; or a spell at what's ahead.
         match self.monster_ahead() {
             Some(monster) if !menu::casts(&self.party, true).is_empty() => {
-                let card = crate::battle::kind_of(monster.1).card;
-                let no_card = match () {
-                    _ if self.inventory[assets::CARD_CASE] == 0 => Some("Needs the Cards"),
-                    _ if card.is_none() => Some("No card for it."),
-                    _ => None,
-                };
-                self.menu = Some(Menu::sneak(no_card));
+                self.menu = Some(Menu::sneak(self.no_card(monster.1)));
                 self.sneaking = Some(monster);
                 self.play(Sfx::Open);
             }
             _ => self.cast_ahead(),
+        }
+    }
+
+    /// Why Card won't do on `monster`, if it won't.
+    pub(crate) fn no_card(&self, monster: u16) -> Option<&'static str> {
+        match crate::battle::kind_of(monster).card {
+            _ if self.inventory[assets::CARD_CASE] == 0 => Some("Needs the Cards"),
+            None => Some("No card for it."),
+            Some(_) => None,
         }
     }
 
@@ -274,38 +278,52 @@ impl Game {
                     self.npcs[npc].trigger(npc::CAST_EVENT);
                 }
             }
-            Some(YDoes::Water(tile)) => {
-                self.pick = Pick::Casting {
-                    spells: assets::ICE_SPELLS,
-                    scrolls: assets::ICE_SCROLLS,
-                    at: CastAt::Water(tile),
-                };
-            }
             Some(YDoes::Item(assets::PAN_FLUTE)) => {
                 self.play(Sfx::Open);
                 self.flute_up(crate::flute::Flute::new());
             }
             Some(YDoes::Item(item)) => self.open_bag_at(item),
-            // A look around for what's hidden; once revealed, Scan★ again
-            // lets it go, for nothing, in case it's in the way. And the
-            // Pan Flute, first of the items, where it'd do something.
-            Some(YDoes::Around { reveal, light }) => {
-                self.pick = Pick::Casting {
-                    spells: match (reveal, light) {
-                        (true, true) => assets::REVEAL_LIGHT_SPELLS,
-                        (true, false) => assets::REVEAL_SPELLS,
-                        (false, true) => assets::LIGHT_SPELLS,
-                        (false, false) => &[],
-                    },
-                    scrolls: if light { assets::LIGHT_SCROLLS } else { &[] },
-                    at: match self.reveal {
-                        Some(_) => CastAt::Dispel,
-                        None => CastAt::Reveal,
-                    },
-                };
+            Some(YDoes::Water(_) | YDoes::Around { .. }) => {
+                self.pick = self.casting_ahead().unwrap_or(Pick::None);
             }
             None => {}
         }
+    }
+
+    /// The spells Y would have to choose from here, and what for: those
+    /// someone ahead asks for first thing, or for water, or around.
+    pub(crate) fn casting_ahead(&self) -> Option<Pick> {
+        let (spells, scrolls, at) = match self.y_does()? {
+            YDoes::Npc(npc) => match *self.npcs[npc].first_op(npc::CAST_EVENT, &self.flags)? {
+                npc::Op::AskCast {
+                    spells, scrolls, ..
+                } => (spells, scrolls, CastAt::Npc(npc)),
+                _ => return None,
+            },
+            YDoes::Water(tile) => (assets::ICE_SPELLS, assets::ICE_SCROLLS, CastAt::Water(tile)),
+            // A look around for what's hidden; once revealed, Scan★ again
+            // lets it go, for nothing, in case it's in the way. And the
+            // Pan Flute, first of the items, where it'd do something.
+            YDoes::Around { reveal, light } => (
+                match (reveal, light) {
+                    (true, true) => assets::REVEAL_LIGHT_SPELLS,
+                    (true, false) => assets::REVEAL_SPELLS,
+                    (false, true) => assets::LIGHT_SPELLS,
+                    (false, false) => &[],
+                },
+                if light { assets::LIGHT_SCROLLS } else { &[] },
+                match self.reveal {
+                    Some(_) => CastAt::Dispel,
+                    None => CastAt::Reveal,
+                },
+            ),
+            YDoes::Item(_) => return None,
+        };
+        Some(Pick::Casting {
+            spells,
+            scrolls,
+            at,
+        })
     }
 
     /// What Y would do here, see [`Game::cast_ahead`]: use the item the

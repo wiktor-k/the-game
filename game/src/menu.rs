@@ -29,6 +29,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
+    actor::Actor,
     assets::{
         CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE,
         SKILL_COUNT, SKILLS, Sfx, Sheet,
@@ -150,6 +151,8 @@ pub enum Action {
     Picked(Option<usize>),
     /// Close the cast picker: party member `.0` casts spell `.1`.
     Cast(usize, usize),
+    /// The same from the Skills tab, at what's ahead, see [`Ahead`].
+    CastAhead(usize, usize),
     /// Use up a smoke bomb, this item, to get out of the dungeon.
     Escape(usize),
     /// Play the Pan Flute.
@@ -164,6 +167,17 @@ pub enum Action {
     Delete(usize),
 }
 
+/// What can be cast from the Skills tab right here, as from Y.
+#[derive(Default)]
+pub struct Ahead {
+    /// The skills there's a use for.
+    pub skills: heapless::Vec<u16, SKILL_COUNT>,
+    /// What casting them needs.
+    pub need: Need,
+    /// Whoever or whatever it'd be cast at, to show.
+    pub who: Option<Actor>,
+}
+
 pub struct Menu {
     /// A shop's wares, or `None` for the menu.
     wares: Option<Shop>,
@@ -176,6 +190,8 @@ pub struct Menu {
     wanted: Option<&'static [u16]>,
     /// Usable too, at the top: the Pan Flute where it'd do something.
     pub(crate) also: Option<usize>,
+    /// What the Skills tab can cast here.
+    pub(crate) ahead: Ahead,
     /// Wanted items that only go with another, see [`Menu::pick`].
     pairs: &'static [(u16, u16)],
     /// The spells a script asks for, see [`Menu::cast`], and what casting
@@ -252,6 +268,7 @@ impl Menu {
             smithing: None,
             wanted: None,
             also: None,
+            ahead: Ahead::default(),
             pairs: &[],
             spells: None,
             need: Need::Mp,

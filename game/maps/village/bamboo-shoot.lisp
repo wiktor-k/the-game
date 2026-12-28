@@ -18,3 +18,18 @@
   (walk-to 18 2)
   (press down 120)
   (walk-to 20 6))
+
+(test "Care from the Skills tab, at what's ahead"
+  (join hana)
+  (learn heal)
+  (press x)
+  (press right)
+  (press right)
+  (press a)
+  (shot skills-ahead)
+  (press a)
+  (press down)
+  (press down)
+  (shot skills-ahead-who)
+  (press a)
+  (until here:bamboo-grown))
