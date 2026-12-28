@@ -61,6 +61,16 @@ fn left(robbed: &Robbed, pockets: &Pockets, cards: bool) -> heapless::Vec<usize,
         .collect()
 }
 
+/// How likely something had at this `chance` is, in a hundred, with two goes
+/// at it for whoever has the `knack`, Steal mastered.
+pub(crate) fn likely(chance: u8, knack: bool) -> u8 {
+    let miss = u32::from(100 - chance);
+    match knack {
+        true => 100 - (miss * miss / 100) as u8,
+        false => chance,
+    }
+}
+
 /// A thing's icon and what it's called: money by how much.
 pub(crate) fn named(loot: Loot) -> (&'static crate::ui::Sheet<'static>, heapless::String<20>) {
     let mut name = heapless::String::new();
@@ -100,13 +110,7 @@ pub(crate) struct Stealing {
 impl Stealing {
     /// How likely thing `n` is to be had, in a hundred.
     fn chance(&self, n: usize) -> u8 {
-        let chance = u32::from(self.pockets.things[n].1);
-        let miss = 100 - chance;
-        (if self.knack {
-            100 - miss * miss / 100
-        } else {
-            chance
-        }) as u8
+        likely(self.pockets.things[n].1, self.knack)
     }
 
     /// A tick with the buttons newly `pressed`, `things` still there: what

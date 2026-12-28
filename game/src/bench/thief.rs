@@ -2,7 +2,10 @@
 //! costs, both in gold. Nobody bothers unless it's clearly better.
 
 use super::*;
-use crate::{battle::spoils::steal_practice, stealing::GUILT};
+use crate::{
+    battle::spoils::steal_practice,
+    stealing::{GUILT, likely},
+};
 
 /// How many times its cost a try must be worth.
 const CLEARLY: u32 = 2;
@@ -107,9 +110,8 @@ pub(super) fn steals(party: &Party) -> bool {
 }
 
 /// Everyone there's something to steal from by round `now`, once each, by
-/// whoever knows how: not try by try, but as many things as there are tries,
-/// drawn by how likely each is to be had. What the tries cost is the same,
-/// and what they learn by it.
+/// whoever knows how: all their tries, each at what's worth the most to them
+/// for how likely it is, as the window shows it.
 pub(super) fn rob(kit: &mut Kit, way: &Way, now: usize) {
     let steal = SKILLS.iter().position(|s| s.kind == Kind::Steal);
     let knows = |steal: usize| kit.party.iter().position(|s| s.knows(steal));
@@ -127,17 +129,19 @@ pub(super) fn rob(kit: &mut Kit, way: &Way, now: usize) {
             things.retain(|(loot, _)| !matches!(loot, Loot::Card(_)));
         }
         for _ in 0..pockets.tries {
-            let all: u32 = things.iter().map(|&(_, chance)| u32::from(chance)).sum();
-            if all == 0 {
+            let knack = kit.party[thief].mastered(steal);
+            let brings =
+                |&(loot, chance): &(Loot, u8)| worth(kit, loot) * u32::from(likely(chance, knack));
+            let Some(best) = (0..things.len()).max_by_key(|&n| brings(&things[n])) else {
                 break;
+            };
+            kit.tries += 1;
+            crate::skills::sway(&mut kit.party, thief, defs::LEAF, -GUILT);
+            let (loot, chance) = things[best];
+            if crate::npc::roll(&mut kit.rng) % 100 >= u32::from(likely(chance, knack)) {
+                continue;
             }
-            let mut at = crate::npc::roll(&mut kit.rng) % all;
-            let drawn = things.iter().position(|&(_, chance)| {
-                let here = at < u32::from(chance);
-                at = at.saturating_sub(chance.into());
-                here
-            });
-            let (loot, chance) = things.remove(drawn.expect("one of them"));
+            things.remove(best);
             match loot {
                 Loot::Item(i) => _ = crate::items::add(&mut kit.bag, i.into(), 1),
                 Loot::Card(c) => kit.cards.add(Card::new(c.into(), &mut kit.rng)),
@@ -145,10 +149,24 @@ pub(super) fn rob(kit: &mut Kit, way: &Way, now: usize) {
             }
             kit.stolen.push((victim.name, loot));
             kit.party[thief].practise(steal, steal_practice(chance));
+            kit.party[thief].master();
         }
-        let guilt = GUILT * pockets.tries as i8;
-        crate::skills::sway(&mut kit.party, thief, defs::LEAF, -guilt);
-        kit.party[thief].master();
+    }
+}
+
+/// What one more of `loot` is worth to them, in gold: a card, if they've none
+/// of it, as much as what has no price; else its strength, in Scales.
+fn worth(kit: &Kit, loot: Loot) -> u32 {
+    let thieves = Thieves {
+        party: &kit.party,
+        bag: &kit.bag,
+        had: &kit.had,
+    };
+    match loot {
+        Loot::Item(item) => thieves.prize(item.into()),
+        Loot::Gold(gold) => gold.into(),
+        Loot::Card(card) if kit.cards.count(card.into()) == 0 => PRICELESS,
+        Loot::Card(card) => assets::CARDS[usize::from(card)].strength.into(),
     }
 }
 
@@ -237,36 +255,32 @@ fn only_what_is_clearly_worth_it_tempts() {
     assert!(one && more < u32::from(ITEMS[usize::from(dish)].price.unwrap()));
 }
 
-/// Whoever knows Steal robs everyone met by then, once: as many things as
-/// there are tries, those likelier to be had more often. The whole party
-/// pays; nobody does with only the scroll, or before they've met.
+/// Whoever knows Steal robs everyone met by then, once, all their tries at
+/// what's worth the most; a try costs the party, failed or not. Nobody does
+/// with only the scroll, or before they've met.
 #[test]
 fn people_are_robbed_once() {
     let steal = SKILLS.iter().position(|s| s.kind == Kind::Steal).unwrap();
     let scroll = (0..ITEM_COUNT).find(|&i| crate::skills::taught(i) == Some(steal));
-    let (likely, rare) = (assets::CARD_CASE as u16 + 1, assets::CARD_CASE as u16 + 2);
-    let things = [likely, likely, likely, likely, rare].map(|i| {
-        let chance = if i == rare { 1 } else { 90 };
-        (Loot::Item(i), chance)
-    });
-    let pockets: &'static defs::Pockets = Box::leak(Box::new(defs::Pockets {
-        who: 1,
-        tries: 3,
-        things: Box::leak(Box::new(things)),
-    }));
-    let way = Way {
-        victims: vec![crate::world::Victim {
+    let snack = |i: &usize| crate::world::food(*i) && ITEMS[*i].price.is_some_and(|p| p < 50);
+    let snack = (0..ITEM_COUNT).find(snack).unwrap();
+    let robbing = |things: &[(Loot, u8)]| {
+        let pockets: &'static defs::Pockets = Box::leak(Box::new(defs::Pockets {
+            who: 1,
+            tries: 3,
+            things: things.to_vec().leak(),
+        }));
+        let victim = crate::world::Victim {
             round: 1,
             takes: Takes::default(),
             name: "Ben",
             pockets,
-        }],
-        ..nowhere()
-    };
-    let mut rares = 0;
-    for seed in 1..100 {
+        };
+        let way = Way {
+            victims: vec![victim],
+            ..nowhere()
+        };
         let mut kit = Kit::of([0, 1].map(Stats::new).into_iter().collect());
-        kit.rng = seed;
         for stats in &mut kit.party {
             stats.affinity = [0; 5];
         }
@@ -274,17 +288,22 @@ fn people_are_robbed_once() {
         rob(&mut kit, &way, 1);
         kit.party[1].learnt[steal] = 1;
         rob(&mut kit, &way, 0);
-        assert!(kit.stolen.is_empty(), "too early");
+        assert_eq!(kit.tries, 0, "too early");
         rob(&mut kit, &way, 1);
         rob(&mut kit, &way, 1);
-        assert_eq!((kit.stolen.len(), kit.robbed.len()), (3, 1));
-        let has = |i: u16| kit.bag[usize::from(i)];
-        assert_eq!(has(likely) + has(rare), 3);
-        rares += u32::from(has(rare));
+        assert_eq!((kit.tries, kit.robbed.len()), (3, 1));
         let leaf = |m: usize| kit.party[m].affinity[defs::LEAF];
         assert_eq!((leaf(0), leaf(1)), (-3 * GUILT / 2, -3 * GUILT));
-    }
-    assert!(rares < 20, "the rare one {rares} times of 99");
+        kit
+    };
+    // The most gold first, then the rest: a snack or two are left.
+    let snack = (Loot::Item(snack as u16), 100);
+    let gold = |n| (Loot::Gold(n), 100);
+    let kit = robbing(&[snack, gold(300), snack, gold(900), snack]);
+    assert_eq!((kit.gold, kit.stolen.len()), (1200, 3));
+    // A lot, but it never comes: all three tries go on it.
+    let kit = robbing(&[snack, (Loot::Gold(9_999), 1)]);
+    assert_eq!((kit.gold, kit.stolen.len()), (0, 0));
 }
 
 /// The Thief Scroll goes in a weapon before a boss who has something, not

@@ -338,7 +338,7 @@ struct Kit {
     /// What they've ever had in the bag.
     had: Vec<bool>,
     /// The monsters they've seen with Scan, or stolen from; how often
-    /// they've tried to steal, and what from whom.
+    /// they've tried to steal, from people too, and what from whom.
     seen: Vec<&'static str>,
     tries: u32,
     stolen: Vec<(&'static str, Loot)>,

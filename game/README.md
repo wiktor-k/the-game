@@ -1348,11 +1348,11 @@ seen with Scan, which they try on new ones; the Thief Scroll goes in a free
 slot first, and expert has it ready for a boss with something worth it.
 
 Once someone's learnt Steal, casual and expert rob the people they've met, too
-(`thief::rob`, `rob=0` and they don't), when they're home: each once, for as
-many things as there are tries, three, drawn by the chances in their
-`(steals …)`, not try by try. So they always get three, where a player may
-get none, and rare things more often than their chance says. What it costs in
-leaf affinity, and teaches the thief, is as if they'd tried.
+(`thief::rob`, `rob=0` and they don't), when they're home: each once, with
+all the tries there are, every time at what brings in the most, by what it's
+worth to them (as above; money as it is, a card they've none of as what has
+no price) and how likely it is. It costs them leaf affinity as it does the
+player.
 
 `BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
