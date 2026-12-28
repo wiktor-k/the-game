@@ -602,6 +602,21 @@ pub fn change<D: DrawTarget<Color = Rgb565>>(
     text(d, &s, at + column(1), color)
 }
 
+/// "ATK: 12→?", like [`change`], what it'd be not known.
+pub fn unsure<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    label: &str,
+    now: u16,
+) -> Result<(), D::Error> {
+    change(d, at, label, now, None)?;
+    let mut s = heapless::String::<12>::new();
+    let _ = write!(s, "{label}: {now}");
+    let end = at + Point::new(s.len() as i32 * CHAR.width as i32, 0);
+    right_arrow(d, end, WHITE)?;
+    text(d, "?", end + Point::new(CHAR.width as i32, 0), WHITE)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

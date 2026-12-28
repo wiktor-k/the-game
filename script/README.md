@@ -585,7 +585,8 @@ come together. `(give here:name)` gives one of the item the name holds, see
 Map. Gives gear the player doesn't know yet: "Weapon", "Armor" or
 "Accessory", with a "?" on its icon, at the bottom of the bag. What it is
 shows once it's put on, or `identify`d; till then nothing tells, neither
-its price, the same for all of them (100), nor its stats. If it's cursed,
+its price, the same for all of them (100), nor its stats ("ATK: 12→?" where
+it's put on). If it's cursed,
 it's found out the hard way; but who'd refuse a cursed weapon refuses it
 unknown as well.
 

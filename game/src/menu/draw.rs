@@ -430,6 +430,11 @@ impl Menu {
             if let Some((label, now, after)) = effect(stats) {
                 let after = (i == target || all).then_some(after);
                 ui::change(d, text_at + Point::new(0, line), label, now, after)?;
+            } else if let Using::Item(item, _) = using
+                && let Some((label, now)) =
+                    stats.unsure_of(item).filter(|_| ITEMS[item].fits(stats))
+            {
+                ui::unsure(d, text_at + Point::new(0, line), label, now)?;
             }
             let blink = (self.shown_ticks / u32::from(ui::BLINK_ARROWS)).is_multiple_of(2);
             if all && stats.hp > 0 && blink {

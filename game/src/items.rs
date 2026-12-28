@@ -221,7 +221,11 @@ impl ItemDef {
             Effect::Blast(n) => write!(w, "{n} damage to all foes"),
             Effect::Seed(..) => w.write_str("Plant it in soil"),
             Effect::Random(_) => w.write_str("Open it and see"),
-            Effect::Equip(..) if self.unknown.is_some() => w.write_str("Wear it and see"),
+            // An accessory might raise anything.
+            Effect::Equip(slot, stat, _) if self.unknown.is_some() => match slot {
+                Slot::Accessory => write!(w, "{} +?", slot.name()),
+                _ => write!(w, "{} {} +?", slot.name(), stat.label()),
+            },
             // Nothing of its own: a slot to purify in.
             Effect::Equip(Slot::Accessory, _, 0) if self.catches => {
                 w.write_str("Catches a foe's skill")
@@ -723,6 +727,17 @@ impl Stats {
             hp => hp.saturating_add(heal).min(self.most_hp()),
         };
         Some(("HP", self.hp, after))
+    }
+
+    /// The stat `item`, gear that isn't known, would change, and what it is
+    /// now; not an accessory, which might change any.
+    pub fn unsure_of(&self, item: usize) -> Option<(&'static str, u16)> {
+        match ITEMS[item].effect {
+            Effect::Equip(Slot::Weapon | Slot::Armor, stat, _) if ITEMS[item].unknown.is_some() => {
+                Some((stat.label(), self.get(stat)))
+            }
+            _ => None,
+        }
     }
 
     /// What else putting `item` in `slot` changes (`None`: taking off

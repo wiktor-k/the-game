@@ -897,3 +897,32 @@ fn cheaper_but_never_for_profit() {
     assert_eq!(asks(1, 50), (Some(1), Some(1)));
     assert_eq!(Shop::Gold(&[], 0).asks(item), None);
 }
+
+/// Gear that isn't known gives nothing away: not what it does, what it'd
+/// change, nor its price; and it's the last of what fits.
+#[test]
+fn unknown_gear_tells_nothing() {
+    let who = Stats::new(0);
+    let unknown = || (0..ITEM_COUNT).filter(|&item| ITEMS[item].unknown.is_some());
+    assert!(unknown().next().is_some());
+    let says = |item: usize| {
+        let mut effect = heapless::String::<64>::new();
+        ITEMS[item].write_effect(&mut effect);
+        let end = effect.find(", ").unwrap_or(effect.len());
+        effect[..end].to_owned()
+    };
+    for item in unknown() {
+        let Effect::Equip(slot, ..) = ITEMS[item].effect else {
+            panic!("{} isn't worn", ITEMS[item].name);
+        };
+        assert_eq!(who.effect_of(item), None);
+        assert!(who.side_effects(slot, Some(item)).is_empty());
+        for other in unknown().filter(|&other| ITEMS[other].name == ITEMS[item].name) {
+            assert_eq!(says(item), says(other));
+            assert_eq!(who.unsure_of(item), who.unsure_of(other));
+            assert_eq!(ITEMS[item].price, ITEMS[other].price);
+        }
+        let fits: Vec<usize> = equip::fitting(&[1; ITEM_COUNT], slot, &who).collect();
+        assert!(fits.is_sorted_by_key(|&item| ITEMS[item].unknown.is_some()));
+    }
+}
