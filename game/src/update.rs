@@ -148,9 +148,11 @@ impl Game {
     /// A tick out on the map, with nothing over it but a talk.
     fn roam(&mut self, input: Buttons, mut pressed: Buttons) {
         // Some talks keep the player there until they're over. Someone else
-        // walking in the party's place has no bag, no spells.
+        // walking in the party's place has no bag, no spells, nor has the
+        // party as it rides something.
         let locked = self.npcs.iter().any(Npc::locks);
-        let bare = self.map.played_as().is_some();
+        let riding = self.riding().is_some();
+        let bare = self.map.played_as().is_some() || riding;
         // More cards than they keep, whatever gave them: once it's been
         // told, and before anything else, some go free.
         if self.cards.too_many()
@@ -211,7 +213,7 @@ impl Game {
         }
 
         let before = self.player.pos;
-        self.walk_party(input, asking || locked);
+        self.walk_party(input, asking || locked || riding);
         let walking = self.player.pos != before;
         if walking {
             self.dialogue_top = None;
@@ -223,12 +225,12 @@ impl Game {
         self.update_hints(locked);
         // Up against something.
         let pushing = input.up || input.down || input.left || input.right;
-        let leaning = pushing && !walking && !locked && self.dialogue.is_none();
+        let leaning = pushing && !walking && !locked && !riding && self.dialogue.is_none();
         self.bump(leaning);
         self.push_blocks(leaning);
         self.leap(leaning && self.leaning.is_none());
         self.update_followers(walking);
-        if self.take_exit() {
+        if !riding && self.take_exit() {
             return;
         }
         let members = self.party.len();
@@ -251,6 +253,7 @@ impl Game {
         if self.encounter_cooldown > 0 {
             self.encounter_cooldown -= 1;
         } else if self.battle.is_none()
+            && !riding
             && let Some((npc, monster)) = self.monster_near()
         {
             self.start_battle(npc, monster);

@@ -20,7 +20,9 @@ const DOT_HITBOX: Rectangle = Rectangle::new(Point::new(5, 11), Size::new(6, 5))
 
 #[derive(Clone, Copy)]
 pub enum Sprite {
-    /// Character sprite sheet: columns are directions, rows walking frames.
+    /// Character sprite sheet: four columns, one for each direction, rows
+    /// walking frames, all square. Wider than the usual 16 pixels, like a
+    /// ship, it's drawn as [`Sprite::Big`] is.
     Character(&'static Sheet),
     /// A character standing in a pose, see [`crate::items::Poses`]: one
     /// frame, or one for each direction.
@@ -63,6 +65,7 @@ impl Sprite {
     pub fn size(self) -> u32 {
         match self {
             Sprite::Big(sheet) => sheet.size().height,
+            Sprite::Character(sheet) => sheet.size().width / 4,
             _ => 16,
         }
     }
@@ -205,13 +208,16 @@ impl Actor {
                     Dir::Left => 2,
                     Dir::Right => 3,
                 };
-                let frames = sheet.rows().clamp(1, 4) as u32;
+                let side = self.sprite.size();
+                let frames = (sheet.size().height / side).clamp(1, 4);
                 let frame = if self.walk == 0 {
                     0
                 } else {
                     self.walk / 8 % frames
                 };
-                sheet.draw_tile(d, (column, frame as i32), self.px())
+                let src = Point::new(column, frame as i32) * side as i32;
+                let src = Rectangle::new(src, Size::new_equal(side));
+                sheet.draw(d, src, self.bounds_at(self.px()).top_left)
             }
             Sprite::Posed(sheet, directional) => {
                 let column = match (directional, self.dir) {

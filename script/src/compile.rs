@@ -1019,6 +1019,13 @@ impl<'a> Compiler<'a> {
                     npc => Some(keep(npc)),
                 }));
             }
+            "ride" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Ride(match symbol(&args[0])? {
+                    "off" => None,
+                    npc => Some(keep(npc)),
+                }));
+            }
             "face" => {
                 arity(1..=1)?;
                 self.ops.push(match symbol(&args[0])? {

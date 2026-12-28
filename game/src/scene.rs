@@ -78,7 +78,7 @@ impl Game {
     pub(crate) fn shadow(&self, actor: &Actor, fighter: Option<Fighter>) -> Option<(Point, u8)> {
         // Its middle on the row of the feet.
         let feet = match actor.sprite {
-            Sprite::Character(_) => 15,
+            Sprite::Character(_) if actor.sprite.size() == 16 => 15,
             Sprite::Animal(_, feet) => i32::from(feet),
             _ => return None,
         };
@@ -480,10 +480,13 @@ impl Game {
         // The player walks on a bridge of its own level and under higher ones.
         // Everyone, with who they are in a battle.
         let mut actors: Actors = heapless::Vec::new();
-        let _ = actors.push((&self.player, Some(Fighter::Party(0))));
-        // The others wait out of sight while the leader sleeps.
+        // Out of sight in what they ride; the others while the leader sleeps.
+        let riding = self.riding().is_some();
+        if !riding {
+            let _ = actors.push((&self.player, Some(Fighter::Party(0))));
+        }
         for (i, follower) in self.followers.iter().enumerate() {
-            if self.sleep.is_none() {
+            if self.sleep.is_none() && !riding {
                 let _ = actors.push((follower, Some(Fighter::Party(i + 1))));
             }
         }

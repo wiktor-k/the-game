@@ -5,8 +5,21 @@
   (when (and shrine-sumire (not kenji-asked))
     (set kenji-asked)
     (say "A black ship. No papers, no name, four men and a polite one. I put it down as 'rude'."))
+  ; The Hayate's papers, for a crew that's all there (mizuki.lisp).
+  (when (and crew-wanted (not hayate-paid) (not (has ship-papers)))
+    (if (and dozer-aboard pair-aboard (not hand-ashore))
+      (do
+        (say "Four. Five. Six. The papers say six. ...They say SIX!")
+        (hop)
+        (sound rock)
+        (give ship-papers))
+      (say "Papers for six. I count two, and one of those was counting me."))
+    (face down)
+    (end))
   (one-of
-    (say "The Hayate sails when the papers say so. The papers say: wait.")
+    (if hayate-sailed
+      (say "The Hayate: out, in, out. I'm on my third ledger.")
+      (say "The Hayate sails when the papers say so. The papers say: wait."))
     (say "Fifty-two stairs in Shio. Fifty-two this morning, too. One checks.")
     (if shio-ninth-cat
       (say "Eight cats. Eight! There were nine yesterday. I've asked them. They're relieved.")
@@ -30,6 +43,22 @@
   (expect (said "a polite one"))
   (interact)
   (expect (not (said "a polite one"))))
+
+(test "papers for all six, not for two"
+  (set crew-wanted)
+  (set hand-ashore)
+  (interact)
+  (expect (said "I count two"))
+  (expect (not (has ship-papers)))
+  (set dozer-aboard)
+  (set pair-aboard)
+  (clear hand-ashore)
+  (interact)
+  (expect (said "They say SIX"))
+  (expect (= (count ship-papers) 1))
+  (interact)
+  (expect (not (said "I count two")))
+  (expect (= (count ship-papers) 1)))
 
 (test "the crab on his mind, till its mailbox is opened"
   (master scan)

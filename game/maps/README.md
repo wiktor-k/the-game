@@ -198,7 +198,9 @@ map. The way in, `entrance`, is for you to join to another map.
   `visited:<map>` remembers it) or Scan★ reveals it.
   `overworld.tmx`, an island with Grod in the north and Shiohama, the
   port town, in the south, is one; Grod's south edge and Shiohama's
-  north gate lead out to it.
+  north gate lead out to it. South of it is a smaller island, Kurogane's,
+  only seen from the ship that sails there, see `ride` in
+  [`script/README.md`](../../script/README.md).
 - A map property `as`, a sprite's name as an NPC's, has them walk there,
   alone, in the party's place, with no menu, spells or battles: someone's
   memory, or a scene elsewhere. `faded`, a bool, fades its colours like an
@@ -227,7 +229,9 @@ Properties:
 - `sprite`: a character folder in `Actor/Character` in the assets
   (`AllPreview.png` there shows them all), e.g. `OldMan` (or `oldman`:
   folder names match in any case). Or a monster's, for a friendly one, e.g.
-  `Slime`.
+  `Slime`. A sheet wider than the pack's 64 pixels, still a column for each
+  way, down, up, left and right, is of something bigger, 32×32 say: the
+  ship `Hayate`.
 - `animal`: instead of `sprite`, a 32×16 sheet in
   `Actor/Animal` in the assets: `Dog` for `Dog/SpriteSheet.png`,
   `Chicken/White` for `Chicken/SpriteSheetWhite.png`. Animals are seen from

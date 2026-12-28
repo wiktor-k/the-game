@@ -150,6 +150,19 @@
   (lines "Ring them kindly. They carry over the river, you know." "Did he ever finish his supper?"
     "Tsukishiro is a long way for a small key."))
 
+(cast Mizuki "Mizuki"
+  (grew-up "?")
+  (wants "To catch the ship that sails against the wind.")
+  (likes "Speed. Cards. Her barnacles, by name.")
+  (hates "Standing still.")
+  (bad-at "Waiting.")
+  (hides "?")
+  (changes "?")
+  (talks "Dry and short, as if giving orders, and the joke last. The ship's a she with a mind of her own.")
+  (never "Says she's worried.")
+  (lines "Fastest ship on this coast, standing still." "The day she has both, we're going after that one."
+    "Nine days. I've named the barnacles."))
+
 (cast MIKSEN "MIXEN"
   (grew-up "?")
   (wants "To defeat the KING OF THE SLIMES.")

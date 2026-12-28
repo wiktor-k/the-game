@@ -34,9 +34,10 @@ Drawn or changed for this game, in the pack's style:
 - `Items/Treasure/Scale.png`: drawn for the snake's Scales.
 - `Backgrounds/Tilesets/TilesetWaterForest.png`: the water in a meadow of
   `TilesetWater.png`, its banks in the green of the forest's grass.
-- `Backgrounds/Tilesets/TilesetOverworld.png`: two houses of the pack's
-  `TilesetHouse.png`, the sushi place and the stone one, cut down to two
-  tiles by two, for the overworld.
+- `Backgrounds/Tilesets/TilesetOverworld.png`: four houses of the pack's
+  `TilesetHouse.png`, the sushi place, the stone one, the one with a
+  chimney and the steep wooden one, cut down to two tiles by two, for the
+  overworld.
 - `Backgrounds/Tilesets/TilesetDeep.png`: drawn, deep water out at sea and
   its edge to `TilesetWater.png`'s, by corners; `Water Ripples` recoloured.
   The edge's light water is a shade off the pack's, so that it doesn't
@@ -73,6 +74,8 @@ Drawn or changed for this game, in the pack's style:
   `GoldRamen.png`: the pack's `Noodle.png` recoloured, with toppings drawn.
 - `Actor/Monster/Mimic`: drawn, out of the pack's red chest
   (`Items/Treasure/BigTreasureChest.png`).
+- `Actor/Character/Hayate`: drawn, a ship for the overworld, in the
+  colours of the pack's `Backgrounds/Vehicles/Boat.png`.
 - `Actor/Animal/Gull`: drawn, the size and pose of the pack's parrots;
   `Actor/Animal/Crab`: drawn.
 - `Actor/Animal/CatWhite`: the pack's two cats, cut to the 32×16 of its

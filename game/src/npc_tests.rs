@@ -1770,3 +1770,72 @@ fn a_place_is_walked_on() {
     press(&mut game, NONE, 5);
     assert!(game.dialogue.is_some(), "in the way");
 }
+
+/// The party rides a raft over water nobody walks on: where it goes they
+/// go, with no steps of their own, no bag, and A doing what it offers. Off
+/// to another map and back, they're in it again, and it goes on from where
+/// it was; out of it, they walk.
+#[test]
+fn riding() {
+    use crate::{
+        fixtures::{door, drawn, leak, on, room},
+        tests::{press, tap},
+    };
+    static OPS: [Op; 6] = [
+        Op::Ride(Some("raft")),
+        Op::Walk(Dir::Right, 3),
+        Op::Ride(None),
+        Op::End,
+        // What A does.
+        Op::Say("Splash!"),
+        Op::End,
+    ];
+    let raft = NpcDef {
+        name: "raft",
+        sprite: Sprite::Character(NINJA),
+        feet: on(1, 1),
+        ops: &OPS,
+        start: Some(0),
+        talk: Some(4),
+        a: "DIVE",
+        ..NpcDef::PROBE
+    };
+    let lake: &'static MapData = leak(MapData {
+        npcs: leak([raft]),
+        ..drawn(&[&["......", "######", "......"]])
+    });
+    let bank = Warp {
+        to: on(0, 2),
+        ..door(0, 0)
+    };
+    let right = Buttons {
+        right: true,
+        ..NONE
+    };
+    let mut game = room();
+    let _ = game.party.push(Stats::new(1));
+    game.arrive(Map::new(lake), &bank);
+    assert_eq!(game.riding(), Some(0));
+    press(&mut game, right, 40);
+    tap(&mut game, Buttons { x: true, ..NONE });
+    assert!(game.menu.is_none(), "the bag's up");
+    assert_eq!(game.a_does(), Some("DIVE"));
+    tap(&mut game, A);
+    assert!(game.dialogue.take().is_some(), "A did nothing");
+    let there = game.player.pos;
+    assert_eq!(there, game.npcs[0].actor.pos);
+    assert!(there.x > Actor::pos_for(on(1, 1)).x, "it's still there");
+    // Elsewhere, on foot.
+    let field = drawn(&[&["......", "......", "......"]]);
+    game.arrive(Map::new(leak(field)), &bank);
+    assert_eq!(game.riding(), None);
+    press(&mut game, right, 5);
+    assert_ne!(game.player.pos, Actor::pos_for(on(0, 2)), "stuck");
+    // Back: it hasn't gone on without them, but for the tick they come in.
+    game.arrive(Map::new(lake), &bank);
+    assert_eq!(game.riding(), Some(0));
+    assert!((0..SUBPX).contains(&(game.player.pos.x - there.x)));
+    press(&mut game, NONE, 200);
+    assert_eq!(game.riding(), None);
+    assert_eq!(game.player.pos, Actor::pos_for(on(4, 1)));
+}

@@ -384,6 +384,8 @@ pub struct World<'a> {
     pub joined_at: &'a mut Option<Point>,
     /// Whom the camera follows, see [`Op::Camera`].
     pub camera: &'a mut Option<&'static str>,
+    /// What the party rides, see [`Op::Ride`].
+    pub ride: &'a mut Option<&'static str>,
     /// The music a script asks for, see [`Op::Music`].
     pub music: &'a mut Option<Option<u8>>,
     /// Events a script triggered this tick, see [`Op::Trigger`].

@@ -334,6 +334,8 @@ pub struct Game {
     /// and whether it's panning, there or back, at [`PAN`] at most.
     camera_on: Option<&'static str>,
     panning: bool,
+    /// What the party rides, see [`npc::Op::Ride`].
+    ride: Option<walking::Ride>,
     /// Where whoever just joined comes from: the NPC that had them join.
     joined_at: Option<Point>,
     /// Where each follower stands for a scene, and which way they face,
@@ -602,6 +604,7 @@ impl Game {
             shift: Point::zero(),
             shift_to: Point::zero(),
             camera_on: None,
+            ride: None,
             panning: false,
             joined_at: None,
             staged: heapless::Vec::new(),
@@ -757,6 +760,8 @@ impl Game {
         self.trace.update();
         let calm = self.calm();
         let mut camera = self.camera_on;
+        let rode = self.riding().map(|i| self.npcs[i].def.name);
+        let mut ride = rode;
         let (mut stage, mut music) = (None, None);
         let (mut emotes, mut notes) = (heapless::Vec::new(), heapless::Vec::new());
         let mut lead = self.lead.as_ref().map(|lead| lead.to);
@@ -808,6 +813,7 @@ impl Game {
                 bubble: &mut bubble,
                 notes: &mut notes,
                 camera: &mut camera,
+                ride: &mut ride,
                 music: &mut music,
                 events: &mut events,
                 acting: &acting,
@@ -839,6 +845,10 @@ impl Game {
         }
         if camera != self.camera_on {
             (self.camera_on, self.panning) = (camera, true);
+        }
+        match ride == rode {
+            true => self.go_along(),
+            false => self.board(ride),
         }
         if let Some(stage) = stage {
             self.stage_party(stage);

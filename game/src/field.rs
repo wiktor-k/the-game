@@ -452,7 +452,7 @@ impl Game {
     /// Scan★ around only with a secret thing or way within its reach. A
     /// hint, that; Scan★ still works anywhere.
     pub(crate) fn y_hint(&self) -> Option<(&'static str, bool)> {
-        if self.map.played_as().is_some() {
+        if self.map.played_as().is_some() || self.riding().is_some() {
             return None;
         }
         if let Some(hint) = self.map.hint(self.player.feet()) {
@@ -497,14 +497,18 @@ impl Game {
             return Some("ENTER");
         }
         let fish = self.map.played_as().is_none()
+            && self.riding().is_none()
             && self.has_rod()
             && Fishing::water(&self.map, self.player.feet(), self.player.dir).is_some();
         fish.then_some("FISH")
     }
 
     /// The place on an overworld the leader's at, if any: up against it, or
-    /// on it, as nobody's kept off a secret one.
+    /// on it, as nobody's kept off a secret one. Riding by, it's none.
     pub(crate) fn place_near(&self) -> Option<&'static Warp> {
+        if self.riding().is_some() {
+            return None;
+        }
         let me = self.player.hitbox();
         let near = |warp: &&Warp| overlaps(&warp.area.offset(PLACE_REACH), &me);
         self.map
@@ -659,7 +663,8 @@ impl Game {
     }
 
     /// What A would start now, see [`Game::npc_in_front`]: an NPC with
-    /// something to say, not saying it yet, when nothing else is up.
+    /// something to say, not saying it yet, when nothing else is up. What
+    /// they ride needs no pointing at.
     pub(crate) fn actionable(&self) -> Option<usize> {
         let busy = self.dialogue.is_some()
             || self.menu.is_some()
@@ -668,6 +673,7 @@ impl Game {
             || self.slide.is_some()
             || self.jump.is_some()
             || self.sleep.is_some()
+            || self.riding().is_some()
             || self.npcs.iter().any(Npc::locks);
         let i = self.npc_in_front().filter(|_| !busy)?;
         let npc = &self.npcs[i];
@@ -676,8 +682,12 @@ impl Game {
 
     /// Who the player would talk to: right in front, or across something
     /// solid a tile wide, like a shopkeeper behind a counter. What's to be
-    /// taken only from right before it, not through a wall.
+    /// taken only from right before it, not through a wall. What they ride,
+    /// if anything.
     pub(crate) fn npc_in_front(&self) -> Option<usize> {
+        if let Some(ride) = self.riding() {
+            return Some(ride);
+        }
         let p = &self.player;
         let ahead = |distance: i32| p.feet() + p.dir.delta() * distance;
         let at = |reach: Point, across: bool| {

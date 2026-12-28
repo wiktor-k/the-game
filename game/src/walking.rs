@@ -60,7 +60,68 @@ impl Lead {
     }
 }
 
+/// What the party rides, see [`npc::Op::Ride`].
+pub(crate) struct Ride {
+    /// An NPC by its name, and the map it's on.
+    pub name: &'static str,
+    map: &'static assets::MapData,
+    /// As it was, and the music, when they went off to another map, inside
+    /// it maybe: back here, it all goes on from there.
+    left: Option<(Npc, Option<u8>)>,
+}
+
 impl Game {
+    /// The NPC the party rides on this map, by its place in `npcs`.
+    pub(crate) fn riding(&self) -> Option<usize> {
+        let ride = self.ride.as_ref()?;
+        let here = core::ptr::eq(ride.map, self.map.data());
+        (self.npcs.iter()).position(|npc| here && npc.def.name == ride.name)
+    }
+
+    /// Gets the party into the NPC called `ride`, or, `None`, out of what
+    /// they ride, where it is.
+    pub(crate) fn board(&mut self, ride: Option<&'static str>) {
+        self.ride = ride.map(|name| Ride {
+            name,
+            map: self.map.data(),
+            left: None,
+        });
+        if ride.is_some() && self.riding().is_none() {
+            let _ = self.traps.push("ride: nobody there by that name");
+        }
+        self.go_along();
+        self.reset_trail();
+    }
+
+    /// The party's where what they ride is.
+    pub(crate) fn go_along(&mut self) {
+        if let Some(i) = self.riding() {
+            let actor = &self.npcs[i].actor;
+            (self.player.pos, self.player.level) = (actor.pos, actor.level);
+        }
+    }
+
+    /// Off to another map: what they ride waits here, as it is.
+    pub(crate) fn leave_ride(&mut self) {
+        if let Some(i) = self.riding()
+            && let Some(ride) = &mut self.ride
+        {
+            ride.left = Some((self.npcs[i].clone(), self.music));
+        }
+    }
+
+    /// Back on its map: they're in it again, and it goes on.
+    pub(crate) fn rejoin_ride(&mut self) {
+        if let Some(i) = self.riding()
+            && let Some((mut npc, music)) = self.ride.as_mut().and_then(|ride| ride.left.take())
+        {
+            npc.stop_talking();
+            self.npcs[i] = npc;
+            self.play_music(music);
+            self.go_along();
+        }
+    }
+
     /// Everyone following gathers on the player, e.g. after a warp.
     pub(crate) fn reset_trail(&mut self) {
         self.trail.clear();

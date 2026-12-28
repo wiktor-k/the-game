@@ -804,6 +804,7 @@
     <property name="facing" value="right"/>
     <property name="script" type="file" value="mizuki.lisp"/>
     <property name="sprite" value="NinjaWater"/>
+    <property name="unless" value="hayate-paid"/>
    </properties>
    <point/>
   </object>
@@ -1132,6 +1133,7 @@
     <property name="facing" value="down"/>
     <property name="script" type="file" value="dozer.lisp"/>
     <property name="sprite" value="SamuraiBlue"/>
+    <property name="unless" value="dozer-aboard"/>
    </properties>
    <point/>
   </object>

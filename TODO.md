@@ -18,9 +18,11 @@ Well defined: each is built once the owner says go. None now.
 
 - Many more places before Tsukishiro, as in Lufia: the goal points there
   after the shrine, but it's the end of the road, with the master
-  (`black-hall.tmx` is his). To plan with the owner: what sends the party
-  from place to place, and what the Hayate needs to sail (wind and papers:
-  `mizuki.lisp`, `kenji.lisp`). The shrine mended step by step, by flags on
+  (`black-hall.tmx` is his). The Hayate sails to the first, Kurogane
+  (`kurogane.tmx`, a draft): to come, once agreed, its story (the missing
+  bell, the miners who don't come up), the insides of its houses, a shop, a
+  bed, the mountain and the caves. To plan with the owner: what sends the
+  party on from there. The shrine mended step by step, by flags on
   `shrine.tmx`, its lotus door opened.
 - Tsukishiro's judge, who reads out what was taken on the way, as the
   stone frog hints at (`frog.lisp`): `elder-jar`, `shop-basket`,

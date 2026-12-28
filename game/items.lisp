@@ -532,6 +532,9 @@
 (item permit "Permit" "Other/Letter.png" key
   "The elder's seal: into the mine.")
 
+(item ship-papers "Ship Papers" "Object/Paper.png" key
+  "The Hayate's, for Mizuki. Stamped twice, to be sure.")
+
 (item fishing-rod "Fishing Rod" "WeaponCharacter/Fishing Rod/Sprite.png"
   (accessory (bait) (only hiro))
   "The fisher's. Face the water and hold A.")

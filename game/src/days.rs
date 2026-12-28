@@ -173,6 +173,7 @@ impl Game {
             self.flags[usize::from(flag)] = false;
         }
         self.held.fill(0);
+        self.leave_ride();
         self.map = map;
         self.npcs = npcs(&self.map);
         self.rare_monsters();
@@ -209,6 +210,7 @@ impl Game {
         (self.pick, self.bumped, self.fishing) = (Pick::None, None, None);
         self.stock_pond();
         self.start_music();
+        self.rejoin_ride();
         self.reset_trail();
         self.settle();
     }

@@ -35,6 +35,11 @@ impl Map {
         }
     }
 
+    /// What it's made of, as the build made it.
+    pub fn data(&self) -> &'static MapData {
+        self.data
+    }
+
     /// Tile (tx, ty)'s place in the layers, if it's on the map.
     fn cell(&self, tx: i32, ty: i32) -> Option<usize> {
         let (w, h) = (self.data.width as i32, self.data.height as i32);

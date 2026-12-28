@@ -156,13 +156,15 @@ fn look(expr: &Expr, path: &Path, files: &Files, found: &mut Vec<Unknown>) {
             }
             Some(_) => {}
         },
-        (head @ ("lead" | "walk-to" | "run-to" | "spark" | "camera" | "with"), Some(name), _)
-            if name != "party" =>
-        {
+        (
+            head @ ("lead" | "walk-to" | "run-to" | "spark" | "camera" | "ride" | "with"),
+            Some(name),
+            _,
+        ) if name != "party" && (head, name) != ("ride", "off") => {
             let names = files.once("around", || files.around(path));
             if !names.is_empty() && !names.contains(name) {
                 let what = format!("nothing on its map is called {name}");
-                miss(&list[1], what, head != "camera", names);
+                miss(&list[1], what, !matches!(head, "camera" | "ride"), names);
             }
         }
         ("done", Some(id), _) => {

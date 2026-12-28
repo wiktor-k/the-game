@@ -149,16 +149,18 @@
   <object id="8" name="sailor" x="168" y="78">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value="(on interact (face player) (say &quot;No wind for nine days. Somebody ought to whistle.&quot;))&#10;(on cast scan (think &quot;I could whistle in my head. Would that count?&quot;))"/>
+    <property name="script" type="file" value="sailor.lisp"/>
     <property name="sprite" value="SamuraiBlue"/>
+    <property name="unless" value="pair-aboard"/>
    </properties>
    <point/>
   </object>
   <object id="9" name="mate" x="168" y="110">
    <properties>
     <property name="facing" value="up"/>
-    <property name="script" value="(on interact (face player) (say &quot;Don't you dare whistle!&quot;))&#10;(on cast scan (think &quot;He's whistling in his head. I can tell.&quot;))"/>
+    <property name="script" type="file" value="mate.lisp"/>
     <property name="sprite" value="FighterRed"/>
+    <property name="unless" value="pair-aboard"/>
    </properties>
    <point/>
   </object>

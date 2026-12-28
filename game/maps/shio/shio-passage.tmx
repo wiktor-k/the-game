@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="36" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="41">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="36" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="42">
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="shiohama cave-mouth"/>
@@ -382,6 +382,15 @@
     <property name="tall" type="int" value="2"/>
     <property name="when" value="here:peek"/>
    </properties>
+  </object>
+  <object id="41" name="hand" x="520" y="94">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="hand-ashore.lisp"/>
+    <property name="sprite" value="SamuraiBlue"/>
+    <property name="when" value="hand-ashore"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>

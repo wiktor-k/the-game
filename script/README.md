@@ -1368,6 +1368,37 @@ there, or back to the party: for scenes, with `lock`. The text box keeps
 out of their way then, at the top or at the bottom, instead of the player's.
 A battle takes the camera back.
 
+## `ride`
+
+```
+(ride npc)
+(ride off)
+```
+
+Map. The party gets into the NPC named `npc`, a ship, a raft, a cart: out
+of sight, they go where its script has it go, over water and walls too, and
+A does what its `(on interact …)` says, whatever's around. No bag, no
+spells and no fights meanwhile. `(ride off)` lets them out where it is. If
+they go off to another map in between, inside it maybe, it waits as it is,
+its music too: back on its map, wherever they come in, they're in it again
+and it goes on from there. It isn't saved: from a save made inside, it sets
+off anew.
+
+The ship on the world's map, `(on interact "deck" …)` the way inside:
+
+```lisp
+(on start
+  (when sailing-out
+    (ride hayate)
+    (walk down 20)
+    (ride off)
+    (clear sailing-out)
+    (warp kurogane pier)))
+
+(on interact "deck"
+  (warp at-sea entrance))
+```
+
 ## `music`
 
 ```

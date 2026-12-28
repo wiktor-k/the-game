@@ -134,6 +134,7 @@
     <property name="facing" value="left"/>
     <property name="script" value="(on interact (face player) (say &quot;Nine days I've waited for the Hayate. Nine breakfasts of rice.&quot;))&#10;(on cast scan (think &quot;Ten. Please let ten be eggs.&quot;))"/>
     <property name="sprite" value="Inspector"/>
+    <property name="unless" value="hayate-sailed"/>
    </properties>
    <point/>
   </object>

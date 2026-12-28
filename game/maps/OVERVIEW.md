@@ -14,7 +14,8 @@ examples: [`README.md`](README.md).
   its houses), `caves/`, `forest/` (the bridge, the tent, the burrow, a hidden
   clearing with a cave to try things out in), `grod/`, `shio/` (Shiohama, its houses, caves and ship), `shrine/`
   (the mountain trail, the pass with its view, the lotus shrine, and it
-  whole, remembered),
+  whole, remembered), `kurogane/` (a village on an island; its mine and
+  its mountain are still shut),
   `tsukishiro/` (so far a hall); the
   overworld at the top, with `frog.lisp`, the frog's script
   on maps in several of them. The id

@@ -555,6 +555,13 @@ impl Context {
             .map(|dir| asset(dir.join("SpriteSheet.png")))
             .filter(|path| path.exists())
             .ok_or_else(|| format!("no character \"{character}\" in {CHARACTERS}"))?;
+        let image = self.images.get(&path);
+        let side = image.width / 4;
+        if !image.width.is_multiple_of(64) || (image.pixels.len() as u32 / image.width) < side {
+            return Err(format!(
+                "character \"{character}\" isn't four columns of 16, 32, … pixels"
+            ));
+        }
         let name = format!("SPRITE_{}", character.to_uppercase());
         self.sheets.insert(name.clone(), path);
         Ok(name)

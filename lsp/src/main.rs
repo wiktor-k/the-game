@@ -2161,6 +2161,7 @@ mod tests {
             ("(music \"No Such\")", "no music \"No Such\"", true),
             ("(lead gte)", "nothing on its map is called gte", true),
             ("(camera Gurd)", "nothing on its map is called Gurd", false),
+            ("(ride Gurd)", "nothing on its map is called Gurd", false),
             ("(done nosuch)", "no favour nosuch", true),
             ("(trigger step-asde)", "nobody acts on step-asde", false),
         ] {
@@ -2172,7 +2173,7 @@ mod tests {
         let never = found("(on event step-asde (hide))");
         assert!(never[0].0.contains("step-asde never happens"), "{never:?}");
         let fine = "(on touch (warp meadow entrance) ) (on event step-aside (lead gate) \
-                    (camera Seller) (camera party) (music) (trigger step-aside))";
+                    (camera Seller) (camera party) (ride Seller) (ride off) (music) (trigger step-aside))";
         assert_eq!(found(fine), []);
         // An event a shared script has from its objects' properties.
         let (map, seller) = (

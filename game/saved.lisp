@@ -374,6 +374,14 @@
 (flag 331 chest:shio-auction:13)
 (flag 332 tomorrow:racoon-sold "Racoon has sold his one wrapped thing today.")
 (flag 333 racoon-sold "He has yesterday.")
+(flag 334 sailing-back "The party is on the Hayate, on its way to Shio.")
+(flag 335 crew-wanted "Mizuki wants her crew back, after the attack on the shrine.")
+(flag 336 hayate-paid "Mizuki has her papers and the fare, and is on deck.")
+(flag 337 dozer-aboard "The sleeping sailor is back on the Hayate.")
+(flag 338 pair-aboard "The two from the tavern are back on the Hayate.")
+(flag 339 hand-ashore "The Hayate's hand is by the auction's door.")
+(flag 340 hayate-sailed "The Hayate has sailed.")
+(flag 341 sailing-out "The party is on the Hayate, on its way to Kurogane.")
 
 ; Items.
 (item 0 onigiri)
@@ -552,3 +560,4 @@
 (item 173 coil-scroll)
 (item 174 feast-scroll)
 (item 175 laugh-scroll)
+(item 176 ship-papers)
