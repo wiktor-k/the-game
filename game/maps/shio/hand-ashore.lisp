@@ -19,3 +19,11 @@
   (interact)
   (expect (said "I got the jar"))
   (expect (not hand-ashore)))
+
+(test "nobody has to step aside, between him and the ladder"
+  (no-monsters)
+  (set hand-ashore)
+  (at 31 5)
+  (press right)
+  (interact)
+  (expect (not hand-ashore)))

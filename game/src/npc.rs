@@ -380,6 +380,8 @@ pub struct World<'a> {
     pub flute: bool,
     /// Whether it's raining here: what's planted ripens in a while.
     pub raining: bool,
+    /// Whether a scene keeps the party where they are, see [`Op::Lock`].
+    pub locked: bool,
     /// Where whoever just joined the party comes from, see [`Op::Join`].
     pub joined_at: &'a mut Option<Point>,
     /// Whom the camera follows, see [`Op::Camera`].

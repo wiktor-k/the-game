@@ -771,6 +771,7 @@ impl Game {
         let mut bubble = had;
         let flute = self.flute_useful();
         let raining = self.raining_here();
+        let locked = self.npcs.iter().any(Npc::locks);
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
                 map: &self.map,
@@ -832,6 +833,7 @@ impl Game {
                 news: &mut news,
                 flute,
                 raining,
+                locked,
                 player: &self.player,
                 actors: &actors,
             };

@@ -1240,7 +1240,8 @@ impl Npc {
     }
 
     /// Walks around the map's walls and the other actors on our level. What
-    /// the party rides goes anywhere: over water, along rails.
+    /// the party rides goes anywhere: over water, along rails. A party kept
+    /// where they are by a scene is walked through: they can't step aside.
     pub(super) fn walk(&mut self, dir: Dir, amount: i32, me: usize, world: &World) -> i32 {
         let (map, level, at) = (world.map, self.actor.level, self.actor.hitbox());
         let ridden = world.ride.is_some_and(|(npc, _)| npc == self.def.name);
@@ -1248,7 +1249,12 @@ impl Npc {
         let blocked = |area: &Rectangle| {
             (!ridden && map.is_blocked(area, level))
                 || world.actors.iter().enumerate().any(|(i, (hitbox, l))| {
-                    i != me + 1 && *l == level && overlaps(hitbox, area) && !overlaps(hitbox, &at)
+                    let party = i == 0;
+                    i != me + 1
+                        && !(party && world.locked)
+                        && *l == level
+                        && overlaps(hitbox, area)
+                        && !overlaps(hitbox, &at)
                 })
         };
         self.actor.move_by(map, dir.delta() * amount, blocked)

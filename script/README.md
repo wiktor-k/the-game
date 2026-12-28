@@ -428,7 +428,8 @@ beat before someone speaks.
 
 Map. The player can't walk away, or open the menu, until the talk (or
 event) ends, and texts stay open however far off whoever says them is: for
-scenes.
+scenes. As the party can't step aside, whoever walks goes round them, or
+through them where there's no room.
 
 ```lisp
 (on event card-game
