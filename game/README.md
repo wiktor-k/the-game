@@ -500,12 +500,13 @@ rank, the wait after it in thirds of their usual one: an attack and spells 3
 something, always in the corner at the bottom right, as on the map
 (`Battle::buttons`): A attacks, B defends, X opens the bag and Y the skills,
 if they've any; then A does it and B goes back. The cursor's over whomever
-it's aimed at, with a window only for what it changes, like HP; a monster's
-name is Scan's to tell. The column shows where their next turn would land,
-for the skill or target under the cursor, or defending. Defending doubles
-their defense till their next turn, and makes a monster's big blow, `(attack
-200)`, a plain one; it's warned of a turn before, by a message and a bubble
-over it that stays till then (`emote` in
+it's aimed at, or on another side of them where that's off the screen
+(`ui::cursor_by`), with a window only for what it changes, like HP; a
+monster's name is Scan's to tell. The column shows where their next turn
+would land, for the skill or target under the cursor, or defending.
+Defending doubles their defense till their next turn, and makes a monster's
+big blow, `(attack 200)`, a plain one; it's warned of a turn before, by a
+message and a bubble over it that stays till then (`emote` in
 [`script/README.md`](../script/README.md)).
 
 ### Animations

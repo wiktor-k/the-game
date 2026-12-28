@@ -45,7 +45,7 @@ use crate::{
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
     skills::{self, Kind, Progress, YELLOW},
-    ui::{self, CHAR, GREY, WHITE},
+    ui::{self, After, CHAR, GREY, WHITE},
     unseen::Unseen,
 };
 

@@ -215,10 +215,11 @@ pub(super) fn draw_gear<D: DrawTarget<Color = Rgb565>>(
         ui::marquee(d, text, at, width, ticks, WHITE)?;
     }
     let at = at + Point::new(0, line + 1);
+    let room = |at: Point| (at, (right - at.x) as u32);
     if let Some((label, now, after)) = change {
-        ui::change(d, at, label, now, Some(after))?;
+        ui::change(d, room(at), label, now, After::Is(after))?;
     } else if let Some((label, now)) = picked.and_then(|item| stats.unsure_of(item)) {
-        ui::unsure(d, at, label, now)?;
+        ui::change(d, room(at), label, now, After::Unknown)?;
     } else if let Some(item) = picked {
         let mut effect = heapless::String::<EFFECT>::new();
         ITEMS[item].write_effect(&mut effect);
@@ -228,7 +229,8 @@ pub(super) fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     for (n, &(piece, label, now, after)) in others.iter().enumerate() {
         let y = at.y + line + 1 + n as i32 * EXTRA;
         draw_icon(d, piece, Point::new(left - 7, y), line, ICON)?;
-        ui::change(d, Point::new(left + 13, y), label, now, Some(after))?;
+        let at = room(Point::new(left + 13, y));
+        ui::change(d, at, label, now, After::Is(after))?;
     }
     Ok(())
 }

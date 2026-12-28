@@ -33,7 +33,20 @@ impl Battle {
         )
     }
 
-    /// Where numbers and cursors go over a fighter's head: the top left of
+    /// What's drawn of a fighter: of a big monster, as it first is, there's
+    /// room around it in its sprite.
+    pub(super) fn drawn(&self, who: Fighter) -> Rectangle {
+        let body = self.body(who);
+        let part = match who {
+            Fighter::Enemy(e) if let Sprite::Big(sheet) = self.enemies[e].sprite => {
+                sheet.outline(Rectangle::new(Point::zero(), body.size))
+            }
+            _ => None,
+        };
+        part.map_or(body, |part| part.translate(body.top_left))
+    }
+
+    /// Where numbers and bubbles go over a fighter's head: the top left of
     /// a 16-wide square centred on top of its sprite.
     pub(super) fn over(&self, who: Fighter) -> Point {
         let body = self.body(who);

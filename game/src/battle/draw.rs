@@ -378,7 +378,8 @@ impl Battle {
         d: &mut D,
         party: &Party,
     ) -> Result<(), D::Error> {
-        let above = |at: Point| at + Point::new(8, -3);
+        // Over them, or beside them at the edge of the screen.
+        let mark = |d: &mut D, who, color| ui::cursor_by(d, &self.drawn(who), color);
         // A technique's line or zone, dotted.
         if let (Phase::Target { enemy, .. }, Aim::Reach(doer, reach)) =
             (self.phase, self.aim(party))
@@ -397,11 +398,11 @@ impl Battle {
                 );
                 let all = self.aim(party) == Aim::All;
                 for e in self.targets().filter(|&e| aimed & 1 << e != 0) {
-                    let tip = above(self.over(Fighter::Enemy(e)));
+                    let who = Fighter::Enemy(e);
                     match (all, e == enemy) {
-                        (true, _) if blink => ui::cursor(d, tip, true)?,
-                        (false, true) => ui::cursor(d, tip, true)?,
-                        (false, false) => ui::cursor_in(d, tip, true, GREY)?,
+                        (true, _) if blink => mark(d, who, WHITE)?,
+                        (false, true) => mark(d, who, WHITE)?,
+                        (false, false) => mark(d, who, GREY)?,
                         _ => {}
                     }
                 }
@@ -410,20 +411,16 @@ impl Battle {
             Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in pointed_at(item, party) {
-                        ui::cursor(d, above(self.over(Fighter::Party(m))), true)?;
+                        mark(d, Fighter::Party(m), WHITE)?;
                     }
                 }
             }
-            Phase::ItemTarget {
-                who: Fighter::Party(member),
-                ..
-            } => ui::cursor(d, above(self.over(Fighter::Party(member))), true)?,
-            Phase::ItemTarget { who, .. } => ui::cursor(d, above(self.over(who)), true)?,
+            Phase::ItemTarget { who, .. } => mark(d, who, WHITE)?,
             // Healing everyone: everyone standing, blinking.
             Phase::SkillTarget { skill, .. } if at_all(skill) => {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
-                        ui::cursor(d, above(self.over(Fighter::Party(m))), true)?;
+                        mark(d, Fighter::Party(m), WHITE)?;
                     }
                 }
             }
@@ -432,16 +429,14 @@ impl Battle {
             {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in (0..party.len()).filter(|m| fallen(party) & 1 << m != 0) {
-                        ui::cursor(d, above(self.over(Fighter::Party(m))), true)?;
+                        mark(d, Fighter::Party(m), WHITE)?;
                     }
                 }
             }
-            Phase::SkillTarget { member, .. } => {
-                ui::cursor(d, above(self.over(Fighter::Party(member))), true)?
-            }
+            Phase::SkillTarget { member, .. } => mark(d, Fighter::Party(member), WHITE)?,
             Phase::Confirm(_) => {
                 if let Fighter::Party(m) = self.turn {
-                    ui::cursor(d, above(self.over(Fighter::Party(m))), true)?;
+                    mark(d, Fighter::Party(m), WHITE)?;
                 }
             }
             // Whose turn it is: corners round them and their HP bar.
@@ -567,6 +562,17 @@ impl Battle {
             ..ui::Pad::default()
         };
         pad.draw(screen, pad_area(screen.size()).center())
+    }
+
+    /// `at`, in the window `area` that says what it does, and how wide it is
+    /// from there: up to the buttons, if they're on it.
+    fn line_from(&self, size: Size, area: &Rectangle, at: Point) -> (Point, u32) {
+        let right = area.top_left.x + area.size.width as i32 - 5;
+        let right = match self.panel_top {
+            true => right,
+            false => right.min(pad_area(size).center().x - 5),
+        };
+        (at, (right - at.x).max(0) as u32)
     }
 
     /// How many rows the window has that says what it does for whom it's
@@ -725,7 +731,8 @@ impl Battle {
                         .saturating_add(caster.power(skill, progress))
                         .min(stats.most_hp()),
                 };
-                ui::change(d, at + Point::new(0, line), "HP", stats.hp, Some(after))?;
+                let at = self.line_from(size, &area, at + Point::new(0, line));
+                ui::change(d, at, "HP", stats.hp, After::Is(after))?;
             }
             Phase::Scan(e) => self.scan_box(d, e)?,
             // The item picker over everything; it's out of the way while
@@ -775,13 +782,15 @@ impl Battle {
                     draw_face(d, stats.sprite(), at)?;
                     if let Some((_, now, after)) = stats.effect_of(item) {
                         let change = at + Point::new(TAG.width as i32 + 4, 0);
-                        ui::change(d, change, "", now, Some(after))?;
+                        let change = self.line_from(size, &area, change);
+                        ui::change(d, change, "", now, After::Is(after))?;
                     }
                 }
             } else if let Some(stats) = party.get(member) {
                 ui::text(d, stats.name, at, WHITE)?;
                 if let Some((label, now, after)) = stats.effect_of(item) {
-                    ui::change(d, at + Point::new(0, line), label, now, Some(after))?;
+                    let at = self.line_from(size, &area, at + Point::new(0, line));
+                    ui::change(d, at, label, now, After::Is(after))?;
                 }
             }
             // And the boost: its icon and name, in its ring's colour, on the

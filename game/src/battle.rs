@@ -53,7 +53,7 @@ use crate::{
     npc::{Aim as Aimed, Npc, Num, Op},
     skills::{self, Duet, Kind, MAX_SLOTS, Price, Progress, Reach, Spread, at_all, heals},
     sweep::{self, Course},
-    ui::{self, CHAR, GREY, WHITE},
+    ui::{self, After, CHAR, GREY, WHITE},
     weather::Wash,
 };
 

@@ -427,14 +427,19 @@ impl Menu {
             // Only the one with the cursor shows what it would become, or
             // everyone, for what's for everyone: they all get arrows,
             // blinking, those standing.
+            let room = |at: Point| (at, (right - at.x) as u32);
+            let below = room(text_at + Point::new(0, line));
             if let Some((label, now, after)) = effect(stats) {
-                let after = (i == target || all).then_some(after);
-                ui::change(d, text_at + Point::new(0, line), label, now, after)?;
+                let after = match i == target || all {
+                    true => After::Is(after),
+                    false => After::Unsaid,
+                };
+                ui::change(d, below, label, now, after)?;
             } else if let Using::Item(item, _) = using
                 && let Some((label, now)) =
                     stats.unsure_of(item).filter(|_| ITEMS[item].fits(stats))
             {
-                ui::unsure(d, text_at + Point::new(0, line), label, now)?;
+                ui::change(d, below, label, now, After::Unknown)?;
             }
             let blink = (self.shown_ticks / u32::from(ui::BLINK_ARROWS)).is_multiple_of(2);
             if all && stats.hp > 0 && blink {
@@ -445,7 +450,7 @@ impl Menu {
                 for (n, &(piece, label, now, after)) in others.iter().enumerate() {
                     let at = Point::new(left + 20, y + row + n as i32 * EXTRA);
                     draw_icon(d, piece, Point::new(left - 4, at.y), line, ICON)?;
-                    ui::change(d, at, label, now, Some(after))?;
+                    ui::change(d, room(at), label, now, After::Is(after))?;
                 }
                 y += extra;
             }
@@ -746,11 +751,12 @@ pub(super) fn draw_details<D: DrawTarget<Color = Rgb565>>(
         for (stats, (label, now, after), others) in effects() {
             let name: heapless::String<4> = stats.name.chars().take(4).collect();
             ui::text(d, &name, Point::new(left, y), WHITE)?;
-            let at = |y| Point::new(left + 5 * CHAR.width as i32, y);
-            ui::change(d, at(y), label, now, Some(after))?;
+            let x = left + 5 * CHAR.width as i32;
+            let at = |y| (Point::new(x, y), (right - x) as u32);
+            ui::change(d, at(y), label, now, After::Is(after))?;
             y += line;
             for (_, label, now, after) in others {
-                ui::change(d, at(y), label, now, Some(after))?;
+                ui::change(d, at(y), label, now, After::Is(after))?;
                 y += line;
             }
         }

@@ -23,6 +23,7 @@ use core::{
     fmt::Write,
     sync::atomic::{AtomicU32, Ordering::Relaxed},
 };
+use defs::Dir;
 use embedded_graphics::{
     mono_font::{MonoTextStyle, ascii::FONT_6X10},
     pixelcolor::Rgb565,
@@ -469,15 +470,60 @@ pub fn cursor_in<D: DrawTarget<Color = Rgb565>>(
     down: bool,
     color: Rgb565,
 ) -> Result<(), D::Error> {
+    let way = if down { Dir::Down } else { Dir::Right };
+    cursor_to(d, tip, way, color)
+}
+
+/// Like [`cursor_in`], pointing any `way`.
+fn cursor_to<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    tip: Point,
+    way: Dir,
+    color: Rgb565,
+) -> Result<(), D::Error> {
     let back = (CLOCK.load(Relaxed) / BOB % 2) as i32;
-    let tip = match down {
-        true => tip - Point::new(0, back),
-        false => tip - Point::new(back, 0),
-    };
+    let tip = tip - way.delta() * back;
     for edge in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-        arrow_in(d, tip + Point::new(edge.0, edge.1), down, Rgb565::BLACK)?;
+        arrow_to(d, tip + Point::new(edge.0, edge.1), way, Rgb565::BLACK)?;
     }
-    arrow_in(d, tip, down, color)
+    arrow_to(d, tip, way, color)
+}
+
+/// The cursor by `body`, someone's sprite, pointing at them, in `color`: over
+/// them, but where that's off `d`, on the left of them, on the right or
+/// under them, whichever's the first to be all there.
+pub fn cursor_by<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    body: &Rectangle,
+    color: Rgb565,
+) -> Result<(), D::Error> {
+    let (way, tip) = beside(body, &d.bounding_box());
+    cursor_to(d, tip, way, color)
+}
+
+/// Which way [`cursor_by`]'s points and where its tip is, by `body` on
+/// `screen`: by the middle of what shows of them.
+fn beside(body: &Rectangle, screen: &Rectangle) -> (Dir, Point) {
+    /// From the sprite to the tip.
+    const GAP: i32 = 3;
+    let seen = body.intersection(screen);
+    let middle = if seen.is_zero_sized() { body } else { &seen }.center();
+    let (first, end) = (body.top_left, body.top_left + body.size);
+    let tips = [
+        (Dir::Down, Point::new(middle.x, first.y - GAP)),
+        (Dir::Right, Point::new(first.x - GAP, middle.y)),
+        (Dir::Left, Point::new(end.x - 1 + GAP, middle.y)),
+        (Dir::Up, Point::new(middle.x, end.y - 1 + GAP)),
+    ];
+    let shows = |&(way, tip): &(Dir, Point)| {
+        // With its edge, and as far back as it bobs.
+        let base = tip - way.delta() * 4;
+        let across = Point::new(way.delta().y, way.delta().x) * 3;
+        [tip + way.delta(), base + across, base - across]
+            .iter()
+            .all(|&corner| screen.contains(corner))
+    };
+    tips.into_iter().find(shows).unwrap_or(tips[0])
 }
 
 /// A music note, its stem's top at `top`: white, a shadow to its right.
@@ -504,28 +550,37 @@ pub fn arrow<D: DrawTarget<Color = Rgb565>>(
     arrow_in(d, tip, down, WHITE)
 }
 
+/// Like [`arrow`], in `color`.
 pub fn arrow_in<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     tip: Point,
     down: bool,
     color: Rgb565,
 ) -> Result<(), D::Error> {
-    for i in 0..3 {
-        let (at, size) = if down {
-            (tip + Point::new(-i, -i), Size::new(2 * i as u32 + 1, 1))
-        } else {
-            (tip + Point::new(-i, -i), Size::new(1, 2 * i as u32 + 1))
-        };
-        d.fill_solid(&Rectangle::new(at, size), color)?;
-    }
-    Ok(())
+    let way = if down { Dir::Down } else { Dir::Right };
+    arrow_to(d, tip, way, color)
 }
 
 /// Like [`arrow`], pointing left.
 pub fn left_arrow<D: DrawTarget<Color = Rgb565>>(d: &mut D, tip: Point) -> Result<(), D::Error> {
+    arrow_to(d, tip, Dir::Left, WHITE)
+}
+
+/// Like [`arrow_in`], pointing any `way`: a line across at the tip, and two
+/// longer ones behind it.
+fn arrow_to<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    tip: Point,
+    way: Dir,
+    color: Rgb565,
+) -> Result<(), D::Error> {
     for i in 0..3 {
-        let column = Rectangle::new(tip + Point::new(i, -i), Size::new(1, 2 * i as u32 + 1));
-        d.fill_solid(&column, WHITE)?;
+        let (middle, long) = (tip - way.delta() * i, 2 * i as u32 + 1);
+        let (across, size) = match way {
+            Dir::Up | Dir::Down => (Point::new(i, 0), Size::new(long, 1)),
+            Dir::Left | Dir::Right => (Point::new(0, i), Size::new(1, long)),
+        };
+        d.fill_solid(&Rectangle::new(middle - across, size), color)?;
     }
     Ok(())
 }
@@ -567,60 +622,109 @@ pub fn more<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point, up: bool) -> Re
     Ok(())
 }
 
-/// "HP: 85", and with `after` "→95", the new value green if it goes up and
-/// red if down. No spaces around the arrow, so three digits each fit.
+/// What a number turns into, see [`change`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    /// Nothing's said about it.
+    Unsaid,
+    /// This.
+    Is(u16),
+    /// Nobody knows: "?".
+    Unknown,
+}
+
+/// "HP: 85", and what it'll be, "HP: 85 → 95", the new value green if it goes
+/// up and red if down. In `width` pixels: without the space before the arrow
+/// if there's no room for both, or without either.
 pub fn change<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    at: Point,
+    (at, width): (Point, u32),
     label: &str,
     now: u16,
-    after: Option<u16>,
+    after: After,
 ) -> Result<(), D::Error> {
     let column = |n: usize| Point::new(n as i32 * CHAR.width as i32, 0);
     let mut s = heapless::String::<8>::new();
-    let mut at = at;
+    let mut n = 0;
     if !label.is_empty() {
         let _ = write!(s, "{label}:");
         text(d, &s, at, GREY)?;
-        at += column(s.len() + 1);
+        n = s.len() + 1;
         s.clear();
     }
     let _ = write!(s, "{now}");
-    text(d, &s, at, WHITE)?;
-    let Some(after) = after else {
-        return Ok(());
-    };
-    let at = at + column(s.len());
-    right_arrow(d, at, WHITE)?;
-    let color = match after.cmp(&now) {
-        Ordering::Greater => GREEN,
-        Ordering::Less => RED,
-        Ordering::Equal => WHITE,
-    };
+    text(d, &s, at + column(n), WHITE)?;
+    n += s.len();
     s.clear();
-    let _ = write!(s, "{after}");
-    text(d, &s, at + column(1), color)
+    let color = match after {
+        After::Unsaid => return Ok(()),
+        After::Is(after) => {
+            let _ = write!(s, "{after}");
+            match after.cmp(&now) {
+                Ordering::Greater => GREEN,
+                Ordering::Less => RED,
+                Ordering::Equal => WHITE,
+            }
+        }
+        After::Unknown => {
+            let _ = s.push('?');
+            WHITE
+        }
+    };
+    let (before, behind) = spaces((width / CHAR.width) as usize, n + 1 + s.len());
+    n += before;
+    right_arrow(d, at + column(n), WHITE)?;
+    text(d, &s, at + column(n + 1 + behind), color)
 }
 
-/// "ATK: 12→?", like [`change`], what it'd be not known.
-pub fn unsure<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    at: Point,
-    label: &str,
-    now: u16,
-) -> Result<(), D::Error> {
-    change(d, at, label, now, None)?;
-    let mut s = heapless::String::<12>::new();
-    let _ = write!(s, "{label}: {now}");
-    let end = at + Point::new(s.len() as i32 * CHAR.width as i32, 0);
-    right_arrow(d, end, WHITE)?;
-    text(d, "?", end + Point::new(CHAR.width as i32, 0), WHITE)
+/// How many spaces go before and behind an arrow in a line of `room` letters,
+/// all but them taking `taken`.
+fn spaces(room: usize, taken: usize) -> (usize, usize) {
+    match room.saturating_sub(taken) {
+        0 => (0, 0),
+        1 => (0, 1),
+        _ => (1, 1),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use embedded_graphics::mock_display::MockDisplay;
+
+    /// The cursor's over whoever it's by, if there's room on the screen, else
+    /// on another side of them; by the part of them that shows.
+    #[test]
+    fn the_cursor_stays_on_screen() {
+        let screen = Rectangle::new(Point::new(100, 200), Size::new(120, 120));
+        let by = |x, y, side| {
+            let body = Rectangle::new(screen.top_left + Point::new(x, y), Size::new_equal(side));
+            let (way, tip) = beside(&body, &screen);
+            (way, tip - screen.top_left)
+        };
+        assert_eq!(by(40, 40, 16), (Dir::Down, Point::new(47, 37)));
+        assert_eq!(by(40, 7, 16).0, Dir::Down, "just");
+        assert_eq!(by(40, 6, 16), (Dir::Right, Point::new(37, 13)));
+        assert_eq!(by(0, 0, 16), (Dir::Left, Point::new(18, 7)));
+        // A boss as wide as the screen; one half over its top.
+        assert_eq!(by(2, 0, 116).0, Dir::Down, "nowhere: where it always is");
+        assert_eq!(by(2, 0, 100), (Dir::Left, Point::new(104, 49)));
+        assert_eq!(by(40, -20, 40), (Dir::Right, Point::new(37, 9)));
+        let wide = Rectangle::new(screen.top_left, Size::new(120, 40));
+        assert_eq!(beside(&wide, &screen).0, Dir::Up);
+    }
+
+    /// An arrow has a space on both sides, or only behind it, or none, as
+    /// there's room.
+    #[test]
+    fn an_arrow_has_room() {
+        // "HP: 85" and "→95".
+        assert_eq!(spaces(20, 9), (1, 1));
+        assert_eq!(spaces(11, 9), (1, 1));
+        assert_eq!(spaces(10, 9), (0, 1));
+        assert_eq!(spaces(9, 9), (0, 0));
+        assert_eq!(spaces(5, 9), (0, 0));
+    }
 
     /// How many there are is only said if it isn't one.
     #[test]

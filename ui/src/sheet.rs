@@ -107,20 +107,26 @@ impl<'a> Sheet<'a> {
         self.pixel(p).is_some()
     }
 
+    /// The smallest part of `within` with all that's drawn there, if anything
+    /// is.
+    pub fn outline(&self, within: Rectangle) -> Option<Rectangle> {
+        let mut drawn = within.points().filter(|&p| self.drawn(p));
+        let first = drawn.next()?;
+        let (lo, hi) = drawn.fold((first, first), |(lo, hi), p| {
+            (lo.component_min(p), hi.component_max(p))
+        });
+        Some(Rectangle::with_corners(lo, hi))
+    }
+
     /// The outline of what's drawn, cropped to it and shrunk to fit in
     /// `max` (16 by 16 at most) like [`Sheet::draw_fit`], mirrored left to
     /// right if `flip`: its size, and a row of pixels each, the leftmost
     /// the highest bit. A shadow, say.
     pub fn shape(&self, max: Size, flip: bool) -> (Size, heapless::Vec<u16, 16>) {
         let all = Rectangle::new(Point::zero(), self.size());
-        let mut drawn = all.points().filter(|&p| self.drawn(p));
-        let Some(first) = drawn.next() else {
+        let Some(Rectangle { top_left: lo, size }) = self.outline(all) else {
             return (Size::zero(), heapless::Vec::new());
         };
-        let (lo, hi) = drawn.fold((first, first), |(lo, hi), p| {
-            (lo.component_min(p), hi.component_max(p))
-        });
-        let size = Size::new((hi.x - lo.x + 1) as u32, (hi.y - lo.y + 1) as u32);
         let shrunk = fit(size, max.component_min(Size::new(16, 16)));
         let rows = (0..shrunk.height).map(|y| {
             (0..shrunk.width)
