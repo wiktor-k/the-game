@@ -216,6 +216,8 @@ pub enum Op {
     /// Walks to the point with this name on the NPC's map, the way found
     /// around what's in it.
     WalkTo(u16),
+    /// The same, three times as fast.
+    RunTo(u16),
     /// The NPC hops, or this character in the party.
     Hop(Option<u16>),
     /// The screen shakes for this many ticks, the script going on.

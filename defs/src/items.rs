@@ -212,6 +212,9 @@ pub enum Passive {
     Boost(Boost),
     /// The monsters' HP bars.
     Scan,
+    /// Steal, a step further than they've learnt it: at all, or with a go
+    /// more at each thing.
+    Steal,
 }
 
 impl Passive {
@@ -224,6 +227,7 @@ impl Passive {
             Passive::Mirror(n) => write!(w, "{n}% of spells bounce"),
             Passive::Boost(boost) => write!(w, "{} at the start", boost.name()),
             Passive::Scan => w.write_str("foes' HP bars"),
+            Passive::Steal => w.write_str("Steal +1"),
         }
     }
 }

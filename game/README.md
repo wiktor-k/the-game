@@ -131,11 +131,11 @@ as saved), and another what its `(passive …)` in `items.lisp` says:
 | `(mirror n)` | Glass | a monster's spell at them bounces back at it, n times in a hundred (`Battle::bounce`) |
 | `(boost name)` | Haste | the dish's boost as a battle starts |
 | `(scan)` | Scan | a bar of HP under each monster |
+| `(steal)` | Thief | Steal, a step further than they've learnt it: at all, or a go more at each thing (`Stats::goes`) |
 
-Techniques', Steal's, Card's and Call's have none, so they can't be burned into
-one. The Sprout Band (Care, behind the mine's spikes) and the Dew Ring
+Techniques', Card's and Call's have none, so they can't be burned into one. The Sprout Band (Care, behind the mine's spikes) and the Dew Ring
 (Sap, a secret chest in Ben's house, Scan★ shows it) are such, and those
-found in Shiohama. No accessory has an open slot for one.
+found in Shiohama; the Thief Gloves are in another at its auction. No accessory has an open slot for one.
 
 An accessory with `(catches)` (the Ink Charm) has a slot for the Empty
 Scroll, `(empty)`, only, in the Equip tab as the Lotus Charm's (picker
@@ -578,11 +578,12 @@ list, rarest first, that comes up at its chance, off the list then; "Couldn't
 steal." if none does, "Nothing to steal." once it's empty. Learning, it
 fails as often as other skills do. What it takes counts towards mastering
 it, the rarer the more: a tenth of 100 less the item's chance, rounded up,
-1 to 10; mastered, it has two goes at each.
+1 to 10; mastered, it has two goes at each, and one more with the Thief
+Gloves on (`Stats::goes`).
 
 On the map, Y right in front of someone with an `(on cast steal …)`
-(`script/README.md`) offers it to who's learnt it (its scroll isn't used up
-for a try). Some only do something about it; a `(steals …)` in it opens a
+(`script/README.md`) offers it to who's learnt it or wears the Thief Gloves
+(its scroll isn't used up for a try). Some only do something about it; a `(steals …)` in it opens a
 window (`stealing.rs`) with all they have, each thing with its chance, to
 pick from, asked first; what's gone is grey, "Got". A few tries ever, three
 unless their script says, are kept in the save (`Game::robbed`); with none

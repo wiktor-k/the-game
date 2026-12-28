@@ -129,16 +129,16 @@ pub(super) fn rob(kit: &mut Kit, way: &Way, now: usize) {
             things.retain(|(loot, _)| !matches!(loot, Loot::Card(_)));
         }
         for _ in 0..pockets.tries {
-            let knack = kit.party[thief].mastered(steal);
+            let goes = kit.party[thief].goes(steal);
             let brings =
-                |&(loot, chance): &(Loot, u8)| worth(kit, loot) * u32::from(likely(chance, knack));
+                |&(loot, chance): &(Loot, u8)| worth(kit, loot) * u32::from(likely(chance, goes));
             let Some(best) = (0..things.len()).max_by_key(|&n| brings(&things[n])) else {
                 break;
             };
             kit.tries += 1;
             crate::skills::sway(&mut kit.party, thief, defs::LEAF, -GUILT);
             let (loot, chance) = things[best];
-            if crate::npc::roll(&mut kit.rng) % 100 >= u32::from(likely(chance, knack)) {
+            if crate::npc::roll(&mut kit.rng) % 100 >= u32::from(likely(chance, goes)) {
                 continue;
             }
             things.remove(best);

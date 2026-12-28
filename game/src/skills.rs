@@ -624,9 +624,28 @@ impl Stats {
         }
     }
 
-    /// Whether they have `skill` in full: learnt, or lent by their weapon.
+    /// Whether they have `skill` in full: learnt, or lent by their weapon,
+    /// or Steal by what they wear.
     pub fn knows(&self, skill: usize) -> bool {
-        self.learnt[skill] > 0 || (0..MAX_SLOTS).any(|n| self.lent(n) == Some(skill))
+        self.learnt[skill] > 0
+            || self.held(skill)
+            || SKILLS[skill].kind == Kind::Steal && self.light_fingered()
+    }
+
+    /// Whether their weapon lends them `skill`.
+    pub fn held(&self, skill: usize) -> bool {
+        (0..MAX_SLOTS).any(|n| self.lent(n) == Some(skill))
+    }
+
+    /// Whether what they wear steals.
+    fn light_fingered(&self) -> bool {
+        self.passives().any(|p| p == defs::Passive::Steal)
+    }
+
+    /// How many goes they have at each thing they try to steal: one, two
+    /// with `steal`, that skill, mastered, and one more by what they wear.
+    pub fn goes(&self, steal: usize) -> u8 {
+        self.learnt[steal].min(2) + u8::from(self.light_fingered())
     }
 
     /// The spells they can cast, learnt, lent by their weapon or being

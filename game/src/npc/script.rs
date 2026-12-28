@@ -49,9 +49,9 @@ pub(super) enum Wait {
     /// Busy, see [`Idle`], for so many more ticks, or till woken.
     Idle(u16),
     /// Walking to a point: its number, see [`place`]; where next on the way
-    /// there, in sub-pixels, once that's found; and ticks to stand, somebody
-    /// in the way.
-    To(u16, Option<Point>, u8),
+    /// there, in sub-pixels, once that's found; ticks to stand, somebody in
+    /// the way; and how fast.
+    To(u16, Option<Point>, u8, i32),
     /// Until our text box is closed.
     Say,
     /// Until our question is answered; the `Ask` op's index.
@@ -143,7 +143,7 @@ impl Thread {
     }
 }
 
-/// The place `n` names in `(warp …)`, `(lead …)` and `(walk-to …)`; past the
+/// The place `n` names in `(warp …)`, `(lead …)`, `(walk-to …)` and `(run-to …)`; past the
 /// game's, the tests'.
 fn place(n: u16) -> &'static Warp {
     let n = usize::from(n);
@@ -223,14 +223,14 @@ impl Npc {
                 }
                 return Waits::Still;
             }
-            Wait::To(n, next, 0) => {
-                if let Some(wait) = self.step_to(n, next, me, world, moved) {
+            Wait::To(n, next, 0, speed) => {
+                if let Some(wait) = self.step_to(n, next, speed, me, world, moved) {
                     thread.wait = wait;
                     return Waits::Still;
                 }
             }
-            Wait::To(n, next, rest) => {
-                thread.wait = Wait::To(n, next, rest - 1);
+            Wait::To(n, next, rest, speed) => {
+                thread.wait = Wait::To(n, next, rest - 1, speed);
                 return Waits::Still;
             }
             Wait::Stroll(dir, left) if left > 0 => {
@@ -473,7 +473,8 @@ impl Npc {
                     let speed = if run { RUN_SPEED } else { SPEED };
                     thread.wait = Wait::Walk(dir, i32::from(tiles) * TILE * SUBPX, speed);
                 }
-                Op::WalkTo(n) => thread.wait = Wait::To(n, None, 0),
+                Op::WalkTo(n) => thread.wait = Wait::To(n, None, 0, SPEED),
+                Op::RunTo(n) => thread.wait = Wait::To(n, None, 0, RUN_SPEED),
                 Op::Hop(who) => {
                     let who = who.map_or(Bubbler::Npc(me), Bubbler::Member);
                     let _ = world.hops.push(who);
@@ -1186,6 +1187,7 @@ impl Npc {
         &mut self,
         n: u16,
         next: Option<Point>,
+        speed: i32,
         me: usize,
         world: &mut World,
         moved: &mut i32,
@@ -1211,12 +1213,12 @@ impl Npc {
                 continue;
             };
             self.actor.dir = dir;
-            *moved = self.walk(dir, SPEED.min(left), me, world);
+            *moved = self.walk(dir, speed.min(left), me, world);
         }
         // Somebody's in the way: a moment, then another way maybe.
         Some(match *moved {
-            0 => Wait::To(n, None, STANDS),
-            _ => Wait::To(n, Some(next), 0),
+            0 => Wait::To(n, None, STANDS, speed),
+            _ => Wait::To(n, Some(next), 0, speed),
         })
     }
 

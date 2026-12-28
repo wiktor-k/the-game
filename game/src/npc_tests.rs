@@ -509,6 +509,24 @@ fn to_a_point_around_whats_in_the_way() {
     assert!(game.flags[0], "stuck at {}", there.feet());
     assert_eq!((there.pos, there.dir), (Actor::pos_for(on(5, 1)), Dir::Up));
 
+    // Three times as fast, running.
+    let took = |ops| {
+        let map = MapData {
+            npcs: leak([walker(ops)]),
+            ..drawn(&[&rows])
+        };
+        let mut game = game_on(map, 1, 3);
+        game.player.pos = Actor::pos_for(on(5, 3));
+        (0..300)
+            .take_while(|_| {
+                press(&mut game, NONE, 1);
+                !game.flags[0]
+            })
+            .count()
+    };
+    let (walk, run) = (took(ops), took(&[Op::RunTo(PLACE), Op::Set(0), Op::End]));
+    assert!(run * 5 < walk * 2, "{run} ticks, walking {walk}");
+
     // Led there, from the other side of the wall.
     let leads: &[Op] = &[Op::Lead(PLACE), Op::Set(0), Op::End];
     let map = MapData {
@@ -533,6 +551,19 @@ fn to_a_point_around_whats_in_the_way() {
     press(&mut game, NONE, 10);
     assert!(game.flags[0]);
     assert_eq!(game.take_traps()[..], ["walk-to: no way there"]);
+}
+
+/// The points scripts walk to, and lead the party to, are on their own maps.
+#[test]
+fn points_are_on_their_maps() {
+    for (m, map) in assets::MAPS.iter().enumerate() {
+        for op in map.npcs.iter().flat_map(|npc| npc.ops) {
+            if let Op::WalkTo(n) | Op::RunTo(n) | Op::Lead(n) = *op {
+                let on = usize::from(assets::SCRIPT_WARPS[usize::from(n)].map);
+                assert_eq!(map.id, assets::MAPS[on].id, "{m}: {op:?}");
+            }
+        }
+    }
 }
 
 /// Backing off keeps looking the same way; a hop goes up and comes down

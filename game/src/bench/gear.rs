@@ -75,7 +75,7 @@ pub(super) fn worth(stats: &Stats, item: Option<usize>, taste: Taste) -> (u8, i3
                 Passive::Boost(Boost::Haste) => 500,
                 Passive::Boost(_) => 300,
                 Passive::Resist(_) => 200,
-                Passive::Scan => 50,
+                Passive::Scan | Passive::Steal => 50,
             });
         }
     }

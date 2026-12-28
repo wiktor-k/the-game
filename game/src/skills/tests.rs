@@ -55,6 +55,32 @@ fn the_study_tome_learns_twice_as_fast() {
     assert_eq!(effect, "2x AP for the other slot");
 }
 
+/// With a scroll of Steal burned into an accessory whoever wears it steals,
+/// if they've not learnt it, and has a go more at each thing if they have.
+#[test]
+fn a_go_more_by_what_they_wear() {
+    let steal = skill("steal");
+    let gives = |&i: &usize| {
+        let light = |&s: &u16| ITEMS[usize::from(s)].passive == Some(defs::Passive::Steal);
+        matches!(
+            ITEMS[i].effect,
+            crate::items::Effect::Equip(Slot::Accessory, ..)
+        ) && ITEMS[i].burned.iter().any(light)
+    };
+    let Some(gloves) = (0..ITEM_COUNT).find(gives) else {
+        return;
+    };
+    let mut stats = Stats::new(0);
+    assert!(!stats.knows(steal) && stats.goes(steal) == 0);
+    stats.gear[Slot::Accessory as usize] = Some(gloves as u16);
+    assert!(stats.spells().contains(&(steal, None)));
+    assert_eq!(stats.goes(steal), 1);
+    stats.learnt[steal] = 1;
+    assert_eq!(stats.goes(steal), 2);
+    stats.learnt[steal] = 2;
+    assert_eq!(stats.goes(steal), 3);
+}
+
 #[test]
 fn the_night_fang() {
     let mut stats = Stats::new(0);

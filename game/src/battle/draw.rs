@@ -137,7 +137,7 @@ pub(super) fn draw_face<D: DrawTarget<Color = Rgb565>>(
     sprite: Sprite,
     at: Point,
 ) -> Result<(), D::Error> {
-    if let Sprite::Character(sheet) | Sprite::Big(sheet) = sprite {
+    if let Sprite::Character(sheet) | Sprite::Big(sheet) | Sprite::Animal(sheet, _) = sprite {
         let size = sprite.size() as i32;
         let frame = Rectangle::new(Point::zero(), Size::new(size as u32, size as u32));
         let top = sheet.top(frame);
@@ -942,5 +942,23 @@ impl Battle {
         let spells = skill_list(party, member);
         let listed = |&(s, _, with): &Listed| s == skill && (with.is_none() || with == self.with);
         spells.iter().position(listed).unwrap_or(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{assets::MAPS, shots::Screen};
+
+    /// Whoever a script fights has a face in the turn order, a cat too.
+    #[test]
+    fn animals_have_faces() {
+        let animal = |sprite: &Sprite| matches!(sprite, Sprite::Animal(..));
+        let sprites = MAPS.iter().flat_map(|map| map.npcs).map(|npc| npc.sprite);
+        for sprite in sprites.filter(animal) {
+            let mut screen = Screen(std::vec![Rgb565::BLACK; 240 * 240]);
+            draw_face(&mut screen, sprite, Point::zero()).unwrap();
+            assert!(screen.0.iter().any(|&c| c != Rgb565::BLACK));
+        }
     }
 }

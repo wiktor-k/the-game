@@ -1998,6 +1998,8 @@ pub fn ops_code(script: &script::Script, ctx: &mut Context, giver: &Giver) -> Ve
             if let script::Op::Warp(n)
             | script::Op::WakeAt(n)
             | script::Op::Lead(n)
+            | script::Op::WalkTo(n)
+            | script::Op::RunTo(n)
             | script::Op::Spark(n)
             | script::Op::Music(Some(n))
             | script::Op::Errand(n) = &mut op

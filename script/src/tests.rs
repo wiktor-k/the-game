@@ -889,6 +889,7 @@ fn burned_into_accessories() {
     assert_eq!(passive("(boost haste)"), Ok(Passive::Boost(Boost::Haste)));
     assert_eq!(passive("(mirror 25)"), Ok(Passive::Mirror(25)));
     assert_eq!(passive("(scan)"), Ok(Passive::Scan));
+    assert_eq!(passive("(steal)"), Ok(Passive::Steal));
     assert!(passive("(resist leaf)").is_err() && passive("(luck 2)").is_err());
     let alone = items(r#"(item a "A" "a.png" scroll "" (passive (hp 10)))"#);
     assert!(alone.is_err(), "teaches nothing");
@@ -2530,14 +2531,15 @@ fn acting() {
     };
     assert_eq!(
         ops(
-            "(on start (walk left 2 right) (run left 1 right) (walk-to stove) (hop) (hop rin) \
+            "(on start (walk left 2 right) (run left 1 right) (walk-to stove) (run-to stove) (hop) (hop rin) \
              (shake) (shake 5) (tint dusk) (tint \"0000ff\") (tint off))"
         )
-        .unwrap()[..10],
+        .unwrap()[..11],
         [
             sidle(2, false),
             sidle(1, true),
             Op::WalkTo(0),
+            Op::RunTo(1),
             Op::Hop(None),
             Op::Hop(Some(1)),
             Op::Shake(30),

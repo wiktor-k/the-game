@@ -231,11 +231,10 @@ impl Battle {
                     self.say(format_args!("Nothing to steal."));
                     return Sfx::Denied;
                 }
-                let twice = self.practising.is_some_and(|(_, s)| party[m].mastered(s));
+                let goes = (self.practising).map_or(1, |(_, s)| party[m].goes(s));
                 let list = self.enemies[e].steals.clone();
                 for (n, &(item, chance)) in list.iter().enumerate() {
-                    let mut roll = || self.roll() % 100 < u32::from(chance);
-                    if !(roll() || twice && roll()) {
+                    if !(0..goes).any(|_| self.roll() % 100 < u32::from(chance)) {
                         continue;
                     }
                     self.enemies[e].steals.remove(n);
@@ -274,8 +273,8 @@ impl Battle {
     /// What a skill being used took off a foe or healed, `hp`, towards its
     /// user mastering it.
     /// `who` tries to steal from `target`: the party from a monster, what's
-    /// on its list, rarest first, each its chance (two goes each with Steal
-    /// mastered), the rarer the more towards mastering it; or a monster
+    /// on its list, rarest first, each its chance (more goes at each with Steal
+    /// mastered, see [`Stats::goes`]), the rarer the more towards mastering it; or a monster
     /// from the party's bag, anything but key items, if its luck lets it.
     /// What happened is said; its sound.
     /// Monster `who` takes `item` for good: from the bag, or off whoever

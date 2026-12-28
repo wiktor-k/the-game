@@ -358,6 +358,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             Passive::Boost(Boost::named(symbol(name)?).ok_or_else(usage)?)
                         }
                         ("scan", [], _) => Passive::Scan,
+                        ("steal", [], _) => Passive::Steal,
                         _ => return Err(usage()),
                     });
                 }

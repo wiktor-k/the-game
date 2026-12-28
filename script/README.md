@@ -313,13 +313,14 @@ backing off, or pushed.
 (run left 2 right)
 ```
 
-## `walk-to`
+## `walk-to`, `run-to`
 
 ```
 (walk-to point)
+(run-to point)
 ```
 
-Map. Walks to the point named `point` on this map, the way found around
+Map. Walks, or runs, to the point named `point` on this map, the way found around
 walls and whoever stands there, and turns its `facing` way if it has one.
 Unlike steps counted, it still gets there once the map's painted anew.
 Waits while someone's in the only way; with no way at all it traps.
@@ -827,8 +828,9 @@ they had till then; neither, they closed it without a try. An `(on cast steal
 let it get that far.
 
 Each try takes whoever does it 2 away from leaf magic, and the rest of the
-party 1, see `affinity`. It takes someone who's learnt Steal, right in front;
-mastered, they have two goes at each thing, which the chances shown count.
+party 1, see `affinity`. It takes someone who knows Steal, right in front;
+mastered, or with the Thief Gloves on, they have more goes at each thing,
+which the chances shown count.
 
 ```lisp
 (on cast steal

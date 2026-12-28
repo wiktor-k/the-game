@@ -68,8 +68,9 @@
 ;   back at each of their turns in battle; (resist fire), or ice, thunder or
 ;   rock, that element's damage halved; (mirror n), a monster's spell at
 ;   them bounced back n times in a hundred; (boost haste), or another
-;   dish's, as a battle starts; (scan), the monsters' HP bars. Without
-;   either, it can't be burned into one.
+;   dish's, as a battle starts; (scan), the monsters' HP bars; (steal),
+;   Steal for who hasn't learnt it, a go more at each thing for who has.
+;   Without either, it can't be burned into one.
 ;   (lesson n) too: a monster can be taught its skill, (teach-monsters), for
 ;   n of them; without, none can.
 ;   A dark scroll has a curse instead: (curse (blood n)),
@@ -387,7 +388,7 @@
 
 (item thief-scroll "Thief Scroll" "Object/ScrollWritten.png" scroll
   "Light fingers, in ink."
-  (teaches steal) (lesson 4))
+  (teaches steal) (lesson 4) (passive (steal)))
 
 (item card-scroll "Card Scroll" "Object/ScrollWritten.png" scroll
   "A blank card, pressed flat."
@@ -707,6 +708,11 @@
 (item pearl-ring "Pearl Ring" "Gear/RingPearl.png" (accessory (burned mind-scroll sap-scroll))
   "Out of a bucket of fish."
   (price 200))
+
+; Racoon's, hidden at the auction: Steal for whoever wears them.
+(item thief-gloves "Thief Gloves" "Equipment/Hand/GlovesLeather.png" (accessory (burned thief-scroll))
+  "Soft leather. They fit every pocket."
+  (price 300))
 
 (item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3) (defense -1))
   "Light and quick."

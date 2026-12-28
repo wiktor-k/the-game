@@ -371,6 +371,7 @@
 (flag 328 ponta-copied "Ponta, who does as you do, was beaten, and gave a scroll.")
 (flag 329 sumire-robbed "Sumire gave an apple to whoever tried to steal from her.")
 (flag 330 auction-thief "Thrown out of the auction yesterday.")
+(flag 331 chest:shio-auction:13)
 
 ; Items.
 (item 0 onigiri)
@@ -516,3 +517,4 @@
 (item 140 Master-Obliterator)
 (item 141 still-scroll)
 (item 142 trip-scroll)
+(item 143 thief-gloves)

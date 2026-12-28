@@ -393,8 +393,10 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             boost.name(),
             crate::battle::BOOST_TURNS
         ),
-        Kind::Steal if stats.mastered(skill) => write!(does, "Two goes at the rarest"),
-        Kind::Steal => write!(does, "Takes an item a foe has"),
+        Kind::Steal => match stats.goes(skill) {
+            0 | 1 => write!(does, "Takes an item a foe has"),
+            goes => write!(does, "{goes} goes at the rarest"),
+        },
         Kind::Charge { .. } => write!(does, "{power}% of a hit, next turn, rank {rank}"),
         Kind::Stance(_) => write!(does, "Defends, answers at {power}%"),
         Kind::Drain(_) => write!(does, "{power}% of a hit, as HP"),
@@ -460,12 +462,9 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         Some(p) if p.mastery => "Mastering",
         Some(_) => "Learning",
         None if stats.mastered(skill) => "Mastered",
-        // Lent by a weapon, not learnt.
-        None if stats.learnt[skill] == 0
-            && (0..skills::MAX_SLOTS).any(|n| stats.lent(n) == Some(skill)) =>
-        {
-            "Lent while held"
-        }
+        // Lent by a weapon or what they wear, not learnt.
+        None if stats.learnt[skill] == 0 && stats.held(skill) => "Lent while held",
+        None if stats.learnt[skill] == 0 && stats.knows(skill) => "Lent while worn",
         None => "",
     };
 

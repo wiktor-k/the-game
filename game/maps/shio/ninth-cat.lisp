@@ -1,6 +1,7 @@
 ; The ninth cat Kenji counts (kenji.lisp), up by the stone frog. It washes
 ; its food as no cat does, and a hand in its fur finds a striped tail.
 (on start
+  (when shio-ninth-cat (hide) (end))
   (loop
     (wander 2)
     (one-of (wait 60) (wait 140) (wait 240))))
@@ -21,7 +22,13 @@
   (fight ninth-cat gold-racoon)
   (unless (failure)
     (set shio-ninth-cat)
-    (vanish)))
+    (trigger cat-out)))
+
+; Off down the lane, before anyone counts it again.
+(on event cat-out
+  (hop)
+  (run-to cat-away)
+  (hide))
 
 ; Songs played nearby.
 (on song else (emote alert))

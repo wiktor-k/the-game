@@ -942,10 +942,13 @@ impl<'a> Compiler<'a> {
                     (_, None) => Op::Run(dir, tiles),
                 });
             }
-            "walk-to" if !self.monster => {
+            "walk-to" | "run-to" if !self.monster => {
                 arity(1..=1)?;
                 let point = self.wants(Name::Point(symbol(&args[0])?.to_owned()));
-                self.ops.push(Op::WalkTo(point));
+                self.ops.push(match head {
+                    "run-to" => Op::RunTo(point),
+                    _ => Op::WalkTo(point),
+                });
             }
             "hop" if !self.monster => {
                 arity(0..=1)?;

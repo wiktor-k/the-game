@@ -156,7 +156,7 @@ fn look(expr: &Expr, path: &Path, files: &Files, found: &mut Vec<Unknown>) {
             }
             Some(_) => {}
         },
-        (head @ ("lead" | "walk-to" | "spark" | "camera" | "with"), Some(name), _)
+        (head @ ("lead" | "walk-to" | "run-to" | "spark" | "camera" | "with"), Some(name), _)
             if name != "party" =>
         {
             let names = files.once("around", || files.around(path));

@@ -76,14 +76,11 @@ impl Left {
     }
 }
 
-/// How likely something had at this `chance` is, in a hundred, with two goes
-/// at it for whoever has the `knack`, Steal mastered.
-pub(crate) fn likely(chance: u8, knack: bool) -> u8 {
+/// How likely something had at this `chance` is, in a hundred, with so many
+/// `goes` at it, see [`crate::items::Stats::goes`].
+pub(crate) fn likely(chance: u8, goes: u8) -> u8 {
     let miss = u32::from(100 - chance);
-    match knack {
-        true => 100 - (miss * miss / 100) as u8,
-        false => chance,
-    }
+    100 - (0..goes).fold(100, |missed, _| missed * miss / 100) as u8
 }
 
 /// A thing's icon and what it's called: money by how much.
@@ -113,10 +110,9 @@ enum Theft {
 /// The window up while someone's pockets are picked.
 pub(crate) struct Stealing {
     pockets: &'static Pockets,
-    /// Who of the party does it, and whether they've mastered Steal: then
-    /// they have two goes at each thing.
+    /// Who of the party does it, and how many goes they have at each thing.
     thief: usize,
-    knack: bool,
+    goes: u8,
     row: usize,
     /// Asking whether to take what's in the row, the arrow on Yes if so.
     asking: Option<bool>,
@@ -127,7 +123,7 @@ pub(crate) struct Stealing {
 impl Stealing {
     /// How likely thing `n` is to be had, in a hundred.
     fn chance(&self, n: usize) -> u8 {
-        likely(self.pockets.things[n].1, self.knack)
+        likely(self.pockets.things[n].1, self.goes)
     }
 
     /// A tick with the buttons newly `pressed`, with this `left`: what came
@@ -262,7 +258,7 @@ impl Game {
         self.stealing = Some(Stealing {
             pockets,
             thief,
-            knack: steal.is_some_and(|steal| self.party[thief].mastered(steal)),
+            goes: steal.map_or(1, |steal| self.party[thief].goes(steal)),
             row: 0,
             asking: None,
             stole: false,
@@ -576,8 +572,8 @@ mod tests {
         assert!(game.y_does().is_none(), "with the scroll");
     }
 
-    /// Mastered, it's two goes at each thing, and the window says how likely
-    /// that makes it.
+    /// Mastered, it's two goes at each thing, or three with something worn
+    /// that steals, and the window says how likely that makes it.
     #[test]
     fn mastered_its_likelier() {
         let mut stealing = Stealing {
@@ -587,14 +583,16 @@ mod tests {
                 things: &[(APPLE, 50), (APPLE, 100), (APPLE, 8)],
             }),
             thief: 0,
-            knack: false,
+            goes: 1,
             row: 0,
             asking: None,
             stole: false,
         };
         assert_eq!([0, 1, 2].map(|n| stealing.chance(n)), [50, 100, 8]);
-        stealing.knack = true;
+        stealing.goes = 2;
         assert_eq!([0, 1, 2].map(|n| stealing.chance(n)), [75, 100, 16]);
+        stealing.goes = 3;
+        assert_eq!([0, 1, 2].map(|n| stealing.chance(n)), [88, 100, 23]);
     }
 
     /// `(affinity …)`: the leader's moved, the others half as far, both
