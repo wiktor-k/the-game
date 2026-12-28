@@ -172,41 +172,40 @@ Wall.
 
 A bad scroll, `(bad …)` and `(purifies scroll)` instead of `(teaches …)`,
 only gets in a weapon's slot unknown, see below (the scroll picker lists
-none that's known). Bad gear is an accessory with a bad one burned in beside a good
-one (or a stat of its own): a stat penalty, `(bad (speed -3))`, folds
+none that's known). Bad gear is an accessory with a bad one burned in beside
+a good one (or a stat of its own): a stat penalty, `(bad (speed -3))`, folds
 into its stats after the good ones' gains at build ("DEF +6, SPD -3"); a
-Leak, `(bad (leak 3))`, is the battle's: at one in three of the
-wearer's turns, if they have any, 1 MP drips away, the number white with
-"MP" as when a monster saps it (`Stats::leak`). Y on a dark or bad
-scroll shows its description, what it does in grey, then "Cursed" in
-violet or "Purifies into Sap Scroll". The Brawl Band has Fury and Leak;
-the Iron Anklet, Wall and Sloth. No shop sells gear with scrolls burned
-in: `(shop …)` and `(shop-scales …)` won't build with one.
+Leak, `(bad (leak 3))`, is the battle's: at one in three of the wearer's
+turns, if they have any, 1 MP drips away, the number white with "MP" as when
+a monster saps it (`Stats::leak`). Y on a dark or bad scroll shows its
+description, what it does in grey, then "Cursed" in violet on a dark one:
+that a bad one can be purified is left to find out. The Brawl Band has Fury
+and Leak; the Iron Anklet, Wall and Sloth. No shop sells gear with scrolls
+burned in: `(shop …)` and `(shop-scales …)` won't build with one.
 
 The Lotus Charm, `(accessory (slots 1))`, has a slot instead of burned
 scrolls, under it in the Equip tab: A there lists only the bad scrolls in
 the bag ("Lotus Charm" over the picker). The one in it is purified by
 battles' AP, all of it, not shared with the weapon's slots, as much as
 learning what it purifies into takes (`skills::purify_needed`); its
-penalty's on meanwhile. Under its name a bar drains as it goes; Y shows
-the same box as for one burned in, "Purifying into Sap Scroll" and the AP
-left counting down beside the bar. Done, the clean scroll goes in the bag
-with a lingering note, "Leak Scroll purified into Sap Scroll!", and the
-slot's empty. Taking it out once begun, or the charm off (or another
-accessory on), asks first, as for a weapon's scrolls; it goes back in the
-bag, its progress lost. It's saved with the character (`Stats::charm`).
-The stone frog gives the Lotus Charm the first time it lifts a curse
-(`got-lotus-charm`). The Refiner's `(refine)` splits a piece of bad gear
-in the bag into its two scrolls, the piece gone (script/README.md).
+penalty's on meanwhile. Under its name a bar drains as it goes; Y shows the
+same box as for one burned in. Done, the clean scroll goes in the bag with a
+lingering note, "Leak Scroll purified into Sap Scroll!", and the slot's
+empty. Taking it out once begun, or the charm off (or another accessory on),
+asks first, as for a weapon's scrolls; it goes back in the bag, its progress
+lost. It's saved with the character (`Stats::charm`). The stone frog gives
+the Lotus Charm the first time it lifts a curse (`got-lotus-charm`). The
+Refiner's `(refine)` splits a piece of bad gear in the bag into its two
+scrolls, the piece gone (script/README.md).
 
 Gear can come unknown, `(give-unknown …)` (script/README.md): an item the
 build makes (`script::unknowns`), last in the list, so last in the bag and
 among what fits. `ItemDef::unknown` says what it is, `items::known` too;
-worn (`Stats::put_on`), it's that from then on, and says so. So can
-scrolls that teach, and bad ones, till they're in a weapon's slot
-(`Stats::socket`). A bad one is stuck there (`Stats::stuck`): it won't
-come out, nor the weapon off (`Stats::clings`), and its penalty's on, till
-battles' AP, all of it, has unlearnt it (`Stats::unlearn`), as much as
+worn (`Stats::put_on`), it's that from then on, and says so. So can scrolls
+that teach, and bad ones, till they're in a weapon's slot (`Stats::socket`).
+A bad one is stuck there (`Stats::stuck`): it won't come out, nor the weapon
+off (`Stats::clings`; "Stuck, for now."), and its penalty's on, till
+battles' AP, all of it, has worked it loose (`Stats::loosen`), as much as
 purifying it takes, or the stone frog lifts the curse: it goes in the bag
 then ("Sloth Scroll came loose!"), as bad as it was. Only the Lotus Charm
 purifies.
@@ -589,7 +588,8 @@ as fast again, and both crumble; two of the same gain each learn one of
 their own. Taking a scroll out, or changing the weapon, loses its
 progress, so both ask first once it has any. Y on a skill or a double, or
 a scroll in the Equip tab, shows all about it: its MP, what it does for
-that member (their affinity counting) and its rank, how far it's learnt
+that member (their affinity counting; a blow in a word, "A strong hit",
+`skills::strength`) and its rank, how far it's learnt
 or mastered, and the doubles it makes with the party (MP aside),
 scrolling with up and down when taller than the menu; what mastering
 brings stays a surprise. Y on a piece of gear in the Equip tab shows all

@@ -603,7 +603,7 @@ fn the_charm_in_the_equip_tab() {
     assert_eq!((had, inventory[sloth]), (Some(sloth), 0));
     assert_eq!(party[0].get(Stat::Speed), speed - 3);
     press(&mut menu, Y, &mut inventory, &mut party);
-    assert!(menu.details && menu.about == About::Charm);
+    assert!(menu.details && menu.about == About::Worn(sloth));
     let (_, left) = party[0].purifying().unwrap();
     assert_eq!(left.ap, skills::purify_needed(sloth));
     press(&mut menu, Y, &mut inventory, &mut party);

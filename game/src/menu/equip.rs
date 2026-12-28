@@ -73,16 +73,26 @@ impl Menu {
                 }
                 None => Action::None,
             },
-            EquipRow::Gear(slot) if pressed.a && stats.clings(SLOTS[slot]) => {
-                self.say(format_args!("It won't come off!"));
+            EquipRow::Gear(slot)
+                if pressed.a
+                    && let Some(why) = stats.clings(SLOTS[slot]) =>
+            {
+                self.say(format_args!("{why}"));
                 Action::Play(Sfx::Denied)
             }
-            EquipRow::Scroll(n) if pressed.y && stats.scrolls[n].is_some() => {
-                (self.details, self.details_first, self.about) = (true, 0, About::Slot(n));
+            EquipRow::Scroll(n)
+                if pressed.y
+                    && let Some(slot) = stats.scrolls[n] =>
+            {
+                let about = match stats.stuck(n) {
+                    true => About::Worn(slot.scroll.into()),
+                    false => About::Slot(n),
+                };
+                (self.details, self.details_first, self.about) = (true, 0, about);
                 Action::Play(Sfx::Open)
             }
             EquipRow::Scroll(n) if pressed.a && stats.stuck(n) => {
-                self.say(format_args!("It won't come out."));
+                self.say(format_args!("{}", items::STUCK));
                 Action::Play(Sfx::Denied)
             }
             EquipRow::Scroll(n) if pressed.a => {
@@ -94,9 +104,13 @@ impl Menu {
                 }
                 Action::Play(Sfx::Open)
             }
-            // The charm's: Y all about what's purifying, A what to purify.
-            EquipRow::Charm if pressed.y && stats.charm.is_some() => {
-                (self.details, self.details_first, self.about) = (true, 0, About::Charm);
+            // The charm's: Y all about what's in it, A what to put there.
+            EquipRow::Charm
+                if pressed.y
+                    && let Some(slot) = stats.charm =>
+            {
+                let about = About::Worn(slot.scroll.into());
+                (self.details, self.details_first, self.about) = (true, 0, about);
                 Action::Play(Sfx::Open)
             }
             EquipRow::Charm if pressed.a => {
@@ -165,10 +179,10 @@ impl Menu {
                 stats.socket(inventory, slot, scroll);
             }
             // One that wasn't known has a name in its row now; a bad one is
-            // there to stay.
+            // there for a while.
             if slot < CHARM && stats.stuck(slot) {
-                self.say(format_args!("It won't come out!"));
-                return Action::Play(Sfx::Curse);
+                self.say(format_args!("{}", items::STUCK));
+                return Action::Play(Sfx::Denied);
             }
             return Action::Play(if scroll.is_some() {
                 Sfx::Equip

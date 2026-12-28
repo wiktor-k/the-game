@@ -247,11 +247,13 @@ impl Battle {
                         let n = skills::duet_power(party, member, skill, with).unwrap_or(power);
                         let _ = match skills::duet(skill) {
                             Some(Duet::Element(_, spell)) => {
-                                write!(second, "{n}% {}", spell.name())
+                                write!(second, "A {} {} hit", skills::strength(n), spell.name())
                             }
                             Some(Duet::Heal) => write!(second, "Heals {n} each"),
                             Some(Duet::Steam) => write!(second, "{n} damage, shocks"),
-                            Some(Duet::Hurry) => write!(second, "{n}% of a hit, now"),
+                            Some(Duet::Hurry) => {
+                                write!(second, "A {} hit, now", skills::strength(n))
+                            }
                             Some(Duet::Wind) => write!(second, "Back up at {n} HP"),
                             Some(Duet::Bounce(_)) => write!(second, "{n} a bounce"),
                             None => Ok(()),

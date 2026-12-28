@@ -229,16 +229,14 @@ pub(super) fn draw_skills<D: DrawTarget<Color = Rgb565>>(
 }
 
 /// All about a scroll for what it does to whoever wears it, dark, bad or
-/// an accessory's, in a window over `area` as [`draw_skill_details`] has it: its icon and name, its
-/// description, what it does to whoever wears it, and where a skill's says
-/// how far it's learnt, "Cursed", or what it purifies into. In a charm, the
-/// AP `to_go` to purify it, a bar draining as it goes; stuck in a weapon, to
-/// unlearn it.
+/// an accessory's, in a window over `area` as [`draw_skill_details`] has it:
+/// its icon and name, its description, what it does to whoever wears it, and
+/// where a skill's says how far it's learnt, "Cursed" or "Burned in". That a
+/// bad one can be purified is left to find out.
 pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     scroll: usize,
-    (to_go, in_charm): (Option<Progress>, bool),
 ) -> Result<(), D::Error> {
     let def = &ITEMS[scroll];
     let line = CHAR.height as i32 + 1;
@@ -249,30 +247,18 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
         true => _ = def.write_passive(&mut effect),
         false => def.write_effect(&mut effect),
     }
-    let mut status = heapless::String::<32>::new();
-    let color = match def.purifies {
-        Some(clean) => {
-            let verb = if in_charm { "Purifying" } else { "Purifies" };
-            let _ = write!(status, "{verb} into {}", ITEMS[usize::from(clean)].name);
-            WHITE
-        }
-        None if def.curse.is_some() => {
-            let _ = status.push_str("Cursed");
-            ui::VIOLET
-        }
-        None => {
-            let _ = status.push_str("Burned in");
-            WHITE
-        }
+    let status = match () {
+        _ if def.curse.is_some() => Some(("Cursed", ui::VIOLET)),
+        // One in a slot, bad or the Empty Scroll or bait: nothing.
+        _ if def.bad.is_some() || def.empty || def.bait.is_some() => None,
+        _ => Some(("Burned in", WHITE)),
     };
-    let stuck = (to_go.is_some() && !in_charm).then_some(("Unlearning", WHITE));
     let lines = || {
         let about = dialogue::lines(def.description, columns).map(|t| (t, WHITE));
         let effect = dialogue::lines(&effect, columns).map(|t| (t, GREY));
-        let status = dialogue::lines(&status, columns).map(move |t| (t, color));
-        about.chain(effect).chain(status).chain(stuck)
+        about.chain(effect).chain(status)
     };
-    let rows = lines().count() + usize::from(to_go.is_some());
+    let rows = lines().count();
     let height = 5 + ROW + 4 + rows as i32 * line + 3;
     let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
     let window = Rectangle::new(
@@ -280,7 +266,7 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
         Size::new(width, height as u32),
     );
     ui::window(d, &window)?;
-    let (left, right) = (window.top_left.x + 6, window.top_left.x + width as i32 - 6);
+    let left = window.top_left.x + 6;
     let mut y = top + 5;
     skills::crisp(d, def.icon, Point::new(left, y))?;
     ui::text(d, def.name, Point::new(left + 14, y + 1), WHITE)?;
@@ -290,19 +276,6 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
     for (text, color) in lines() {
         ui::text(d, text, Point::new(left, y), color)?;
         y += line;
-    }
-    // The AP left, counting down, beside the bar.
-    if let Some(p) = to_go {
-        let mut numbers = heapless::String::<16>::new();
-        let _ = write!(numbers, "{} AP", p.ap);
-        ui::text_right(d, &numbers, Point::new(right, y), WHITE)?;
-        let width = (right - left - numbers.len() as i32 * CHAR.width as i32 - 4).max(0);
-        skills::bar(
-            d,
-            Point::new(left, y + CHAR.height as i32 / 2),
-            width as u32,
-            p,
-        )?;
     }
     Ok(())
 }
@@ -337,9 +310,6 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         return Ok(());
     };
     let (skill, progress, with) = match shown {
-        About::Slot(n) if let Some((scroll, left)) = stats.sticking(n) => {
-            return draw_worn_details(d, area, scroll, (Some(left), false));
-        }
         About::Slot(n) => {
             let Some(skill) = stats.scrolls[n].and_then(|s| skills::taught(usize::from(s.scroll)))
             else {
@@ -362,13 +332,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             None => return Ok(()),
         },
         About::Gear(_) => return Ok(()),
-        About::Worn(scroll) => return draw_worn_details(d, area, scroll, (None, false)),
-        About::Charm => {
-            return match stats.purifying() {
-                Some((scroll, left)) => draw_worn_details(d, area, scroll, (Some(left), true)),
-                None => Ok(()),
-            };
-        }
+        About::Worn(scroll) => return draw_worn_details(d, area, scroll),
     };
     // A double: with whom, and both their MP.
     let shares = skills::shares(party, member, skill, with);
@@ -382,6 +346,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     let mut does = heapless::String::<64>::new();
     let learning = progress.filter(|p| !p.mastery);
     let power = stats.power(skill, learning);
+    let strength = skills::strength(power);
     let rank = stats.rank(skill);
     let _ = match def.kind {
         Kind::Spell(spell, _) => write!(does, "{power} {} damage, rank {rank}", spell.name()),
@@ -398,9 +363,9 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             0 | 1 => write!(does, "Takes an item a foe has"),
             goes => write!(does, "{goes} goes at the rarest"),
         },
-        Kind::Charge { .. } => write!(does, "{power}% of a hit, next turn, rank {rank}"),
-        Kind::Stance(_) => write!(does, "Defends, answers at {power}%"),
-        Kind::Drain(_) => write!(does, "{power}% of a hit, as HP"),
+        Kind::Charge { .. } => write!(does, "A {strength} hit, next turn, rank {rank}"),
+        Kind::Stance(_) => write!(does, "Defends, a {strength} hit back"),
+        Kind::Drain(_) => write!(does, "A {strength} hit, as HP"),
         Kind::Card => write!(does, "A foe's card, likelier weak"),
         Kind::Call => write!(does, "A monster by its card"),
         Kind::Wake { .. } => write!(does, "Who's one of a kind"),
@@ -416,10 +381,10 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
                 _ if reach.zone() => ", a zone",
                 _ => "",
             };
-            let _ = write!(does, "{power}% of a hit{reach}");
+            let _ = write!(does, "A {strength} hit{reach}");
             match SKILLS[skill].later {
                 0 => Ok(()),
-                n => write!(does, ", its next turn {n}% later"),
+                _ => write!(does, ", its next turn later"),
             }
             .and_then(|()| write!(does, ", rank {rank}"))
         }
@@ -439,10 +404,12 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         Kind::Double { .. } => {
             let n = skills::duet_power(party, member, skill, with).unwrap_or(power);
             let _ = match skills::duet(skill) {
-                Some(Duet::Element(_, spell)) => write!(does, "{n}% {}", spell.name()),
+                Some(Duet::Element(_, spell)) => {
+                    write!(does, "A {} {} hit", skills::strength(n), spell.name())
+                }
                 Some(Duet::Heal) => write!(does, "Heals {n} HP each"),
                 Some(Duet::Steam) => write!(does, "{n} damage no element stops, shocks"),
-                Some(Duet::Hurry) => write!(does, "{n}% of a hit, now"),
+                Some(Duet::Hurry) => write!(does, "A {} hit, now", skills::strength(n)),
                 Some(Duet::Wind) => write!(does, "The next to fall is back up at {n} HP"),
                 Some(Duet::Bounce(spell)) => {
                     write!(does, "{n} {}, and on, with A on time", spell.name())

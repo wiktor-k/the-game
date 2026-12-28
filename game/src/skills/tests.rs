@@ -495,3 +495,20 @@ fn no_price_for_whats_free() {
     assert_eq!(shown(Price::Mp(4)), "4MP");
     assert_eq!(shown(Price::Hp(8)), "8HP");
 }
+
+/// What a skill does is told in words, "A strong hit": no share of a plain
+/// attack to work out. The harder it hits, the stronger the word.
+#[test]
+fn no_percentages() {
+    for skill in 0..SKILL_COUNT {
+        for power in [50, 100, 150, 250, 400] {
+            let mut line = heapless::String::<96>::new();
+            does(&mut line, skill, power).unwrap();
+            assert!(!line.contains('%'), "{line}");
+        }
+    }
+    let words: Vec<_> = (0..50).map(|n| strength(n * 10)).collect();
+    let mut told = words.clone();
+    told.dedup();
+    assert_eq!(told, ["weak", "fair", "strong", "fierce", "mighty"]);
+}

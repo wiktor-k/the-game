@@ -537,7 +537,7 @@ impl Stats {
     }
 
     /// Whether the scroll in slot `n` of their weapon is a bad one: it was
-    /// put in unknown, and won't come out till battles' AP have unlearnt it.
+    /// put in unknown, and won't come out till battles' AP have worked it loose.
     pub fn stuck(&self, n: usize) -> bool {
         self.scrolls[n].is_some_and(|s| ITEMS[usize::from(s.scroll)].bad.is_some())
     }
@@ -622,7 +622,7 @@ impl Stats {
     }
 
     /// The bad scroll stuck in slot `n` of their weapon, and how much is left
-    /// of unlearning it: as much as purifying it.
+    /// till it comes loose: as much as purifying it takes.
     pub fn sticking(&self, n: usize) -> Option<(usize, Progress)> {
         purifying(self.scrolls[n]?)
     }
@@ -635,9 +635,9 @@ impl Stats {
         ITEMS[bad].purifies.map(usize::from)
     }
 
-    /// The same for the bad scrolls stuck in their weapon: those unlearnt,
-    /// out of it and no better for it. Put them in the bag.
-    pub fn unlearn(&mut self, ap: u32) -> heapless::Vec<usize, MAX_SLOTS> {
+    /// The same for the bad scrolls stuck in their weapon: those that came
+    /// loose, out of it and no better for it. Put them in the bag.
+    pub fn loosen(&mut self, ap: u32) -> heapless::Vec<usize, MAX_SLOTS> {
         let slots = self.scrolls.iter_mut();
         slots.filter_map(|slot| worn_down(slot, ap)).collect()
     }

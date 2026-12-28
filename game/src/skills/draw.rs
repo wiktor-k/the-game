@@ -29,6 +29,17 @@ pub fn crisp<D: DrawTarget<Color = Rgb565>>(
     sheet.draw(d, src, at + centred)
 }
 
+/// In a word, how hard a blow of `power` in a hundred of a plain attack is.
+pub fn strength(power: u16) -> &'static str {
+    match power {
+        ..100 => "weak",
+        100..140 => "fair",
+        140..200 => "strong",
+        200..300 => "fierce",
+        300.. => "mighty",
+    }
+}
+
 /// Writes what `skill` does in battle, as strong as `power`, in a few words;
 /// nothing for what isn't for one, or by whom it's done with.
 pub fn does(w: &mut impl core::fmt::Write, skill: usize, power: u16) -> core::fmt::Result {
@@ -36,12 +47,12 @@ pub fn does(w: &mut impl core::fmt::Write, skill: usize, power: u16) -> core::fm
         Kind::Spell(..) => write!(w, "{power} damage"),
         Kind::Heal(_) => write!(w, "Heals {power} HP"),
         Kind::Tech(..) if SKILLS[skill].later > 0 => {
-            write!(w, "{power}% of a hit, its turn later")
+            write!(w, "A {} hit, its turn later", strength(power))
         }
-        Kind::Tech(..) => write!(w, "{power}% of a hit"),
-        Kind::Charge { .. } => write!(w, "{power}% of a hit, next turn"),
-        Kind::Stance(_) => write!(w, "Defends, answers at {power}%"),
-        Kind::Drain(_) => write!(w, "{power}% of a hit, as HP"),
+        Kind::Tech(..) => write!(w, "A {} hit", strength(power)),
+        Kind::Charge { .. } => write!(w, "A {} hit, next turn", strength(power)),
+        Kind::Stance(_) => write!(w, "Defends, a {} hit back", strength(power)),
+        Kind::Drain(_) => write!(w, "A {} hit, as HP", strength(power)),
         Kind::Star { .. } if heals(skill) => write!(w, "Heals {power} HP each"),
         Kind::Star { .. } => write!(w, "{power} damage each"),
         Kind::Mirror(_) => write!(w, "Reflects for {power} turns"),

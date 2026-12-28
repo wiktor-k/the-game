@@ -997,9 +997,6 @@ enum About {
     /// A piece they wear.
     Gear(usize),
     /// A scroll burned into what they wear, for what it does to them, not
-    /// a skill: dark, bad, or an accessory's.
+    /// a skill: dark, bad, or an accessory's; or in their charm's slot.
     Worn(usize),
-    /// The bad scroll in their charm: as for one burned in, and how much
-    /// is left of purifying it.
-    Charm,
 }

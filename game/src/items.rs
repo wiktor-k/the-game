@@ -125,6 +125,10 @@ impl Recipe {
     }
 }
 
+/// Said of a bad scroll in a weapon, and of the weapon: neither comes out or
+/// off yet.
+pub const STUCK: &str = "Stuck, for now.";
+
 /// Whether `item` is cursed: a dark scroll burned into it. Worn, it won't
 /// come off.
 pub fn cursed(item: usize) -> bool {
@@ -603,17 +607,20 @@ impl Stats {
         chances.fold(0, u8::saturating_add).min(100)
     }
 
-    /// Whether what's in `slot` won't come off: it's cursed, or a bad scroll
-    /// is stuck in it.
-    pub fn clings(&self, slot: Slot) -> bool {
+    /// Why what's in `slot` won't come off, if it won't: it's cursed, or a bad
+    /// scroll is stuck in it, which only takes time.
+    pub fn clings(&self, slot: Slot) -> Option<&'static str> {
         let stuck = slot == Slot::Weapon && (0..self.scrolls.len()).any(|n| self.stuck(n));
-        self.worn(slot).is_some_and(cursed) || stuck
+        match self.worn(slot).is_some_and(cursed) {
+            true => Some("It won't come off!"),
+            false => stuck.then_some(STUCK),
+        }
     }
 
     /// Takes off what's in `slot`, back into `inventory`, unless it won't
     /// come off. Whether it did.
     pub fn unequip(&mut self, inventory: &mut [u8], slot: Slot) -> bool {
-        if self.clings(slot) {
+        if self.clings(slot).is_some() {
             return false;
         }
         self.take_off(inventory, slot)
@@ -894,10 +901,11 @@ impl Stats {
             return self.refusal(0);
         }
         // What was on goes back in the bag, unless it's cursed.
-        if !self.unequip(inventory, slot) && self.worn(slot).is_some() {
-            let _ = message.push_str("It won't come off!");
+        if let Some(why) = self.clings(slot) {
+            let _ = message.push_str(why);
             return message;
         }
+        self.unequip(inventory, slot);
         let what = known(item);
         self.gear[slot as usize] = Some(what as u16);
         self.burn_in();

@@ -659,7 +659,7 @@ impl Npc {
                 }
                 Op::JumpIfCursed { value, target } => {
                     let mut party = world.party.iter();
-                    let cursed = party.any(|s| SLOTS.iter().any(|&slot| s.clings(slot)));
+                    let cursed = party.any(|s| SLOTS.iter().any(|&slot| s.clings(slot).is_some()));
                     if cursed == value {
                         thread.pc = target;
                     }

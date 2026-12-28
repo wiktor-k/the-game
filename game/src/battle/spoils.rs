@@ -142,9 +142,9 @@ impl Battle {
             }
         }
         // A bad scroll in a charm, purified by all of the AP, and one stuck
-        // in a weapon, unlearnt by it.
+        // in a weapon, worked loose by it.
         for stats in party.iter_mut().filter(|s| s.hp > 0) {
-            for loose in stats.unlearn(ap) {
+            for loose in stats.loosen(ap) {
                 items::add(inventory, loose, 1);
                 let mut line = heapless::String::new();
                 let _ = write!(line, "{} came loose!", ITEMS[loose].name);
