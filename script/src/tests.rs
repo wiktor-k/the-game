@@ -2763,7 +2763,16 @@ fn shops_sell_priced_items() {
     assert!(err("(on interact (shop (medipack)))").contains("(item price)"));
     assert!(err("(on interact (refine))").contains("needs bad gear"));
     assert!(err("(on interact (shop band))").contains("no shop sells"));
-    assert!(err("(on interact (shop (band 5)))").contains("no shop sells"));
+    // At a price of its own, it's meant; not for Scales.
+    assert!(
+        compile(
+            "(on interact (shop (band 5)))",
+            &mut Flags::default(),
+            defs()
+        )
+        .is_ok()
+    );
+    assert!(err("(on interact (shop-scales (band 5)))").contains("no shop sells"));
     assert!(err("(on interact (shop (medipack 0)))").contains("1..=9999"));
     assert_eq!(
         err("(on interact (shop medipack))"),

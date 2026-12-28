@@ -1,19 +1,22 @@
 ; The cave's other mailbox (see clearing-cards.lisp), the same code:
-; scrolls and weapons for next to nothing; and as no shop sells those with
-; scrolls burned in, one each of them.
+; scrolls and weapons for next to nothing, those with a scroll burned in, a
+; skill of their own or a dark one, apart.
 (on interact "open"
   (code "SHOP, it says. The code?"
     ((up up down down x)
-      (ask "Which drawer?"
-        ("Scrolls"
-          (shop (call-scroll 1) (card-scroll 1) (scan-scroll 1) (empty-scroll 1) (haste-scroll 1) (mirror-scroll 1)
-                (sap-scroll 1) (still-scroll 1)))
-        ("Weapons"
-          (shop (katana 1) (big-sword 1) (dojo-blade 1) (sword 1) (bo-staff 1) (flam-katana 1) (snake-sword 1)
-                (bat-ninjaku 1) (skull-blade 1)))
-        ("With skills"
-          (give harpoon ink-harpoon akkorokamui kagutsuchi orochi nobusuma gashadokuro lotus-wand))
-        ("With scrolls" (give study-tome prayer-wand night-fang thorn-blade wasp-sai leech-lance))))
+      (loop
+        (ask "Which drawer?"
+          ("Scrolls"
+            (shop (call-scroll 1) (card-scroll 1) (scan-scroll 1) (empty-scroll 1) (haste-scroll 1) (mirror-scroll 1)
+                  (sap-scroll 1) (still-scroll 1)))
+          ("Weapons"
+            (shop (katana 1) (big-sword 1) (dojo-blade 1) (sword 1) (bo-staff 1) (flam-katana 1) (snake-sword 1)
+                  (bat-ninjaku 1) (skull-blade 1)))
+          ("Rare weapons"
+            (shop (lotus-wand 1) (harpoon 1) (ink-harpoon 1) (akkorokamui 1) (kagutsuchi 1) (orochi 1) (nobusuma 1)
+                  (gashadokuro 1) (study-tome 1) (prayer-wand 1) (night-fang 1) (thorn-blade 1) (wasp-sai 1)
+                  (leech-lance 1)))
+          ("Nothing" (break)))))
     (else (say "Nothing clicks."))))
 
 (test "each opens by the code"
@@ -32,15 +35,14 @@
   (answer "Scrolls")
   (expect (sells call-scroll))
   (press b)
-  (interact)
-  (enter (up up down down x))
   (answer "Weapons")
   (expect (sells snake-sword))
   (press b)
-  (interact)
-  (enter (up up down down x))
-  (answer "With skills")
-  (expect (has orochi)))
+  (answer "Rare weapons")
+  (expect (sells orochi))
+  (shot clearing-rare)
+  (press b)
+  (answer "Nothing"))
 
 (test "Call mastered and the cards to call by, to play on from"
   (join rin)

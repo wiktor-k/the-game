@@ -181,7 +181,8 @@ a monster saps it (`Stats::leak`). Y on a dark or bad scroll shows its
 description, what it does in grey, then "Cursed" in violet on a dark one:
 that a bad one can be purified is left to find out. The Brawl Band has Fury
 and Leak; the Iron Anklet, Wall and Sloth. No shop sells gear with scrolls
-burned in: `(shop …)` and `(shop-scales …)` won't build with one.
+burned in: `(shop …)` and `(shop-scales …)` won't build with one, but for
+`(shop (item price))`, a price of its own.
 
 The Lotus Charm, `(accessory (slots 1))`, has a slot instead of burned
 scrolls, under it in the Equip tab: A there lists only the bad scrolls in

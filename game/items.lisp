@@ -46,7 +46,8 @@
 ;   help in their own way there, see (passive …). Bad gear
 ;   has a bad scroll burned in beside a good one: its penalty too while
 ;   it's worn, the piece never changing. Only chests and monsters give gear
-;   with scrolls burned in: no shop sells it. (accessory (slots 1)) has a
+;   with scrolls burned in: no shop sells it, but at a price of its own,
+;   (shop (item price)). (accessory (slots 1)) has a
 ;   slot instead, nothing burned: a bad scroll in it is purified by the
 ;   wearer's battle AP, all of it, as much as learning what it purifies
 ;   into takes, its penalty on meanwhile; then the clean scroll goes in

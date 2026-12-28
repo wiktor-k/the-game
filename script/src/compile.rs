@@ -357,16 +357,17 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// An item a shop sells: never gear with scrolls burned in, which only
-    /// chests and monsters give, one at a time.
+    /// An item a shop sells as a matter of course: never gear with scrolls
+    /// burned in, which chests and monsters give, one at a time.
     fn ware(&self, expr: &Expr) -> Result<u16, String> {
         let item = self.item(expr)?;
         let def = &self.items[usize::from(item)];
         if !def.burned.is_empty() {
             return Err(format!(
-                "line {}: {} has scrolls burned in: no shop sells such gear",
+                "line {}: {id} has scrolls burned in: no shop sells such gear, but at a price \
+                 of its own, ({id} price)",
                 expr.pos(),
-                def.id
+                id = def.id
             ));
         }
         Ok(item)
@@ -1750,7 +1751,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// `(shop item… (item price)…)`: each at its own price, or at this one,
-    /// even one with none.
+    /// even one with none, or one no shop would sell: it's meant, then.
     fn shop(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
         let (off, args) = self.off(args)?;
         arity("shop", args, line, 1..=MAX_WARES)?;
@@ -1762,7 +1763,7 @@ impl<'a> Compiler<'a> {
                 let [item, price] = parts.as_slice() else {
                     return Err(format!("line {line}: expected item or (item price)"));
                 };
-                wares.push((self.ware(item)?, int(price, 1..=9999)? as u16));
+                wares.push((self.item(item)?, int(price, 1..=9999)? as u16));
                 continue;
             }
             let item = self.ware(ware)?;
