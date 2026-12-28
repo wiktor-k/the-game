@@ -18,7 +18,7 @@ const HALO: i32 = 13;
 /// How light it is where lights reach, and at their edges, in eighths; and
 /// in a halo, [`lit`]: all of it, and warm.
 const LIT: u8 = 6;
-const DIM: u8 = 2;
+pub const DIM: u8 = 2;
 const BRIGHT: u8 = 8;
 /// How much further than that fire lights as it flickers, one after another
 /// and over again, [`FLICKER_MS`] each: a torch half of it.
@@ -46,6 +46,12 @@ impl Light {
     fn plain(at: Point, reach: i32) -> Self {
         Self { at, reach, halo: 0 }
     }
+
+    /// Someone's own at `time_ms`, see [`crate::npc::NpcDef::glows`]:
+    /// flickering, the `n`th out of step with the others.
+    pub fn carried(at: Point, reach: i32, n: usize, time_ms: u32) -> Self {
+        Self::plain(at, reach + flicker(n, time_ms) / 2)
+    }
 }
 
 pub type Lights = heapless::Vec<Light, MAX_LIGHTS>;
@@ -58,14 +64,15 @@ fn flicker(n: usize, time_ms: u32) -> i32 {
 
 /// The lights on a dark map at `time_ms`: round the `leader` the lantern
 /// if it's lit, flickering, else a glow; a glow round each of `glowing` (the
-/// fighters in a battle: their middle and size); and the `torches` near
-/// `view` flickering.
+/// fighters in a battle: their middle and size); those `carried`; and the
+/// `torches` near `view` flickering.
 pub fn lights(
     torches: &[Point],
     view: &Rectangle,
     leader: Point,
     lantern: bool,
     glowing: impl Iterator<Item = (Point, i32)>,
+    carried: &[Light],
     time_ms: u32,
 ) -> Lights {
     let mut lights = Lights::new();
@@ -76,6 +83,9 @@ pub fn lights(
     let _ = lights.push(Light::plain(leader, lit));
     for (at, size) in glowing {
         let _ = lights.push(Light::plain(at, GLOW.max(size / 2 + 6)));
+    }
+    for &light in carried {
+        let _ = lights.push(light);
     }
     let near = view.offset(TORCH_LIGHT + EDGE + 2);
     for (i, &at) in torches
@@ -95,7 +105,7 @@ pub fn lights(
 
 /// How light `p` is among `lights`: [`LIT`], [`DIM`] at an edge, [`BRIGHT`]
 /// in a halo, or none.
-fn light_at(p: Point, lights: &[Light]) -> u8 {
+pub fn light_at(p: Point, lights: &[Light]) -> u8 {
     let mut light = 0;
     for &Light { at, reach, halo } in lights {
         let d = p - at;
@@ -180,6 +190,27 @@ pub fn draw_torch<D: DrawTarget<Color = Rgb565>>(
 mod tests {
     use super::*;
 
+    /// A lantern someone carries lights as far as they say, and no torch is
+    /// left out for it.
+    #[test]
+    fn carried_ones_light_too() {
+        let view = Rectangle::new(Point::zero(), Size::new(240, 240));
+        let lamp = Light::carried(Point::new(200, 200), 20, 0, 0);
+        let none = core::iter::empty;
+        let all = lights(
+            &[Point::new(50, 50)],
+            &view,
+            Point::zero(),
+            false,
+            none(),
+            &[lamp],
+            0,
+        );
+        assert_eq!(all.len(), 3);
+        assert_eq!(light_at(Point::new(210, 200), &all), LIT);
+        assert_eq!(light_at(Point::new(200, 240), &all), 0);
+    }
+
     /// Lit near a light, dimmer at its edge, black beyond; the lantern
     /// reaches further than the glow; torches far off don't count.
     #[test]
@@ -191,7 +222,7 @@ mod tests {
         let view = Rectangle::new(Point::zero(), Size::new(240, 240));
         let torches = [Point::new(50, 50), Point::new(900, 50)];
         let none = core::iter::empty;
-        let lit = lights(&torches, &view, Point::new(120, 120), false, none(), 0);
+        let lit = lights(&torches, &view, Point::new(120, 120), false, none(), &[], 0);
         assert_eq!(lit.len(), 2, "the far torch counted");
         assert_eq!(lit[0], Light::plain(Point::new(120, 120), GLOW));
         // Brighter by the flame, and it wins where lights meet.
@@ -199,17 +230,18 @@ mod tests {
         assert_eq!(light_at(Point::new(80, 50), &lit), LIT);
         let over = [Light::plain(Point::new(50, 50), 40), lit[1]];
         assert_eq!(light_at(Point::new(52, 50), &over), BRIGHT);
-        let lantern = lights(&[], &view, Point::new(120, 120), true, none(), 0);
+        let lantern = lights(&[], &view, Point::new(120, 120), true, none(), &[], 0);
         assert_eq!(lantern[0].reach, LANTERN);
         // Its edge flickers, a little either way; the glow's is still.
-        let reach = |lantern, ms| lights(&[], &view, Point::zero(), lantern, none(), ms)[0].reach;
+        let reach =
+            |lantern, ms| lights(&[], &view, Point::zero(), lantern, none(), &[], ms)[0].reach;
         let over_time = |lantern| (0..20).map(move |n| reach(lantern, n * FLICKER_MS));
         assert_eq!(over_time(true).max(), Some(LANTERN + 2));
         assert_eq!(over_time(true).min(), Some(LANTERN - 2));
         assert!(over_time(false).all(|reach| reach == GLOW));
         // In a battle each fighter glows, a big one wider.
         let fighters = [(Point::new(10, 10), 16), (Point::new(60, 10), 48)].into_iter();
-        let lit = lights(&[], &view, Point::new(120, 120), false, fighters, 0);
+        let lit = lights(&[], &view, Point::new(120, 120), false, fighters, &[], 0);
         assert_eq!(
             &lit[1..],
             [

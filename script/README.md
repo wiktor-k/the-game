@@ -426,8 +426,8 @@ beat before someone speaks.
 (lock)
 ```
 
-Map. The player can't walk away, or open the menu, until the talk (or
-event) ends, texts stay open however far off whoever says them is, and no
+Map. The player can't walk away, or open the menu, until the section
+ends (a talk, an event, or what it does on start), texts stay open however far off whoever says them is, and no
 monster attacks: for scenes. As the party can't step aside, whoever walks goes round them, or
 through them where there's no room.
 
@@ -516,7 +516,7 @@ Map. The journal, a tab of the menu. `errand` notes a favour, once: the
 item it's about is its icon; the title takes 14 letters at most, the text
 two lines of 18. `done` marks it done, if it was noted. `goal` is what to
 do next in the story, one at a time: another replaces it. A new entry is
-told (a book and "New entry"), X opening it.
+told (a book and its title), X opening it.
 
 The build keeps who gives an entry, and where, from the script's NPC: the
 object's name, the map's and the face of its sprite; so name an NPC as
@@ -1235,7 +1235,9 @@ it's over. `shake` shakes the screen, for half a second if `ticks` is left
 out. `tint` turns everything on the map to a colour, slowly: one named in
 `consts.lisp` (`evening`, `night`, `firelight`), or `"rrggbb"`, how much of
 red, green and blue stays, `ff` all of it. It lasts till `(tint off)` or
-another map. Text and windows keep their colours.
+another map; while the screen's faded out it's there at once. Lanterns
+keep it off around them, see `glows` in
+[`game/maps/README.md`](../game/maps/README.md). Text and windows keep their colours.
 
 ```lisp
 (sound boom)

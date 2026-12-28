@@ -771,7 +771,7 @@ impl Game {
         let mut camera = self.camera_on;
         let rode = (self.riding()).map(|i| (self.npcs[i].def.name, self.steering()));
         let mut ride = rode;
-        let (mut stage, mut music) = (None, None);
+        let (mut stage, mut music) = (heapless::Vec::new(), None);
         let (mut emotes, mut notes) = (heapless::Vec::new(), heapless::Vec::new());
         let mut lead = self.lead.as_ref().map(|lead| lead.to);
         let quiet = self.sounding == 0;
@@ -864,7 +864,7 @@ impl Game {
             (Some(riding), None) if warp.is_some() => riding.over = true,
             _ => self.board(ride),
         }
-        if let Some(stage) = stage {
+        for stage in stage {
             self.stage_party(stage);
         }
         for at in notes {

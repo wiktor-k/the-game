@@ -1,8 +1,8 @@
 ; Sumire, the shrine's oldest, sitting before the lotus door since that
 ; night: Care brings her back. What she saw; and she knows the Hero's walk.
 ; She gives Hana the scroll that calls monsters, and cards to call them by,
-; two or more of each, as the last is kept (suzu-gave: Suzu used to); and
-; her own, once that one's learnt, to master it with (sumire-gave-hers).
+; two or more of each, as the last is kept (suzu-gave: Suzu used to). The
+; second one, to master it with, is Akane's (kurogane/akane-below.lisp).
 (on event sumire-gives
   (lock)
   (wait 40)
@@ -21,17 +21,12 @@
     (face player)
     (trigger sumire-gives)
     (end))
-  (when (and shrine-sumire (can-cast call) (not (has call-scroll)))
-    (once sumire-gave-hers
-      (face player)
-      (say "Sumire: They come when you call, then. Here, have mine. I never did like to wake anyone.")
-      (give call-scroll)
-      (face up)
-      (end)))
   (if shrine-sumire
     (do
       (face player)
-      (say "Tsukishiro is a long way for a small key.")
+      (if (and (can-cast call) (not (has call-scroll)))
+        (say "They come when you call, then. Akane had one like it. She never called.")
+        (say "Tsukishiro is a long way for a small key."))
       (face up))
     (do
       (unless (can-cast heal) (say "She sits looking at the door, and doesn't hear you."))
@@ -110,7 +105,7 @@
   (expect (said "Ring it"))
   (expect (not (has call-scroll))))
 
-(test "her own scroll once Call is learnt, only once"
+(test "who else had one, once Call is learnt"
   (join hana)
   (set shrine-sumire)
   (set suzu-gave)
@@ -118,11 +113,8 @@
   (expect (said "small key"))
   (learn call hana)
   (interact)
-  (expect (said "have mine"))
-  (expect (has call-scroll))
-  (interact)
-  (expect (said "small key"))
-  (expect (= (count call-scroll) 1)))
+  (expect (said "She never called"))
+  (expect (not (has call-scroll))))
 
 (test "stolen from, she gives"
   (join hana)

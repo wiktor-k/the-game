@@ -74,7 +74,7 @@
   (answer "{leave}")
   (expect (said "Star Qube"))
   (expect (has star-qube))
-  (expect (= (count scale) 178))
+  (expect (= (count scale) 192))
   (each-row (expect snake-row-{row}))
   (interact)
   (expect (not (said "whole row")))

@@ -862,6 +862,20 @@ fn a_locked_talk_keeps_the_player_there() {
     assert_ne!(game.player.pos, start, "still held");
 }
 
+/// So does what someone does by themselves, `(on start (lock) …)`: a scene
+/// begun as the map's entered.
+#[test]
+fn a_locked_start_keeps_the_player_there() {
+    use crate::tests::press;
+    let mut game = starting(&[Op::Lock, Op::Wait(60), Op::End]);
+    let start = game.player.pos;
+    let down = Buttons { down: true, ..NONE };
+    press(&mut game, down, 40);
+    assert_eq!(game.player.pos, start, "walked away");
+    press(&mut game, down, 60);
+    assert_ne!(game.player.pos, start, "still held");
+}
+
 /// `(once …)` keeps the player there till its end only: what's said after
 /// may be walked away from.
 #[test]
@@ -1394,6 +1408,20 @@ fn a_map_fades_in_from_the_dark() {
     );
 }
 
+/// A tint comes slowly, but in the dark it's there at once: a map come
+/// into at night is so from the first.
+#[test]
+fn a_tint_in_the_dark_is_there_at_once() {
+    use crate::tests::press;
+    const OPS: &[Op] = &[Op::Wait(9), Op::Tint([104, 120, 192]), Op::End];
+    for light in [0, 8] {
+        let mut game = starting(OPS);
+        game.scene_light = (light, light);
+        press(&mut game, NONE, 12);
+        assert_eq!(game.weather.tinting(), light == 8);
+    }
+}
+
 /// A scene's commands: the camera on someone and back to the party,
 /// the screen dimmed and lit again, a flash; the party side by side,
 /// then turned to one of them, who faces the leader.
@@ -1438,11 +1466,40 @@ fn scene_commands() {
     }
     assert_eq!(text(&game), Some("Hi."));
     assert_eq!((game.camera_on, game.light()), (None, 8));
+    // Once they stand there.
+    for _ in 0..30 {
+        game.update(NONE);
+    }
     let to = |from: Point| Dir::towards(from, game.followers[1].pos);
     assert_eq!(game.player.dir, to(game.player.pos));
     assert_eq!(game.followers[0].dir, to(game.followers[0].pos));
     let back = Dir::towards(game.followers[1].pos, game.player.pos);
     assert_eq!(game.followers[1].dir, back);
+}
+
+/// `(spread)` and `(turn-to …)` right after it: both, turned as they'll
+/// stand side by side.
+#[test]
+fn spread_and_turned_at_once() {
+    use crate::tests::press;
+    static OPS: [Op; 4] = [Op::Wait(5), Op::Spread, Op::TurnTo(2), Op::End];
+    let npc = NpcDef {
+        ops: &OPS,
+        start: Some(0),
+        talk: None,
+        feet: Point::new(8, 14),
+        ..NPC_MAP.npcs[0]
+    };
+    let mut game = roomy(9, npc, map::feet_on(Point::new(4, 4)));
+    let _ = game.party.push(Stats::new(1));
+    let _ = game.party.push(Stats::new(2));
+    press(&mut game, NONE, 30);
+    let at = game.player.px();
+    let off = |i: usize| game.followers[i].px() - at;
+    assert_eq!(off(0), Point::zero() - off(1), "not to both sides");
+    assert_eq!(off(0).x.abs() + off(0).y.abs(), map::TILE);
+    let to = Dir::towards(game.followers[0].pos, game.followers[1].pos);
+    assert_eq!(game.followers[0].dir, to);
 }
 
 /// A smoke bomb from the menu, asked first, takes the party out to

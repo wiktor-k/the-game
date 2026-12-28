@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="12" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="4">
+ <properties>
+  <property name="music" value="9 - Quiet"/>
+  <property name="name" value="Kinu's Smithy"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="169" source="../tilesets/element.tsx"/>
+ <tileset firstgid="409" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1168" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="1542" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1652" source="../tilesets/kurogane.tsx"/>
+ <tileset firstgid="1657" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="12" height="8">
+  <data encoding="csv">
+1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,
+1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,
+1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,
+1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,
+1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,
+1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,
+1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,
+1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323,1323
+</data>
+ </layer>
+ <layer id="2" name="walls" width="12" height="8">
+  <data encoding="csv">
+1547,1550,1550,1550,1550,1550,1550,1550,1550,1550,1550,1551,
+1557,0,0,0,0,0,0,0,0,0,0,1561,
+1557,0,0,0,0,0,0,0,0,0,0,1561,
+1557,0,0,0,0,0,0,0,0,0,0,1561,
+1557,0,0,0,0,0,0,0,0,0,0,1561,
+1557,0,0,0,0,0,0,0,0,0,0,1561,
+1557,0,0,0,0,0,0,0,0,0,0,1561,
+1587,1590,1590,1590,1588,0,1589,1590,1590,1590,1590,1591
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="12" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="12" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,1017,0,819,820,0,0,
+0,836,837,0,933,0,1050,0,852,853,0,0,
+0,869,870,0,0,0,0,0,0,0,0,0,
+0,902,903,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,1020,1021,1022,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,170,0,0,0,0,0,0,0,0,1034,0,
+0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="12" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,335,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="above" width="12" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="collision" width="12" height="8" opacity="0.5">
+  <data encoding="csv">
+1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,
+1657,1657,1657,0,1657,0,1657,0,1657,1657,0,1657,
+1657,1657,1657,0,0,0,0,0,0,0,0,1657,
+1657,1657,1657,0,0,0,0,0,0,0,0,1657,
+1657,0,0,0,0,0,0,1657,1657,1657,0,1657,
+1657,0,0,0,0,0,0,0,0,0,0,1657,
+1657,1657,0,0,0,0,0,0,0,0,1657,1657,
+1657,1657,1657,1657,1657,0,1657,1657,1657,1657,1657,1657
+</data>
+ </layer>
+ <objectgroup id="8" name="markers">
+  <object id="1" name="entrance" x="88" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to kurogane" x="80" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="kurogane"/>
+    <property name="to" value="smithy-door"/>
+   </properties>
+  </object>
+  <object id="3" name="Kinu" x="136" y="62">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="kinu.lisp"/>
+    <property name="sprite" value="Villager4"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>

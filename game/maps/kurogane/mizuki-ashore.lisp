@@ -1,7 +1,15 @@
 ; Mizuki on Kurogane's pier, by the Hayate: back to Shio whenever asked,
-; or wherever the player steers (shio/hayate-back.lisp).
+; or wherever the player steers (shio/hayate-back.lisp). She doesn't leave
+; the pier: the first straw was hers, and she sailed.
 (on interact
   (face player)
+  (when (and akane-gone (not akane-saved) (not here:mizuki-told))
+    (set here:mizuki-told)
+    (say "I was born here. The first short straw was mine. I had a ship. Sayo hadn't."
+      "Don't look at me. Go down there."))
+  (when (and kurogane-home (not mizuki-waved))
+    (set mizuki-waved)
+    (say "Sayo waved. ...I waved back."))
   (ask "Back to Shio?"
     ("Yes"
       (ask "Want to steer?"
@@ -13,7 +21,11 @@
   (face up))
 
 (on cast scan
-  (think "No black sail. Coal on the water, though. She was here."))
+  (if akane-saved
+    (think "Home. I might even walk up to the houses. Tomorrow.")
+    (if akane-gone
+      (think "Five moons I've sailed everywhere but here.")
+      (think "No black sail. Coal on the water, though. She was here."))))
 
 (test "back to Shio, on deck, whenever asked"
   (interact)
@@ -29,3 +41,15 @@
   (answer "Yes")
   (expect (on-map overworld))
   (expect steering))
+
+(test "why she stays on the pier"
+  (set met-akane)
+  (set akane-gone)
+  (interact)
+  (expect (said "straw was mine"))
+  (answer "No")
+  (set akane-saved)
+  (set kurogane-home)
+  (at Mizuki)
+  (interact)
+  (expect (said "waved back")))

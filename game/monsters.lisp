@@ -463,7 +463,7 @@
     (when (> (turn) 4) (become kurogane-hot))
     (attack))
   (on cast fire (become kurogane-hot))
-  (on dead (drop iron-glaive 100) (drop question-seed 2)))
+  (on dead (drop iron-glaive 100) (drop question-seed 2) (trigger kurogane-fell)))
 (monster kurogane-hot "Kurogane" "KuroganeHot" (hp 1500) (mp 30) (attack 41) (defense 6) (speed 13) (ap 700) (gold 900)
   (about "Red hot, and soft with it. Quick, too.")
   (anim cleave)
@@ -473,7 +473,7 @@
     (when (= (% (turn) 3) 1) (skill both-blades))
     (attack last))
   (on cast ice (become kurogane))
-  (on dead (drop iron-glaive 100) (drop question-seed 2)))
+  (on dead (drop iron-glaive 100) (drop question-seed 2) (trigger kurogane-fell)))
 ; Never fought: how he is in his card, not yet quite awake.
 (monster kurogane-woken "Kurogane" "KuroganeCold" (hp 240) (mp 30) (attack 18) (defense 20) (speed 5) (ap 0) (gold 0)
   (about "Black iron, all through. On your side, today.")

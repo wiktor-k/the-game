@@ -266,6 +266,9 @@ Properties:
 - `monster`: a monster from `game/monsters.lisp`, met in battle when
   touched; a `sprite` gives it other looks, a `script` makes it wander,
   like any NPC.
+- `glows`: a lantern it carries, how far that lights around it, in pixels
+  (a torch lights 48): in the dark, see `dark`, and through a scene's
+  `(tint …)`, in a warm light. Not in a battle.
 - `reflection`: how it looks in the water and in mirrors, if not as it
   does: a character, a monster or an animal, by the names above. What a
   disguise doesn't hide.

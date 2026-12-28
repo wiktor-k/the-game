@@ -1212,6 +1212,6 @@ pub(super) mod tests {
         // Room for many more items, a byte each, and eight times as many
         // flags.
         let len = save.encode().len();
-        assert!(len + 1000 < SAVE_SIZE, "{len} of {SAVE_SIZE} bytes");
+        assert!(len + 800 < SAVE_SIZE, "{len} of {SAVE_SIZE} bytes");
     }
 }

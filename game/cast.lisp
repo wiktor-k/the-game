@@ -150,14 +150,54 @@
   (lines "Ring them kindly. They carry over the river, you know." "Did he ever finish his supper?"
     "Tsukishiro is a long way for a small key."))
 
-(cast Mizuki "Mizuki"
+; Kurogane's: a village that gives one of its own to the mine every moon.
+(cast Akane "Akane"
+  (grew-up
+    "On Kurogane, with her gran, then at the lotus shrine, in the bed next to Hana's. She went home when her gran fell ill.")
+  (wants "Gran well, the village left alone, and Hana on the evening boat.")
+  (likes "Cards, and winning at them. A full house. Hana's way of walking.")
+  (hates "Fuss, over her above all.")
+  (bad-at "Hiding things. She smiles too long, and says it twice.")
+  (hides "What tonight is. She's at peace with it, and doesn't want anyone to carry it for her.")
+  (changes "From being the one who gives to being the one who's come for.")
+  (talks "Quick and warm, and off to food or boats when it gets close.")
+  (never "Complains, or asks for help.")
+  (lines "I'm so glad you came today. Today, of all days!" "...Then sleep late. All of you. Promise?"
+    "You were supposed to be on a boat."))
+
+(cast Gran "Gran"
   (grew-up "?")
+  (wants "Six at her table again.")
+  (likes "Steam, a full table, friends of Akane's.")
+  (hates "Lids. They mean somebody's late.")
+  (bad-at "Looking out of the window at night.")
+  (hides "That she knows what tonight is, and that she asks them to stay so that Akane might, too.")
+  (changes "From laying for those who are gone to laying for those who are there.")
+  (talks "Counts: bowls, moons, people. \"Dear\". Asks for things sideways.")
+  (never "Says what the village does.")
+  (lines "Sit, sit. There's enough for six. There's always enough for six." "You looked out of the window, didn't you?"
+    "I'll need the big pot."))
+
+(cast Genzo "Genzo"
+  (grew-up "?")
+  (wants "The village alive in the morning, whatever it costs him.")
+  (likes "?")
+  (hates "His own right hand, the one that holds the straws.")
+  (bad-at "Thinking that it could just be said: no.")
+  (hides "That the first short straw was his daughter's.")
+  (changes "From holding the straws to burning them.")
+  (talks "Short, and to the ground. Like someone reading out a list.")
+  (never "Asks to be forgiven.")
+  (lines "One, every moon. And he leaves the rest of us be." "So it could just be said."))
+
+(cast Mizuki "Mizuki"
+  (grew-up "On Kurogane. The first short straw was hers, and she had a ship.")
   (wants "To catch the ship that sails against the wind.")
   (likes "Speed. Cards. Her barnacles, by name.")
   (hates "Standing still.")
   (bad-at "Waiting.")
-  (hides "?")
-  (changes "?")
+  (hides "That somebody else went in her place. She sails everywhere but there.")
+  (changes "From never leaving the pier to walking up to the houses.")
   (talks "Dry and short, as if giving orders, and the joke last. The ship's a she with a mind of her own.")
   (never "Says she's worried.")
   (lines "Fastest ship on this coast, standing still." "The day she has both, we're going after that one."

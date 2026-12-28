@@ -7,6 +7,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     actor::SUBPX,
     assets::{CLOUD, CLOUD_CORE, CLOUD_SIZE, RAIN, RAIN_FLOOR, SNOW},
+    dark::{DIM, Light, light_at},
     scaled::dim,
 };
 
@@ -111,9 +112,12 @@ impl Weather {
         self.clouds.truncate(self.count);
     }
 
-    /// From now on this much red, green and blue, of 255, slowly.
-    pub fn set_tint(&mut self, tint: [u8; 3]) {
+    /// From now on this much red, green and blue, of 255: slowly, or `at_once`.
+    pub fn set_tint(&mut self, tint: [u8; 3], at_once: bool) {
         self.tint.1 = tint;
+        if at_once {
+            self.tint.0 = tint;
+        }
     }
 
     /// Whether it's still going to another tint.
@@ -315,6 +319,24 @@ fn tinted(c: Rgb565, [r, g, b]: [u8; 3]) -> Rgb565 {
     Rgb565::new(part(c.r(), r), part(c.g(), g), part(c.b(), b))
 }
 
+/// The colour of a lantern's light: a tint, warm and a little dim.
+const LAMPLIGHT: [u8; 3] = [255, 214, 140];
+
+/// `tint` where a light someone carries is so bright, see [`light_at`]:
+/// lamplight, half of it at its edge, and never darker than it was.
+fn by_light(tint: [u8; 3], light: u8) -> [u8; 3] {
+    if light == 0 {
+        return tint;
+    }
+    core::array::from_fn(|i| {
+        let lit = tint[i].max(LAMPLIGHT[i]);
+        match light {
+            DIM => tint[i].midpoint(lit),
+            _ => lit,
+        }
+    })
+}
+
 /// How far a [`Wash`] goes, of 12: a fifth or so of the field's own colours
 /// left, to tell things apart.
 pub const WASHED: u16 = 10;
@@ -350,6 +372,8 @@ fn lightness(c: Rgb565) -> u16 {
 pub struct Shaded<'a, D> {
     pub inner: &'a mut D,
     pub weather: &'a Weather,
+    /// Lights that keep a tint off, see [`by_light`].
+    pub carried: &'a [Light],
     /// Over all that, a spell's colour.
     pub wash: Option<Wash>,
 }
@@ -370,9 +394,11 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shaded<'_, D> {
     {
         let weather = self.weather;
         let (tint, _) = weather.tint;
+        let carried = self.carried;
         if let Some(wash) = self.wash {
             let pixels = pixels.into_iter().map(|Pixel(p, c)| {
                 let c = if weather.faded { faded(c) } else { c };
+                let tint = by_light(tint, light_at(p, carried));
                 Pixel(p, wash.on(tinted(dim(c, weather.light(p)), tint)))
             });
             return self.inner.draw_iter(pixels);
@@ -380,6 +406,7 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shaded<'_, D> {
         if tint != [u8::MAX; 3] {
             let pixels = pixels.into_iter().map(|Pixel(p, c)| {
                 let c = if weather.faded { faded(c) } else { c };
+                let tint = by_light(tint, light_at(p, carried));
                 Pixel(p, tinted(dim(c, weather.light(p)), tint))
             });
             return self.inner.draw_iter(pixels);

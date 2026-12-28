@@ -690,7 +690,7 @@ impl Play {
                         return Ok(());
                     }
                     // Someone still at it, waiting a while say: not idle.
-                    if !game.npcs.iter().any(Npc::busy) {
+                    if !game.npcs.iter().any(|npc| npc.busy() || npc.locks()) {
                         idle += 1;
                     }
                     self.tick(Buttons::default());

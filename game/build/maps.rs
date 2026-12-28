@@ -1876,6 +1876,11 @@ pub fn npc_def(
         None => false,
         _ => return Err("random must be a bool".into()),
     };
+    let glows = match object.properties.get("glows") {
+        Some(tiled::PropertyValue::IntValue(n @ 1..=99)) => *n,
+        None => 0,
+        _ => return Err("glows must be an int, 1 to 99 pixels".into()),
+    };
     // There only while Scan★ reveals it.
     let secret = match object.properties.get("secret") {
         Some(tiled::PropertyValue::BoolValue(b)) => *b,
@@ -1928,7 +1933,7 @@ pub fn npc_def(
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
-         push: {push}, secret: {secret}, shows: {shows:?}, a: {interact:?} }}",
+         push: {push}, secret: {secret}, glows: {glows}, shows: {shows:?}, a: {interact:?} }}",
         ops.join(", "),
         script.start,
         script.talk,
@@ -1947,7 +1952,7 @@ pub fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> Str
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
          ops: &[{ops}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
          unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
-         push: false, secret: false, shows: None, a: \"\" }}",
+         push: false, secret: false, glows: 0, shows: None, a: \"\" }}",
         script.start, script.talk, script.touch, script.events,
     )
 }

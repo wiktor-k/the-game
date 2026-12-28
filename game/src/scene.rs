@@ -562,12 +562,23 @@ impl Game {
         let mut moved = screen.translated(-view.top_left);
         // Black away from the lights, in the dark.
         let torches = self.map.dark();
+        // Lanterns carried about the map; put away in a battle.
+        let mut carried = dark::Lights::new();
+        for (n, npc) in self.npcs.iter().enumerate() {
+            let near = view.offset(i32::from(npc.def.glows) + 16);
+            let at = npc.actor.feet() - Point::new(0, 6);
+            if npc.def.glows > 0 && npc.present() && self.battle.is_none() && near.contains(at) {
+                let reach = i32::from(npc.def.glows);
+                let _ = carried.push(dark::Light::carried(at, reach, n, time_ms));
+            }
+        }
         let lights = dark::lights(
             torches.unwrap_or_default(),
             &view,
             self.player.feet() - Point::new(0, 6),
             self.lantern,
             glowing.into_iter(),
+            &carried,
             time_ms,
         );
         let mut moved = dark::Dark {
@@ -603,6 +614,7 @@ impl Game {
         let mut world = weather::Shaded {
             inner: &mut greyed,
             weather: &self.weather,
+            carried: &carried,
             wash: self.battle.as_ref().and_then(|battle| battle.wash()),
         };
         let birds = self.birds.iter().filter(|_| self.battle.is_none());

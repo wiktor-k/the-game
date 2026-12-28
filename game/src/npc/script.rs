@@ -481,7 +481,8 @@ impl Npc {
                     thread.wait = Wait::Ticks(crate::HOP_TICKS.into());
                 }
                 Op::Shake(ticks) => *world.shake = ticks,
-                Op::Tint(colour) => world.weather.set_tint(colour),
+                // In the dark, or just out of it, nobody sees it change.
+                Op::Tint(colour) => world.weather.set_tint(colour, world.light.0 < 2),
                 Op::JumpIfQuiet { value, target } => {
                     if world.quiet == value {
                         thread.pc = target;
@@ -620,8 +621,12 @@ impl Npc {
                 Op::Camera(npc) => *world.camera = npc,
                 Op::Ride(npc, steered) => *world.ride = npc.map(|npc| (npc, steered)),
                 Op::Music(track) => *world.music = Some(track.map(|n| n as u8)),
-                Op::Spread => *world.stage = Some(Stage::Spread),
-                Op::TurnTo(member) => *world.stage = Some(Stage::TurnTo(member)),
+                Op::Spread => {
+                    let _ = world.stage.push(Stage::Spread);
+                }
+                Op::TurnTo(member) => {
+                    let _ = world.stage.push(Stage::TurnTo(member));
+                }
                 Op::JumpIfWon { value, target } => {
                     if (self.won == Some(true)) == value {
                         thread.pc = target;

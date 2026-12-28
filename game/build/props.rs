@@ -46,6 +46,7 @@ pub const NPC: &[&str] = &[
     "secret",
     "reflection",
     "twinkle",
+    "glows",
 ];
 
 /// A chest's, or a thing's with something in it.

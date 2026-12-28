@@ -231,6 +231,9 @@ pub struct NpcDef {
     pub push: bool,
     /// There only while Scan★ reveals it, see `Game::reveal`.
     pub secret: bool,
+    /// How far its light reaches, in pixels, in the dark and through a
+    /// tint: someone with a lantern. 0 if it has none.
+    pub glows: u8,
     /// It's whatever item this name holds, by its icon, see [`Num::Held`];
     /// gone while that's none.
     pub shows: Option<u16>,
@@ -279,6 +282,7 @@ impl NpcDef {
         random: false,
         push: false,
         secret: false,
+        glows: 0,
         shows: None,
         a: "LOOK",
     };
@@ -359,7 +363,7 @@ pub struct World<'a> {
     /// Where notes start rising this tick, see [`Op::Notes`].
     pub notes: &'a mut heapless::Vec<Point, 4>,
     /// How a scene stands the party, see [`Stage`].
-    pub stage: &'a mut Option<Stage>,
+    pub stage: &'a mut heapless::Vec<Stage, 4>,
     /// Where a script leads the party, see [`Op::Lead`].
     pub lead: &'a mut Option<&'static Warp>,
     /// How well the last song on the Pan Flute was played.
@@ -748,9 +752,11 @@ impl Npc {
         self.talk = None;
     }
 
-    /// Talking, and the player has to stay for it, see [`Op::Lock`].
+    /// At something the player has to stay for, see [`Op::Lock`]: talking,
+    /// acting on an event, or what it does by itself.
     pub fn locks(&self) -> bool {
-        self.talk.is_some_and(|thread| thread.locked)
+        let locks = |thread: &Thread| thread.locked && thread.wait != Wait::Done;
+        self.talk.as_ref().is_some_and(locks) || locks(&self.start)
     }
 
     /// Runs the script for one tick. `me` is the index of this NPC.

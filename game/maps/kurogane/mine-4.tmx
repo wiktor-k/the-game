@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="6" nextobjectid="9">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="6" nextobjectid="24">
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="kurogane mine"/>
@@ -13,6 +13,7 @@
  <tileset firstgid="1263" source="../tilesets/element.tsx"/>
  <tileset firstgid="1503" source="../tilesets/wall-simple.tsx"/>
  <tileset firstgid="1613" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="1614" source="../tilesets/kurogane.tsx"/>
  <layer id="1" name="ground" width="24" height="20">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -153,6 +154,113 @@
   </object>
   <object id="8" name="torch" x="104" y="212">
    <point/>
+  </object>
+  <object id="9" name="rescue" x="216" y="206">
+   <properties>
+    <property name="facing" value="left"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="10" name="beside-them" x="184" y="206">
+   <properties>
+    <property name="facing" value="right"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="11" name="Sayo" x="136" y="142">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="rest" type="int" value="31"/>
+    <property name="script" type="file" value="bellows.lisp"/>
+    <property name="sprite" value="SorcererOrange"/>
+    <property name="unless" value="akane-saved"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="12" name="bellows" gid="1617" x="144" y="144" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (if kurogane-beaten (say &quot;Bellows, as big as a cow, and still.&quot;) (say &quot;Bellows, as big as a cow. They breathe.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="13" name="Natsu" x="136" y="174">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="rest" type="int" value="44"/>
+    <property name="script" type="file" value="bellows.lisp"/>
+    <property name="sprite" value="Cavegirl2"/>
+    <property name="unless" value="akane-saved"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="14" name="bellows" gid="1617" x="144" y="176" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (if kurogane-beaten (say &quot;Bellows, as big as a cow, and still.&quot;) (say &quot;Bellows, as big as a cow. They breathe.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="15" name="Akane" x="136" y="206">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="akane-below.lisp"/>
+    <property name="sprite" value="SorcererBlack"/>
+    <property name="unless" value="akane-saved"/>
+    <property name="when" value="akane-gone"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="16" name="bellows" gid="1617" x="144" y="208" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (if kurogane-beaten (say &quot;Bellows, as big as a cow, and still.&quot;) (say &quot;Bellows, as big as a cow. They breathe.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="17" name="Kinu" x="328" y="142">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="rest" type="int" value="37"/>
+    <property name="script" type="file" value="bellows.lisp"/>
+    <property name="sprite" value="Villager4"/>
+    <property name="unless" value="akane-saved"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="18" name="bellows" gid="1618" x="304" y="144" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (if kurogane-beaten (say &quot;Bellows, as big as a cow, and still.&quot;) (say &quot;Bellows, as big as a cow. They breathe.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="19" name="Omi" x="328" y="174">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="rest" type="int" value="50"/>
+    <property name="script" type="file" value="bellows.lisp"/>
+    <property name="sprite" value="Village6"/>
+    <property name="unless" value="akane-saved"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="20" name="bellows" gid="1618" x="304" y="176" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (if kurogane-beaten (say &quot;Bellows, as big as a cow, and still.&quot;) (say &quot;Bellows, as big as a cow. They breathe.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="21" name="Chiyo" x="328" y="206">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="rest" type="int" value="41"/>
+    <property name="script" type="file" value="bellows.lisp"/>
+    <property name="sprite" value="Woman"/>
+    <property name="unless" value="akane-saved"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="22" name="bellows" gid="1618" x="304" y="208" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (if kurogane-beaten (say &quot;Bellows, as big as a cow, and still.&quot;) (say &quot;Bellows, as big as a cow. They breathe.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="23" name="hall" x="112" y="224" width="16" height="48">
+   <properties>
+    <property name="script" type="file" value="hall.lisp"/>
+   </properties>
   </object>
  </objectgroup>
 </map>

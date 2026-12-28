@@ -14,7 +14,7 @@ examples: [`README.md`](README.md).
   its houses), `caves/`, `forest/` (the bridge, the tent, the burrow, a hidden
   clearing with a cave to try things out in), `grod/`, `shio/` (Shiohama, its houses, caves and ship), `shrine/`
   (the mountain trail, the pass with its view, the lotus shrine, and it
-  whole, remembered), `kurogane/` (a village on an island, and its mine,
+  whole, remembered), `kurogane/` (a village on an island, three of its houses, and its mine,
   three levels grown anew on the way in and a painted one, a boss's, under them; its
   mountain is still shut),
   `tsukishiro/` (so far a hall); the
