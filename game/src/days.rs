@@ -8,8 +8,8 @@ use crate::{
     actor::{self, Actor, Dir, Sprite},
     assets::{self, NINJA, Sfx, Warp},
     audio::AudioEvent,
-    birds, leaves,
-    map::Map,
+    birds, grown, leaves,
+    map::{Map, feet_on},
     npc::{self, Pick},
     npcs, prints, weather,
 };
@@ -175,7 +175,9 @@ impl Game {
         self.held.fill(0);
         self.leave_ride();
         self.map = map;
+        self.map.grow(&mut self.rng);
         self.npcs = npcs(&self.map);
+        let to = self.furnish().unwrap_or(warp.to);
         self.rare_monsters();
         self.birds = birds::spawn(self.map.birds());
         self.leaves = leaves::Leaves::new(self.map.leaves());
@@ -187,7 +189,7 @@ impl Game {
             self.flags[usize::from(flag)] = true;
         }
         let dir = warp.facing.unwrap_or(self.player.dir);
-        self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
+        self.player = Actor::new(Sprite::Character(NINJA), &self.map, to, 0, dir);
         self.arrived = self.map.warp_at(self.player.feet());
         self.scatter_monsters();
         self.puffs.clear();
@@ -213,6 +215,36 @@ impl Game {
         self.rejoin_ride();
         self.reset_trail();
         self.settle();
+    }
+
+    /// On a floor just grown: what's on the map goes to its place there, the
+    /// ways in and on where they are, monsters anywhere, see
+    /// [`Game::scatter_monsters`], and the rest, chests above all, out of
+    /// the way; more than fit aren't there this time. The chests are shut
+    /// again. Returns where the party comes in, if it's such a floor.
+    fn furnish(&mut self) -> Option<Point> {
+        let floor = self.map.floor()?;
+        let mut nooks = floor.nooks.iter();
+        for npc in &mut self.npcs {
+            let (at, level) = match npc.def.name {
+                grown::WAY_IN => (floor.start, 0),
+                grown::WAY_ON => (floor.end, 0),
+                name if npc.def.random || name.starts_with(':') => continue,
+                _ => match nooks.next() {
+                    Some(&nook) => nook,
+                    None => {
+                        npc.beaten = true;
+                        continue;
+                    }
+                },
+            };
+            npc.place(feet_on(at), &self.map);
+            npc.actor.level = level;
+            if let Some(open) = npc.def.chest {
+                self.flags[usize::from(open)] = false;
+            }
+        }
+        Some(feet_on(floor.start + Point::new(0, 1)))
     }
 
     /// Taken to `warp`'s map in the dark, the leader lying in a bed there,

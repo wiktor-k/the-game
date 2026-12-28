@@ -37,6 +37,7 @@ mod fishing;
 mod fixtures;
 mod flow;
 mod flute;
+mod grown;
 #[cfg(test)]
 mod item_tests;
 mod items;

@@ -6,6 +6,7 @@ use crate::{
     actor::Dir,
     assets::{self, Hint, Level, Lying, MapData, Warp, Water},
     flow::{Glints, WATER},
+    grown::Floor,
     mirror::GLASS,
     scaled::{SHADOW_LIGHT, Shade, dim},
 };
@@ -18,11 +19,18 @@ pub fn tile_of(at: Point) -> Point {
     Point::new(at.x.div_euclid(TILE), at.y.div_euclid(TILE))
 }
 
+/// Where someone's feet are, standing in the middle of `tile`.
+pub fn feet_on(tile: Point) -> Point {
+    tile * TILE + Point::new(8, 14)
+}
+
 pub struct Map {
     data: &'static MapData,
     /// Ground tiles whose water Ice froze, a bit each, see [`Map::freeze`];
     /// gone with the map.
     ice: [u32; ICE_WORDS],
+    /// Its floor, if it's grown, in place of the levels painted.
+    floor: Option<Floor>,
 }
 
 const ICE_WORDS: usize = assets::MAX_CELLS.div_ceil(32);
@@ -32,7 +40,19 @@ impl Map {
         Self {
             data,
             ice: [0; ICE_WORDS],
+            floor: None,
         }
+    }
+
+    /// Grows its floor anew, if it's a map that's grown.
+    pub(crate) fn grow(&mut self, rng: &mut u32) {
+        let (width, height) = (self.data.width as usize, self.data.height as usize);
+        self.floor = (self.data.grown).then(|| Floor::grow(width, height, rng));
+    }
+
+    /// Its floor, if that has been grown.
+    pub(crate) fn floor(&self) -> Option<&Floor> {
+        self.floor.as_ref()
     }
 
     /// What it's made of, as the build made it.
@@ -65,11 +85,10 @@ impl Map {
         };
         let ground = self.level(0);
         let middle = Point::new(tx, ty) * TILE + Point::new(TILE / 2, TILE / 2);
-        ground.collision[i] != 0
+        ground.collision()[i] != 0
             && ground
-                .layers
-                .iter()
-                .any(|layer| assets::frozen(layer[i]).is_some())
+                .layers()
+                .any(|(layer, _)| assets::frozen(layer[i]).is_some())
             && !self
                 .data
                 .flowing
@@ -201,8 +220,12 @@ impl Map {
     }
 
     /// Whether it's dark, and where its torches' flames are.
-    pub fn dark(&self) -> Option<&'static [Point]> {
-        self.data.dark.then_some(self.data.torches)
+    pub fn dark(&self) -> Option<&[Point]> {
+        let torches = match &self.floor {
+            Some(floor) => &floor.torches,
+            None => self.data.torches,
+        };
+        self.data.dark.then_some(torches)
     }
 
     /// Whether it's seen from further away.
@@ -231,25 +254,37 @@ impl Map {
     }
 
     pub fn level_count(&self) -> usize {
-        self.data.levels.len()
+        match self.floor {
+            Some(_) => Floor::LEVELS,
+            None => self.data.levels.len(),
+        }
     }
 
     /// Level the player switches to when its feet are at `point`: the
     /// highest, where zones overlap.
     pub fn zone_level(&self, point: Point) -> Option<u8> {
-        self.data
-            .zones
-            .iter()
+        let zones = match &self.floor {
+            Some(floor) => &floor.zones,
+            None => self.data.zones,
+        };
+        (zones.iter())
             .filter(|zone| zone.area.contains(point))
             .map(|zone| zone.level)
             .max()
     }
 
-    fn level(&self, level: u8) -> &Level {
-        let levels = self.data.levels;
-        levels
-            .get(usize::from(level))
-            .unwrap_or(&levels[levels.len() - 1])
+    /// Level `n`, or the highest there is.
+    fn level(&self, n: usize) -> Tiles<'_> {
+        let n = n.min(self.level_count() - 1);
+        match &self.floor {
+            Some(floor) => Tiles::Grown(floor, n),
+            None => Tiles::Painted(&self.data.levels[n]),
+        }
+    }
+
+    /// Its levels, the ground first.
+    fn levels(&self) -> impl DoubleEndedIterator<Item = Tiles<'_>> + ExactSizeIterator {
+        (0..self.level_count()).map(|n| self.level(n))
     }
 
     /// What the tile blocks on `level`: 0 nothing, 1 all of it (also
@@ -265,7 +300,7 @@ impl Map {
         if x >= w || y >= h {
             return 1;
         }
-        self.level(level).collision[(y * w + x) as usize]
+        self.level(level.into()).collision()[(y * w + x) as usize]
     }
 
     /// Whether `area` (in pixels) overlaps anything solid on `level`, to
@@ -300,8 +335,8 @@ impl Map {
 
     /// Whether a level higher than `level` has anything in `area`.
     pub fn is_under_level(&self, area: &Rectangle, level: u8) -> bool {
-        let mut higher = self.data.levels.iter().skip(usize::from(level) + 1);
-        higher.any(|l| l.layers.iter().any(|layer| self.drawn(layer, area)))
+        let mut higher = self.levels().skip(usize::from(level) + 1);
+        higher.any(|l| l.layers().any(|(layer, _)| self.drawn(layer, area)))
     }
 
     /// Whether `layer` has a tile in `area`.
@@ -320,16 +355,10 @@ impl Map {
         view: &Rectangle,
         time_ms: u32,
     ) -> Result<(), D::Error> {
-        let levels = self
-            .data
-            .levels
-            .iter()
-            .enumerate()
-            .filter(|(n, _)| levels.contains(n));
-        for (_, level) in levels {
-            for (i, layer) in level.layers.iter().enumerate() {
-                let ground = level.ground & (1 << i) != 0;
-                let shade = if ground { level.shade } else { &[] };
+        let shown = self.levels().enumerate();
+        for (_, level) in shown.filter(|(n, _)| levels.contains(n)) {
+            for (layer, ground) in level.layers() {
+                let shade = if ground { level.shade() } else { &[] };
                 self.draw_layer(d, layer, shade, view, time_ms)?;
             }
         }
@@ -402,10 +431,10 @@ impl Map {
 
     /// Whether there's water on the ground in the tiles `area` overlaps.
     pub fn water_in(&self, area: &Rectangle) -> bool {
-        let layers = self.level(0).layers;
+        let layers = || self.level(0).layers();
         tiles(area)
             .filter_map(|(tx, ty)| self.cell(tx, ty))
-            .any(|cell| (layers.iter()).any(|layer| assets::frozen(layer[cell]).is_some()))
+            .any(|cell| layers().any(|(layer, _)| assets::frozen(layer[cell]).is_some()))
     }
 
     /// Whether something floating fits in `area`: the ground's blue there,
@@ -429,15 +458,15 @@ impl Map {
         let tile = tile_of(at);
         let cell = self.cell(tile.x, tile.y)?;
         let (inside, froze) = (at - tile * TILE, self.froze(tile.x, tile.y));
-        let levels = self.data.levels.iter().take(usize::from(level) + 1);
+        let levels = self.levels().take(usize::from(level) + 1);
         levels.rev().find_map(|level| {
-            (level.layers.iter().enumerate().rev()).find_map(|(i, layer)| {
+            level.layers().rev().find_map(|(layer, ground)| {
                 let mut tile = layer[cell];
                 if froze {
                     tile = assets::frozen(tile).unwrap_or(tile);
                 }
                 let color = assets::tile_pixel(tile, inside, time_ms)?;
-                Some((color, level.ground & (1 << i) != 0))
+                Some((color, ground))
             })
         })
     }
@@ -447,7 +476,7 @@ impl Map {
         let tile = tile_of(at);
         let inside = at - tile * TILE;
         (self.cell(tile.x, tile.y))
-            .and_then(|cell| self.level(0).shade.get(cell))
+            .and_then(|cell| self.level(0).shade().get(cell))
             .is_some_and(|&shade| {
                 assets::SHADES[usize::from(shade)][inside.y as usize] & (0x8000 >> inside.x) != 0
             })
@@ -463,10 +492,10 @@ impl Map {
         area: &Rectangle,
         time_ms: u32,
     ) -> Result<(), D::Error> {
-        let shown = self.data.levels.iter().enumerate();
+        let shown = self.levels().enumerate();
         for (_, level) in shown.filter(|(n, _)| levels.contains(n)) {
-            for (i, layer) in level.layers.iter().enumerate() {
-                shade.dark = level.ground & (1 << i) != 0;
+            for (layer, ground) in level.layers() {
+                shade.dark = ground;
                 self.draw_layers(shade, &[layer], area, time_ms)?;
             }
         }
@@ -546,6 +575,45 @@ impl Map {
     }
 }
 
+/// A level's tiles: painted, or a grown floor's, on its level so many.
+#[derive(Clone, Copy)]
+enum Tiles<'a> {
+    Painted(&'static Level),
+    Grown(&'a Floor, usize),
+}
+
+impl<'a> Tiles<'a> {
+    /// Its layers, the lowest first, and whether each is the ground.
+    fn layers(self) -> impl DoubleEndedIterator<Item = (&'a [u16], bool)> + ExactSizeIterator {
+        let count = match self {
+            Self::Painted(level) => level.layers.len(),
+            Self::Grown(floor, level) => floor.layers(level).len(),
+        };
+        (0..count).map(move |i| match self {
+            Self::Painted(level) => (level.layers[i], level.ground & (1 << i) != 0),
+            // The ground, or a bridge.
+            Self::Grown(floor, level) => (&floor.layers(level)[i][..], i == 0),
+        })
+    }
+
+    /// See [`Level::collision`].
+    fn collision(self) -> &'a [u8] {
+        match self {
+            Self::Painted(level) => level.collision,
+            Self::Grown(floor, level) => &floor.collision[level],
+        }
+    }
+
+    /// See [`Level::shade`].
+    fn shade(self) -> &'a [u16] {
+        match self {
+            Self::Painted(level) => level.shade,
+            Self::Grown(floor, 0) => &floor.shade,
+            Self::Grown(..) => &[],
+        }
+    }
+}
+
 /// The tiles `area` (in pixels) overlaps, also outside the map.
 fn tiles(area: &Rectangle) -> impl Iterator<Item = (i32, i32)> {
     let corners = area.bottom_right().map(|bottom_right| {
@@ -612,7 +680,7 @@ mod tests {
     fn whats_clear_casts_no_shade() {
         for data in assets::MAPS.iter().filter(|data| data.clear != 0) {
             let map = Map::new(data);
-            let ground = map.level(0);
+            let ground = &data.levels[0];
             let clear = |cell: usize| {
                 (data.above.iter().enumerate())
                     .any(|(i, layer)| data.clear & (1 << i) != 0 && layer[cell] != 0)

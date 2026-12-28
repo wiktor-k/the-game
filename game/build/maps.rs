@@ -102,6 +102,8 @@ pub struct MapParts {
     /// Whether it's dark, seen only by lights; its torches' points.
     pub dark: bool,
     pub torches: Vec<(i32, i32)>,
+    /// Whether it's grown anew each time it's entered.
+    pub grown: bool,
 }
 
 impl MapParts {
@@ -282,12 +284,20 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             _ => fail("dark must be a bool"),
         },
         torches: Vec::new(),
+        grown: match map.properties.get("grown") {
+            Some(tiled::PropertyValue::BoolValue(b)) => *b,
+            None => false,
+            _ => fail("grown must be a bool"),
+        },
     };
     parts.level(0);
     ctx.map.clone_from(&parts.name);
     ctx.place.clone_from(&parts.title);
     for layer in map.layers() {
         add_layer(&mut parts, layer, 0, ctx).unwrap_or_else(|e| fail(&e));
+    }
+    if parts.grown {
+        grown::check(&parts).unwrap_or_else(|e| fail(&e));
     }
     // Whom scripts have do something is there, with the poses they strike
     // for it.
@@ -496,6 +506,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     announced: {},
     dark: {},
     torches: &[{}],
+    grown: {},
     music: {:?},
     music_volume: {},
     exit: {},
@@ -536,6 +547,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
             .map(|(x, y)| format!("Point::new({x}, {y})"))
             .collect::<Vec<_>>()
             .join(", "),
+        parts.grown,
         parts.music,
         parts.music_volume,
         exit,

@@ -13,6 +13,7 @@ use crate::{
     birds::BirdDef,
     cards::CardDef,
     flute::{OnMap, SongDef, SongEffect},
+    grown::Look,
     items::{
         Bad, Bait, Boost, CharacterDef, Curse, Gain, ItemDef, Only, Poses, Recipe, Spell, Stat,
     },
@@ -106,6 +107,10 @@ pub struct MapData {
     /// `torches` (where their flames are) and the party.
     pub dark: bool,
     pub torches: &'static [Point],
+    /// Whether it's a cave grown anew each time it's entered, from `grown`,
+    /// see [`crate::grown`]: it's painted for its size, and for what's in
+    /// it.
+    pub grown: bool,
     /// Index into [`TRACKS`]; `None` keeps the music that's playing.
     pub music: Option<u8>,
     /// How loud music is there, of 255, from `music-volume`.

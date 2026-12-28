@@ -4,7 +4,7 @@ use super::*;
 
 /// How a tile's turned on the map, as Tiled has it: mirrored left to right,
 /// upside down, and along its diagonal, which makes a quarter turn of them.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Turn {
     pub h: bool,
     pub v: bool,

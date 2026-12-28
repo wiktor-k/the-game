@@ -21,7 +21,8 @@ Well defined: each is built once the owner says go. None now.
   (`black-hall.tmx` is his). The Hayate sails to the first, Kurogane
   (`kurogane.tmx`, a draft): to come, once agreed, its story (the missing
   bell, the miners who don't come up), the insides of its houses, a shop, a
-  bed, the mountain and the caves. To plan with the owner: what sends the
+  bed, the mountain, and what's at the bottom of its mine (`mine-4.tmx`,
+  so far a chest). To plan with the owner: what sends the
   party on from there. The shrine mended step by step, by flags on
   `shrine.tmx`, its lotus door opened.
 - Tsukishiro's judge, who reads out what was taken on the way, as the

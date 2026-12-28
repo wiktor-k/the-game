@@ -402,6 +402,16 @@ impl Context {
         u8::try_from(i).map_err(|_| "too many music tracks".into())
     }
 
+    /// The number of `shape` in `shades`.
+    pub fn shade(&mut self, shape: [u16; 16]) -> u16 {
+        let number = self.shades.iter().position(|s| *s == shape);
+        let number = number.unwrap_or_else(|| {
+            self.shades.push(shape);
+            self.shades.len() - 1
+        });
+        u16::try_from(number).expect("too many shapes of shade")
+    }
+
     /// Index of an ambient sound in `AMBIENTS`.
     pub fn ambient(&mut self, name: &str) -> Result<u8, String> {
         audio::ambient_path(name)?;

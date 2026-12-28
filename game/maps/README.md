@@ -214,6 +214,26 @@ map. The way in, `entrance`, is for you to join to another map.
   lights a wide circle round the party, the lantern, its edge flickering
   as the torches' do, until the map is left, its MP paid once. The mine's
   first two levels are dark.
+- A map property `grown`, a bool, has its floor grown anew each time it's
+  entered (`game/src/grown.rs`), a cave like those painted here:
+  corridors, shafts and side rooms, ledges up ladders, bridges over the
+  corridors. All of it can be walked to, and as a rule the way on only up
+  a ladder. What's painted is never seen but in Tiled, and a plain room
+  will do; it's for the floor's size, 30 to 48 tiles by 22 to 48, a
+  corridor for every ten rows, and for what's on the map, which goes to
+  its place on the floor:
+  - the object named `way-in` where the party comes in, wherever the warp
+    there points, and `way-on` as far from it as can be: both at a wall,
+    stairs with `(on touch (warp …))`, say, as the way back up a floor
+    that's gone leads out;
+  - `random` monsters anywhere;
+  - the rest, chests above all, up to eight of them, out of the way: at
+    the ends of ledges, in side rooms, then at the corridors' ends. Those
+    chests are shut again each time.
+
+  Warp rectangles, points and other areas stay where they're painted, so
+  they're no use there. The world check and tests of scripts walk what's
+  painted. Kurogane's mine is, but for its last level.
 - Tiles flipped or turned in Tiled (X, Y, Z) are drawn so; each way takes the
   room of another tile. Not supported: infinite maps, image collection
   tilesets.

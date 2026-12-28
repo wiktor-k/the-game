@@ -100,6 +100,8 @@ mod audio;
 mod content;
 #[path = "build/context.rs"]
 mod context;
+#[path = "build/grown.rs"]
+mod grown;
 #[path = "build/images.rs"]
 mod images;
 #[path = "build/look.rs"]
@@ -200,6 +202,7 @@ fn main() {
         let shade = shade::shade(map, &mut ctx);
         code += &map_code(map, &maps, &shade);
     }
+    code += &grown::code(&maps, &mut ctx);
     code += &world::start_screen(&mut ctx);
     let cells = maps.iter().map(|m| m.width * m.height).max().unwrap_or(0);
     writeln!(

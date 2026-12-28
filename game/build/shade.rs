@@ -4,7 +4,7 @@
 use super::*;
 
 /// How far shade reaches from what casts it, right and down, in pixels.
-const REACH: usize = 4;
+pub const REACH: usize = 4;
 
 /// A map's pixels, some of them drawn on: their colours, or `TRANSPARENT`.
 struct Marks {
@@ -174,18 +174,10 @@ pub fn shade(parts: &MapParts, ctx: &mut Context) -> Vec<Vec<u16>> {
                 })
             })
         };
-        let mut numbered = |shape: [u16; 16]| {
-            let number = ctx.shades.iter().position(|s| *s == shape);
-            let number = number.unwrap_or_else(|| {
-                ctx.shades.push(shape);
-                ctx.shades.len() - 1
-            });
-            u16::try_from(number).expect("too many shapes of shade")
-        };
         let grounds = level.layers.iter().enumerate().filter(|&(i, _)| ground(i));
         let grounds: Vec<&Vec<u16>> = grounds.map(|(_, layer)| layer).collect();
         let shaded = (0..cells).map(|cell| match grounds.iter().any(|g| g[cell] != 0) {
-            true => numbered(shape(cell)),
+            true => ctx.shade(shape(cell)),
             false => 0,
         });
         let shaded: Vec<u16> = shaded.collect();

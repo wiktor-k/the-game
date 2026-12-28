@@ -499,7 +499,8 @@ impl Game {
     }
 
     /// Puts `random` monsters on free spots of the map, away from the
-    /// player and each other.
+    /// player and each other, and not in a way a tile wide, a ladder or a
+    /// door, say.
     pub(crate) fn scatter_monsters(&mut self) {
         let size = self.map.size_px() / map::TILE as u32;
         let (width, height) = (size.width, size.height);
@@ -510,12 +511,19 @@ impl Game {
             for _ in 0..SCATTER_TRIES {
                 let tx = npc::roll(&mut self.rng) % width;
                 let ty = npc::roll(&mut self.rng) % height;
-                let feet = Point::new(tx as i32, ty as i32) * map::TILE + Point::new(8, 14);
+                let feet = map::feet_on(Point::new(tx as i32, ty as i32));
                 let mut moved = Npc::new(self.npcs[i].def, &self.map);
                 moved.place(feet, &self.map);
                 let area = moved.actor.hitbox();
                 let near = (feet - self.player.feet()).abs();
-                let free = !self.map.is_blocked(&area, moved.actor.level)
+                let level = moved.actor.level;
+                let wall = |x: i32, y: i32| {
+                    let beside = area.translate(Point::new(x, y) * map::TILE);
+                    self.map.is_blocked(&beside, level)
+                };
+                let narrow = wall(-1, 0) && wall(1, 0) || wall(0, -1) && wall(0, 1);
+                let free = !wall(0, 0)
+                    && !narrow
                     && near.x.max(near.y) >= SCATTER_AWAY
                     && !(0..self.npcs.len())
                         .any(|j| j != i && overlaps(&self.npcs[j].actor.hitbox(), &area));
