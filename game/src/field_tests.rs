@@ -696,3 +696,15 @@ fn scan_star_peeks() {
     );
     assert!(seen(&mut game, 3).is_empty(), "a note for any song");
 }
+
+/// A number over someone, a bid say, is in place of what was over them.
+#[test]
+fn a_number_hides_an_emote() {
+    use crate::npc::Bubbler;
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(40, 46));
+    let (one, other) = (Bubbler::Npc(0), Bubbler::Npc(1));
+    let _ = game.emotes.extend_from_slice(&[(one, 2, 0), (other, 3, 0)]);
+    assert_eq!(game.emoting().count(), 2);
+    game.bubble = Some((one, 120, 0));
+    assert!(game.emoting().eq([(other, 3)]));
+}

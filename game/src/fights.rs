@@ -541,6 +541,12 @@ impl Game {
             &mut self.gold,
             &mut self.npcs,
         );
+        // A mimic beaten is a chest again, still and shut.
+        for i in battle.beaten() {
+            if self.npcs[i].def.chest.is_some() {
+                self.npcs[i].actor.sprite = Sprite::Chest { open: false };
+            }
+        }
         // Monsters summoned: NPCs like whoever summoned them, beside
         // them, gone again when it's over.
         for summon in battle.take_summons() {

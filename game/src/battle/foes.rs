@@ -917,6 +917,11 @@ impl Battle {
         &self.events
     }
 
+    /// The NPCs of the monsters with no HP left.
+    pub fn beaten(&self) -> impl Iterator<Item = usize> + '_ {
+        self.enemies.iter().filter(|e| e.hp == 0).map(|e| e.npc)
+    }
+
     /// The NPCs of the monsters that got away in smoke, to stay gone.
     pub fn retreated(&self) -> impl Iterator<Item = usize> + '_ {
         self.enemies.iter().filter(|e| e.retreated).map(|e| e.npc)

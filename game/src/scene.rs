@@ -28,6 +28,16 @@ use crate::{
     spell_fx, ui, weather,
 };
 
+impl Game {
+    /// Who has a bubble over them, and which: nobody with a number in one,
+    /// as that's what matters.
+    pub(crate) fn emoting(&self) -> impl Iterator<Item = (npc::Bubbler, u8)> + '_ {
+        let numbered = self.bubble.map(|(who, ..)| who);
+        let emotes = self.emotes.iter().map(|&(who, emote, _)| (who, emote));
+        emotes.filter(move |&(who, _)| Some(who) != numbered)
+    }
+}
+
 /// The top of a head, where a bubble's tail points, from the top left of
 /// its sprite.
 pub(crate) const CROWN: Point = Point::new(8, -1);
@@ -789,7 +799,7 @@ impl Game {
             let tip = actor.px() + CROWN + Point::new(0, pop.unwrap_or(0));
             ui::number_bubble(&mut world, number, tip)?;
         }
-        for &(who, emote, _) in &self.emotes {
+        for (who, emote) in self.emoting() {
             if let Some(actor) = self.bubbling(who) {
                 let sheet = match npc::shown_key(emote) {
                     Some(key) => LOOK.note(key),

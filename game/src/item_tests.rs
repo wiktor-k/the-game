@@ -485,6 +485,10 @@ fn a_mimic_is_a_chest_till_its_opened() {
     let sprite = game.npcs[0].actor.sprite;
     assert!(!matches!(sprite, Sprite::Chest { .. }), "still a chest");
     game.party[0].attack = 999;
+    // Beaten, it's still and shut before the fight's even over.
+    let shut = |game: &Game| matches!(game.npcs[0].actor.sprite, Sprite::Chest { open: false });
+    crate::battle_tests::fight_until(&mut game, &[A, A], shut);
+    assert!(game.battle.is_some());
     crate::battle_tests::fight_until(&mut game, &[A, A], |game| game.battle.is_none());
     game.update(NONE);
     assert!(!open(&game));
