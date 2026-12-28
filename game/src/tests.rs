@@ -371,7 +371,7 @@ fn ambient_sounds_fade_with_distance() {
         let heard = game.take_audio();
         assert!(game.take_audio().is_empty(), "told of twice");
         match heard[..] {
-            [AudioEvent::Ambient { sound: 0, volume }] => volume,
+            [AudioEvent::Around(around)] => around.volume,
             _ => panic!("{heard:?}"),
         }
     };
@@ -381,11 +381,42 @@ fn ambient_sounds_fade_with_distance() {
     assert_eq!(volume(1), 255);
     let (cards, rules) = (&game.cards, duel::Rules::KEEPS);
     game.duel = Some(Duel::new(&[1], &[], (0, 0, 0), rules, cards, &[], 1));
+    assert_eq!(game.take_audio()[..], [AudioEvent::Around(Around::MUSIC)]);
+}
+
+/// Where a map's music is quieter, so it's told before the music starts;
+/// not in a game loaded from there, somewhere else.
+#[test]
+fn a_map_can_have_its_music_quieter() {
+    let mut game = Game::new();
+    game.save_to(0);
+    game.take_audio();
+    let quiet = MapData {
+        music: Some(0),
+        music_volume: 100,
+        ..drawn(&[&["..."]])
+    };
+    game.music = None;
+    game.arrive(
+        Map::new(leak(quiet)),
+        &Warp {
+            to: on(1, 0),
+            ..door(0, 0)
+        },
+    );
+    let around = |music| {
+        AudioEvent::Around(Around {
+            music,
+            ..Around::MUSIC
+        })
+    };
+    assert_eq!(game.take_audio()[..], [around(100), AudioEvent::Music(0)]);
+    game.start(game.saves[0].clone());
     let heard = game.take_audio();
-    assert!(heard.contains(&AudioEvent::Ambient {
-        sound: 0,
-        volume: 0
-    }));
+    assert!(
+        heard.contains(&around(game.map.music_volume())),
+        "{heard:?}"
+    );
 }
 
 /// Load opens the slots without New Game, and B goes back; Credits

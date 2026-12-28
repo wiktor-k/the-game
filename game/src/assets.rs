@@ -108,6 +108,8 @@ pub struct MapData {
     pub torches: &'static [Point],
     /// Index into [`TRACKS`]; `None` keeps the music that's playing.
     pub music: Option<u8>,
+    /// How loud music is there, of 255, from `music-volume`.
+    pub music_volume: u8,
     /// Where a smoke bomb takes the party out of it, for dungeons.
     pub exit: Option<Warp>,
     /// File name, without `.tmx`: what saves call it.

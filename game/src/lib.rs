@@ -86,7 +86,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use actor::{Actor, Dir, Sprite};
 use assets::{NINJA, Sfx, Warp};
-use audio::AudioEvent;
+use audio::{Around, AudioEvent};
 use battle::{Battle, Pose};
 use dialogue::Dialogue;
 use dice::Dice;
@@ -295,8 +295,8 @@ pub struct Game {
     rng: u32,
     /// What should be heard since the frontend last asked.
     audio: heapless::Vec<AudioEvent, 8>,
-    /// The ambient sound heard, and its volume, as the frontend was told.
-    ambient: (u8, u8),
+    /// What it sounds like around the player, as the frontend was told.
+    around: Around,
     /// What scripts trapped, see [`Game::take_traps`].
     traps: heapless::Vec<&'static str, 4>,
     /// The scripts followed, see [`Game::trace`].
@@ -565,7 +565,7 @@ impl Game {
             gold: 0,
             rng: 0x2545_f491,
             audio: heapless::Vec::new(),
-            ambient: (0, 0),
+            around: Around::MUSIC,
             traps: heapless::Vec::new(),
             #[cfg(debug_assertions)]
             trace: trace::Trace::OFF,
@@ -667,18 +667,27 @@ impl Game {
 
     /// Music and sound effects since the last call, for an [`audio::Mixer`].
     pub fn take_audio(&mut self) -> heapless::Vec<AudioEvent, 8> {
-        let heard = match self.battle.is_some() || self.duel.is_some() {
-            true => None,
-            false => self.map.ambient(self.player.feet()),
-        };
-        let (sound, volume) = heard.unwrap_or((self.ambient.0, 0));
-        // Told of when it changes; with no room for it, next time.
-        if (sound, volume) != self.ambient
-            && (self.audio.push(AudioEvent::Ambient { sound, volume })).is_ok()
-        {
-            self.ambient = (sound, volume);
+        let around = self.around();
+        // Told of when it changes, before the music it's for starts; with
+        // no room for it, next time.
+        if around != self.around && (self.audio.insert(0, AudioEvent::Around(around))).is_ok() {
+            self.around = around;
         }
         core::mem::take(&mut self.audio)
+    }
+
+    /// What it sounds like around the player now: a battle and a game of
+    /// cards have music of their own, and nothing else is heard.
+    fn around(&self) -> Around {
+        if self.battle.is_some() || self.duel.is_some() {
+            return Around::MUSIC;
+        }
+        let (sound, volume) = (self.map.ambient(self.player.feet())).unwrap_or((0, 0));
+        Around {
+            music: self.map.music_volume(),
+            sound,
+            volume,
+        }
     }
 
     fn play(&mut self, sfx: Sfx) {

@@ -5,6 +5,7 @@
 pub const MAP: &[&str] = &[
     "name",
     "music",
+    "music-volume",
     "exit",
     "leaves",
     "clouds",

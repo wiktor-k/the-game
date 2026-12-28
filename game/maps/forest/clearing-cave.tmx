@@ -2,6 +2,7 @@
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="6">
  <properties>
   <property name="music" value="37 - Dark Forest"/>
+  <property name="music-volume" type="int" value="60"/>
   <property name="name" value="Behind the Water"/>
  </properties>
  <tileset firstgid="1" source="../tilesets/floor.tsx"/>

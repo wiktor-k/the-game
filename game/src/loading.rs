@@ -138,8 +138,11 @@ impl Game {
         let saves = core::mem::take(&mut self.saves);
         // Buttons still held from choosing don't press anything again.
         let (scale, prev) = (self.scale, self.prev);
+        // The mixer goes on as it was told.
+        let around = self.around;
         *self = Self::title_screen();
         (self.saves, self.scale, self.prev) = (saves, scale, prev);
+        self.around = around;
         if save.is_none() {
             self.title = Some(Title::new(save::latest(&self.saves).is_some()));
             self.begin();

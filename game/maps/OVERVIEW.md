@@ -27,6 +27,7 @@ examples: [`README.md`](README.md).
 | Property | Type | Meaning |
 |---|---|---|
 | `music` | string | Required. Track played there |
+| `music-volume` | int | How loud, 0–100; default 100 |
 | `name` | string | Shown name; default is the stem, capitalised |
 | `announced` | bool | The name comes up as the party arrives |
 | `exit` | string | `"map point"`, where an escape item leads out |

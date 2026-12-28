@@ -173,7 +173,8 @@ map. The way in, `entrance`, is for you to join to another map.
   `game/assets/ninja-adventure`) without `.ogg`, e.g.
   `4 - Village`. Every map needs one, so a save loaded there plays the right
   track. A map with the track that's playing already keeps it going rather
-  than starting over.
+  than starting over. `music-volume`, an int, 0 to 100 (all of it, unless
+  given), has all music quieter there, but in battles and games of cards.
 - Rectangle objects named `ambient` mark where a sound comes from, on and
   on, like a waterfall's: `sound` (a string) names one in
   `Audio/Sounds/Ambient` in the assets, without `.wav`. It's loudest in the

@@ -77,6 +77,8 @@ pub struct MapParts {
     /// Index into `TRACKS`; every map has one, the same as the map next
     /// door's to keep it playing.
     pub music: Option<u8>,
+    /// How loud music is there, of 255.
+    pub music_volume: u8,
     /// Map and point a smoke bomb takes the party to, for dungeons.
     pub exit: Option<(String, String)>,
     /// How many leaves drift down through the view.
@@ -203,6 +205,11 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             // game starts with.
             None => fail("needs a music property"),
             _ => fail("music must be a string"),
+        },
+        music_volume: match map.properties.get("music-volume") {
+            Some(&tiled::PropertyValue::IntValue(percent @ 0..=100)) => (percent * 255 / 100) as u8,
+            None => 255,
+            _ => fail("music-volume must be an int, 0 to 100"),
         },
         exit: match map.properties.get("exit") {
             Some(tiled::PropertyValue::StringValue(exit)) => match exit.split_once(' ') {
@@ -485,6 +492,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     dark: {},
     torches: &[{}],
     music: {:?},
+    music_volume: {},
     exit: {},
     id: {:?},
     name: {:?},
@@ -524,6 +532,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
             .collect::<Vec<_>>()
             .join(", "),
         parts.music,
+        parts.music_volume,
         exit,
         parts.name,
         parts.title,

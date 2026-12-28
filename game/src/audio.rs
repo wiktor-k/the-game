@@ -29,12 +29,29 @@ pub enum AudioEvent {
         volume: u8,
         ms: u16,
     },
-    /// What's heard nearby (index into the sounds maps' `ambient` rectangles
-    /// name), looping beside the music, `volume` of 255 loud.
-    Ambient {
-        sound: u8,
-        volume: u8,
-    },
+    /// From now on it sounds like this around the player.
+    Around(Around),
+}
+
+/// What a place sounds like, but for its effects; volumes of 255.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Around {
+    /// How loud the music is there, whatever `MusicVolume` fades it to: a
+    /// map's `music-volume`.
+    pub music: u8,
+    /// What's heard nearby, looping beside the music: an index into the
+    /// sounds maps' `ambient` rectangles name; and how loud.
+    pub sound: u8,
+    pub volume: u8,
+}
+
+impl Around {
+    /// The music, and nothing else.
+    pub const MUSIC: Self = Self {
+        music: 255,
+        sound: 0,
+        volume: 0,
+    };
 }
 
 impl AudioEvent {
@@ -54,13 +71,18 @@ const MUSIC_VOLUME: i32 = 200;
 const SFX_VOLUME: i32 = 256;
 /// The music at full volume, see [`Mixer::gain`].
 const FULL: i32 = 1 << 16;
-/// How much an ambient sound's volume moves a sample: all the way in a
+/// How much the volumes around the player move a sample: all the way in a
 /// quarter of a second.
 const GLIDE: i32 = FULL / (SAMPLE_RATE as i32 / 4);
 /// Sound effects that can play at once.
 const VOICES: usize = 4;
 /// Samples a sound cut short fades out over, not to click.
 const FADE: u16 = 160;
+
+/// Brings a volume closer to `to`, by `step` at most.
+fn glide(volume: &mut i32, to: i32, step: i32) {
+    *volume += (to - *volume).clamp(-step, step);
+}
 
 struct Voice {
     sound: &'static Sound,
@@ -128,7 +150,7 @@ impl Ambience {
         let playing = self.voice.as_ref().map(|v| v.sound);
         let same = matches!((sound, playing), (Some(a), Some(b)) if core::ptr::eq(a, b));
         let target = if same { self.target } else { 0 };
-        self.gain += (target - self.gain).clamp(-GLIDE, GLIDE);
+        glide(&mut self.gain, target, GLIDE);
         if self.gain == 0 {
             if !same && self.target > 0 {
                 self.voice = sound.map(|s| Voice::new(s, true));
@@ -147,6 +169,10 @@ pub struct Mixer {
     gain: i32,
     target: i32,
     step: i32,
+    /// How loud it is where the player is, times that, and where that's
+    /// going.
+    level: i32,
+    level_target: i32,
     ambience: Ambience,
     sfx: [Option<Voice>; VOICES],
     /// Output resampling: position between `prev` and `next` in 1/65536.
@@ -168,6 +194,8 @@ impl Mixer {
             gain: FULL,
             target: FULL,
             step: 0,
+            level: FULL,
+            level_target: FULL,
             ambience: Ambience {
                 voice: None,
                 sound: 0,
@@ -191,6 +219,7 @@ impl Mixer {
                 if !same {
                     self.music = sound.map(|s| Voice::new(s, true));
                     (self.gain, self.target) = (FULL, FULL);
+                    self.level = self.level_target;
                 }
             }
             AudioEvent::MusicVolume { volume, ms } => {
@@ -202,9 +231,10 @@ impl Mixer {
                 let samples = (u32::from(ms) * SAMPLE_RATE / 1000).max(1) as i32;
                 self.step = ((self.target - self.gain).abs() / samples).max(1);
             }
-            AudioEvent::Ambient { sound, volume } => {
-                self.ambience.sound = sound;
-                self.ambience.target = FULL * i32::from(volume) / 255;
+            AudioEvent::Around(around) => {
+                self.level_target = FULL * i32::from(around.music) / 255;
+                self.ambience.sound = around.sound;
+                self.ambience.target = FULL * i32::from(around.volume) / 255;
             }
             // The flute plays a note at a time: a new one fades the one
             // before out, which would ring on, in a voice of its own.
@@ -237,12 +267,11 @@ impl Mixer {
     /// The next sample at [`SAMPLE_RATE`].
     fn sample(&mut self) -> i16 {
         let mut sum = 0;
-        if self.gain != self.target {
-            let d = (self.target - self.gain).clamp(-self.step, self.step);
-            self.gain += d;
-        }
+        glide(&mut self.gain, self.target, self.step);
+        glide(&mut self.level, self.level_target, GLIDE);
         if let Some(music) = &mut self.music {
-            let volume = (MUSIC_VOLUME * (self.gain >> 8)) >> 8;
+            let gain = ((self.gain >> 8) * (self.level >> 8)) >> 8;
+            let volume = (MUSIC_VOLUME * gain) >> 8;
             sum += (i32::from(music.next().unwrap_or(0)) * volume) >> 8;
         }
         sum += self.ambience.next();
@@ -356,29 +385,56 @@ mod tests {
     #[test]
     fn ambient_sounds_loop() {
         let mut mixer = Mixer::new();
-        mixer.handle(AudioEvent::Ambient {
-            sound: 0,
-            volume: 255,
-        });
+        let ambient = |volume| {
+            AudioEvent::Around(Around {
+                volume,
+                ..Around::MUSIC
+            })
+        };
+        mixer.handle(ambient(255));
         loudness(&mut mixer, 16_000);
         let loud = loudness(&mut mixer, 16_000);
         for _ in 0..AMBIENTS[0].samples / 4_000 {
             let now = loudness(&mut mixer, 16_000);
             assert!((loud / 2..loud * 2).contains(&now), "{now}, not {loud}");
         }
-        mixer.handle(AudioEvent::Ambient {
-            sound: 0,
-            volume: 64,
-        });
+        mixer.handle(ambient(64));
         loudness(&mut mixer, 16_000);
         let low = loudness(&mut mixer, 16_000);
         assert!((loud / 8..loud / 2).contains(&low), "{low}, not {loud} / 4");
-        mixer.handle(AudioEvent::Ambient {
-            sound: 0,
-            volume: 0,
-        });
+        mixer.handle(ambient(0));
         loudness(&mut mixer, 16_000);
         assert_eq!(loudness(&mut mixer, 16_000), 0, "still heard");
+    }
+
+    /// Where it's quieter, music is, from the first note of a new track;
+    /// fading it out and back in doesn't bring it further up.
+    #[test]
+    fn music_is_quieter_in_places() {
+        let play = |music| {
+            let mut mixer = Mixer::new();
+            mixer.handle(AudioEvent::Around(Around {
+                music,
+                ..Around::MUSIC
+            }));
+            mixer.handle(AudioEvent::Music(0));
+            let start = loudness(&mut mixer, 16_000);
+            for volume in [0, 255] {
+                mixer.handle(AudioEvent::MusicVolume { volume, ms: 100 });
+                loudness(&mut mixer, 16_000);
+            }
+            (start, loudness(&mut mixer, 16_000))
+        };
+        let (loud, half) = (play(255), play(128));
+        assert!(
+            (loud.0 * 2 / 5..loud.0 * 3 / 5).contains(&half.0),
+            "{half:?}"
+        );
+        assert!(
+            (loud.1 * 2 / 5..loud.1 * 3 / 5).contains(&half.1),
+            "{half:?}"
+        );
+        assert_eq!(play(0), (0, 0));
     }
 
     #[test]

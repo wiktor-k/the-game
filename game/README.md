@@ -1191,17 +1191,17 @@ number, the hash the save has.
 ## Sound
 
 The game reports what should be heard (`Game::take_audio`: start a track,
-play an effect, how loud what's heard nearby is) and `game::audio::Mixer`
-turns that into samples, so the simulator, the browser and the console
-sound the same. `game/build.rs` converts music (OGG) and effects (WAV) to mono 16 kHz IMA ADPCM, about 8 KB
-per second; the effects are listed in `SFX` in `game/build/audio.rs`. Of a
-track that plays the same music twice, as many of the pack's do, only the
-first half goes in: it loops anyway. The sounds maps' `ambient` rectangles
-name are made to loop, their ends blended together, and as loud as each
-other; the mixer plays one at a time beside the music, its volume gliding
-to what the game says. The files stay as they are. On the
-console the mixer runs on the second core and streams to the amplifier over
-I2S (PIO and DMA).
+play an effect, how loud the music and what's heard nearby are) and
+`game::audio::Mixer` turns that into samples, so the simulator, the browser
+and the console sound the same. `game/build.rs` converts music (OGG) and
+effects (WAV) to mono 16 kHz IMA ADPCM, about 8 KB per second; the effects
+are listed in `SFX` in `game/build/audio.rs`. Of a track that plays the
+same music twice, as many of the pack's do, only the first half goes in: it
+loops anyway. The sounds maps' `ambient` rectangles name are made to loop,
+their ends blended together, and as loud as each other; the mixer plays one
+at a time beside the music, its volume gliding to what the game says. The
+files stay as they are. On the console the mixer runs on the second core
+and streams to the amplifier over I2S (PIO and DMA).
 
 ## World check
 

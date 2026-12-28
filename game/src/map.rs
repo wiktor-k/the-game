@@ -132,6 +132,11 @@ impl Map {
         self.data.music
     }
 
+    /// See [`MapData::music_volume`].
+    pub fn music_volume(&self) -> u8 {
+        self.data.music_volume
+    }
+
     /// The hint at `at`, of what to use there.
     pub fn hint(&self, at: Point) -> Option<&'static Hint> {
         self.data.hints.iter().find(|h| h.area.contains(at))

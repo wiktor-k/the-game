@@ -3,6 +3,7 @@
  <properties>
   <property name="leaves" type="int" value="6"/>
   <property name="music" value="37 - Dark Forest"/>
+  <property name="music-volume" type="int" value="60"/>
   <property name="name" value="Clearing"/>
  </properties>
  <tileset firstgid="1" source="../tilesets/floor.tsx"/>
