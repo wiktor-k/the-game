@@ -1841,7 +1841,7 @@ fn riding() {
 
 /// Steered, the raft goes where the player has it go, but only where
 /// there's water: up to the bank, and up to a jetty, which A works from
-/// aboard as from anywhere.
+/// near it, whichever way the raft's headed.
 #[test]
 fn steering() {
     use crate::fixtures::{drawn, leak, on, room};
@@ -1859,7 +1859,7 @@ fn steering() {
     let jetty = NpcDef {
         name: "jetty",
         sprite: Sprite::Hidden(Size::new(16, 16)),
-        feet: on(4, 1),
+        feet: on(6, 1),
         ops: &LAND,
         talk: Some(0),
         a: "LAND",
@@ -1868,7 +1868,7 @@ fn steering() {
     let mut game = room();
     let lake = MapData {
         npcs: leak([raft, jetty]),
-        ..drawn(&[&["......", ".~~~~.", ".~~~~.", "......"]])
+        ..drawn(&[&["........", ".~~~~~~.", ".~~~~~~.", "........"]])
     };
     let bank = Warp {
         to: on(0, 0),
@@ -1882,7 +1882,7 @@ fn steering() {
         up: y < 0,
         ..NONE
     };
-    let water = Rectangle::new(on(1, 1) - Point::new(8, 14), Size::new(64, 32));
+    let water = Rectangle::new(on(1, 1) - Point::new(8, 14), Size::new(96, 32));
     for (x, y) in [(-1, 0), (0, 1), (1, 0), (1, 1), (0, -1), (-1, -1)] {
         press(&mut game, go(x, y), 120);
         let raft = game.npcs[0].actor;
@@ -1894,6 +1894,8 @@ fn steering() {
     tap(&mut game, A);
     assert_eq!(game.riding(), Some(0), "landed on the bank");
     press(&mut game, go(1, 0), 120);
+    press(&mut game, go(0, 1), 1);
+    assert_eq!(game.player.dir, Dir::Down);
     assert_eq!(game.hints.a, Some("LAND"));
     tap(&mut game, A);
     assert!(game.dialogue.is_some());

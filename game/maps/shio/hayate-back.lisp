@@ -29,7 +29,6 @@
   (warp overworld kurogane)
   (press right 16)
   (press up 340)
-  (press left 40)
   (shot shio-port)
   (press a)
   (expect (on-map shio-ship))

@@ -688,26 +688,34 @@ impl Game {
     /// Who the player would talk to: right in front, or across something
     /// solid a tile wide, like a shopkeeper behind a counter. What's to be
     /// taken only from right before it, not through a wall. From what they
-    /// ride, whoever that's up against, not itself.
+    /// ride, whoever's near, whichever way it's headed, but no chests.
     pub(crate) fn npc_in_front(&self) -> Option<usize> {
+        if let Some(ride) = self.riding() {
+            let ship = &self.npcs[ride].actor;
+            let near = ship.hitbox().offset(map::TILE);
+            return (self.npcs.iter().enumerate()).position(|(i, npc)| {
+                i != ride
+                    && npc.solid()
+                    && npc.def.chest.is_none()
+                    && npc.actor.level == ship.level
+                    && overlaps(&npc.actor.hitbox(), &near)
+            });
+        }
         let p = &self.player;
-        let ride = self.riding();
-        let reach = ride.map_or(8, |i| self.npcs[i].actor.sprite.size() as i32 / 2);
         let ahead = |distance: i32| p.feet() + p.dir.delta() * distance;
         let at = |reach: Point, across: bool| {
-            self.npcs.iter().enumerate().position(|(i, npc)| {
+            self.npcs.iter().position(|npc| {
                 npc.solid()
-                    && Some(i) != ride
                     && (!across || npc.def.across())
                     && npc.actor.level == p.level
                     && npc.actor.hitbox().offset(4).contains(reach)
             })
         };
-        at(ahead(reach), false).or_else(|| {
-            let counter = Rectangle::new(ahead(reach), Size::new(1, 1));
+        at(ahead(8), false).or_else(|| {
+            let counter = Rectangle::new(ahead(8), Size::new(1, 1));
             self.map
                 .is_blocked(&counter, p.level)
-                .then(|| at(ahead(reach + map::TILE), true))
+                .then(|| at(ahead(8 + map::TILE), true))
                 .flatten()
         })
     }

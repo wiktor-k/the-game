@@ -1378,8 +1378,8 @@ A battle takes the camera back.
 
 Map. The party gets into the NPC named `npc`, a ship, a raft, a cart: out
 of sight, they go where its script has it go, over water and walls too. X
-does what its own `(on interact …)` says, A what's in front of it, as on
-foot. No bag, no spells and no fights meanwhile. `(ride off)` lets them out
+does what its own `(on interact …)` says, A what's near, whichever way
+it's headed, but chests stay shut. No bag, no spells and no fights meanwhile. `(ride off)` lets them out
 where it is. If they go off to another map in between, inside it maybe, it
 waits as it is, its music too: back on its map, wherever they come in,
 they're in it again and it goes on from there. It isn't saved: from a save
