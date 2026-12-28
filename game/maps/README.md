@@ -283,7 +283,8 @@ someone gets in the way, so nobody waits on it for good.
 ## Props
 
 A point with a `script` and an `icon` property, an item's id, is that item
-lying about, drawn small, like the egg in the hen's pen (`when egg-laid`).
+lying about, drawn small, like the egg in the hen's pen (`when egg-laid`);
+without a `script`, it's only there to be seen.
 With a `here:` name as its `icon`, it's whatever item the name holds now
 (see `set` in [`script/README.md`](../../script/README.md)), and gone while
 that's none.

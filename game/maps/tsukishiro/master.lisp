@@ -1,6 +1,8 @@
 ; Kagemaru before his master, whose face nobody sees: played as him, the
 ; first time the frog carries the party to Grod (frog.lisp), then on there.
-; Furious about the girl, till the Amulet lies beside the two they have.
+; Furious about the girl, till the Amulet lies beside the two they have. He's
+; a voice out of the dark behind the table: the zone reaches from wall to
+; wall, so there's no way round it, and one torch lights it.
 (on touch
   (hide)
   (lock)
@@ -41,8 +43,33 @@
   (press up 60)
   (shot black-hall)
   (press up 240)
+  (wait 120)
+  (shot black-hall-table)
   (interact)
   (expect (said "One girl with a stick"))
   (expect (said "Three."))
   (expect seen-master)
   (expect (on-map grod)))
+
+(test "no way round the table"
+  (warp black-hall doors)
+  (at 2 10)
+  (press up 120)
+  (interact)
+  (expect (said "One girl with a stick")))
+
+(test "what's in his hall says who grew up there"
+  (warp black-hall doors)
+  (at 9 10)
+  (press up 4)
+  (interact)
+  (expect (said "a child's"))
+  (at 1 10)
+  (press up 4)
+  (interact)
+  (expect (said "mended with gold"))
+  (at 9 15)
+  (press up 4)
+  (shot black-hall-shelf)
+  (interact)
+  (expect (said "Two cups")))

@@ -748,12 +748,13 @@ pub fn add_layer(
                     let warp = convert_warp(&object, parts.overworld, ctx)
                         .map_err(|e| format!("warp \"{}\": {e}", object.name))?;
                     parts.warps.push(warp);
-                } else if ["when", "unless", "away"]
+                } else if ["when", "unless", "away", "icon"]
                     .iter()
                     .any(|key| object.properties.contains_key(*key))
                 {
                     // A tile there only now and then, like a plant that's
-                    // picked: an NPC without a script.
+                    // picked, or an item lying there for looks: an NPC
+                    // without a script.
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("object \"{}\": {e}", object.name))?;
                     parts.npcs.push(npc);
