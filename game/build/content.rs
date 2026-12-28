@@ -651,15 +651,19 @@ pub fn skills(ctx: &Context) -> String {
     for skill in &ctx.skills {
         // What's learnt, a scroll teaches; nothing else: doubles, what's
         // mastered beside another, and what only monsters do.
-        let taught = (ctx.items.iter()).any(|i| i.teaches.as_ref() == Some(&skill.id));
+        let mut scrolls = (ctx.items.iter()).filter(|i| i.teaches.as_ref() == Some(&skill.id));
+        let taught = scrolls.clone().next().is_some();
+        // But a weapon's own, only ever burned in, is never learnt.
+        let burned = |id: &String| ctx.items.iter().any(|i| i.burned.contains(id));
+        let own = scrolls.all(|scroll| burned(&scroll.id) && scroll.price.is_none());
         assert!(
             taught || skill.learn == 0,
             "skills.lisp: no scroll teaches {}",
             skill.id
         );
         assert!(
-            !taught || skill.learn > 0,
-            "skills.lisp: {} needs (learn n), a scroll teaches it",
+            own || skill.learn > 0,
+            "skills.lisp: {} needs (learn n), a scroll teaches it that isn't only burned in",
             skill.id
         );
         writeln!(

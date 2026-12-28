@@ -8,10 +8,12 @@
 ;   nearby fall asleep: no fight unless struck first), dance (monsters
 ;   nearby dance, seeing nothing, till the map's left), clear (the day's
 ;   rain clears) or rain (it rains for the day, on a map with rain).
-; - battle: what it does played in battle, if anything: sleep (the
-;   monsters but a boss lose their next turn), slow (theirs come half as
-;   often for three turns, as an ice scroll's), or a dish's boost on
-;   everyone standing, half as strong (haste, guard, power, regen, focus).
+; - battle: what it does played in battle, if anything: sleep (the monsters
+;   but a boss lose their next turn, each if it nods off: more often than
+;   not, and half as often each time it has already), slow (theirs come
+;   half as often for three turns, as an ice scroll's), or a dish's boost
+;   on everyone standing, half as strong (haste, guard, power, regen,
+;   focus).
 ; - learnt by playing it after (teach-song id) shows its notes; once
 ;   played, nearby NPCs' (on song id …) sections run.
 

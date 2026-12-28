@@ -368,7 +368,7 @@ fn cursed_in_the_equip_tab() {
     assert!(menu.details && menu.about == About::Worn(blood));
     let mut does = Message::new();
     ITEMS[blood].write_effect(&mut does);
-    assert_eq!(does, "Techs cost 2x MP, in HP");
+    assert_eq!(does, "Techs cost HP, not MP");
     press(&mut menu, Y, &mut inventory, &mut party);
     // The other slot: care is there, but grey, and can't go in.
     press(&mut menu, DOWN, &mut inventory, &mut party);
@@ -443,7 +443,7 @@ fn bad_gear_in_the_equip_tab() {
     assert_eq!(message, "SPD -3");
     message.clear();
     ITEMS[item("leak-scroll")].write_effect(&mut message);
-    assert_eq!(message, "1/3 turns: -1 MP");
+    assert_eq!(message, "MP drips away");
     let mut inventory = [0; ITEM_COUNT];
     let mut party = [Stats::new(0)];
     let (defense, speed) = (party[0].get(Stat::Defense), party[0].get(Stat::Speed));

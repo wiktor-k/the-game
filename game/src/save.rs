@@ -262,7 +262,7 @@ impl Reader<'_> {
         for _ in 0..self.u8()? {
             let character = find(CHARACTER_IDS.iter().copied(), self.u32()?);
             // Someone gone is read as anyone, then dropped.
-            let stats = Stats {
+            let mut stats = Stats {
                 hp: self.u16()?,
                 max_hp: self.u16()?,
                 mp: self.u16()?,
@@ -277,6 +277,7 @@ impl Reader<'_> {
                 affinity: self.take()?.map(|a: u8| a as i8),
                 ..Stats::new(character.unwrap_or(0) as u16)
             };
+            stats.burn_in();
             if character.is_some() {
                 let _ = party.push(stats);
             }
@@ -974,6 +975,27 @@ pub(super) mod tests {
             .unwrap(),
             order: 7,
         }
+    }
+
+    /// A weapon that had another scroll burned in when it was saved: what's
+    /// burned in now, not one to take out.
+    #[test]
+    fn whats_burned_in_is_as_it_is_now() {
+        let mut save = save();
+        let weapon = |i: &usize| {
+            let item = &ITEMS[*i];
+            matches!(item.effect, items::Effect::Equip(items::Slot::Weapon, ..))
+                && !item.burned.is_empty()
+        };
+        let weapon = (0..ITEM_COUNT).find(weapon).unwrap();
+        let burned = ITEMS[weapon].burned[0];
+        let other = save.party[1].scrolls[1].unwrap();
+        assert_ne!(other.scroll, burned);
+        save.party[1].gear[items::Slot::Weapon as usize] = Some(weapon as u16);
+        save.party[1].scrolls = [Some(other), None];
+        let back = Save::decode(&save.encode()).unwrap();
+        assert!(back.party[1].burned(0));
+        assert_eq!(back.party[1].scrolls[0].unwrap().scroll, burned);
     }
 
     #[test]

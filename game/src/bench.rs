@@ -1366,9 +1366,10 @@ fn scan_star() -> usize {
 /// having mastered that.
 fn has(kit: &Kit, skill: usize) -> bool {
     match SKILLS[skill].kind {
-        Kind::Star { of, .. } | Kind::Reveal { of } | Kind::Redeem { of } | Kind::Wake { of } => {
-            kit.party.iter().any(|s| s.mastered(of))
-        }
+        Kind::Star { of, own: false, .. }
+        | Kind::Reveal { of }
+        | Kind::Redeem { of }
+        | Kind::Wake { of } => kit.party.iter().any(|s| s.mastered(of)),
         // Its scroll's no good for that.
         Kind::Steal => kit.party.iter().any(|s| s.knows(skill)),
         _ => {

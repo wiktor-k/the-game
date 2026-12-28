@@ -503,6 +503,15 @@ impl Battle {
         self.kill_chance = Some(chance);
     }
 
+    /// Monster `e` up again, and if `fresh`, as if it had never been asleep.
+    #[cfg(test)]
+    pub fn wake(&mut self, e: usize, fresh: bool) {
+        self.cure(Fighter::Enemy(e));
+        if fresh {
+            self.enemies[e].lulled = 0;
+        }
+    }
+
     /// Whether statuses always stick from now on.
     #[cfg(test)]
     pub fn set_sure_statuses(&mut self, sure: bool) {

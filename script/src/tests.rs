@@ -2077,8 +2077,36 @@ fn skills_scrolls_slots_and_affinity() {
             of: 0,
             spread: Spread::Zone,
             power: 100,
+            own: false,
         }
     );
+    // Or one of its own, by any name.
+    let of = |form: &str| {
+        let spells = r#"(spell h "H" (heal 9) (mp 1) "") (spell f "F" (fire 9) (mp 1) "")"#;
+        skills(&format!("{spells} {form}"))
+    };
+    let all = of(r#"(spread t "T" (of h) (all) (power 50) (mp 5) (cures) "")"#).unwrap();
+    assert_eq!(
+        (all[2].mp, all[2].cures, all[2].anim()),
+        (5, true, Some("heal"))
+    );
+    assert!(matches!(
+        all[2].kind,
+        Kind::Star {
+            of: 0,
+            power: 50,
+            own: true,
+            ..
+        }
+    ));
+    for wrong in [
+        r#"(spread t "T" (of h) (zone) (power 50) (mp 5) "")"#,
+        r#"(spread t "T" (of nothing) (all) (power 50) (mp 5) "")"#,
+        r#"(spread f "T" (of h) (all) (power 50) (mp 5) "")"#,
+        r#"(spread t "T" (of f) (line) (power 50) (mp 5) (cures) "")"#,
+    ] {
+        assert!(of(wrong).is_err(), "{wrong}");
+    }
     for wrong in [
         r#"(spell h "H" (heal 1) (mp 1) (learn 1) (master 9 (zone) (mp 8)) "")"#,
         r#"(tech c "C" (hit 1) (mp 1) (learn 1) (master 9 (line) (mp 8)) "")"#,

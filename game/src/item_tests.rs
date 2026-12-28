@@ -1211,7 +1211,7 @@ fn accessories_say_what_they_give() {
     assert_eq!(says("spyglass"), "foes' HP bars");
     assert_eq!(says("storm-ring"), "SPD +2, half thunder damage");
     assert_eq!(says("coral-ring"), "half ice damage, HP +15");
-    assert_eq!(says("pearl-ring"), "MP +5, MP +10% a turn");
+    assert_eq!(says("pearl-ring"), "MP +5, MP comes back");
     assert_eq!(says("guard-ring"), "Accessory DEF +6");
     assert_eq!(says("iron-anklet"), "DEF +6, SPD -3");
     assert_eq!(says("lotus-charm"), "Purifies bad scrolls");

@@ -222,13 +222,13 @@ impl Passive {
     /// In a few words, for the menu.
     pub fn write(self, w: &mut impl Write) -> core::fmt::Result {
         match self {
-            Passive::Hp(n) => write!(w, "HP +{n}% a turn"),
-            Passive::Mp(n) => write!(w, "MP +{n}% a turn"),
+            Passive::Hp(_) => w.write_str("HP comes back"),
+            Passive::Mp(_) => w.write_str("MP comes back"),
             Passive::Resist(spell) => write!(w, "half {} damage", spell.name()),
-            Passive::Mirror(n) => write!(w, "{n}% of spells bounce"),
+            Passive::Mirror(_) => w.write_str("some spells bounce"),
             Passive::Boost(boost) => write!(w, "{} at the start", boost.name()),
             Passive::Scan => w.write_str("foes' HP bars"),
-            Passive::Steal => w.write_str("Steal +1"),
+            Passive::Steal => w.write_str("lets you steal"),
         }
     }
 }

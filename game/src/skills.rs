@@ -52,7 +52,7 @@ impl SkillDef {
             self.kind,
             Kind::Gain(..)
                 | Kind::Double { .. }
-                | Kind::Star { .. }
+                | Kind::Star { own: false, .. }
                 | Kind::Redeem { .. }
                 | Kind::Reveal { .. }
                 | Kind::Wake { .. }
@@ -280,7 +280,10 @@ impl Stats {
         let kind = SKILLS[skill].kind;
         matches!(
             kind,
-            Kind::Star { .. } | Kind::Redeem { .. } | Kind::Reveal { .. } | Kind::Wake { .. }
+            Kind::Star { own: false, .. }
+                | Kind::Redeem { .. }
+                | Kind::Reveal { .. }
+                | Kind::Wake { .. }
         ) || self.mastered(skill)
             && !matches!(kind, Kind::Card | Kind::Scan | Kind::Call)
             && matches!(SKILLS[skill].master, Some(Master::Better { .. }))
@@ -498,7 +501,8 @@ impl Stats {
         burned.is_some_and(|&b| self.scrolls[n].is_some_and(|s| s.scroll == b))
     }
 
-    /// Their weapon's burned scrolls in its first slots, as it's put on.
+    /// Their weapon's burned scrolls in its first slots, as it's put on; and
+    /// as an older save's read, when others may have been.
     pub(crate) fn burn_in(&mut self) {
         let Some(weapon) = self.worn(Slot::Weapon) else {
             return;
@@ -684,7 +688,7 @@ impl Stats {
     /// learnt (with how far along), cheapest first; see [`by_mp`].
     pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
         let learnt = (0..SKILL_COUNT).filter(|&s| match SKILLS[s].kind {
-            Kind::Star { of, .. }
+            Kind::Star { of, own: false, .. }
             | Kind::Redeem { of }
             | Kind::Reveal { of }
             | Kind::Wake { of } => self.mastered(of),

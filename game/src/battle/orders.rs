@@ -604,8 +604,8 @@ impl Battle {
     /// The Pan Flute put away, after `step`: a song played, or a note
     /// missed, which loses the turn; or unplayed, back to the items. A
     /// song's boost goes on everyone standing, half as strong as a dish's;
-    /// a sleep, on every monster it sticks to, for its next turn; a slow, as
-    /// an ice scroll's.
+    /// a sleep, on every monster it sticks to, see [`LULL_CHANCE`], for its
+    /// next turn; a slow, as an ice scroll's.
     pub(crate) fn played(&mut self, step: &flute::Step, party: &Party) -> Option<Sfx> {
         let song = match *step {
             flute::Step::Away(Some(song)) => song,
@@ -638,10 +638,23 @@ impl Battle {
                     SongEffect::Sleep => Status::Sleep,
                     _ => Status::Slow,
                 };
+                let mut any = false;
                 for e in 0..self.enemies.len() {
-                    if self.may_have(Fighter::Enemy(e), party) {
-                        self.afflict(Fighter::Enemy(e), status);
+                    if !self.may_have(Fighter::Enemy(e), party) {
+                        continue;
                     }
+                    if status == Status::Sleep {
+                        let before = self.enemies[e].lulled;
+                        if !self.sticks(LULL_CHANCE >> before.min(8)) {
+                            continue;
+                        }
+                        self.enemies[e].lulled = before.saturating_add(1);
+                    }
+                    self.afflict(Fighter::Enemy(e), status);
+                    any = true;
+                }
+                if !any {
+                    self.say(format_args!("They're wide awake."));
                 }
                 self.phase = Phase::Show(SHOW_TICKS / 2);
                 None

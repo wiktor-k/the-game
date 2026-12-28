@@ -52,7 +52,7 @@ fn the_study_tome_learns_twice_as_fast() {
     assert!(stats.learning(0).is_none() && taught(item("double-scroll")).is_none());
     let mut effect = heapless::String::<32>::new();
     ITEMS[item("double-scroll")].write_effect(&mut effect);
-    assert_eq!(effect, "2x AP for the other slot");
+    assert_eq!(effect, "More AP for the other slot");
 }
 
 /// With a scroll of Steal burned into an accessory whoever wears it steals,
@@ -507,8 +507,9 @@ fn no_percentages() {
             assert!(!line.contains('%'), "{line}");
         }
     }
-    let words: Vec<_> = (0..50).map(|n| strength(n * 10)).collect();
-    let mut told = words.clone();
-    told.dedup();
-    assert_eq!(told, ["weak", "fair", "strong", "fierce", "mighty"]);
+    for word in [strength, force] {
+        let mut told: Vec<_> = (0..50).map(|n| word(n * 10)).collect();
+        told.dedup();
+        assert_eq!(told, ["weak", "fair", "strong", "fierce", "mighty"]);
+    }
 }

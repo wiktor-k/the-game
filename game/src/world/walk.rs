@@ -101,7 +101,10 @@ impl Have {
 /// its plain one: with time, it's mastered.
 pub(super) fn teaches(i: u16, skill: u16) -> bool {
     let plain = match assets::SKILLS[usize::from(skill)].kind {
-        Kind::Star { of, .. } | Kind::Reveal { of } | Kind::Redeem { of } | Kind::Wake { of } => of,
+        Kind::Star { of, own: false, .. }
+        | Kind::Reveal { of }
+        | Kind::Redeem { of }
+        | Kind::Wake { of } => of,
         _ => skill.into(),
     };
     crate::skills::taught(i.into()) == Some(plain)

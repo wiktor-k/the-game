@@ -342,28 +342,22 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     let width = area.size.width - 6;
     let columns = ((width - 12) / CHAR.width) as usize;
     let about = || dialogue::lines(def.about, columns);
-    // What it does for them, then its rank: none for a gain.
+    // What it does for them, in words: no numbers but what a gain adds.
     let mut does = heapless::String::<64>::new();
     let learning = progress.filter(|p| !p.mastery);
     let power = stats.power(skill, learning);
-    let strength = skills::strength(power);
-    let rank = stats.rank(skill);
+    let (strength, force) = (skills::strength(power), skills::force(power));
     let _ = match def.kind {
-        Kind::Spell(spell, _) => write!(does, "{power} {} damage, rank {rank}", spell.name()),
-        Kind::Heal(_) => write!(does, "Heals {power} HP, rank {rank}"),
-        Kind::Mirror(_) => write!(does, "Reflects spells {power} turns"),
-        Kind::Sap(_) => write!(does, "Draws {power} MP, rank {rank}"),
-        Kind::Boost(boost) => write!(
-            does,
-            "{} for {} turns",
-            boost.name(),
-            crate::battle::BOOST_TURNS
-        ),
+        Kind::Spell(spell, _) => write!(does, "Does {force} {} damage", spell.name()),
+        Kind::Heal(_) => write!(does, "Heals {} HP", skills::much(power)),
+        Kind::Mirror(_) => write!(does, "Sends spells back for a while"),
+        Kind::Sap(_) => write!(does, "Draws {} MP", skills::much_mp(power)),
+        Kind::Boost(boost) => write!(does, "{} for a while", boost.name()),
         Kind::Steal => match stats.goes(skill) {
             0 | 1 => write!(does, "Takes an item a foe has"),
-            goes => write!(does, "{goes} goes at the rarest"),
+            _ => write!(does, "Takes an item a foe has, the rarest likelier"),
         },
-        Kind::Charge { .. } => write!(does, "A {strength} hit, next turn, rank {rank}"),
+        Kind::Charge { .. } => write!(does, "A {strength} hit, next turn"),
         Kind::Stance(_) => write!(does, "Defends, a {strength} hit back"),
         Kind::Drain(_) => write!(does, "A {strength} hit, as HP"),
         Kind::Card => write!(does, "A foe's card, likelier weak"),
@@ -386,14 +380,13 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
                 0 => Ok(()),
                 _ => write!(does, ", its next turn later"),
             }
-            .and_then(|()| write!(does, ", rank {rank}"))
         }
         Kind::Star { .. } if skills::heals(skill) => {
-            write!(does, "Heals {power} HP each, rank {rank}")
+            write!(does, "Heals {} HP each", skills::much(power))
         }
         Kind::Star { of, .. } => {
             let element = SKILLS[of].element().map_or("", items::Spell::name);
-            write!(does, "{power} {element} damage each, rank {rank}")
+            write!(does, "Does {force} {element} damage to each")
         }
         // Learnt, it's for good; lent, while it's worn.
         Kind::Gain(growth, n) if matches!(shown, About::Lent(_)) => {
@@ -407,16 +400,24 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
                 Some(Duet::Element(_, spell)) => {
                     write!(does, "A {} {} hit", skills::strength(n), spell.name())
                 }
-                Some(Duet::Heal) => write!(does, "Heals {n} HP each"),
-                Some(Duet::Steam) => write!(does, "{n} damage no element stops, shocks"),
+                Some(Duet::Heal) => write!(does, "Heals {} HP each", skills::much(n)),
+                Some(Duet::Steam) => write!(
+                    does,
+                    "Does {} damage no element stops, shocks",
+                    skills::force(n)
+                ),
                 Some(Duet::Hurry) => write!(does, "A {} hit, now", skills::strength(n)),
-                Some(Duet::Wind) => write!(does, "The next to fall is back up at {n} HP"),
+                Some(Duet::Wind) => write!(does, "The next to fall gets back up"),
                 Some(Duet::Bounce(spell)) => {
-                    write!(does, "{n} {}, and on, with A on time", spell.name())
+                    let force = skills::force(n);
+                    write!(
+                        does,
+                        "A {force} {} hit, and on, with A on time",
+                        spell.name()
+                    )
                 }
                 None => Ok(()),
             };
-            let _ = write!(does, ", rank {rank}");
             match shares {
                 Some((_, partner, _)) => write!(does, ", with {}", party[partner].name),
                 None => Ok(()),

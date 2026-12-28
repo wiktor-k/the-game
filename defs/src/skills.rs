@@ -74,14 +74,14 @@ pub enum Kind {
     /// another `spell`, together, `hit` in a hundred of what [`Duet`] says.
     /// Never learnt: there whenever both know theirs, see [`pair`].
     Double { hit: u16, tech: usize, spell: usize },
-    /// Spell `of` mastered, beside it: the same, reaching more, for its
-    /// own MP. Never learnt: there once `of` is mastered.
-    /// Mastered beside skill `of`, reaching more, `power` in a hundred as
-    /// strong.
+    /// Spell `of`, reaching more, `power` in a hundred as strong, for its
+    /// own MP. Never learnt: there once `of` is mastered, beside it; or
+    /// `own`, a skill of its own, lent by a weapon.
     Star {
         of: usize,
         spread: Spread,
         power: u16,
+        own: bool,
     },
 }
 

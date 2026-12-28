@@ -456,6 +456,11 @@
   "Pressed petals between the lines."
   (teaches falling-petals) (lesson 4))
 
+; A weapon's own, only ever burned in: what it does while it's held.
+(item tend-scroll "Tend Scroll" "Object/ScrollPlant.png" scroll
+  "Small leaves, a great many."
+  (teaches tend))
+
 ; Burned into a weapon: its other slot gets twice or three times the
 ; battles' AP.
 (item double-scroll "AP x2 Scroll" "Object/ScrollWritten.png" scroll
@@ -562,7 +567,7 @@
 
 ; Left at the shrine, in its ruins.
 (item lotus-wand "Lotus Wand" "WeaponCharacter/MagicWand/Sprite.png"
-  (weapon (attack 9) (slots 2) (burned heal-scroll) (only hana))
+  (weapon (attack 9) (slots 2) (burned tend-scroll) (only hana))
   "Cut from the pond's oldest root.")
 
 (item shrine-robe "Shrine Robe" "Equipment/Cloth/KimonoWhite.png" (armor (defense 9) (speed 1) (only hana))

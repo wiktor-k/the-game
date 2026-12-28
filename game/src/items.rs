@@ -11,7 +11,7 @@ use crate::{
         SKILL_COUNT, SKILLS, Sheet,
     },
     cards::Card,
-    skills::{Kind, MAX_SLOTS, Socketed},
+    skills::{Kind, MAX_SLOTS, Socketed, force, much, much_mp},
 };
 
 pub struct ItemDef {
@@ -193,37 +193,37 @@ impl ItemDef {
         self.price.map(|price| (price / 2).max(1))
     }
 
-    /// What it does, e.g. "Restores 10 HP" or "Weapon ATK +4"; hidden
+    /// What it does, e.g. "Restores some HP" or "Weapon ATK +4"; hidden
     /// effects stay hidden.
     pub fn write_effect(&self, w: &mut impl Write) {
         let _ = match self.effect {
-            Effect::Heal(hp) => write!(w, "Restores {hp} HP"),
+            Effect::Heal(hp) => write!(w, "Restores {} HP", much(hp)),
             Effect::HealFull => w.write_str("Restores all HP"),
-            Effect::HealAll(hp) => write!(w, "Everyone +{hp} HP"),
-            Effect::Revive(hp) => write!(w, "Revives, {hp} HP"),
-            Effect::Mp(mp) => write!(w, "Restores {mp} MP"),
+            Effect::HealAll(hp) => write!(w, "Restores {} HP to all", much(hp)),
+            Effect::Revive(hp) => write!(w, "Revives with {} HP", much(hp)),
+            Effect::Mp(mp) => write!(w, "Restores {} MP", much_mp(mp)),
             Effect::Key => w.write_str("Key item"),
             // A dark one, what it does to whoever wears it.
             Effect::Scroll if let Some(curse) = self.curse => match curse {
-                Curse::Blood(n) => write!(w, "Techs cost {n}x MP, in HP"),
-                Curse::Recoil(n) => write!(w, "1/{n} of blows comes back"),
+                Curse::Blood(_) => w.write_str("Techs cost HP, not MP"),
+                Curse::Recoil(_) => w.write_str("Blows hurt you back"),
             },
             // A bad one, what it does while it's worn.
             Effect::Scroll if let Some(bad) = self.bad => match bad {
-                Bad::Leak(n) => write!(w, "1/{n} turns: -1 MP"),
+                Bad::Leak(_) => w.write_str("MP drips away"),
                 Bad::Stat(stat, n) => write!(w, "{} {n}", stat.label()),
             },
-            Effect::Scroll if self.ap_times > 1 => {
-                write!(w, "{}x AP for the other slot", self.ap_times)
-            }
+            Effect::Scroll if self.ap_times > 1 => w.write_str("More AP for the other slot"),
             Effect::Scroll if self.empty => w.write_str("Takes in a foe's skill"),
             Effect::Scroll => match self.teaches.map(|s| SKILLS[usize::from(s)].kind) {
                 Some(Kind::Gain(growth, n)) => write!(w, "Learn {} +{n}", growth.short()),
                 _ => w.write_str("Goes in a weapon"),
             },
             Effect::Flee => w.write_str("Escape battle or mine"),
-            Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
-            Effect::Blast(n) => write!(w, "{n} damage to all foes"),
+            Effect::Spell(spell, n) => {
+                write!(w, "Does {} {} damage", force(n), spell.name())
+            }
+            Effect::Blast(n) => write!(w, "Does {} damage to all foes", force(n)),
             Effect::Seed(..) => w.write_str("Plant it in soil"),
             Effect::Random(_) => w.write_str("Open it and see"),
             // An accessory might raise anything.

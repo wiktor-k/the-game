@@ -205,6 +205,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                     | "tech"
                     | "charge"
                     | "double"
+                    | "spread"
                     | "steal"
                     | "drain"
                     | "recall"
@@ -250,6 +251,24 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             skills.push(beside(head, &skills, &args, line, rank)?);
             continue;
         }
+        if head == "spread" {
+            let skill = spread(&skills, &args, line)?;
+            let Kind::Star { of, .. } = skill.kind else {
+                unreachable!("{} spreads nothing", skill.id)
+            };
+            if cures && !healing(&skills[of]) {
+                return Err(only_healing());
+            }
+            // It plays out as what it spreads, unless said.
+            let like = || Some((skills[of].anim()?.to_owned(), line));
+            skills.push(Skill {
+                rank: rank.unwrap_or(NORMAL_RANK),
+                anim: anim.or_else(like),
+                cures,
+                ..skill
+            });
+            continue;
+        }
         if head == "gain" && rank.is_some() {
             return Err(format!("line {line}: a gain has no rank, it isn't cast"));
         }
@@ -277,6 +296,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  (charge id \"Name\" (hit n) (broken what …) (mp n) [(learn n)] \"About.\"); \
                  (stance id \"Name\" (answer n) (mp n) [(learn n)] \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
+                 (spread id \"Name\" (of spell) (all) (power n) (mp n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
                  (drain id \"Name\" (hit n) (mp n) \"About.\"); \
                  (recall id \"Name\" (of spell) (mp n) \"About.\"); \
@@ -472,6 +492,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                     of: skills.len(),
                     spread,
                     power,
+                    own: false,
                 },
                 mp,
                 learn: 0,
@@ -493,6 +514,59 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         skills.extend(star);
     }
     Ok(skills)
+}
+
+/// A skill of its own that's a spell listed before it, reaching more, as
+/// one mastered beside it does: from what's in its form but its rank, its
+/// anim and whether it cures.
+fn spread(skills: &[Skill], args: &[Expr], line: Pos) -> Result<Skill, String> {
+    let usage = || {
+        format!(
+            "line {line}: expected (spread id \"Name\" (of spell) (all) (power n) (mp n) \
+             \"About.\"), zone, line or all; healing, only all"
+        )
+    };
+    let [id, name, of, reach, power, mp, about] = args else {
+        return Err(usage());
+    };
+    let (("of", [of], _), (reach, [], _), ("power", [power], _), ("mp", [mp], _)) =
+        (form(of)?, form(reach)?, form(power)?, form(mp)?)
+    else {
+        return Err(usage());
+    };
+    let of_id = symbol(of)?;
+    let spell = |s: &Skill| s.id == of_id && matches!(s.kind, Kind::Spell(..) | Kind::Heal(_));
+    let of = skills.iter().position(spell);
+    let of = of.ok_or(format!("line {line}: no spell {of_id} before it"))?;
+    let spread = match (reach, skills[of].kind) {
+        ("all", _) => Spread::All,
+        ("zone", Kind::Spell(..)) => Spread::Zone,
+        ("line", Kind::Spell(..)) => Spread::Line,
+        _ => return Err(usage()),
+    };
+    let id = symbol(id)?;
+    if skills.iter().any(|s| s.id == id) {
+        return Err(format!("line {line}: skill {id} defined twice"));
+    }
+    Ok(Skill {
+        id: id.to_owned(),
+        name: ascii(string(name)?, name.pos())?.to_owned(),
+        kind: Kind::Star {
+            of,
+            spread,
+            power: int(power, 1..=999)? as u16,
+            own: true,
+        },
+        mp: int(mp, 0..=99)? as u16,
+        learn: 0,
+        about: ascii(string(about)?, about.pos())?.to_owned(),
+        rank: NORMAL_RANK,
+        later: 0,
+        master: None,
+        anim: None,
+        map: None,
+        cures: false,
+    })
 }
 
 /// A double technique, from what's in its form but its rank: two skills

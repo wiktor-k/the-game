@@ -284,9 +284,12 @@ impl Teaching {
             };
             for own in def.skills.iter().map(|&own| usize::from(own)) {
                 let (now, then) = (now.power(own, None), then.power(own, None));
-                if now != then {
-                    let _ = write!(line, ", {} {now} to {then}", SKILLS[own].name);
-                }
+                let how = match then.cmp(&now) {
+                    core::cmp::Ordering::Less => "weaker",
+                    core::cmp::Ordering::Equal => continue,
+                    core::cmp::Ordering::Greater => "stronger",
+                };
+                let _ = write!(line, ", {} {how}", SKILLS[own].name);
             }
         }
         if !self.said.is_empty() {

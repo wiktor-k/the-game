@@ -249,13 +249,19 @@ impl Battle {
                             Some(Duet::Element(_, spell)) => {
                                 write!(second, "A {} {} hit", skills::strength(n), spell.name())
                             }
-                            Some(Duet::Heal) => write!(second, "Heals {n} each"),
-                            Some(Duet::Steam) => write!(second, "{n} damage, shocks"),
+                            Some(Duet::Heal) => write!(second, "Heals {} HP each", skills::much(n)),
+                            Some(Duet::Steam) => {
+                                write!(second, "Does {} damage, shocks", skills::force(n))
+                            }
                             Some(Duet::Hurry) => {
                                 write!(second, "A {} hit, now", skills::strength(n))
                             }
-                            Some(Duet::Wind) => write!(second, "Back up at {n} HP"),
-                            Some(Duet::Bounce(_)) => write!(second, "{n} a bounce"),
+                            Some(Duet::Wind) => second
+                                .push_str("The next to fall gets up")
+                                .map_err(|_| core::fmt::Error),
+                            Some(Duet::Bounce(_)) => {
+                                write!(second, "A {} hit, and on", skills::force(n))
+                            }
                             None => Ok(()),
                         };
                         write!(second, ", with {}", party[p].name)

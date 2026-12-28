@@ -545,3 +545,4 @@
 (item 166 unknown:mirror-scroll)
 (item 167 unknown:petal-scroll)
 (item 168 unknown:shrine-robe)
+(item 169 tend-scroll)

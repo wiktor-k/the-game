@@ -117,6 +117,23 @@
   (press x)
   (expect (and (cursed) (not (has sloth-scroll)))))
 
+(test "a weapon's own skill, while it's held"
+  (join hana)
+  (give lotus-wand)
+  (press x)
+  (press right)
+  (press a)
+  (press right)
+  (press a)
+  (press up)
+  (press a)
+  (press a)
+  (press down)
+  (press y)
+  (shot weapon-skill)
+  (press x)
+  (expect (worn lotus-wand)))
+
 (test "Hana knows a cursed weapon when she can't"
   (join hana)
   (give-unknown wasp-sai)

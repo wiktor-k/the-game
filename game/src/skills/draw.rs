@@ -1,7 +1,6 @@
 //! How skills are drawn in lists: a row each, learning bars, slots' dots.
 
 use super::*;
-use crate::battle::BOOST_TURNS;
 
 /// A learning bar: light as far as learnt.
 const BAR_FILL: Rgb565 = Rgb565::new(12, 50, 31);
@@ -31,21 +30,41 @@ pub fn crisp<D: DrawTarget<Color = Rgb565>>(
 
 /// In a word, how hard a blow of `power` in a hundred of a plain attack is.
 pub fn strength(power: u16) -> &'static str {
-    match power {
-        ..100 => "weak",
-        100..140 => "fair",
-        140..200 => "strong",
-        200..300 => "fierce",
-        300.. => "mighty",
+    word(power, [100, 140, 200, 300])
+}
+
+/// The same of a spell's `damage`.
+pub fn force(damage: u16) -> &'static str {
+    word(damage, [40, 70, 100, 140])
+}
+
+/// In words, how much `hp` is, healed: "some", to say before HP.
+pub fn much(hp: u16) -> &'static str {
+    match hp {
+        ..15 => "a little",
+        15..40 => "some",
+        40..80 => "plenty of",
+        80.. => "loads of",
     }
+}
+
+/// The same of `mp`, there being so much less of it.
+pub fn much_mp(mp: u16) -> &'static str {
+    much(mp.saturating_mul(4))
+}
+
+/// The word for `n`, each from one of `steps` on.
+fn word(n: u16, steps: [u16; 4]) -> &'static str {
+    let words = ["weak", "fair", "strong", "fierce", "mighty"];
+    words[steps.iter().filter(|&&step| n >= step).count()]
 }
 
 /// Writes what `skill` does in battle, as strong as `power`, in a few words;
 /// nothing for what isn't for one, or by whom it's done with.
 pub fn does(w: &mut impl core::fmt::Write, skill: usize, power: u16) -> core::fmt::Result {
     match SKILLS[skill].kind {
-        Kind::Spell(..) => write!(w, "{power} damage"),
-        Kind::Heal(_) => write!(w, "Heals {power} HP"),
+        Kind::Spell(spell, _) => write!(w, "Does {} {} damage", force(power), spell.name()),
+        Kind::Heal(_) => write!(w, "Heals {} HP", much(power)),
         Kind::Tech(..) if SKILLS[skill].later > 0 => {
             write!(w, "A {} hit, its turn later", strength(power))
         }
@@ -53,11 +72,11 @@ pub fn does(w: &mut impl core::fmt::Write, skill: usize, power: u16) -> core::fm
         Kind::Charge { .. } => write!(w, "A {} hit, next turn", strength(power)),
         Kind::Stance(_) => write!(w, "Defends, a {} hit back", strength(power)),
         Kind::Drain(_) => write!(w, "A {} hit, as HP", strength(power)),
-        Kind::Star { .. } if heals(skill) => write!(w, "Heals {power} HP each"),
-        Kind::Star { .. } => write!(w, "{power} damage each"),
-        Kind::Mirror(_) => write!(w, "Reflects for {power} turns"),
-        Kind::Sap(_) => write!(w, "Draws {power} MP"),
-        Kind::Boost(boost) => write!(w, "{} for {BOOST_TURNS} turns", boost.name()),
+        Kind::Star { .. } if heals(skill) => write!(w, "Heals {} HP each", much(power)),
+        Kind::Star { .. } => write!(w, "Does {} damage to each", force(power)),
+        Kind::Mirror(_) => w.write_str("Sends spells back a while"),
+        Kind::Sap(_) => write!(w, "Draws {} MP", much_mp(power)),
+        Kind::Boost(boost) => write!(w, "{} for a while", boost.name()),
         Kind::Steal => w.write_str("Takes an item a foe has"),
         Kind::Card => w.write_str("Its card, likelier weak"),
         Kind::Call => w.write_str("A monster by its card"),

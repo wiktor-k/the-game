@@ -317,6 +317,10 @@ pub const MAX_HIT: u32 = 95;
 pub const STATUS_CHANCE: u32 = 20;
 pub const STATUS_CHANCE_MASTERED: u32 = 40;
 
+/// Chance in a hundred that a song puts a monster to sleep, halved for each
+/// time it has already dozed off in this battle: no keeping it asleep.
+const LULL_CHANCE: u32 = 60;
+
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
 /// How long a critical hit flashes the screen white.
@@ -375,6 +379,8 @@ struct Enemy {
     retreated: bool,
     /// Its own turns left of a Mirror, the party's spells coming back.
     mirror: u8,
+    /// How many times a song has put it to sleep.
+    lulled: u8,
     /// What can still be stolen from it, rarest first.
     steals: heapless::Vec<(u16, u8), MAX_STEALS>,
     /// What it stole from the party: back if it's beaten, lost if it flees.
@@ -420,6 +426,7 @@ impl Enemy {
             fled: false,
             retreated: false,
             mirror: 0,
+            lulled: 0,
             steals: def.steals.iter().copied().take(MAX_STEALS).collect(),
             stolen: heapless::Vec::new(),
             overkilled: false,

@@ -985,8 +985,9 @@ fn songs_in_battle() {
         !battle.in_items() && !battle.commanding(),
         "the turn's still theirs"
     );
-    // The Lullaby, first of the two songs: the slime asleep, its turn
-    // lost.
+    // The Lullaby, first of the two songs, if it sticks: the slime asleep,
+    // its turn lost.
+    game.battle.as_mut().unwrap().set_sure_statuses(true);
     game.flags[usize::from(assets::SONGS[lullaby].flag)] = true;
     flute(&mut game);
     press_all(&mut game, &[A]);
@@ -1526,4 +1527,90 @@ fn elements_and_statuses() {
     let battle = game.battle.as_ref().unwrap();
     assert_eq!(battle.enemy_hp(0), hp - 150);
     assert_eq!(battle.status_of(0), None, "a status on a boss");
+}
+
+/// A weapon's own skill, that nobody learns: there while it's held, not for
+/// having mastered what it spreads. Healing, it's for everyone, less each.
+#[test]
+fn a_weapons_own_skill() {
+    use crate::skills::Kind;
+    let own = |scroll: &u16| {
+        let skill = skills::taught(usize::from(*scroll))?;
+        let healing = skills::heals_all(skill) && assets::SKILLS[skill].learn == 0;
+        healing.then_some(skill)
+    };
+    let mut lending = ITEMS.iter().enumerate();
+    let (weapon, tend) = lending
+        .find_map(|(i, item)| Some((i, item.burned.iter().find_map(own)?)))
+        .expect("a weapon that heals everyone");
+    let Kind::Star { of: care, .. } = assets::SKILLS[tend].kind else {
+        panic!("not spread");
+    };
+    let mut game = fight(monster("Slime"));
+    game.party.clear();
+    let _ = game.party.push(crate::items::Stats::new(0));
+    let _ = game.party.push(crate::items::Stats::new(1));
+    for stats in game.party.iter_mut() {
+        (stats.max_hp, stats.hp, stats.max_mp, stats.mp) = (999, 100, 50, 50);
+        stats.learnt[care] = 2;
+        assert!(!stats.spells().iter().any(|&(s, _)| s == tend), "mastered");
+        stats.gear[Slot::Weapon as usize] = Some(weapon as u16);
+        stats.burn_in();
+        assert!(stats.spells().contains(&(tend, None)), "not lent");
+        assert!(!stats.starred(tend));
+        assert!(stats.power(tend, None) < stats.power(care, None));
+    }
+    for _ in 0..200 {
+        if game.battle.as_ref().unwrap().commanding() {
+            break;
+        }
+        game.update(Buttons::default());
+    }
+    let Fighter::Party(m) = game.battle.as_ref().unwrap().turn_and_wait(0).0 else {
+        panic!("a monster's turn");
+    };
+    let hp = game.party[m].power(tend, None);
+    let list = battle::skill_list(&game.party, m);
+    let at = list.iter().position(|&(s, ..)| s == tend).expect("listed");
+    let down = Buttons {
+        down: true,
+        ..Buttons::default()
+    };
+    let presses = [Y].into_iter().chain(core::iter::repeat_n(down, at));
+    for button in presses.chain([A, A]) {
+        game.update(button);
+        game.update(Buttons::default());
+    }
+    for _ in 0..200 {
+        game.update(Buttons::default());
+        if game.party.iter().all(|s| s.hp > 100) {
+            break;
+        }
+    }
+    assert!(game.party.iter().all(|s| s.hp == 100 + hp), "{hp}");
+}
+
+/// A song puts a monster to sleep more often than not, not always; sung to
+/// it again and again, hardly ever.
+#[test]
+fn a_song_lulls_less_and_less() {
+    let sleep = Some(crate::flute::SongEffect::Sleep);
+    let lullaby = (assets::SONGS.iter()).position(|song| song.battle == sleep);
+    let sung = crate::flute::Step::Away(lullaby);
+    let mut game = fight(monster("Slime"));
+    let party = game.party.clone();
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_sure_statuses(false);
+    let mut sing = |fresh: bool| {
+        let sings = (0..200).filter(|_| {
+            battle.wake(0, fresh);
+            battle.played(&sung, &party);
+            battle.status_of(0) == Some(battle::Status::Sleep)
+        });
+        sings.count()
+    };
+    let first = sing(true);
+    assert!((90..150).contains(&first), "{first} of 200");
+    let again = sing(false);
+    assert!((1..8).contains(&again), "{again} of 200");
 }

@@ -560,40 +560,38 @@ animation's first effect.
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 ```
 
-The menu's tabs are Items, Equip, Skills (once someone knows or is
-learning a spell), Status, Journal, and Save at a save point; in a shop Buy, Sell,
-Equip and Status. The Equip tab lists a character's gear, the weapon's
-slots on lines under it, scrolling with its own bar; left and right go
-through the party. A on a piece chooses what to wear, on a slot the scroll
-for it. The Skills tab lists their spells, grey without the MP for them (what
-costs none says none, in every list: `Price::shown`),
-then under "with Rin" and so on the doubles they'd do with each of the
-others, both MP shown ("4+6"); gains are in their stats. The Journal
-(`src/journal.rs`) lists what scripts note, see `errand` in
-[`script/README.md`](../script/README.md): the main goal on top, then the
-favours asked, the newest first, those done grey at the bottom; A shows
-who asked and where. What came into the bag, and cards, have a little
-star, glinting every second, paler once the cursor's been on them, gone
-when the Items are left (`src/unseen.rs`), the Items tab while
-there's one in it; not what's bought, taken off, or more of what's
-there. Status, Equip and
-Skills share a top: sprite, name, and which of the party ("1/2"), with a
-small arrow under it on Status (down goes to the next) and arrows either
-side in Equip's and Skills' lists (left and right do). Battles won give
-the monsters' `(ap n)` to each scroll in the weapons of those standing,
+The menu's tabs are Items, Equip, Skills (once someone knows or is learning
+a spell), Status, Journal, and Save at a save point; in a shop Buy, Sell,
+Equip and Status. The Equip tab lists a character's gear, the weapon's slots
+on lines under it, scrolling with its own bar; left and right go through the
+party. A on a piece chooses what to wear, on a slot the scroll for it. The
+Skills tab lists their spells, grey without the MP for them (what costs none
+says none, in every list: `Price::shown`), then under "with Rin" and so on
+the doubles they'd do with each of the others, both MP shown ("4+6"); gains
+are in their stats. The Journal (`src/journal.rs`) lists what scripts note,
+see `errand` in [`script/README.md`](../script/README.md): the main goal on
+top, then the favours asked, the newest first, those done grey at the
+bottom; A shows who asked and where. What came into the bag, and cards, have
+a little star, glinting every second, paler once the cursor's been on them,
+gone when the Items are left (`src/unseen.rs`), the Items tab while there's
+one in it; not what's bought, taken off, or more of what's there. Status,
+Equip and Skills share a top: sprite, name, and which of the party ("1/2"),
+with a small arrow under it on Status (down goes to the next) and arrows
+either side in Equip's and Skills' lists (left and right do). Battles won
+give the monsters' `(ap n)` to each scroll in the weapons of those standing,
 75% each with both slots learning or mastering (mastering's HP shares the
-same way, rounded up, so a Card catch counts 1 either way); at `learn` AP the skill is learnt and the scroll crumbles away.
-Two of the same spell or technique learn or master it together, so half
-as fast again, and both crumble; two of the same gain each learn one of
-their own. Taking a scroll out, or changing the weapon, loses its
-progress, so both ask first once it has any. Y on a skill or a double, or
-a scroll in the Equip tab, shows all about it: its MP, what it does for
-that member (their affinity counting; a blow in a word, "A strong hit",
-`skills::strength`) and its rank, how far it's learnt
-or mastered, and the doubles it makes with the party (MP aside),
-scrolling with up and down when taller than the menu; what mastering
-brings stays a surprise. Y on a piece of gear in the Equip tab shows all
-about it, as in the item list.
+same way, rounded up, so a Card catch counts 1 either way); at `learn` AP
+the skill is learnt and the scroll crumbles away. Two of the same spell or
+technique learn or master it together, so half as fast again, and both
+crumble; two of the same gain each learn one of their own. Taking a scroll
+out, or changing the weapon, loses its progress, so both ask first once it
+has any. Y on a skill or a double, or a scroll in the Equip tab, shows all
+about it: its MP, what it does for that member (their affinity counting; a
+blow in a word, "A strong hit", `skills::strength`, a spell's damage too,
+`skills::force`), how far it's learnt or mastered, and the doubles it makes
+with the party (MP aside), scrolling with up and down when taller than the
+menu; what mastering brings stays a surprise. Y on a piece of gear in the
+Equip tab shows all about it, as in the item list.
 
 Steal, `(steal id "Name" (mp n) (learn n) (master n) "About.")` (the
 Thief Scroll teaches it), takes an item from a foe: the first of its steal
@@ -978,22 +976,23 @@ Bridal Chorus. A stone tablet against the wall of the Cyclops's hall
 (`carving.lisp`) has the Mountain King cut into it: without the flute,
 rows of marks like notes; with it, the song to play after them.
 
-In battle the flute is first among the items (`Battle::flute`, set when
-the battle starts) once a song's learnt, for anyone's turn, battle time
-stopped while it's up (`Phase::Flute`; the game plays it,
-`Flute::battle`). The stack shows what each song does there, its
-`(battle …)` in `songs.lisp`: a boost's icon, a sleepy bubble or a slow one. A
-note that begins no song learnt shows in red, the song chosen still
-faint, and after `MISSED` the turn is lost (`Step::Missed`); B goes back
-as on the map, and with nothing chosen, back to the items. Played right,
-the song plays back and then (`Battle::played`): a boost goes on everyone
-standing, half as strong as a dish's (a quarter more attack or defense,
-a twentieth of max HP back, two thirds the wait, half the added
-critical chance; `Battle::sung`), not over a dish's; `sleep` puts every
-monster not `(immune status)` to sleep for its next turn (`Status::Sleep`, a sleepy
-bubble); `slow` slows them as an ice scroll's would. The Lullaby lulls,
-the Mountain King slows, the Sun Song regenerates, Ode to Joy gives
-power, Twinkle focus, Frere Jacques haste, the Bridal Chorus guard.
+In battle the flute is first among the items (`Battle::flute`, set when the
+battle starts) once a song's learnt, for anyone's turn, battle time stopped
+while it's up (`Phase::Flute`; the game plays it, `Flute::battle`). The
+stack shows what each song does there, its `(battle …)` in `songs.lisp`: a
+boost's icon, a sleepy bubble or a slow one. A note that begins no song
+learnt shows in red, the song chosen still faint, and after `MISSED` the
+turn is lost (`Step::Missed`); B goes back as on the map, and with nothing
+chosen, back to the items. Played right, the song plays back and then
+(`Battle::played`): a boost goes on everyone standing, half as strong as a
+dish's (a quarter more attack or defense, a twentieth of max HP back, two
+thirds the wait, half the added critical chance; `Battle::sung`), not over a
+dish's; `sleep` puts monsters not `(immune status)` to sleep for their next
+turn (`Status::Sleep`, a sleepy bubble), each by its own chance,
+`LULL_CHANCE`, halved for each time it has dozed off before; `slow` slows
+them as an ice scroll's would. The Lullaby lulls, the Mountain King slows,
+the Sun Song regenerates, Ode to Joy gives power, Twinkle focus, Frere
+Jacques haste, the Bridal Chorus guard.
 
 ## Sparks
 

@@ -142,6 +142,13 @@
 ;   others is struck at, taking it for them; spells, and what reaches
 ;   several, it lets by. For monsters, called ones too.
 ;
+; (spread id "Name" (of spell) (all) (power n) (mp n) "About.")
+; - a spell listed before it, reaching more, as one mastered beside it does,
+;   see below, but a skill of its own: (all), every foe, or healing, the whole
+;   party; (zone) round the foe aimed at or (line) through it, damage only;
+;   n in a hundred as strong as that spell is for whoever casts it. No scroll
+;   teaches it: burned into a weapon, one lends it while that's held.
+;
 ; (redeem id "Name" (of card) (mp n) "About.")
 ; - Card mastered, beside it (Card★): redeems a card from the Cards for
 ;   the two items it becomes (cards.lisp). Never learnt: there once the
@@ -187,6 +194,9 @@
 ; Care: leaf magic. Its id stays heal, for saves.
 (spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (map ripen) (cures)
   "Leaf magic that heals.")
+; The Lotus Wand's.
+(spread tend "Tend" (of heal) (all) (power 50) (mp 5)
+  "A little leaf magic for everyone.")
 (spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
   "A barrier of ice that sends spells back.")
 ; From bad scrolls purified: free MP for a turn, and a quicker ally.

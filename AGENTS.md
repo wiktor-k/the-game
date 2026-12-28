@@ -117,6 +117,10 @@ Text in the game, by the tips in [`STORY.md`](STORY.md):
   keep to it. A "?" there is the owner's to answer: ask, don't make it up.
 - Things (signs, chests, objects looked at) describe; they don't speak
   in the first person.
+- Items and skills are described briefly, in words, without numbers: "A
+  strong hit", "Does weak fire damage", "MP drips away", not "150% of a
+  hit, rank 4"; "Heals some HP", not "Heals 30 HP". Only a piece's stats
+  and what something costs are numbers.
 - Item and card names fit in 12 letters (the build checks).
 
 ## Screenshots
