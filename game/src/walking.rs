@@ -75,6 +75,8 @@ pub(crate) struct Ride {
     map: &'static assets::MapData,
     /// Whether the player steers it.
     steered: bool,
+    /// Whether they get out as they go to another map: it doesn't wait.
+    pub over: bool,
     /// As it was, and the music, when they went off to another map, inside
     /// it maybe: back here, it all goes on from there.
     left: Option<(Npc, Option<u8>)>,
@@ -100,6 +102,7 @@ impl Game {
             name,
             map: self.map.data(),
             steered,
+            over: false,
             left: None,
         });
         if ride.is_some() && self.riding().is_none() {
@@ -140,8 +143,12 @@ impl Game {
         self.go_along();
     }
 
-    /// Off to another map: what they ride waits here, as it is.
+    /// Off to another map: what they ride waits here, as it is, unless
+    /// they've got out.
     pub(crate) fn leave_ride(&mut self) {
+        if self.ride.as_ref().is_some_and(|ride| ride.over) {
+            self.ride = None;
+        }
         if let Some(i) = self.riding()
             && let Some(ride) = &mut self.ride
         {

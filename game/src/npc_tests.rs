@@ -1844,10 +1844,11 @@ fn riding() {
 /// near it, whichever way the raft's headed.
 #[test]
 fn steering() {
-    use crate::fixtures::{drawn, leak, on, room};
+    use crate::fixtures::{TEST_WARPS, drawn, leak, on, room};
     use crate::tests::{press, tap};
     static RIDE: [Op; 2] = [Op::Ride(Some("raft"), true), Op::End];
-    static LAND: [Op; 3] = [Op::Ride(None, false), Op::Say("Ashore!"), Op::End];
+    // Out, and off to another map in the same go.
+    static LAND: [Op; 3] = [Op::Ride(None, false), Op::Warp(PLACE), Op::End];
     let raft = NpcDef {
         name: "raft",
         sprite: Sprite::Character(NINJA),
@@ -1898,6 +1899,9 @@ fn steering() {
     assert_eq!(game.player.dir, Dir::Down);
     assert_eq!(game.hints.a, Some("LAND"));
     tap(&mut game, A);
-    assert!(game.dialogue.is_some());
+    assert_eq!(game.riding(), Some(0), "in the water as the picture fades");
+    press(&mut game, NONE, TRANSITION.into());
+    assert_eq!(game.map.index(), usize::from(TEST_WARPS[0].map));
     assert_eq!(game.riding(), None);
+    assert!(game.ride.is_none(), "it's waiting for them");
 }

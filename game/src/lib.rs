@@ -846,9 +846,12 @@ impl Game {
         if camera != self.camera_on {
             (self.camera_on, self.panning) = (camera, true);
         }
-        match ride == rode {
-            true => self.go_along(),
-            false => self.board(ride),
+        match (&mut self.ride, ride) {
+            _ if ride == rode => self.go_along(),
+            // Out of it, but only where they're off to: till that's there
+            // they're still seen in it.
+            (Some(riding), None) if warp.is_some() => riding.over = true,
+            _ => self.board(ride),
         }
         if let Some(stage) = stage {
             self.stage_party(stage);
@@ -933,9 +936,14 @@ impl Game {
             && self.transition.is_none()
     }
 
-    /// Some NPCs are only there while a flag is set, some gone once it is.
+    /// Some NPCs are only there while a flag is set, some gone once it is,
+    /// but never with the party in them.
     fn hide_by_flags(&mut self) {
-        for npc in &mut self.npcs {
+        let ride = self.riding();
+        for (i, npc) in self.npcs.iter_mut().enumerate() {
+            if Some(i) == ride {
+                continue;
+            }
             let set = |flag: u16| self.flags[usize::from(flag)];
             let (when, unless) = (npc.def.when, npc.def.unless);
             let gone = when.is_some_and(|f| !set(f)) || unless.is_some_and(set);
