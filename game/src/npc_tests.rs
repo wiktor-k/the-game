@@ -1772,7 +1772,7 @@ fn a_place_is_walked_on() {
 }
 
 /// The party rides a raft over water nobody walks on: where it goes they
-/// go, with no steps of their own, no bag, and A doing what it offers. Off
+/// go, with no steps of their own, no bag, and X doing what it offers. Off
 /// to another map and back, they're in it again, and it goes on from where
 /// it was; out of it, they walk.
 #[test]
@@ -1782,11 +1782,11 @@ fn riding() {
         tests::{press, tap},
     };
     static OPS: [Op; 6] = [
-        Op::Ride(Some("raft")),
+        Op::Ride(Some("raft"), false),
         Op::Walk(Dir::Right, 3),
-        Op::Ride(None),
+        Op::Ride(None, false),
         Op::End,
-        // What A does.
+        // What X does.
         Op::Say("Splash!"),
         Op::End,
     ];
@@ -1817,11 +1817,10 @@ fn riding() {
     game.arrive(Map::new(lake), &bank);
     assert_eq!(game.riding(), Some(0));
     press(&mut game, right, 40);
+    assert_eq!((game.hints.a, game.hints.x), (None, Some("DIVE")));
     tap(&mut game, Buttons { x: true, ..NONE });
     assert!(game.menu.is_none(), "the bag's up");
-    assert_eq!(game.a_does(), Some("DIVE"));
-    tap(&mut game, A);
-    assert!(game.dialogue.take().is_some(), "A did nothing");
+    assert!(game.dialogue.take().is_some(), "X did nothing");
     let there = game.player.pos;
     assert_eq!(there, game.npcs[0].actor.pos);
     assert!(there.x > Actor::pos_for(on(1, 1)).x, "it's still there");
@@ -1838,4 +1837,65 @@ fn riding() {
     press(&mut game, NONE, 200);
     assert_eq!(game.riding(), None);
     assert_eq!(game.player.pos, Actor::pos_for(on(4, 1)));
+}
+
+/// Steered, the raft goes where the player has it go, but only where
+/// there's water: up to the bank, and up to a jetty, which A works from
+/// aboard as from anywhere.
+#[test]
+fn steering() {
+    use crate::fixtures::{drawn, leak, on, room};
+    use crate::tests::{press, tap};
+    static RIDE: [Op; 2] = [Op::Ride(Some("raft"), true), Op::End];
+    static LAND: [Op; 3] = [Op::Ride(None, false), Op::Say("Ashore!"), Op::End];
+    let raft = NpcDef {
+        name: "raft",
+        sprite: Sprite::Character(NINJA),
+        feet: on(1, 1),
+        ops: &RIDE,
+        start: Some(0),
+        ..NpcDef::PROBE
+    };
+    let jetty = NpcDef {
+        name: "jetty",
+        sprite: Sprite::Hidden(Size::new(16, 16)),
+        feet: on(4, 1),
+        ops: &LAND,
+        talk: Some(0),
+        a: "LAND",
+        ..NpcDef::PROBE
+    };
+    let mut game = room();
+    let lake = MapData {
+        npcs: leak([raft, jetty]),
+        ..drawn(&[&["......", ".~~~~.", ".~~~~.", "......"]])
+    };
+    let bank = Warp {
+        to: on(0, 0),
+        ..crate::fixtures::door(0, 0)
+    };
+    game.arrive(Map::new(leak(lake)), &bank);
+    let go = |x: i32, y: i32| Buttons {
+        right: x > 0,
+        left: x < 0,
+        down: y > 0,
+        up: y < 0,
+        ..NONE
+    };
+    let water = Rectangle::new(on(1, 1) - Point::new(8, 14), Size::new(64, 32));
+    for (x, y) in [(-1, 0), (0, 1), (1, 0), (1, 1), (0, -1), (-1, -1)] {
+        press(&mut game, go(x, y), 120);
+        let raft = game.npcs[0].actor;
+        assert!(water.contains(raft.hitbox().top_left), "aground");
+        assert!(water.contains(raft.hitbox().bottom_right().unwrap()));
+        assert_eq!(game.player.pos, raft.pos);
+        assert_eq!(game.riding(), Some(0));
+    }
+    tap(&mut game, A);
+    assert_eq!(game.riding(), Some(0), "landed on the bank");
+    press(&mut game, go(1, 0), 120);
+    assert_eq!(game.hints.a, Some("LAND"));
+    tap(&mut game, A);
+    assert!(game.dialogue.is_some());
+    assert_eq!(game.riding(), None);
 }

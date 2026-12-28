@@ -336,8 +336,8 @@ pub enum Op {
     /// The camera follows the NPC with this name, `None` the party again.
     Camera(Option<&'static str>),
     /// The party gets into the NPC with this name and goes where it goes,
-    /// `None` out of it again.
-    Ride(Option<&'static str>),
+    /// or where the player steers it, over water; `None` out of it again.
+    Ride(Option<&'static str>, bool),
     /// Plays this music track, `None` the map's own; the one playing
     /// already goes on.
     Music(Option<u16>),

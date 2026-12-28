@@ -218,8 +218,11 @@ impl Game {
     }
 
     /// A monster the leader faces, close enough for A to strike it first:
-    /// not a boss, nor one lying in ambush.
+    /// not a boss, nor one lying in ambush, nor from what they ride.
     pub(crate) fn monster_ahead(&self) -> Option<(usize, u16)> {
+        if self.riding().is_some() {
+            return None;
+        }
         let p = &self.player;
         let hitbox = p.hitbox();
         let ahead = Rectangle::new(

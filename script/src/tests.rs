@@ -2506,7 +2506,7 @@ fn lines_of_commands() {
 #[test]
 fn scene_commands() {
     let src = "(on start (run left 3) (stance down) (stance stand) (camera girl) \
-                   (camera party) (ride girl) (ride off) (music \"28 - Tension\") (music) (trigger chase) \
+                   (camera party) (ride girl) (ride girl steered) (ride off) (music \"28 - Tension\") (music) (trigger chase) \
                    (fight villain slime deadly) (fight villain slime))";
     let ops = compile(src, &mut Flags::default(), defs()).unwrap().ops;
     let fight = |deadly| Op::Fight {
@@ -2515,15 +2515,16 @@ fn scene_commands() {
         deadly,
     };
     assert_eq!(
-        ops[..12],
+        ops[..13],
         [
             Op::Run(Dir::Left, 3),
             Op::Stance(Some(Pose::Down)),
             Op::Stance(None),
             Op::Camera(Some("girl")),
             Op::Camera(None),
-            Op::Ride(Some("girl")),
-            Op::Ride(None),
+            Op::Ride(Some("girl"), false),
+            Op::Ride(Some("girl"), true),
+            Op::Ride(None, false),
             Op::Music(Some(0)),
             Op::Music(None),
             Op::Trigger("chase"),

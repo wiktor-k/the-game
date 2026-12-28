@@ -618,7 +618,7 @@ impl Npc {
                     };
                 }
                 Op::Camera(npc) => *world.camera = npc,
-                Op::Ride(npc) => *world.ride = npc,
+                Op::Ride(npc, steered) => *world.ride = npc.map(|npc| (npc, steered)),
                 Op::Music(track) => *world.music = Some(track.map(|n| n as u8)),
                 Op::Spread => *world.stage = Some(Stage::Spread),
                 Op::TurnTo(member) => *world.stage = Some(Stage::TurnTo(member)),
@@ -1243,7 +1243,7 @@ impl Npc {
     /// the party rides goes anywhere: over water, along rails.
     pub(super) fn walk(&mut self, dir: Dir, amount: i32, me: usize, world: &World) -> i32 {
         let (map, level, at) = (world.map, self.actor.level, self.actor.hitbox());
-        let ridden = *world.ride == Some(self.def.name);
+        let ridden = world.ride.is_some_and(|(npc, _)| npc == self.def.name);
         // Whoever it already overlaps doesn't block it: they walk apart.
         let blocked = |area: &Rectangle| {
             (!ridden && map.is_blocked(area, level))

@@ -760,7 +760,7 @@ impl Game {
         self.trace.update();
         let calm = self.calm();
         let mut camera = self.camera_on;
-        let rode = self.riding().map(|i| self.npcs[i].def.name);
+        let rode = (self.riding()).map(|i| (self.npcs[i].def.name, self.steering()));
         let mut ride = rode;
         let (mut stage, mut music) = (None, None);
         let (mut emotes, mut notes) = (heapless::Vec::new(), heapless::Vec::new());

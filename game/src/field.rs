@@ -76,7 +76,8 @@ pub(crate) struct Hints {
     /// What A would do here, if anything, in a word; Y, always the same, as
     /// it opens what there is to choose from, but where a [`Hint`](assets::Hint) names what
     /// to use, and whether it can be, or is only shown grey; and X, open the
-    /// bag on what just came, see [`Game::recent`].
+    /// bag on what just came, see [`Game::recent`], or what A would do at
+    /// what they ride, seen from outside.
     pub(crate) a: Option<&'static str>,
     pub(crate) y: Option<(&'static str, bool)>,
     pub(crate) x: Option<&'static str>,
@@ -255,7 +256,11 @@ impl Game {
         self.place = self.place_shown();
         // X as soon as what came is held up, as it works then (above).
         let new = self.recent.is_some() && self.dialogue.is_none() && !locked;
-        let x = new.then_some("BAG");
+        let aboard = self.riding().filter(|_| free).map(|i| self.npcs[i].def);
+        let x = match aboard {
+            Some(def) => def.talk.map(|_| def.a),
+            None => new.then_some("BAG"),
+        };
         let fade = self.hints.fade;
         self.hints = Hints {
             a,
@@ -682,27 +687,27 @@ impl Game {
 
     /// Who the player would talk to: right in front, or across something
     /// solid a tile wide, like a shopkeeper behind a counter. What's to be
-    /// taken only from right before it, not through a wall. What they ride,
-    /// if anything.
+    /// taken only from right before it, not through a wall. From what they
+    /// ride, whoever that's up against, not itself.
     pub(crate) fn npc_in_front(&self) -> Option<usize> {
-        if let Some(ride) = self.riding() {
-            return Some(ride);
-        }
         let p = &self.player;
+        let ride = self.riding();
+        let reach = ride.map_or(8, |i| self.npcs[i].actor.sprite.size() as i32 / 2);
         let ahead = |distance: i32| p.feet() + p.dir.delta() * distance;
         let at = |reach: Point, across: bool| {
-            self.npcs.iter().position(|npc| {
+            self.npcs.iter().enumerate().position(|(i, npc)| {
                 npc.solid()
+                    && Some(i) != ride
                     && (!across || npc.def.across())
                     && npc.actor.level == p.level
                     && npc.actor.hitbox().offset(4).contains(reach)
             })
         };
-        at(ahead(8), false).or_else(|| {
-            let counter = Rectangle::new(ahead(8), Size::new(1, 1));
+        at(ahead(reach), false).or_else(|| {
+            let counter = Rectangle::new(ahead(reach), Size::new(1, 1));
             self.map
                 .is_blocked(&counter, p.level)
-                .then(|| at(ahead(8 + map::TILE), true))
+                .then(|| at(ahead(reach + map::TILE), true))
                 .flatten()
         })
     }

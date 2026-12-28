@@ -1020,11 +1020,14 @@ impl<'a> Compiler<'a> {
                 }));
             }
             "ride" => {
-                arity(1..=1)?;
-                self.ops.push(Op::Ride(match symbol(&args[0])? {
-                    "off" => None,
-                    npc => Some(keep(npc)),
-                }));
+                arity(1..=2)?;
+                let npc = Some(symbol(&args[0])?).filter(|&npc| npc != "off");
+                let steered = match args.get(1).map(symbol).transpose()? {
+                    None => false,
+                    Some("steered") if npc.is_some() => true,
+                    Some(_) => return Err(format!("line {line}: (ride npc steered)")),
+                };
+                self.ops.push(Op::Ride(npc.map(keep), steered));
             }
             "face" => {
                 arity(1..=1)?;

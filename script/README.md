@@ -1372,17 +1372,23 @@ A battle takes the camera back.
 
 ```
 (ride npc)
+(ride npc steered)
 (ride off)
 ```
 
 Map. The party gets into the NPC named `npc`, a ship, a raft, a cart: out
-of sight, they go where its script has it go, over water and walls too, and
-A does what its `(on interact …)` says, whatever's around. No bag, no
-spells and no fights meanwhile. `(ride off)` lets them out where it is. If
-they go off to another map in between, inside it maybe, it waits as it is,
-its music too: back on its map, wherever they come in, they're in it again
-and it goes on from there. It isn't saved: from a save made inside, it sets
-off anew.
+of sight, they go where its script has it go, over water and walls too. X
+does what its own `(on interact …)` says, A what's in front of it, as on
+foot. No bag, no spells and no fights meanwhile. `(ride off)` lets them out
+where it is. If they go off to another map in between, inside it maybe, it
+waits as it is, its music too: back on its map, wherever they come in,
+they're in it again and it goes on from there. It isn't saved: from a save
+made inside, it sets off anew.
+
+`steered`, it goes where the player has it go, wherever the ground's water,
+shallow or deep, with nothing on it. They get off where something says so:
+a port is a rectangle around its pier with an `(on interact "land" …)`, not
+there but `when` they're steering.
 
 The ship on the world's map, `(on interact "deck" …)` the way inside:
 
@@ -1397,6 +1403,15 @@ The ship on the world's map, `(on interact "deck" …)` the way inside:
 
 (on interact "deck"
   (warp at-sea entrance))
+```
+
+And a port:
+
+```lisp
+(on interact "land"
+  (ride off)
+  (clear steering)
+  (warp kurogane pier))
 ```
 
 ## `music`

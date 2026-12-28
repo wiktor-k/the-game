@@ -60,11 +60,21 @@ impl Lead {
     }
 }
 
+/// How far the joystick goes in a step, in sub-pixels.
+fn joystick(input: Buttons) -> Point {
+    Point::new(
+        input.right as i32 - input.left as i32,
+        input.down as i32 - input.up as i32,
+    ) * SPEED
+}
+
 /// What the party rides, see [`npc::Op::Ride`].
 pub(crate) struct Ride {
     /// An NPC by its name, and the map it's on.
     pub name: &'static str,
     map: &'static assets::MapData,
+    /// Whether the player steers it.
+    steered: bool,
     /// As it was, and the music, when they went off to another map, inside
     /// it maybe: back here, it all goes on from there.
     left: Option<(Npc, Option<u8>)>,
@@ -78,12 +88,18 @@ impl Game {
         (self.npcs.iter()).position(|npc| here && npc.def.name == ride.name)
     }
 
-    /// Gets the party into the NPC called `ride`, or, `None`, out of what
-    /// they ride, where it is.
-    pub(crate) fn board(&mut self, ride: Option<&'static str>) {
-        self.ride = ride.map(|name| Ride {
+    /// Whether the player steers what they ride.
+    pub(crate) fn steering(&self) -> bool {
+        self.riding().is_some() && self.ride.as_ref().is_some_and(|ride| ride.steered)
+    }
+
+    /// Gets the party into the NPC called `ride`, for the player to steer
+    /// or not, or, `None`, out of what they ride, where it is.
+    pub(crate) fn board(&mut self, ride: Option<(&'static str, bool)>) {
+        self.ride = ride.map(|(name, steered)| Ride {
             name,
             map: self.map.data(),
+            steered,
             left: None,
         });
         if ride.is_some() && self.riding().is_none() {
@@ -93,12 +109,35 @@ impl Game {
         self.reset_trail();
     }
 
-    /// The party's where what they ride is.
+    /// The party's where what they ride is, looking where it's headed.
     pub(crate) fn go_along(&mut self) {
         if let Some(i) = self.riding() {
             let actor = &self.npcs[i].actor;
             (self.player.pos, self.player.level) = (actor.pos, actor.level);
+            self.player.dir = actor.dir;
         }
+    }
+
+    /// Steers what the party rides as the joystick says, if the player's
+    /// to: wherever there's water, and nobody in the way.
+    pub(crate) fn steer(&mut self, input: Buttons) {
+        let Some(i) = self.riding().filter(|_| self.steering()) else {
+            return;
+        };
+        let mut ship = self.npcs[i].actor;
+        let (delta, level) = (joystick(input), ship.level);
+        ship.turn(delta);
+        ship.move_by(&self.map, delta, |area| {
+            let taken = |(j, npc): (usize, &Npc)| {
+                j != i
+                    && npc.solid()
+                    && npc.actor.level == level
+                    && overlaps(&npc.actor.hitbox(), area)
+            };
+            !self.map.afloat(area) || self.npcs.iter().enumerate().any(taken)
+        });
+        self.npcs[i].actor = ship;
+        self.go_along();
     }
 
     /// Off to another map: what they ride waits here, as it is.
@@ -304,11 +343,7 @@ impl Game {
     }
 
     pub(crate) fn move_player(&mut self, input: Buttons) {
-        let delta = Point::new(
-            input.right as i32 - input.left as i32,
-            input.down as i32 - input.up as i32,
-        ) * SPEED;
-        self.walk_player(delta);
+        self.walk_player(joystick(input));
     }
 
     /// A step towards where a script leads the party, see
@@ -465,18 +500,7 @@ impl Game {
     /// Walks the player `delta` sub-pixels, as far as they can.
     fn walk_player(&mut self, delta: Point) {
         let p = &mut self.player;
-        p.dir = match (delta.x.signum(), delta.y.signum()) {
-            (-1, _) => Dir::Left,
-            (1, _) => Dir::Right,
-            (_, -1) => Dir::Up,
-            (_, 1) => Dir::Down,
-            _ => p.dir,
-        };
-        p.walk = if delta == Point::zero() {
-            0
-        } else {
-            p.walk + 1
-        };
+        p.turn(delta);
         let (map, npcs, level, at) = (&self.map, &self.npcs, p.level, p.hitbox());
         // Places on an overworld are entered with A, not walked over. One
         // that's secret is: running into it would give it away.

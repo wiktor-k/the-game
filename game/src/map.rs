@@ -408,6 +408,21 @@ impl Map {
             .any(|cell| (layers.iter()).any(|layer| assets::frozen(layer[cell]).is_some()))
     }
 
+    /// Whether something floating fits in `area`: the ground's blue there,
+    /// water shallow or deep, not foam or a bank, with nothing on it.
+    pub fn afloat(&self, area: &Rectangle) -> bool {
+        let blue = |color: Rgb565| color.b() >= color.r() + 6;
+        let (from, to) = (area.top_left, area.top_left + area.size - Point::new(1, 1));
+        // Every fourth pixel does, and the far edges.
+        let along = |from: i32, to: i32| (from..to).step_by(4).chain([to]);
+        along(from.y, to.y).all(|y| {
+            along(from.x, to.x).all(|x| {
+                (self.painted(Point::new(x, y), 0, 0))
+                    .is_some_and(|(color, ground)| ground && blue(color))
+            })
+        })
+    }
+
     /// What's painted at `at`, on `level` or below, and whether it's the
     /// ground there, see [`Level::ground`]; without the shade on it.
     fn painted(&self, at: Point, level: u8, time_ms: u32) -> Option<(Rgb565, bool)> {

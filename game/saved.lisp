@@ -382,6 +382,7 @@
 (flag 339 hand-ashore "The Hayate's hand is by the auction's door.")
 (flag 340 hayate-sailed "The Hayate has sailed.")
 (flag 341 sailing-out "The party is on the Hayate, on its way to Kurogane.")
+(flag 342 steering "The player steers the Hayate, wherever it sails.")
 
 ; Items.
 (item 0 onigiri)

@@ -170,6 +170,14 @@ impl Game {
             self.open_menu();
             return;
         }
+        // Aboard, X does what's aboard.
+        if pressed.x
+            && self.dialogue.is_none()
+            && !locked
+            && let Some(ride) = self.riding()
+        {
+            self.npcs[ride].talk();
+        }
         if pressed.y && self.dialogue.is_none() && !locked && !bare {
             self.press_y();
             if self.menu.is_some() {
@@ -214,6 +222,9 @@ impl Game {
 
         let before = self.player.pos;
         self.walk_party(input, asking || locked || riding);
+        if !asking && !locked {
+            self.steer(input);
+        }
         let walking = self.player.pos != before;
         if walking {
             self.dialogue_top = None;
@@ -531,7 +542,7 @@ impl Game {
                     self.npcs[npc].talk();
                 } else if let Some(place) = self.place_near() {
                     self.enter_place(place);
-                } else if self.has_rod() {
+                } else if self.has_rod() && self.riding().is_none() {
                     self.cast();
                 }
             }

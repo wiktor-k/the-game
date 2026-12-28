@@ -2,7 +2,7 @@
 ; card. After the shrine she wants her crew back (sailor.lisp, dozer.lisp,
 ; hand.lisp), papers (kenji.lisp) and 300 gold, and is on deck from then on
 ; (hayate-paid). There she wants wind, once, and sails to Kurogane as often
-; as asked (hayate-out.lisp).
+; as asked, with the player at the helm if they like (hayate-out.lisp).
 (on event wind
   (emote star)
   (say "Mizuki: A wind! ...Gone. Not a sockful."))
@@ -59,7 +59,12 @@
     (end))
   (when hayate-sailed
     (ask "To Kurogane?"
-      ("Yes" (trigger cast-off) (end))
+      ("Yes"
+        (ask "Want to steer?"
+          ("Yes" (set steering))
+          ("No"))
+        (trigger cast-off)
+        (end))
       ("No")))
   (if (enough-cards)
     (do (say "A game while we wait?")

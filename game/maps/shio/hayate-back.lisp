@@ -2,8 +2,11 @@
 ; party in it (sailing-back), as hayate-out.lisp is on the way out.
 (on start
   (when sailing-back
-    (ride hayate-back)
     (music "39 - Boat")
+    (when steering
+      (ride hayate-back steered)
+      (end))
+    (ride hayate-back)
     (walk right 1)
     (walk up 20)
     (ride off)
@@ -12,3 +15,22 @@
 
 (on interact "deck"
   (warp at-sea entrance))
+
+(test "steered back, or only out of port and in again"
+  (set sailing-back)
+  (set steering)
+  (warp overworld kurogane)
+  (press right 40)
+  (press left 60)
+  (press a)
+  (expect (on-map kurogane))
+  (set sailing-back)
+  (set steering)
+  (warp overworld kurogane)
+  (press right 16)
+  (press up 340)
+  (press left 40)
+  (shot shio-port)
+  (press a)
+  (expect (on-map shio-ship))
+  (expect (not sailing-back)))

@@ -129,8 +129,8 @@ impl Actor {
                 size,
             ),
             Sprite::Dot => DOT_HITBOX,
-            // The lower third of a boss, two thirds of its width.
-            Sprite::Big(_) => {
+            // The lower third of a boss, or a ship, two thirds of its width.
+            Sprite::Big(_) | Sprite::Character(_) if self.sprite.size() > 16 => {
                 let size = self.sprite.size() as i32;
                 let (w, h) = (size * 2 / 3, size / 3);
                 Rectangle::new(Point::new(8 - w / 2, 16 - h), Size::new(w as u32, h as u32))
@@ -162,6 +162,21 @@ impl Actor {
     /// Centre of the hitbox, in pixels.
     pub fn feet(&self) -> Point {
         self.hitbox().center()
+    }
+
+    /// Looks where `delta` goes, and takes a step, or stands.
+    pub fn turn(&mut self, delta: Point) {
+        self.dir = match (delta.x.signum(), delta.y.signum()) {
+            (-1, _) => Dir::Left,
+            (1, _) => Dir::Right,
+            (_, -1) => Dir::Up,
+            (_, 1) => Dir::Down,
+            _ => self.dir,
+        };
+        self.walk = match delta == Point::zero() {
+            true => 0,
+            false => self.walk + 1,
+        };
     }
 
     /// Moves by up to `delta` sub-pixels, one at a time, stopping where
