@@ -18,7 +18,8 @@
 ; - mp: what casting it costs once learnt; while it's being learnt, more
 ;   (twice at first), and it's weaker (half at first) and may fizzle.
 ; - learn: the AP to learn it; without, nobody does: it's for monsters and
-;   cards (cards.lisp's does). Faster in an element the character is at
+;   cards (cards.lisp's does), or a weapon's own, lent while it's held by the
+;   scroll burned into it. Faster in an element the character is at
 ;   home in (party.lisp's affinity), which learning it moves their way.
 ;   Healing is leaf magic, with an affinity of its own and no opposite;
 ;   so are boosts, and Call, waking what's left of a monster in its card.
@@ -298,6 +299,18 @@
   "Calls its own again, out of the fire.")
 (cover cover "Cover" (mp 3) (rank 2)
   "Steps in when the others are struck at.")
+
+; Weapons' own, burned into them (items.lisp): there while they're held.
+(tech skewer "Skewer" (hit 130) (line dash) (mp 2)
+  "Through the first, and on into whoever's behind.")
+(spread blaze "Blaze" (of fire) (line) (power 75) (mp 5) (anim fire-star)
+  "Fire that runs on down the line.")
+(tech eight-arms "Eight Arms" (hit 110) (later 30) (zone spin) (mp 4) (rank 4) (anim eight-arms)
+  "One blade, and it's everywhere. It clings.")
+(drain feast "Feast" (hit 100) (mp 4) (anim bite)
+  "All it takes, it hands over.")
+(charge last-laugh "Last Laugh" (hit 420) (broken 10) (mp 6) (rank 5) (anim last-laugh)
+  "Hold it in. Hold it in. Then let it out.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits.")

@@ -46,6 +46,5 @@
 (allow cheap clearing-cave katana)
 (allow cheap clearing-cave big-sword)
 (allow cheap clearing-cave sword)
-(allow cheap clearing-cave harpoon)
 (allow cheap clearing-cave bo-staff)
 (allow missing the code up up down down x)

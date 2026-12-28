@@ -460,6 +460,24 @@
 (item tend-scroll "Tend Scroll" "Object/ScrollPlant.png" scroll
   "Small leaves, a great many."
   (teaches tend))
+(item spear-scroll "Spear Scroll" "Object/ScrollWritten.png" scroll
+  "One long line, with no stop."
+  (teaches skewer))
+(item blaze-scroll "Blaze Scroll" "Object/ScrollFire.png" scroll
+  "Scorched along one edge, end to end."
+  (teaches blaze))
+(item arms-scroll "Arms Scroll" "Object/ScrollWritten.png" scroll
+  "Eight hands wrote it, at once."
+  (teaches eight-arms))
+(item coil-scroll "Coil Scroll" "Object/ScrollWritten.png" scroll
+  "Rolled up tight. It won't lie flat."
+  (teaches coil))
+(item feast-scroll "Feast Scroll" "Object/ScrollWritten.png" scroll
+  "Somebody bit off the corner."
+  (teaches feast))
+(item laugh-scroll "Laugh Scroll" "Object/ScrollWritten.png" scroll
+  "One word, over and over."
+  (teaches last-laugh))
 
 ; Burned into a weapon: its other slot gets twice or three times the
 ; battles' AP.
@@ -543,7 +561,7 @@
   "Plain and sturdy, with room for a scroll."
   (price 160))
 
-(item harpoon "Harpoon" "WeaponCharacter/Fork/Sprite.png" (weapon (attack 7) (critical 14) (slots 1) (anim thrust))
+(item harpoon "Harpoon" "WeaponCharacter/Fork/Sprite.png" (weapon (attack 7) (critical 14) (slots 2) (burned spear-scroll) (anim thrust))
   "Barbed, and still sharp."
   (price 380))
 
@@ -603,18 +621,18 @@
   (forged katana flam-card 300)
   (tint "ffecaa" "f68c42" "c44236"))
 (item kagutsuchi "Kagutsuchi" "WeaponCharacter/Katana/Sprite.png"
-  (weapon (attack 10) (critical 15) (element fire) (inflicts burn 20) (anim cut))
+  (weapon (attack 10) (critical 15) (slots 1) (burned blaze-scroll) (element fire) (inflicts burn 20) (anim cut))
   "It burned through its first scabbard."
   (finer flam-katana 2)
   (tint "ffffe6" "ffbe32" "eb5a28"))
 
 (item ink-harpoon "Ink Harpoon" "WeaponCharacter/Fork/Sprite.png"
-  (weapon (attack 9) (critical 14) (slots 1) (inflicts slow 25) (anim thrust))
+  (weapon (attack 9) (critical 14) (slots 2) (burned spear-scroll) (inflicts slow 25) (anim thrust))
   "It drips. What it sticks drags its feet."
   (forged harpoon octopus-card 400)
   (tint "c8b4f0" "8264be" "503c82"))
 (item akkorokamui "Akkorokamui" "WeaponCharacter/Fork/Sprite.png"
-  (weapon (attack 11) (critical 14) (slots 1) (inflicts slow 40) (anim thrust))
+  (weapon (attack 11) (critical 14) (slots 2) (burned arms-scroll) (inflicts slow 40) (anim thrust))
   "Eight barbs now. They wriggle."
   (finer ink-harpoon 2)
   (tint "e6c8ff" "a546dc" "461478"))
@@ -625,7 +643,7 @@
   (forged sword snake-card 300)
   (tint "b4e664" "92d65c" "4c8e4e"))
 (item orochi "Orochi" "WeaponCharacter/Sword/Sprite.png"
-  (weapon (attack 10) (critical 10) (slots 1) (inflicts poison 50))
+  (weapon (attack 10) (critical 10) (slots 2) (burned coil-scroll) (inflicts poison 50))
   "It strikes before it's drawn."
   (finer snake-sword 2)
   (tint "78ff50" "50dc3c" "1e8c32"))
@@ -636,7 +654,7 @@
   (forged ninjaku bat-card 250)
   (tint "f0a0aa" "c85064" "82283c"))
 (item nobusuma "Nobusuma" "WeaponCharacter/Ninjaku/Sprite.png"
-  (weapon (attack 9) (critical 8) (drains 40) (anim jab))
+  (weapon (attack 9) (critical 8) (slots 1) (burned feast-scroll) (drains 40) (anim jab))
   "Old bats turn into this. So do old blades."
   (finer bat-ninjaku 2)
   (tint "ff7d8c" "dc283c" "780a1e"))
@@ -647,7 +665,7 @@
   (forged big-sword skull-card 500)
   (tint "f5f0d2" "b4aa8c" "6e6450"))
 (item gashadokuro "Gashadokuro" "WeaponCharacter/BigSword/Sprite.png"
-  (weapon (attack 13) (kill 10) (anim heavy-cut))
+  (weapon (attack 13) (slots 1) (burned laugh-scroll) (kill 10) (anim heavy-cut))
   "It used to grin. Now it laughs."
   (finer skull-blade 2)
   (tint "ffffff" "d2dcb4" "96825a"))

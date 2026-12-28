@@ -1147,7 +1147,8 @@ fn charges() {
     assert_eq!(skills(coil).unwrap()[0].kind, Kind::Stance(150));
     assert!(skills(r#"(stance s "S" (hit 150) (mp 3) "S.")"#).is_err());
     let strike = r#"(tech t "T" (hit 1) (mp 1) "T.")"#;
-    assert!(skills(strike).is_err(), "a technique is learnt");
+    // One nobody learns: a weapon's own.
+    assert_eq!(skills(strike).unwrap()[0].learn, 0);
 }
 
 /// How a monster strikes, bites and saps, each its own anim.

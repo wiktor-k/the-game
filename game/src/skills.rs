@@ -501,8 +501,20 @@ impl Stats {
         burned.is_some_and(|&b| self.scrolls[n].is_some_and(|s| s.scroll == b))
     }
 
-    /// Their weapon's burned scrolls in its first slots, as it's put on; and
-    /// as an older save's read, when others may have been.
+    /// The same as an older save's read, when other scrolls may have been
+    /// burned in, or none: one of theirs in the way moves to a free slot.
+    pub(crate) fn burn_in_again(&mut self) {
+        let burned = self.worn(Slot::Weapon).map_or(0, |w| ITEMS[w].burned.len());
+        for n in 0..burned {
+            let free = (burned..self.slots()).find(|&m| self.scrolls[m].is_none());
+            if let (false, Some(free)) = (self.burned(n), free) {
+                self.scrolls[free] = self.scrolls[n].take();
+            }
+        }
+        self.burn_in();
+    }
+
+    /// Their weapon's burned scrolls in its first slots, as it's put on.
     pub(crate) fn burn_in(&mut self) {
         let Some(weapon) = self.worn(Slot::Weapon) else {
             return;

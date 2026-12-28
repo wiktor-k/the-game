@@ -277,10 +277,11 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 "line {line}: only a technique reaches a line or a zone"
             ));
         }
-        // Nobody learns what has no (learn n): it's for monsters.
+        // Nobody learns what has no (learn n): it's for monsters, or a
+        // weapon's own.
         let own = matches!(
             head,
-            "spell" | "charge" | "stance" | "drain" | "recall" | "mime" | "cover"
+            "spell" | "tech" | "charge" | "stance" | "drain" | "recall" | "mime" | "cover"
         );
         let learns = |arg: &Expr| matches!(form(arg), Ok(("learn", ..)));
         if own && !args.iter().any(learns) {
@@ -292,7 +293,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             format!(
                 "line {line}: expected (spell id \"Name\" (fire n) (mp n) [(learn n)] \"About.\"), \
                  fire, ice, thunder, rock, heal, mirror (n turns), sap (n MP drawn) or \
-                 boost (haste, guard, power, regen or focus); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
+                 boost (haste, guard, power, regen or focus); (tech id \"Name\" (hit n) (mp n) [(learn n)] \"About.\"); \
                  (charge id \"Name\" (hit n) (broken what …) (mp n) [(learn n)] \"About.\"); \
                  (stance id \"Name\" (answer n) (mp n) [(learn n)] \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \

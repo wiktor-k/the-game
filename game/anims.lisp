@@ -117,6 +117,11 @@
 ; Sheathed till then: a flash, and it's done.
 (anim still-blade (wait 34) (pose attack) (flash) (run-to 14) (effect cuts 3) (shake 6) (hit) (wait 16) (back 10))
 
+; All round, and it sticks.
+(anim eight-arms (pose raise) (step-back) (wait 8) (spin ink-ball arm) (back))
+; A long breath, then all teeth.
+(anim last-laugh (pose raise) (shake 3) (wait 26) (pose attack) (run-to 8) (effect bite 4) (shake 10) (hit) (wait 14) (back 12))
+
 ; Bombs.
 (anim blast (sound thunder) (effect star) (wait 8) (shake 8) (hit) (wait))
 

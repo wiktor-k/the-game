@@ -9,10 +9,11 @@
           (shop (call-scroll 1) (card-scroll 1) (scan-scroll 1) (empty-scroll 1) (haste-scroll 1) (mirror-scroll 1)
                 (sap-scroll 1) (still-scroll 1)))
         ("Weapons"
-          (shop (katana 1) (big-sword 1) (dojo-blade 1) (sword 1) (harpoon 1) (bo-staff 1)
-                (flam-katana 1) (kagutsuchi 1) (ink-harpoon 1) (akkorokamui 1) (snake-sword 1) (orochi 1)
-                (bat-ninjaku 1) (nobusuma 1) (skull-blade 1) (gashadokuro 1)))
-        ("With scrolls" (give study-tome prayer-wand lotus-wand night-fang thorn-blade wasp-sai leech-lance))))
+          (shop (katana 1) (big-sword 1) (dojo-blade 1) (sword 1) (bo-staff 1) (flam-katana 1) (snake-sword 1)
+                (bat-ninjaku 1) (skull-blade 1)))
+        ("With skills"
+          (give harpoon ink-harpoon akkorokamui kagutsuchi orochi nobusuma gashadokuro lotus-wand))
+        ("With scrolls" (give study-tome prayer-wand night-fang thorn-blade wasp-sai leech-lance))))
     (else (say "Nothing clicks."))))
 
 (test "each opens by the code"
@@ -34,12 +35,12 @@
   (interact)
   (enter (up up down down x))
   (answer "Weapons")
-  (expect (sells orochi))
+  (expect (sells snake-sword))
   (press b)
   (interact)
   (enter (up up down down x))
-  (answer "With scrolls")
-  (expect (has lotus-wand)))
+  (answer "With skills")
+  (expect (has orochi)))
 
 (test "Call mastered and the cards to call by, to play on from"
   (join rin)

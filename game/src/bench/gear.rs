@@ -283,7 +283,8 @@ pub(super) fn redeem(kit: &mut Kit, taste: Taste) {
 fn scrolls_go_to_whoever_has_the_mp() {
     let slotted = |&i: &usize| {
         let weapon = matches!(ITEMS[i].effect, Effect::Equip(Slot::Weapon, ..));
-        weapon && ITEMS[i].slots > 0 && ITEMS[i].only.is_none() && !cursed(i)
+        let free = usize::from(ITEMS[i].slots) > ITEMS[i].burned.len();
+        weapon && free && ITEMS[i].only.is_none() && !cursed(i)
     };
     let power = Gear::Power.taste(false);
     let hero = Stats::new(0);
@@ -299,8 +300,8 @@ fn scrolls_go_to_whoever_has_the_mp() {
         kit.party[0].use_item(&mut kit.bag, sword);
         outfit(&mut kit, gear.taste(false));
         assert_eq!(kit.party[wearer].worn(Slot::Weapon), Some(sword));
-        let first = kit.party[wearer].scrolls[0].map(|s| usize::from(s.scroll));
-        assert_eq!(first, Some(scroll));
+        let mut held = kit.party[wearer].scrolls.iter().flatten();
+        assert!(held.any(|s| usize::from(s.scroll) == scroll));
     }
 }
 

@@ -277,7 +277,7 @@ impl Reader<'_> {
                 affinity: self.take()?.map(|a: u8| a as i8),
                 ..Stats::new(character.unwrap_or(0) as u16)
             };
-            stats.burn_in();
+            stats.burn_in_again();
             if character.is_some() {
                 let _ = party.push(stats);
             }
@@ -977,14 +977,16 @@ pub(super) mod tests {
         }
     }
 
-    /// A weapon that had another scroll burned in when it was saved: what's
-    /// burned in now, not one to take out.
+    /// A weapon that had another scroll in when it was saved, or none burned
+    /// in: what's burned in now, not one to take out; theirs beside it, if
+    /// there's room.
     #[test]
     fn whats_burned_in_is_as_it_is_now() {
         let mut save = save();
         let weapon = |i: &usize| {
             let item = &ITEMS[*i];
             matches!(item.effect, items::Effect::Equip(items::Slot::Weapon, ..))
+                && item.burned.len() < item.slots.into()
                 && !item.burned.is_empty()
         };
         let weapon = (0..ITEM_COUNT).find(weapon).unwrap();
@@ -996,6 +998,7 @@ pub(super) mod tests {
         let back = Save::decode(&save.encode()).unwrap();
         assert!(back.party[1].burned(0));
         assert_eq!(back.party[1].scrolls[0].unwrap().scroll, burned);
+        assert_eq!(back.party[1].scrolls[1], Some(other));
     }
 
     #[test]
