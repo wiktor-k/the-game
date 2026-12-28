@@ -480,6 +480,26 @@ fn b_closes_a_question() {
 /// The number of the tests' only place, on tile (5, 1), facing up.
 const PLACE: u16 = assets::SCRIPT_WARPS.len() as u16;
 
+/// A favour asked is in the journal: a note says which, and X just then
+/// opens it.
+#[test]
+fn a_new_entry_is_named() {
+    use crate::tests::press;
+    let mut game = alone_with(NpcDef {
+        ops: &[Op::Errand(0), Op::End],
+        start: Some(0),
+        talk: None,
+        ..NPC_MAP.npcs[0]
+    });
+    press(&mut game, NONE, 5);
+    let Some(crate::Note::Line(line, ..)) = game.notes.front() else {
+        panic!("no note");
+    };
+    assert!(line.ends_with(assets::ERRANDS[0].title), "{line}");
+    press(&mut game, Buttons { x: true, ..NONE }, 1);
+    assert!(game.menu.is_some(), "X didn't open it");
+}
+
 /// Hidden by a script, someone's gone till the map's entered again, though
 /// a flag would have them there; shown again, they're back.
 #[test]

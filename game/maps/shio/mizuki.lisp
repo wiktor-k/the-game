@@ -35,7 +35,11 @@
           (say "Not all of them. The bosun knows who's missing. Counting keeps him off the ropes.")
           (say "Four of them. They can't be far. They've no money left.")))
       (end))
-    (say "Stamped. He must like you.")
+    (unless here:papers-seen
+      (say "That's Kenji's ink on your thumb. Well?")
+      (pick-item "Show what?" ship-papers)
+      (set here:papers-seen)
+      (say "Stamped. He must like you."))
     (ask "300 gold, all of you?"
       ("Yes")
       ("No" (end)))

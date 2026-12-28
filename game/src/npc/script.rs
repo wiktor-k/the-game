@@ -866,7 +866,9 @@ impl Npc {
                     let _ = world.puffs.push((at, 0));
                 }
                 // Beaten in a scene's fight, it's back on its feet.
-                Op::Show => (self.hidden, self.gone) = (false, false),
+                Op::Show => {
+                    (self.hidden, self.gone, self.beaten) = (false, false, false);
+                }
                 Op::Notes => {
                     let _ = world.notes.push(self.actor.px() + Point::new(8, 0));
                 }

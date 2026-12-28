@@ -44,7 +44,7 @@ impl Battle {
                     {
                         (self.enemies[e].hp, self.enemies[e].down) = (0, true);
                         let npc = &mut npcs[self.enemies[e].npc];
-                        (npc.hidden, npc.gone) = (true, true);
+                        (npc.hidden, npc.beaten) = (true, true);
                     }
                     sound
                 }

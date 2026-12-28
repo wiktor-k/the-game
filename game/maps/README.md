@@ -297,7 +297,8 @@ Properties:
   Flams roaming the Cyclops's room.
 
 Any monster beaten stays gone until the map is entered again, even with
-a `when` flag that's set. A boss's `reach` and `defeated` work the same;
+a `when` flag that's set, and then too if it's one of the last three maps
+left, unless the party slept since. A boss's `reach` and `defeated` work the same;
 `defeated` can bring out a chest (`when`).
 
 An NPC walking with `(walk …)` waits while something is in its way, so

@@ -227,6 +227,7 @@ impl Game {
         }
         let walking = self.player.pos != before;
         if walking {
+            self.still = false;
             self.dialogue_top = None;
             // In the snow, not on its ice, nor in the air.
             if self.map.snow() && !self.on_ice() && self.airborne(&self.player).is_none() {
@@ -265,6 +266,7 @@ impl Game {
             self.encounter_cooldown -= 1;
         } else if self.battle.is_none()
             && !riding
+            && !self.still
             // Not in the middle of a scene, which wouldn't go on after.
             && !self.npcs.iter().any(Npc::locks)
             && let Some((npc, monster)) = self.monster_near()

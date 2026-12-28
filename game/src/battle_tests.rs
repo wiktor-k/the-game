@@ -872,3 +872,53 @@ fn mp_has_a_bar_when_it_is_given() {
     }
     assert_eq!(last, after, "gone once it's full");
 }
+
+/// Beaten, a monster stays so for who's soon back: on this map entered
+/// again and the last few left; not after more, or a night's sleep.
+#[test]
+fn the_beaten_stay_so_for_who_is_soon_back() {
+    use crate::{days::LEFT, fixtures::door};
+    let monsters: &'static MapData = arena(monster("Slime"));
+    let others: Vec<&'static MapData> = (0..=LEFT)
+        .map(|_| &*Box::leak(Box::new(crate::fixtures::drawn(&[&["....", "...."]]))))
+        .collect();
+    // Whether it's still beaten, back by way of so many other maps.
+    let beaten = |by: usize, slept: bool| {
+        let mut game = Game::with_map(Map::new(monsters), Point::new(46, 46));
+        (game.npcs[0].hidden, game.npcs[0].beaten) = (true, true);
+        for other in &others[..by] {
+            game.arrive(Map::new(other), &door(0, 0));
+        }
+        if slept {
+            game.left.clear();
+        }
+        game.arrive(Map::new(monsters), &door(0, 0));
+        game.npcs[0].beaten
+    };
+    assert!((0..=LEFT).all(|by| beaten(by, false)));
+    assert!(!beaten(LEFT + 1, false));
+    assert!(!beaten(1, true));
+}
+
+/// On a map just come to, even right by a monster, there's no battle till
+/// the first step: time for the menu.
+#[test]
+fn no_battle_before_the_first_step() {
+    let mut game = Game::with_map(Map::new(&crate::fixtures::BARE), Point::new(8, 14));
+    let by_it = Warp {
+        to: Point::new(46, 46),
+        ..crate::fixtures::door(0, 0)
+    };
+    game.arrive(Map::new(arena(monster("Slime"))), &by_it);
+    for _ in 0..120 {
+        game.update(Buttons::default());
+    }
+    assert!(game.battle.is_none(), "stood still");
+    for _ in 0..2 {
+        game.update(Buttons {
+            left: true,
+            ..Buttons::default()
+        });
+    }
+    assert!(game.battle.is_some());
+}

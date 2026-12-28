@@ -44,5 +44,6 @@
   (wear spyglass)
   (warp shio-passage entrance)
   (at 21 5)
+  (press down 1)
   (expect (foes 1))
   (shot spyglass))

@@ -411,6 +411,12 @@ pub struct Game {
     /// ticks; and one sliding: which, which way, pixels to go.
     leaning: Option<(usize, u16)>,
     pushing: Option<(usize, Dir, u8)>,
+    /// Just come to the map, not a step taken: no monster attacks yet, there's
+    /// time for the menu.
+    still: bool,
+    /// The maps left last, the latest first, and who was beaten on each, a
+    /// bit an NPC: they stay so for who's soon back.
+    left: heapless::Vec<(&'static assets::MapData, u128), { days::LEFT }>,
     /// The exit the player arrived standing on, like stairs that lead both
     /// ways: it waits until they step off it.
     arrived: Option<&'static Warp>,
@@ -630,6 +636,8 @@ impl Game {
             bumped: None,
             leaning: None,
             pushing: None,
+            still: false,
+            left: heapless::Vec::new(),
             arrived: None,
             saves: Default::default(),
             to_store: None,
@@ -905,7 +913,8 @@ impl Game {
         }
         if let Some(n) = news {
             let mut line = battle::Line::new();
-            let _ = write!(line, "{}New entry", rich::JOURNAL_GLYPH);
+            let title = assets::ERRANDS[usize::from(n)].title;
+            let _ = write!(line, "{}{title}", rich::JOURNAL_GLYPH);
             let _ = (self.notes).push_back(Note::Line(line, false, Some(Opens::Errand(n))));
         }
         if let Some(warp) = warp {
@@ -959,7 +968,7 @@ impl Game {
             {
                 npc.hidden = true;
             }
-            npc.hidden |= npc.gone;
+            npc.hidden |= npc.gone || npc.beaten;
             // An item held by name, whichever that is now.
             if let Some(name) = npc.def.shows {
                 let item = (self.held[usize::from(name)] as usize).checked_sub(1);

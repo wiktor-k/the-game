@@ -484,9 +484,12 @@ pub struct Npc {
     pub actor: Actor,
     /// Gone from the map: not drawn, not in the way, can't be talked to.
     pub hidden: bool,
-    /// Beaten in battle, or hidden by a script: not there until the map is
-    /// entered again, whatever its flags say.
+    /// Hidden by a script: not there until the map is entered again,
+    /// whatever its flags say.
     pub gone: bool,
+    /// Beaten in battle: not there either, nor for who's soon back, see
+    /// [`crate::Game::left`].
+    pub beaten: bool,
     /// An ambush not sprung yet: like hidden, but it attacks.
     pub lurking: bool,
     /// Secret and not revealed by Scan★ now: not there.
@@ -532,6 +535,7 @@ impl Npc {
             actor,
             hidden: false,
             gone: false,
+            beaten: false,
             lurking: def.ambush,
             veiled: def.secret,
             asleep: false,

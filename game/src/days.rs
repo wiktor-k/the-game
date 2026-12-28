@@ -1,6 +1,7 @@
 //! From map to map and from day to day: entering, sleeping, waking, the
 //! light, the weather and the music.
 
+use defs::MAX_NPCS;
 use embedded_graphics::prelude::*;
 
 use crate::{
@@ -24,6 +25,9 @@ pub(crate) const SLEEP_TICKS: u16 = IN_BED + FADE + DARK + FADE + IN_BED + GET_U
 pub(crate) const WAKE: u16 = IN_BED + FADE + DARK;
 /// How long the music takes to come back after a night's sleep, in ticks.
 const MUSIC_BACK: u16 = 2 * TICKS_PER_SECOND as u16;
+/// How many maps back those beaten stay beaten, till a night's sleep.
+pub(crate) const LEFT: usize = 3;
+const _: () = assert!(MAX_NPCS <= u128::BITS as usize);
 /// It rains one day in so many, after a night's sleep.
 const RAINY_DAYS: u32 = 4;
 
@@ -87,6 +91,11 @@ impl Game {
             }
             // Who Call★ woke is rested.
             self.cards.resting.clear();
+            // So are all those beaten, wherever; here, next time.
+            self.left.clear();
+            for npc in &mut self.npcs {
+                npc.gone |= core::mem::take(&mut npc.beaten);
+            }
             // Who's away is back.
             for &flag in assets::AWAY {
                 self.flags[usize::from(flag)] = false;
@@ -174,9 +183,14 @@ impl Game {
         }
         self.held.fill(0);
         self.leave_ride();
+        let beaten = self.leave_for(&map);
         self.map = map;
         self.map.grow(&mut self.rng);
         self.npcs = npcs(&self.map);
+        for (i, npc) in self.npcs.iter_mut().enumerate() {
+            npc.beaten = beaten & 1 << i != 0;
+            npc.hidden |= npc.beaten;
+        }
         let to = self.furnish().unwrap_or(warp.to);
         self.rare_monsters();
         self.birds = birds::spawn(self.map.birds());
@@ -191,6 +205,7 @@ impl Game {
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, to, 0, dir);
         self.arrived = self.map.warp_at(self.player.feet());
+        self.still = true;
         self.scatter_monsters();
         self.puffs.clear();
         self.spark = None;
@@ -215,6 +230,28 @@ impl Game {
         self.rejoin_ride();
         self.reset_trail();
         self.settle();
+    }
+
+    /// Leaves for `map`, keeping in mind who was beaten here. Returns who was
+    /// beaten there, a bit an NPC, if it's this one or one of those left
+    /// last; nobody on one that's grown anew, with others on it.
+    fn leave_for(&mut self, map: &Map) -> u128 {
+        let (here, there) = (self.map.data(), map.data());
+        let beaten_here = (self.npcs.iter().enumerate())
+            .filter(|(_, npc)| npc.beaten)
+            .fold(0, |beaten, (i, _)| beaten | 1 << i);
+        let beaten = if core::ptr::eq(here, there) {
+            beaten_here
+        } else {
+            let back = (self.left.iter()).position(|&(left, _)| core::ptr::eq(left, there));
+            let beaten = back.map_or(0, |i| self.left.remove(i).1);
+            if self.left.is_full() {
+                self.left.pop();
+            }
+            let _ = self.left.insert(0, (here, beaten_here));
+            beaten
+        };
+        if there.grown { 0 } else { beaten }
     }
 
     /// On a floor just grown: what's on the map goes to its place there, the

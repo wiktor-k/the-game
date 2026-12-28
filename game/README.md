@@ -510,7 +510,11 @@ healing nor doubles, paid for as in battle. Either way a small blue
 nothing else shows until it's over, the battle's music neither, so a
 monster felled by it leaves just a cheer and its spoils, the map's music
 playing on. Not on a boss, nor one in ambush. Beaten
-monsters are gone until the map is entered again, unless `defeated`.
+monsters are gone until the map is entered again, unless `defeated`, and
+on the last three maps left (`LEFT` in `days.rs`), so going there and back
+brings nobody back, till a night's sleep; what's kept of it, `Game::left`,
+isn't saved. Nor does any attack on a map just come to till the party takes
+a step (`Game::still`).
 
 Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`, and
 the column on the right shows who's next. What a party member does has a
