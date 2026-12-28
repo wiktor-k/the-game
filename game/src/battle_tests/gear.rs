@@ -511,7 +511,7 @@ fn scrolls_cast_spells() {
 /// A bad scroll in the Lotus Charm is purified by all of a battle's AP
 /// (no share with the weapon's): once it's had enough, the clean
 /// scroll's in the bag, said so, and the charm's empty, its penalty
-/// gone.
+/// gone. One stuck in the weapon comes loose, as it was.
 #[test]
 fn battles_purify_the_charm() {
     let mut game = fight(monster("Slime"));
@@ -533,6 +533,12 @@ fn battles_purify_the_charm() {
     let ap = u32::from(kind_of(monster("Slime")).ap);
     let needed = skills::purify_needed(sloth);
     hero.charm.as_mut().unwrap().ap = (needed - ap) as u16;
+    let leak = item_index("leak-scroll");
+    hero.scrolls[1] = Some(skills::Socketed {
+        scroll: leak as u16,
+        ap: (skills::purify_needed(leak) - ap) as u16,
+        gained: 0,
+    });
     let fury_ap = hero.scrolls[0].unwrap().ap;
     let mut said = std::string::String::new();
     for _ in 0..2000 {
@@ -550,11 +556,14 @@ fn battles_purify_the_charm() {
         )),
         "{said}"
     );
+    assert!(said.contains(&format!("{} came loose!", ITEMS[leak].name)));
     let hero = &game.party[0];
+    assert_eq!((hero.scrolls[1], game.inventory[leak]), (None, 1));
     assert_eq!((hero.charm, game.inventory[haste]), (None, 1));
     assert_eq!(hero.get(Stat::Speed), speed);
-    // The weapon's scroll had its share as if alone.
-    assert_eq!(u32::from(hero.scrolls[0].unwrap().ap - fury_ap), ap);
+    // The weapon's scroll had all the AP too, as if alone.
+    let had = hero.scrolls[0].unwrap().ap - fury_ap;
+    assert!(said.contains(&format!(" {had} AP")), "{had}: {said}");
 }
 
 /// Something that heals all, in battle: no one to choose, everyone

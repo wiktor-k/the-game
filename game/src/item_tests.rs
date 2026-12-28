@@ -1224,7 +1224,7 @@ fn accessories_say_what_they_give() {
 
 /// A bad scroll put in a weapon before anyone knew what it was: stuck there,
 /// its penalty on, and the weapon stuck with it, till a curse is lifted or
-/// battles have purified it. Who can't stand a cursed weapon won't put it in.
+/// battles have unlearnt it. Who can't stand a cursed weapon won't put it in.
 #[test]
 fn a_bad_scroll_is_stuck_in_a_weapon() {
     let unknown = |what: &dyn Fn(usize) -> bool| {
@@ -1262,12 +1262,11 @@ fn a_bad_scroll_is_stuck_in_a_weapon() {
     assert_eq!((holds(&hero, 0), bag[known(bad)]), (None, 1));
     assert_eq!(hero.worn(Slot::Weapon), Some(staff));
     assert!(!hero.lift_curse(&mut bag));
-    // Or purified, by all of the AP.
+    // Or unlearnt, by all of the AP: out, and as bad as ever.
     hero.socket(&mut bag, 0, Some(bad));
     let needed = crate::skills::purify_needed(known(bad));
-    assert!(hero.cleanse(needed - 1).is_empty());
-    let clean = ITEMS[known(bad)].purifies.map(usize::from).unwrap();
-    assert_eq!(hero.cleanse(1), [(known(bad), clean)]);
+    assert!(hero.unlearn(needed - 1).is_empty());
+    assert_eq!(hero.unlearn(1), [known(bad)]);
     assert_eq!((holds(&hero, 0), hero.get(Stat::Speed)), (None, speed));
     hero.affinity = [0, 0, 0, 0, 10];
     assert!(hero.refuses(bad) && !hero.refuses(good));

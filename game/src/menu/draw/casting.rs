@@ -231,13 +231,14 @@ pub(super) fn draw_skills<D: DrawTarget<Color = Rgb565>>(
 /// All about a scroll for what it does to whoever wears it, dark, bad or
 /// an accessory's, in a window over `area` as [`draw_skill_details`] has it: its icon and name, its
 /// description, what it does to whoever wears it, and where a skill's says
-/// how far it's learnt, "Cursed", or what it purifies into; in a charm,
-/// or stuck in a weapon, the AP left to purify it, `purifying`, a bar draining as it goes.
+/// how far it's learnt, "Cursed", or what it purifies into. In a charm, the
+/// AP `to_go` to purify it, a bar draining as it goes; stuck in a weapon, to
+/// unlearn it.
 pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     scroll: usize,
-    purifying: Option<Progress>,
+    (to_go, in_charm): (Option<Progress>, bool),
 ) -> Result<(), D::Error> {
     let def = &ITEMS[scroll];
     let line = CHAR.height as i32 + 1;
@@ -251,11 +252,7 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
     let mut status = heapless::String::<32>::new();
     let color = match def.purifies {
         Some(clean) => {
-            let verb = if purifying.is_some() {
-                "Purifying"
-            } else {
-                "Purifies"
-            };
+            let verb = if in_charm { "Purifying" } else { "Purifies" };
             let _ = write!(status, "{verb} into {}", ITEMS[usize::from(clean)].name);
             WHITE
         }
@@ -268,13 +265,14 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
             WHITE
         }
     };
+    let stuck = (to_go.is_some() && !in_charm).then_some(("Unlearning", WHITE));
     let lines = || {
         let about = dialogue::lines(def.description, columns).map(|t| (t, WHITE));
         let effect = dialogue::lines(&effect, columns).map(|t| (t, GREY));
         let status = dialogue::lines(&status, columns).map(move |t| (t, color));
-        about.chain(effect).chain(status)
+        about.chain(effect).chain(status).chain(stuck)
     };
-    let rows = lines().count() + usize::from(purifying.is_some());
+    let rows = lines().count() + usize::from(to_go.is_some());
     let height = 5 + ROW + 4 + rows as i32 * line + 3;
     let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
     let window = Rectangle::new(
@@ -294,7 +292,7 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
         y += line;
     }
     // The AP left, counting down, beside the bar.
-    if let Some(p) = purifying {
+    if let Some(p) = to_go {
         let mut numbers = heapless::String::<16>::new();
         let _ = write!(numbers, "{} AP", p.ap);
         ui::text_right(d, &numbers, Point::new(right, y), WHITE)?;
@@ -340,7 +338,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     };
     let (skill, progress, with) = match shown {
         About::Slot(n) if let Some((scroll, left)) = stats.sticking(n) => {
-            return draw_worn_details(d, area, scroll, Some(left));
+            return draw_worn_details(d, area, scroll, (Some(left), false));
         }
         About::Slot(n) => {
             let Some(skill) = stats.scrolls[n].and_then(|s| skills::taught(usize::from(s.scroll)))
@@ -364,10 +362,10 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             None => return Ok(()),
         },
         About::Gear(_) => return Ok(()),
-        About::Worn(scroll) => return draw_worn_details(d, area, scroll, None),
+        About::Worn(scroll) => return draw_worn_details(d, area, scroll, (None, false)),
         About::Charm => {
             return match stats.purifying() {
-                Some((scroll, left)) => draw_worn_details(d, area, scroll, Some(left)),
+                Some((scroll, left)) => draw_worn_details(d, area, scroll, (Some(left), true)),
                 None => Ok(()),
             };
         }

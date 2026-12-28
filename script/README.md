@@ -591,7 +591,7 @@ refuse a cursed weapon refuses it unknown as well.
 
 A scroll that teaches can be unknown too, "Scroll", and so can a bad one:
 in a weapon's slot it shows what it is. A bad one is stuck there, and the
-weapon with it, its penalty on, till battles' AP have purified it or a
+weapon with it, its penalty on, till battles' AP have unlearnt it or a
 `lift-curse` takes it out; who'd refuse a cursed weapon won't put it in.
 Those that are only ever burned in (dark ones, more AP) can't be: nothing
 would tell what they are.

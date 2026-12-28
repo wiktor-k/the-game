@@ -141,10 +141,20 @@ impl Battle {
                 sound = Sfx::LevelUp;
             }
         }
-        // A bad scroll in a charm, or stuck in a weapon, purified by all of
-        // the AP.
+        // A bad scroll in a charm, purified by all of the AP, and one stuck
+        // in a weapon, unlearnt by it.
         for stats in party.iter_mut().filter(|s| s.hp > 0) {
-            for (bad, clean) in stats.cleanse(ap) {
+            for loose in stats.unlearn(ap) {
+                items::add(inventory, loose, 1);
+                let mut line = heapless::String::new();
+                let _ = write!(line, "{} came loose!", ITEMS[loose].name);
+                let _ = self.results.push((line, true, None));
+                sound = Sfx::LevelUp;
+            }
+            let Some(bad) = stats.charm.map(|c| usize::from(c.scroll)) else {
+                continue;
+            };
+            if let Some(clean) = stats.cleanse(ap) {
                 items::add(inventory, clean, 1);
                 let mut line = heapless::String::new();
                 let _ = write!(

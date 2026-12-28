@@ -90,7 +90,7 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                         let scroll = usize::from(socketed.scroll);
                         skills::crisp(d, ITEMS[scroll].icon, Point::new(x, y))?;
                         // A spell they know already: mastering it, or
-                        // doing nothing. A stuck one, purifying.
+                        // doing nothing. A stuck one, unlearning it.
                         let learning = stats.learning(slot).or(stats.mastering(slot));
                         let learning = learning.or(stats.sticking(slot));
                         let color = if learning.is_some() { WHITE } else { GREY };

@@ -158,6 +158,19 @@ pub fn purify_needed(scroll: usize) -> u32 {
     clean.map_or(1, |skill| u32::from(SKILLS[skill].learn))
 }
 
+/// Gives `ap` to the scroll in `slot`, if it's a bad one: that scroll, the
+/// slot empty then, once it's had all it needs.
+fn worn_down(slot: &mut Option<Socketed>, ap: u32) -> Option<usize> {
+    let bad = slot.as_mut().filter(|s| purifying(**s).is_some())?;
+    bad.ap = (u32::from(bad.ap) + ap).min(u32::from(u16::MAX)) as u16;
+    let scroll = usize::from(bad.scroll);
+    if u32::from(bad.ap) < purify_needed(scroll) {
+        return None;
+    }
+    *slot = None;
+    Some(scroll)
+}
+
 /// How much is left of purifying `slot`'s scroll, if it's a bad one: AP left,
 /// of all it takes.
 fn purifying(slot: Socketed) -> Option<(usize, Progress)> {
@@ -524,7 +537,7 @@ impl Stats {
     }
 
     /// Whether the scroll in slot `n` of their weapon is a bad one: it was
-    /// put in unknown, and won't come out till battles have purified it.
+    /// put in unknown, and won't come out till battles' AP have unlearnt it.
     pub fn stuck(&self, n: usize) -> bool {
         self.scrolls[n].is_some_and(|s| ITEMS[usize::from(s.scroll)].bad.is_some())
     }
@@ -608,29 +621,25 @@ impl Stats {
         purifying(self.charm?)
     }
 
-    /// The same of the bad scroll stuck in slot `n` of their weapon.
+    /// The bad scroll stuck in slot `n` of their weapon, and how much is left
+    /// of unlearning it: as much as purifying it.
     pub fn sticking(&self, n: usize) -> Option<(usize, Progress)> {
         purifying(self.scrolls[n]?)
     }
 
-    /// A battle's `ap`, all of it, for each bad scroll in their charm, or
-    /// stuck in their weapon: those that have had all they need, gone, and
-    /// what they purified into. Put that in the bag.
-    pub fn cleanse(&mut self, ap: u32) -> heapless::Vec<(usize, usize), { MAX_SLOTS + 1 }> {
-        let mut clean = heapless::Vec::new();
-        for slot in self.scrolls.iter_mut().chain([&mut self.charm]) {
-            let Some(bad) = slot.as_mut().filter(|s| purifying(**s).is_some()) else {
-                continue;
-            };
-            bad.ap = (u32::from(bad.ap) + ap).min(u32::from(u16::MAX)) as u16;
-            let scroll = usize::from(bad.scroll);
-            if u32::from(bad.ap) >= purify_needed(scroll) {
-                *slot = None;
-                let into = ITEMS[scroll].purifies.map(usize::from);
-                clean.extend(into.map(|into| (scroll, into)));
-            }
-        }
-        clean
+    /// A battle's `ap`, all of it, for the bad scroll in their charm: the
+    /// scroll it purified into, the charm empty then, once it's had all
+    /// it needs. Put it in the bag.
+    pub fn cleanse(&mut self, ap: u32) -> Option<usize> {
+        let bad = worn_down(&mut self.charm, ap)?;
+        ITEMS[bad].purifies.map(usize::from)
+    }
+
+    /// The same for the bad scrolls stuck in their weapon: those unlearnt,
+    /// out of it and no better for it. Put them in the bag.
+    pub fn unlearn(&mut self, ap: u32) -> heapless::Vec<usize, MAX_SLOTS> {
+        let slots = self.scrolls.iter_mut();
+        slots.filter_map(|slot| worn_down(slot, ap)).collect()
     }
 
     /// Takes every scroll out of their weapon, back into `inventory`, a stuck

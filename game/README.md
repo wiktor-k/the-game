@@ -206,8 +206,10 @@ worn (`Stats::put_on`), it's that from then on, and says so. So can
 scrolls that teach, and bad ones, till they're in a weapon's slot
 (`Stats::socket`). A bad one is stuck there (`Stats::stuck`): it won't
 come out, nor the weapon off (`Stats::clings`), and its penalty's on, till
-battles' AP, all of it, has purified it as in the Lotus Charm, or the
-stone frog lifts the curse and it goes in the bag.
+battles' AP, all of it, has unlearnt it (`Stats::unlearn`), as much as
+purifying it takes, or the stone frog lifts the curse: it goes in the bag
+then ("Sloth Scroll came loose!"), as bad as it was. Only the Lotus Charm
+purifies.
 
 A weapon may be `(forged weapon card gold)`: at a forge, `(forge)`
 (script/README.md), a list as a shop's (`Menu::forge`) shows all there

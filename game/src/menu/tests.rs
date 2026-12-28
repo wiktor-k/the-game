@@ -547,7 +547,7 @@ fn a_rod_with_a_slot_for_bait() {
     hero.purify(&mut inventory, Some(shrimp));
     assert_eq!(hero.charm.map(|c| usize::from(c.scroll)), Some(shrimp));
     assert_eq!(inventory[shrimp], 2, "the one in the slot");
-    assert_eq!(hero.cleanse(9999), [], "bait isn't purified");
+    assert_eq!(hero.cleanse(9999), None, "bait isn't purified");
 }
 
 /// The Lotus Charm's slot, under it: A lists only bad scrolls; one in,
@@ -587,7 +587,7 @@ fn the_charm_in_the_equip_tab() {
     assert!(!scrolls(&inventory, CHARM).any(|i| i == empty));
     other.purify(&mut inventory, Some(empty));
     assert!(other.catching() && other.purifying().is_none());
-    assert_eq!(other.cleanse(9999), [], "an Empty Scroll isn't purified");
+    assert_eq!(other.cleanse(9999), None, "an Empty Scroll isn't purified");
     assert!(other.catching());
     let mut menu = Menu::new(None);
     press(&mut menu, RIGHT, &mut inventory, &mut party);
