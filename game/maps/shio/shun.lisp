@@ -19,9 +19,9 @@
           (say "80 gold. The sea's deep, and so is my rent.")))
       ("{a-game}"
         (cards shun (deck mouse-card larva-card snake-card owl-card octopus-card mollusc-card cat-card fish-card lizard-card) (skill 1))
-        (if (won)
+        (if (success)
           (say "Take it, take it. I know where to get more.")
-          (if (lost)
+          (if (failure)
             (say "Mine! Win it back, or buy another.")
             (say "Another time."))))
       ("Nothing"))))

@@ -8,7 +8,9 @@
   (one-of
     (say "The Hayate sails when the papers say so. The papers say: wait.")
     (say "Fifty-two stairs in Shio. Fifty-two this morning, too. One checks.")
-    (say "Nine cats. There were eight in spring. I've asked them. They deny it."))
+    (if shio-ninth-cat
+      (say "Eight cats. Eight! There were nine yesterday. I've asked them. They're relieved.")
+      (say "Nine cats. There were eight in spring. I've asked them. They deny it.")))
   (face down))
 
 ; The crab walks its mailbox's code (crab.lisp), till it's been opened today.
@@ -16,6 +18,11 @@
   (if tomorrow:mailbox-crab
     (think "Fifty-two. Or was that fifty-three? ...I'll go and check.")
     (think "The crab on the beach. Five steps out, every time. Every time! ...Why five?")))
+
+(on cast steal
+  (steals (onigiri 55) (smoke-bomb 40) (money 110 30) (spyglass 6)
+    (else (face player) (say "Five fingers too many. I count everything.") (face down)))
+  (when (success) (say "Eleven things in two pockets. ...Ten. I'll count again.")))
 
 (test "asked about the black ship, once"
   (set shrine-sumire)

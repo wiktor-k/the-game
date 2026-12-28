@@ -50,3 +50,5 @@
         (set here:lot coral-ring)
         (set here:lot harpoon))))
   (when (= here:worth 0) (set here:worth (price here:lot))))
+
+(on cast steal (trigger thief))

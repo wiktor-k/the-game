@@ -426,13 +426,13 @@ impl Compiler<'_> {
     }
 
     /// Warns of a question about something this script does, unless it does
-    /// it: a fight, for `(won)`, or `item` offered, for `(picked item)`.
+    /// it: a fight, for `(success)`, or `item` offered, for `(picked item)`.
     pub(super) fn done_here(&mut self, cond: &Expr, item: Option<u16>) {
         let (doubt, what) = match item {
             Some(item) => (Doubt::Picked(item), "no (pick-item …) here offers it"),
             None => (
                 Doubt::Fought,
-                "no (fight …), (cards …), (dice …) or (simon …) in this script",
+                "no (fight …), (cards …), (dice …), (simon …) or (steals …) in this script",
             ),
         };
         let what = format!("{cond} never holds: {what}");
@@ -571,7 +571,11 @@ impl Compiler<'_> {
             Doubt::Fought => any(&|op| {
                 matches!(
                     op,
-                    Op::Fight { .. } | Op::Cards { .. } | Op::Dice { .. } | Op::Simon { .. }
+                    Op::Fight { .. }
+                        | Op::Cards { .. }
+                        | Op::Dice { .. }
+                        | Op::Simon { .. }
+                        | Op::Steals { .. }
                 )
             }),
             Doubt::Picked(item) => any(&|op| match op {

@@ -12,9 +12,9 @@
       (ask "What'll it be?"
         ("{a-game}"
           (cards ran (deck owl-card eye-card skull-card flam-card racoon-card octopus-card mollusc-card cat-card yeti-card mimic-card) (skill 3))
-          (if (won)
+          (if (success)
             (say "Hm. The mask is frowning.")
-            (if (lost)
+            (if (failure)
               (say "Mine. Come back for it. Please do.")
               (say "Run along, then."))))
         ("{the-cup}"
@@ -53,9 +53,9 @@
   (until (over shun-up))
   (loop
     (cards shun-cup (deck mouse-card larva-card snake-card owl-card octopus-card mollusc-card cat-card fish-card) (skill 1) friendly open)
-    (when (or (won) (lost)) (break))
+    (when (or (success) (failure)) (break))
     (ask "Shun: Nobody won. Again?" ("Yes") ("No" (break))))
-  (unless (won)
+  (unless (success)
     (say "Shun: Ha! Tomorrow, then.")
     (trigger shio-cup-over)
     (end))
@@ -65,9 +65,9 @@
   (until (over kappei-up))
   (loop
     (cards kappei-cup (deck mushroom-card bat-card spider-card snake-card octopus-card mollusc-card fish-card skull-card) (skill 2) (level 1) friendly open)
-    (when (or (won) (lost)) (break))
+    (when (or (success) (failure)) (break))
     (ask "Kappei: Nobody won. Again?" ("Yes") ("No" (break))))
-  (unless (won)
+  (unless (success)
     (say "Kappei: It'll dry. Everything dries.")
     (trigger shio-cup-over)
     (end))
@@ -78,9 +78,9 @@
   (say "Ran: So it's you. I'll read your hand like a menu.")
   (loop
     (cards ran-cup (deck owl-card eye-card skull-card flam-card racoon-card octopus-card mollusc-card gold-turnip-card) (skill 3) (level 2) friendly open)
-    (when (or (won) (lost)) (break))
+    (when (or (success) (failure)) (break))
     (ask "Ran: Nobody won. Again?" ("Yes") ("No" (break))))
-  (unless (won)
+  (unless (success)
     (say "Ran: So close. The mask is smiling.")
     (trigger shio-cup-over)
     (end))

@@ -24,9 +24,9 @@
     (ask "A game?"
       ("Yes"
         (cards student (deck mouse-card slime-card larva-card mushroom-card bat-card spider-card snake-card skull-card flam-card master-card) (skill 0 1))
-        (if (won)
+        (if (success)
           (say "Oh no. Please don't tell Master.")
-          (if (lost)
+          (if (failure)
             (say "Ha! Even a sleepy panda wins sometimes."
                  "Want your card back? Win a rematch.")
             (say "Back to kicking, then."))))
@@ -34,4 +34,5 @@
 
 (on cast steal
   (steals (egg 60) (cookie 45) (skull-card 20) (fury-scroll 6)
-    (else (face player) (say "Hyah! Ha, even I saw that one."))))
+    (else (face player) (say "Hyah! Ha, even I saw that one.")))
+  (when (success) (say "I feel lighter. It's the training!")))

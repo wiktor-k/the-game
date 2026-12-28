@@ -10,3 +10,8 @@
     (if (< here:frog-most (/ (* here:worth 2) 3))
       (think "Is there soup after?")
       (think "Mother's watching. It has to be a bargain."))))
+
+(on cast steal
+  (hop)
+  (say "Frog: There's a hand in my soup money! It isn't mine!")
+  (trigger thief))

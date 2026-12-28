@@ -47,9 +47,9 @@
       (when (and (has scale 20) (enough-cards))
         ("{play}"
           (cards snake (deck zero-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 2))
-          (if (won)
+          (if (success)
             (say "{beaten}")
-            (if (lost)
+            (if (failure)
               (say "{winner}")
               (say "{nobody}")))))
       ("{leave}" (break)))))

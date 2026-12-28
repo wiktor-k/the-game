@@ -21,9 +21,9 @@
         (if (has card-case)
           (do
             (cards hunter (deck mouse-card slime-card mushroom-card bat-card snake-card owl-card skull-card hunter-card) (skill 2))
-            (if (won)
+            (if (success)
               (say "Ha! You play like a fox. It's yours.")
-              (if (lost)
+              (if (failure)
                 (say "The fire's luck is mine tonight."
                      "Come back and win it off me.")
                 (say "Another night, then."))))

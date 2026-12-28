@@ -9,3 +9,23 @@
 
 (on cast scan
   (think "Up... down... something about hoeing? No. That's some other old man."))
+
+; The parrot by him sees it all.
+(on cast steal
+  (steals (cookie 55) (money 70 40) (old-cheese 25) (parrot-card 15)
+    (else (face player) (say "Thirty years, and nobody ever tried! Now, when I'm retired!")))
+  (when (success)
+    (with parrot (emote alert))
+    (say "Awk! Thief! Who's a pretty thief?" "Isao: Quiet, bird. Dreadful company.")))
+
+(test "the parrot tells on whoever got something"
+  (learn steal)
+  (at Isao)
+  (cast steal)
+  (press b)
+  (expect (not (said "pretty thief")))
+  (seed 1)
+  (cast steal)
+  (pick cookie)
+  (press b)
+  (expect (said "pretty thief")))

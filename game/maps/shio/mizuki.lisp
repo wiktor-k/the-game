@@ -23,9 +23,9 @@
       (ask "For my own card."
         ("Yes"
           (cards mizuki (deck snake-card owl-card skull-card flam-card octopus-card mollusc-card parrot-card yeti-card captain-card) (skill 3))
-          (if (won)
+          (if (success)
             (say "Boarded and sunk. The card's yours.")
-            (if (lost)
+            (if (failure)
               (say "The sea takes. Come and take back.")
               (say "I'll be here. Clearly."))))
         ("No")))

@@ -366,6 +366,11 @@
 (flag 323 snake-row-sly "The snake paid for the row of sly ones.")
 (flag 324 sumire-gave-hers "Sumire gave Hana her own Call Scroll too, to master it.")
 (flag 325 visited:clearing)
+(flag 326 tomorrow:auction-thief "Thrown out of the auction today, for stealing.")
+(flag 327 shio-ninth-cat "The ninth cat was a racoon, and is gone.")
+(flag 328 ponta-copied "Ponta, who does as you do, was beaten, and gave a scroll.")
+(flag 329 sumire-robbed "Sumire gave an apple to whoever tried to steal from her.")
+(flag 330 auction-thief "Thrown out of the auction yesterday.")
 
 ; Items.
 (item 0 onigiri)

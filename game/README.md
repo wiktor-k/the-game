@@ -580,17 +580,18 @@ fails as often as other skills do. What it takes counts towards mastering
 it, the rarer the more: a tenth of 100 less the item's chance, rounded up,
 1 to 10; mastered, it has two goes at each.
 
-On the map, Y before someone with a `(steals …)` in their `(on cast steal
-…)` (`script/README.md`) offers it to who's learnt it (its scroll isn't
-used up for a try): a window (`stealing.rs`) with all they have, each thing
-with its chance, to pick from, asked first; what's gone is grey, "Got". A
-few tries ever, three unless their script says, are kept in the save
-(`Game::robbed`); with none left it still opens, all grey, for no MP. Each
-try, whatever comes of it, moves the thief 2 away from leaf magic and the
-rest of the party 1 (`skills::sway`): so they heal less, till they've
-healed enough, a point a cast; Hana may put on a cursed weapon then, and
-the Call Scroll wait for her to be at home enough in it again. It counts
-towards mastering Steal as in battle.
+On the map, Y right in front of someone with an `(on cast steal …)`
+(`script/README.md`) offers it to who's learnt it (its scroll isn't used up
+for a try). Some only do something about it; a `(steals …)` in it opens a
+window (`stealing.rs`) with all they have, each thing with its chance, to
+pick from, asked first; what's gone is grey, "Got". A few tries ever, three
+unless their script says, are kept in the save (`Game::robbed`); with none
+left it still opens, all grey, for no MP. Each try, whatever comes of it,
+moves the thief 2 away from leaf magic and the rest of the party 1
+(`skills::sway`): so they heal less, till they've healed enough, a point a
+cast; Hana may put on a cursed weapon then, and the Call Scroll wait for her
+to be at home enough in it again. It counts towards mastering Steal as in
+battle.
 
 Card, `(card id "Name" (mp n) (learn n) (master n) "About.")` (the Card
 Scroll teaches it), needs the Cards (grey in the list without them, "Needs

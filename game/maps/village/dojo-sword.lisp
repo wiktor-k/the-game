@@ -7,7 +7,7 @@
     ("Yes"
       (say "Master: Then come and take it.")
       (fight monk master)
-      (if (won)
+      (if (success)
         (do (say "Master: It never hung straight up there.")
             (give dojo-blade)
             (set dojo-blade-won))

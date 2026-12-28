@@ -1692,6 +1692,15 @@ fn stealing_from_people() {
     assert!(err("(on cast steal (steals (hat 9)))").contains("unknown item hat"));
 }
 
+/// How something went was `(won)` or `(lost)` once.
+#[test]
+fn won_is_now_success() {
+    let won = err("(on interact (fight foo slime) (when (won) (say \"Ha!\")))");
+    assert!(won.contains("(won) is now (success)"), "{won}");
+    let lost = err("(on interact (fight foo slime) (unless (lost) (say \"Ha!\")))");
+    assert!(lost.contains("(lost) is now (failure)"), "{lost}");
+}
+
 /// (affinity …) moves how at home whoever does it is, as in party.lisp.
 #[test]
 fn moving_affinities() {
@@ -2245,7 +2254,7 @@ fn playing_cards() {
     // Won, lost, or neither: backed out, or a draw.
     let src = r#"(on interact
             (cards ben (deck slime-card))
-            (if (won) (say "Well played.") (if (lost) (say "Mine now.") (say "Another time."))))"#;
+            (if (success) (say "Well played.") (if (failure) (say "Mine now.") (say "Another time."))))"#;
     for (won, lost, said) in [
         (true, false, "Well played."),
         (false, true, "Mine now."),
@@ -2391,7 +2400,7 @@ fn fights_one_of_and_taking_what_was_picked() {
             (pick-item potion medipack)
             (take picked)
             (fight sensei slime)
-            (if (won) (say "You win.") (one-of (say "Ha!") (say "Weak!"))))"#;
+            (if (success) (say "You win.") (one-of (say "Ha!") (say "Weak!"))))"#;
     let mut state = State {
         items: [1, 1],
         picked: 1,
@@ -2616,7 +2625,7 @@ fn forging() {
         ] if k == keen),
         "{made:?}"
     );
-    let either = ops("(on interact (forge (free (won)) (flash)))");
+    let either = ops("(on interact (forge (free (success)) (flash)))");
     for (free, price) in [(false, 50), (true, 0)] {
         assert!(either.contains(&Op::Forged { free }));
         assert!(either.iter().any(|op| match op {
@@ -3022,9 +3031,14 @@ fn warns_of_habits() {
             "(on interact (darken 4) (say \"Hm.\") (darken 8))",
         ),
         (
-            "(won) never holds: no (fight …)",
-            "(on interact (when (won) (say \"Ha!\")))",
-            "(on interact (fight foo slime) (when (won) (say \"Ha!\")))",
+            "(success) never holds: no (fight …)",
+            "(on interact (when (success) (say \"Ha!\")))",
+            "(on interact (fight foo slime) (when (success) (say \"Ha!\")))",
+        ),
+        (
+            "(failure) never holds: no (fight …)",
+            "(on cast steal (when (failure) (say \"Ha!\")))",
+            "(on cast steal (steals (potion 50)) (when (failure) (say \"Ha!\")))",
         ),
         (
             "(picked key) never holds",
@@ -3237,7 +3251,7 @@ fn playing_dice() {
     };
     assert_eq!(read, levels);
     let script = compile(
-        "(on interact (dice (each 2) (lesson taught) (level)) (if (won) (say \"You.\")))",
+        "(on interact (dice (each 2) (lesson taught) (level)) (if (success) (say \"You.\")))",
         &mut Flags::default(),
         defs(),
     )

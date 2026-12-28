@@ -10,6 +10,9 @@
   (sound rock)
   (wait 30)
   (set here:peek)
+  (when tomorrow:auction-thief
+    (say "Voice: Hands in your own pockets. Till tomorrow.")
+    (end))
   (when tomorrow:auction-held
     (say "Voice: Nothing left. Tomorrow.")
     (end))
@@ -54,3 +57,14 @@
   (sleep)
   (interact)
   (expect (not (said "Tomorrow"))))
+
+(test "not for thieves, that day"
+  (no-monsters)
+  (set auction-known)
+  (tomorrow auction-thief)
+  (interact)
+  (expect (said "your own pockets"))
+  (expect (not here:open))
+  (sleep)
+  (interact)
+  (expect (said "You. In.")))

@@ -30,7 +30,8 @@
 
 (on cast steal
   (steals (onigiri 30) (spring-water 20) (ginseng 15) (wall-scroll 4)
-    (else (face player) (say "Your shoulder moved first."))))
+    (else (face player) (say "Your shoulder moved first.")))
+  (when (success) (face player) (say "I let you have that.")))
 
 ; Songs played nearby.
 (on song lullaby (emote content))

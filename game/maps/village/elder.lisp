@@ -38,7 +38,7 @@
             (do
               (say "The Silver Cup? Ha! You want a friendly game?")
               (cards elder (deck spider-card snake-card owl-card eye-card skull-card flam-card master-card elder-card cyclops-card) (skill 3) friendly)
-              (if (won)
+              (if (success)
                 (say "Ho! I let you win. Bring me the Gold Cup, and I won't.")
                 (say "Ho! Come back any time. I'm eighty, I've got all day.")))
             (say "Yes, yes, the Silver Cup. We need the Gold one.")))
@@ -50,9 +50,9 @@
             (do
               (say "Now sit. The hardest game of cards in the village, and no mercy.")
               (cards elder (deck spider-card snake-card owl-card eye-card skull-card flam-card master-card elder-card cyclops-card) (skill 3))
-              (if (won)
+              (if (success)
                 (say "Ho! Forty years since I lost like that.")
-                (if (lost)
+                (if (failure)
                   (say "Beat me in a rematch, and the card is yours again.")
                   (say "Another time, then. I'm not going anywhere."))))
             (say "Now sit down, before you fall down."))
@@ -90,7 +90,8 @@
 
 (on cast steal
   (steals (smoke-bomb 50) (spider-card 35) (money 100 25) (owl-card 20) (mind-scroll 8)
-    (else (face player) (say "Ho! I'm eighty, not dead."))))
+    (else (face player) (say "Ho! I'm eighty, not dead.")))
+  (when (success) (say "Ho! There's a draught in here.")))
 
 ; Hana heard out (elder-hana.lisp): where to go next.
 (on event hana-heard

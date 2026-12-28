@@ -29,7 +29,7 @@ A language server for the game's scripts, the `.lisp` files under `game/`
     never run; a section, `when` or `do` with nothing in it;
   - conditions that come out the same whatever happens: asked just before
     (`(when met … (unless met …))`), a number that never gets so high,
-    `(won)` without a fight, `(picked …)` of what isn't offered; * an `if`
+    `(success)` without a fight, `(picked …)` of what isn't offered; * an `if`
     that does the same either way, a `one-of` of one;
   - * a loop without anything that takes time, or that asks again and again
     without a way out; a flag another script sets, asked about in a loop at

@@ -831,11 +831,12 @@
    </properties>
    <point/>
   </object>
-  <object id="108" name="white cat" x="536" y="158">
+  <object id="108" name="ninth-cat" x="536" y="158">
    <properties>
     <property name="animal" value="CatWhite"/>
     <property name="facing" value="down"/>
-    <property name="script" type="file" value="cat.lisp"/>
+    <property name="script" type="file" value="ninth-cat.lisp"/>
+    <property name="unless" value="shio-ninth-cat"/>
    </properties>
    <point/>
   </object>

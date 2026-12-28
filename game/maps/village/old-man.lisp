@@ -30,7 +30,8 @@
 
 (on cast steal
   (steals (turnip-seeds 60) (turnip-seeds 60) (cabbage 45) (yakitori 35) (question-seed 12)
-    (else (face player) (say "My cabbages have quicker hands than you."))))
+    (else (face player) (say "My cabbages have quicker hands than you.")))
+  (when (success) (say "Something's been at my seeds. Snails, I bet.")))
 
 ; Scanned: his ring, hidden at home (a secret chest there, its code too).
 (on cast scan

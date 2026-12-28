@@ -6,9 +6,9 @@
       (ask "For keeps?"
         ("Yes"
           (cards kappei (deck mushroom-card bat-card spider-card snake-card octopus-card mollusc-card fish-card lizard-card) (skill 2))
-          (if (won)
+          (if (success)
             (say "Kappei: Glub. Take it.")
-            (if (lost)
+            (if (failure)
               (say "Kappei: Mine! It'll dry out here nicely.")
               (say "Kappei: Later, then."))))
         ("No")))

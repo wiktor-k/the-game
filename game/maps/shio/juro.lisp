@@ -23,6 +23,16 @@
     (think "Nine years. Think of all the fish.")
     (think "I mended that net eight years ago. It's under my bed.")))
 
+; It can only have been his brother.
+(on cast steal
+  (steals (onigiri 55) (worms 55) (calamari 35) (money 80 30)
+    (else (face player) (say "Did HE send you?") (face right)))
+  (when (success)
+    (with Goro (emote question))
+    (if shio-brothers-done
+      (say "He's eaten my lunch again. ...I'd missed that.")
+      (say "My lunch! That's my brother all over. Tell him that!"))))
+
 (test "back and forth, till they go fishing"
   (at Juro)
   (interact)

@@ -703,11 +703,11 @@ script ends and it traps: ask `(money)` first.
 Map. The NPC shows `n` buttons (1 to 8), picked at random, over their head
 one after another, each with its note of the flute; then the text asks for
 them on the row of keys of `code`. `arrows`: only those, not A, X and Y. It
-goes on after the last one, or the first one wrong; `(won)` tells which.
+goes on after the last one, or the first one wrong; `(success)` tells which.
 
 ```lisp
 (simon "Now you!" 4 arrows)
-(if (won) (give cookie) (say "Nope!"))
+(if (success) (give cookie) (say "Nope!"))
 ```
 
 ## `pick-item`, `take-items`
@@ -765,7 +765,7 @@ a pair).
 
 Map. Spells cast at an NPC run its `(on cast spell …)` sections, one per
 spell (any that's cast, Mirror, Sap and Haste too; no technique but Steal,
-see `steals`), and `(on cast else …)` for nothing cast. Y casts at the
+from right in front, see `steals`), and `(on cast else …)` for nothing cast. Y casts at the
 first NPC with one up to three tiles ahead (`CAST_REACH`), while anyone
 knows a spell or the bag holds a scroll of one; `(take-spell)` asks the
 same, so talking can offer it too, and the script ends there.
@@ -817,9 +817,14 @@ for no MP, to look back on.
 It can be tried three times in all, or `n`, 1 to 9, ever: a success is a
 try too. The save keeps how many that took and what's gone, by who it is on
 the map (its place in the list: add new things at the end), so there's one
-`(steals …)` in a script. After a success the window stays up; closed, the
-script goes on. A failure closes it and runs `(else …)`, or says "Couldn't
-steal."; then the script goes on too.
+`(steals …)` in a script. After a success the window stays up. A failure
+closes it and runs `(else …)`, or says "Couldn't steal.".
+
+However it went, the script then goes on, and may ask how: `(success)`, they
+have something they didn't before; `(failure)`, they were caught, whatever
+they had till then; neither, they closed it without a try. An `(on cast steal
+…)` without a `(steals …)` is for those with nothing to take, or who don't
+let it get that far.
 
 Each try takes whoever does it 2 away from leaf magic, and the rest of the
 party 1, see `affinity`. It takes someone who's learnt Steal, right in front;
@@ -828,7 +833,8 @@ mastered, they have two goes at each thing, which the chances shown count.
 ```lisp
 (on cast steal
   (steals (turnip-seeds 60) (turnip-seeds 60) (cabbage 45) (question-seed 12)
-    (else (say "My cabbages have quicker hands than you."))))
+    (else (say "My cabbages have quicker hands than you.")))
+  (when (success) (say "Something's been at my seeds. Snails, I bet.")))
 ```
 
 ## `affinity`
@@ -1368,13 +1374,13 @@ like a warp object; the script ends there.
 ```
 
 Map. A battle against the NPC named `npc` on the map, as `monster` from
-`monsters.lisp`; waits until it's over, then `(won)` and `(lost)` say how
+`monsters.lisp`; waits until it's over, then `(success)` and `(failure)` say how
 it went. Losing it isn't game over, unless it's `(fight npc monster
 deadly)`.
 
 ```lisp
 (fight monk master)
-(if (won)
+(if (success)
   (do (say "Master: Well fought! It's yours. Use it well.")
       (give dojo-blade))
   (say "Master: Ha! Come back when you can hold a chopstick."))
@@ -1389,7 +1395,7 @@ deadly)`.
 Map. A game of cards against `who`, a name that remembers the cards they
 win (the last 32, `TAKEN`); their hand is those cards (the newest five at
 most), so they can be won back, filled up from the deck. Waits until it's
-over, then `(won)` says whether the player won and `(lost)` whether they
+over, then `(success)` says whether the player won and `(failure)` whether they
 lost: neither if they backed out or drew. Without enough cards it does
 nothing and traps: check `(enough-cards)` first.
 
@@ -1424,8 +1430,8 @@ nothing and traps: check `(enough-cards)` first.
 ```
 
 Map. A game of liar's dice, over the map, darkened (see `game/README.md`).
-Waits until it's over, then `(won)` says whether the player won and
-`(lost)` whether they lost, giving up too.
+Waits until it's over, then `(success)` says whether the player won and
+`(failure)` whether they lost, giving up too.
 
 - `level`: how well they play, in percent, 0 if left out: how often they
   `bluff`, bid as if they had dice they don't; how much they `trust` the
@@ -1463,7 +1469,7 @@ an event in each one's file:
 (say "Host: Sold!")
 ```
 
-What's `(picked …)`, `(won)` or `(player-on)` in it is theirs; flags and
+What's `(picked …)`, `(success)` or `(player-on)` in it is theirs; flags and
 `prop:` are the script's it's in. No `(break)` or `(end)` out of it, nor one
 `with` in another. For several at the same time, `trigger` an event. The
 build checks that they're there.
@@ -1862,7 +1868,8 @@ Map:
 - `(picked item)`: what the last `pick-item` got.
 - `(can-cast skill)`: someone has learnt it, or a scroll teaching it is in
   the bag; one for battles too, like Call.
-- `(won)`, `(lost)`: the last `fight` or `cards`; running away is neither.
+- `(success)`, `(failure)`: how the last `fight`, `cards`, `dice`, `simon` or
+  `steals` went; running away, or trying nothing, is neither.
 - `(enough-cards)`: the Cards and a hand's worth to play.
 - `(all-cards)`: every card there is.
 - `(freed-cards)`: cards were set free that `(pay-freed)` hasn't paid for,

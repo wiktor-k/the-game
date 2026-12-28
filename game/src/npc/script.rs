@@ -266,6 +266,13 @@ impl Npc {
                 | Pick::Stealing(..) => {
                     return Waits::Still;
                 }
+                Pick::Stolen(success) => {
+                    *world.pick = Pick::None;
+                    self.won = success;
+                    if let (Some(false), Some(caught)) = (success, otherwise) {
+                        thread.pc = caught;
+                    }
+                }
                 Pick::Smithing(made, card) => {
                     *world.pick = Pick::None;
                     (self.picked, self.burnt) = (Some(made), Some(card));

@@ -108,6 +108,7 @@
 
 (on cast steal
   (steals (cookie 90) (cookie 90) (okonomiyaki 40) (money 200 15)
-    (else (face player) (say "If you're hungry, dear, just say so."))))
+    (else (face player) (say "If you're hungry, dear, just say so.")))
+  (when (success) (face player) (say "I saw that, dear. Take some for your friends, too.")))
 
 (include "mom.test.lisp")

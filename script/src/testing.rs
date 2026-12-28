@@ -96,7 +96,7 @@ pub enum TestDoes {
     /// A night's sleep where the leader stands.
     Sleep,
     /// The battle that's up fought out, the party much too strong for it
-    /// (won), or too weak (lost).
+    /// (success), or too weak (failure).
     Fight(bool),
     /// The game of cards that's up over, won or lost; neither, a draw.
     Cards(Option<bool>),

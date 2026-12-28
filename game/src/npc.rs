@@ -132,8 +132,11 @@ pub enum Pick {
     /// then `Picked`, the scroll it took.
     Teaching,
     /// Waiting for this one of the party to steal from someone, see
-    /// [`Op::Steals`]: then `Picked`, something unless they're caught.
+    /// [`Op::Steals`].
     Stealing(&'static defs::Pockets, usize),
+    /// Whether they stole something, or were caught at it; neither, if they
+    /// didn't try.
+    Stolen(Option<bool>),
     /// This weapon's to be forged, with this card of the player's.
     Smithing(u16, Card),
     /// The one they picked, if they did: an item, or after `Casting` a

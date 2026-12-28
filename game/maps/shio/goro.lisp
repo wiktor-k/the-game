@@ -20,3 +20,13 @@
   (if shio-brothers-done
     (think "The blue bowl's back on my side of the table.")
     (think "He kept the blue bowl. I've eaten my soup from a cup for nine years.")))
+
+; It can only have been his brother.
+(on cast steal
+  (steals (fish 55) (money 60 45) (wasabi 35) (kelp-roll 20)
+    (else (face player) (say "First my brother, now you!") (face left)))
+  (when (success)
+    (with Juro (emote question))
+    (if shio-brothers-done
+      (say "Have it, Juro. You could've asked.")
+      (say "Tell my brother I felt that!"))))

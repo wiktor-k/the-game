@@ -19,6 +19,12 @@
 (on cast scan
   (think "Nori waved at me once. With the cleaver."))
 
+; He takes it for something else.
+(on cast steal
+  (face player)
+  (emote love)
+  (say "Tako: A handshake! Nobody ever does. Here, the other seven!"))
+
 (test "it's he who takes the fish, and pays"
   (join rin)
   (wound 1)

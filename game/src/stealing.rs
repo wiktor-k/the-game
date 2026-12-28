@@ -120,6 +120,8 @@ pub(crate) struct Stealing {
     row: usize,
     /// Asking whether to take what's in the row, the arrow on Yes if so.
     asking: Option<bool>,
+    /// Whether something was stolen, since it's up.
+    stole: bool,
 }
 
 impl Stealing {
@@ -229,11 +231,12 @@ impl Game {
         pockets.map(|pockets| self.left(pockets))
     }
 
-    /// Whether Steal would do something at `npc`: right in front, with
-    /// something in their pockets, or that was, to look back on.
+    /// Whether Steal would do something at `npc`, who does something about it:
+    /// right in front, with something in their pockets, or that was, to look
+    /// back on; or none at all, only what their script does.
     pub(crate) fn stealable(&self, npc: usize) -> bool {
         let has = |left: Left| !left.shown.is_empty();
-        self.npc_in_front() == Some(npc) && self.left_of(npc).is_some_and(has)
+        self.npc_in_front() == Some(npc) && self.left_of(npc).is_none_or(has)
     }
 
     /// Whether every try at `npc` is used up: only to look, Steal is free.
@@ -251,7 +254,7 @@ impl Game {
             return;
         }
         if self.left(pockets).shown.is_empty() {
-            self.pick = Pick::Picked(Some(0));
+            self.pick = Pick::Stolen(None);
             return;
         }
         let steal = SKILLS.iter().position(|s| s.kind == Kind::Steal);
@@ -262,6 +265,7 @@ impl Game {
             knack: steal.is_some_and(|steal| self.party[thief].mastered(steal)),
             row: 0,
             asking: None,
+            stole: false,
         });
         self.play(Sfx::Open);
     }
@@ -283,7 +287,8 @@ impl Game {
             Theft::Tried(thing) => thing,
             Theft::Open | Theft::Closed => {
                 if theft == Theft::Closed {
-                    (self.stealing, self.pick) = (None, Pick::Picked(Some(0)));
+                    self.pick = Pick::Stolen(stealing.stole.then_some(true));
+                    self.stealing = None;
                 }
                 if let Some(sfx) = sound {
                     self.play(sfx);
@@ -301,10 +306,11 @@ impl Game {
         skills::sway(&mut self.party, thief, LEAF, -GUILT);
         self.shed = Some(Shed::new(thief, true));
         if !works {
-            (self.stealing, self.pick) = (None, Pick::Picked(None));
+            (self.stealing, self.pick) = (None, Pick::Stolen(Some(false)));
             self.play(Sfx::Denied);
             return;
         }
+        stealing.stole = true;
         self.robbed[at].2 |= 1 << thing;
         let (loot, chance) = pockets.things[thing];
         self.pocket(loot);
@@ -400,7 +406,8 @@ mod tests {
     }
 
     /// Two people, the second a thief, before someone with these `things`,
-    /// who says "Hey!" when they catch them, and "Bye." else.
+    /// who says "Hey!" when they catch them, "Mine?" when something's gone,
+    /// and "Bye." when nothing was tried.
     fn before(things: &'static [(Loot, u8)], tries: u8) -> Game {
         let pockets = leak(Pockets {
             who: 7,
@@ -413,8 +420,14 @@ mod tests {
                 scrolls: &[],
                 otherwise: None,
             },
-            Op::Steals { pockets, caught: 4 },
+            Op::Steals { pockets, caught: 7 },
+            Op::JumpIfWon {
+                value: true,
+                target: 5,
+            },
             Op::Say("Bye."),
+            Op::End,
+            Op::Say("Mine?"),
             Op::End,
             Op::Say("Hey!"),
             Op::End,
@@ -500,7 +513,7 @@ mod tests {
         take(&mut game);
         assert!(game.stealing.is_some(), "closed by itself");
         tap(&mut game, B);
-        assert_eq!(said(&game), Some("Bye."));
+        assert_eq!(said(&game), Some("Mine?"));
         assert_eq!(game.robbed[..], [(7, 3, 0b01011)]);
         let leaf = |m: usize| game.party[m].affinity[LEAF];
         assert_eq!((leaf(0), leaf(1)), (-3 * GUILT / 2, -3 * GUILT));
@@ -511,6 +524,8 @@ mod tests {
         take(&mut game);
         assert!(game.stealing.is_some());
         assert_eq!((game.robbed[0].1, game.party[1].mp), (3, 0));
+        tap(&mut game, B);
+        assert_eq!(said(&game), Some("Bye."));
         game.save_to(0);
         game.robbed.clear();
         let save = game.saves[0].clone();
@@ -575,6 +590,7 @@ mod tests {
             knack: false,
             row: 0,
             asking: None,
+            stole: false,
         };
         assert_eq!([0, 1, 2].map(|n| stealing.chance(n)), [50, 100, 8]);
         stealing.knack = true;

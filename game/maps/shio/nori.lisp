@@ -29,6 +29,18 @@
     (think "Pearls in my buckets. And I still smell of fish.")
     (think "If it's the cats, I'm moving inland.")))
 
+(on cast steal
+  (steals (fish 60) (fish 60) (octopus 35) (money 120 25)
+    (else
+      (face player)
+      (if shio-fish-solved
+        (say "My other customers leave a pearl.")
+        (say "YOU! Every night, was it?"))))
+  (when (success)
+    (if shio-fish-solved
+      (say "One gone? Then there's a pearl coming.")
+      (say "Now they come by day, too!"))))
+
 (test "his fish gone, found out, and a scroll for it"
   (at Nori)
   (interact)

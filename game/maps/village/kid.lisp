@@ -44,12 +44,12 @@
     (ask "For fun, or real?"
       ("For fun"
         (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3) friendly)
-        (if (won) (say "Lucky! Again, again!") (when (lost) (say "Too easy!"))))
+        (if (success) (say "Lucky! Again, again!") (when (failure) (say "Too easy!"))))
       ("For real"
         (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3))
-        (if (won)
+        (if (success)
           (say "No fair! ...Fine, take it.")
-          (if (lost)
+          (if (failure)
             (say "I win! That one's mine now."
                  "Unless you beat me next time. Rematch!")
             (say "Scared? Ha!"))))
@@ -57,7 +57,8 @@
 
 (on cast steal
   (steals (cookie 70) (slime-card 45) (mushroom-card 35) (smoke-bomb 25)
-    (else (face player) (say "MAMAAA!"))))
+    (else (face player) (say "MAMAAA!")))
+  (when (success) (say "Hee hee! That tickles!")))
 
 (test "takoyaki for his lucky card, once"
   (give card-case takoyaki)

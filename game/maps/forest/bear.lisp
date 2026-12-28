@@ -10,7 +10,7 @@
     (do
       (say "The bear licks the honey jar clean, then sits down and paws at the cards in the bag.")
       (cards bear (deck slime-card larva-card mushroom-card bat-card spider-card racoon-card bear-card) (skill 1))
-      (if (won)
+      (if (success)
         (say "The bear grunts and lumbers off into the trees.")
         (say "The bear hugs its cards and lumbers off, into the trees.")))
     (say "The bear licks the honey jar clean and lumbers off into the trees, happy."))

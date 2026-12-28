@@ -2113,7 +2113,11 @@ impl<'a> Compiler<'a> {
                 });
                 Ok(())
             }
-            ("won", []) => {
+            ("won" | "lost", []) => {
+                let now = if head == "won" { "success" } else { "failure" };
+                Err(format!("line {line}: ({head}) is now ({now})"))
+            }
+            ("success", []) => {
                 self.done_here(cond, None);
                 self.ops.push(Op::JumpIfWon {
                     value: when,
@@ -2121,7 +2125,7 @@ impl<'a> Compiler<'a> {
                 });
                 Ok(())
             }
-            ("lost", []) => {
+            ("failure", []) => {
                 self.done_here(cond, None);
                 self.ops.push(Op::JumpIfLost {
                     value: when,
@@ -2157,7 +2161,7 @@ impl<'a> Compiler<'a> {
                 Ok(())
             }
             _ => Err(format!(
-                "line {line}: expected a flag, (has …), (in-party …), (picked …), (won), (party-full), (chance n), for monsters (alone), (alone n) and (hp-below n), (not …), (and …) or (or …)"
+                "line {line}: expected a flag, (has …), (in-party …), (picked …), (success), (party-full), (chance n), for monsters (alone), (alone n) and (hp-below n), (not …), (and …) or (or …)"
             )),
         }
     }

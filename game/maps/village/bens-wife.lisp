@@ -51,7 +51,7 @@
   (ask "A friendly game?"
     ("Yes"
       (cards bens-wife (deck mouse-card slime-card larva-card mushroom-card bat-card) (skill 0) friendly)
-      (if (won) (say "My, you're a natural!") (say "Ha! I've still got it.")))
+      (if (success) (say "My, you're a natural!") (say "Ha! I've still got it.")))
     ("No")))
 
 (on cast steal

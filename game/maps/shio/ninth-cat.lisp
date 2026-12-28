@@ -1,0 +1,39 @@
+; The ninth cat Kenji counts (kenji.lisp), up by the stone frog. It washes
+; its food as no cat does, and a hand in its fur finds a striped tail.
+(on start
+  (loop
+    (wander 2)
+    (one-of (wait 60) (wait 140) (wait 240))))
+
+(on interact
+  (one-of
+    (say "Mrow. ...Mrow?")
+    (say "It washes a shrimp before eating it. Twice.")))
+
+(on cast scan
+  (think "Meow. That's how it goes, isn't it? Meow."))
+
+; Beaten or not, that's the last of it, unless the party loses.
+(on cast steal
+  (lock)
+  (emote gasp)
+  (say "Under the fur, there's a striped tail.")
+  (fight ninth-cat gold-racoon)
+  (unless (failure)
+    (set shio-ninth-cat)
+    (vanish)))
+
+; Songs played nearby.
+(on song else (emote alert))
+
+(test "no cat; then there are eight"
+  (learn steal)
+  (at ninth-cat)
+  (cast steal)
+  (expect (up fight))
+  (fight lose)
+  (expect (not shio-ninth-cat))
+  (at ninth-cat)
+  (cast steal)
+  (fight win)
+  (expect shio-ninth-cat))

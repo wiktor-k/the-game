@@ -1411,7 +1411,7 @@ pub fn convert_chest(
     let (take, more) = match props.get("monster") {
         Some(StringValue(monster)) if !container => (
             format!(
-                "(do (fight {} {monster} deadly) (when (won) {take}))",
+                "(do (fight {} {monster} deadly) (when (success) {take}))",
                 object.name
             ),
             format!(

@@ -29,7 +29,7 @@
     (level (bluff 60) (trust 0) (call 40) (sweat 90))
     (level (bluff 30) (trust 12) (call 50) (sweat 60))
     (level (bluff 30) (trust 25) (call 40) (sweat 30)))
-  (if (won)
+  (if (success)
     (if here:duarte-bet
       (do (give-money (* 2 (offered-money))) (say "All there. Count it. I would."))
       (say "Hm! Again. This time I'll listen."))

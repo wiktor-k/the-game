@@ -377,14 +377,16 @@
   (timed 70)
   (anim palm)
   (knows still-blade falling-petals quick-draw))
-; Never fought: those who sleep in the Guard's card and Ponta's (cards.lisp).
+; Never fought: he sleeps in the Guard's card (cards.lisp).
 (monster guard "Guard" "Knight" (hp 240) (mp 12) (attack 16) (defense 16) (speed 7) (ap 0) (gold 0)
   (about "None shall pass.")
   (knows cover))
+; In Ponta's card; and himself, stolen from (ponta.lisp).
 (monster ponta "Ponta" "MaskRacoon" (hp 160) (mp 12) (attack 15) (defense 7) (speed 12) (ap 0) (gold 0)
   (about "Does as you do, a moment later.")
   (affinity)
-  (knows me-too))
+  (knows me-too)
+  (on turn (skill mime)))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
 ; they've fallen it counts down, and calls them again: what Call does by
 ; leaves, long before Hana has that.

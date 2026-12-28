@@ -61,6 +61,21 @@
   (goal "Tsukishiro" "By ship, from Shiohama.")
   (set shrine-sumire)
   (unless suzu-gave (trigger sumire-gives)))
+; She'd have given it: so it weighs more than a theft.
+(on cast steal
+  (unless shrine-sumire
+    (say "Your hand stops halfway.")
+    (end))
+  (face player)
+  (once sumire-robbed
+    (say "Sumire: Here. You only had to hold out your hand.")
+    (give apple)
+    (affinity (leaf -4))
+    (face up)
+    (end))
+  (say "Sumire: Still hungry? Sit. There's a bowl for you.")
+  (face up))
+
 (on cast else)
 
 (test "Care brings her back; where to go next"
@@ -108,3 +123,18 @@
   (interact)
   (expect (said "small key"))
   (expect (= (count call-scroll) 1)))
+
+(test "stolen from, she gives"
+  (join hana)
+  (learn steal)
+  (at Sumire)
+  (cast steal)
+  (expect (said "stops halfway"))
+  (set shrine-sumire)
+  (set suzu-gave)
+  (cast steal)
+  (expect (said "hold out your hand"))
+  (expect (= (count apple) 1))
+  (cast steal)
+  (expect (said "Still hungry"))
+  (expect (= (count apple) 1)))

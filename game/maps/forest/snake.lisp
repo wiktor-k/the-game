@@ -20,5 +20,9 @@
     (say "I collect cards. Bring me yours and we can strike a deal.")
     (errand snake "Snake's cards" card-case "The snake pays for cards, in scales.")))
 
+(on cast steal
+  (face player)
+  (say "Pockets? Sss. Find me the trousers first."))
+
 (include "../snake-cards.lisp")
 (include "snake.test.lisp")

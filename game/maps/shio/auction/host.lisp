@@ -172,6 +172,25 @@
       (set here:over)
       (say "Host: That's all! You were never here!"))))
 
+; Somebody's hand in somebody's pocket, or on the lot: everyone's offended,
+; and the party's out. The door doesn't open again that day (door.lisp).
+(on event thief
+  (lock)
+  (with Frog (face player) (emote gasp))
+  (with White (face player) (emote gasp))
+  (with Racoon (face player) (emote grin))
+  (hop)
+  (say "Host: A THIEF! In a room full of honest smugglers!")
+  (emote angry)
+  (shake 8)
+  (say "Host: OUT!")
+  (tomorrow auction-thief)
+  (fade out)
+  (sound door)
+  (warp shio-passage auction-door))
+
+(on cast steal (trigger thief))
+
 (test "sold to whoever bids most: something, and the money's gone"
   (give-money 2000)
   (interact)
@@ -221,3 +240,34 @@
   (interact)
   (press a)
   (expect (= here:top 3)))
+
+(test "a hand on the lot, and out, till tomorrow"
+  (join rin)
+  (learn steal)
+  (interact)
+  (at lot)
+  (cast steal)
+  (expect (said "honest smugglers"))
+  (shot auction-thief)
+  (expect (on-map shio-passage))
+  (expect tomorrow:auction-thief))
+
+(test "none of them likes it, each in their way"
+  (join rin)
+  (learn steal)
+  (give-money 80)
+  (interact)
+  (at White)
+  (cast steal)
+  (expect (said "I'm staff"))
+  (at Racoon)
+  (cast steal)
+  (expect (said "Too slow"))
+  (expect (= (money) 30))
+  (cast steal)
+  (expect (said "need it more"))
+  (expect (= (money) 30))
+  (at Frog)
+  (cast steal)
+  (expect (said "soup money"))
+  (expect (on-map shio-passage)))

@@ -10,7 +10,7 @@
                  (ask "Sit down, if you dare."
                    ("Let's go!"
                      (cards thief (deck larva-card bat-card spider-card racoon-card eye-card skull-card flam-card) (skill 2))
-                     (if (won)
+                     (if (success)
                        (do (say "...Nobody beats me. Fine. Watch their pockets, not their claws.")
                          (give thief-scroll)
                          (say "And you still didn't see me.")

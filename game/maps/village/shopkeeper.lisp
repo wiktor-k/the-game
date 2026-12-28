@@ -21,7 +21,8 @@
 
 (on cast steal
   (steals (apple 70) (honey 25) (money 150 20) (ninjaku 10)
-    (else (face player) (say "Come again! With money, next time."))))
+    (else (face player) (say "Come again! With money, next time.")))
+  (when (success) (say "Thank you! Come again!")))
 
 (test "the village's wares across the counter"
   (at shopkeeper)

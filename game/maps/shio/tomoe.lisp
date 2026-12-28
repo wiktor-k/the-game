@@ -20,9 +20,9 @@
         (ask "Long nights, up here. A game?"
           ("Yes"
             (cards tomoe (deck owl-card eye-card skull-card flam-card octopus-card mollusc-card parrot-card tomoe-card) (skill 3))
-            (if (won)
+            (if (success)
               (say "Well! That's the first time this year.")
-              (if (lost)
+              (if (failure)
                 (say "The light's on my side.")
                 (say "I'll be up."))))
           ("No"))

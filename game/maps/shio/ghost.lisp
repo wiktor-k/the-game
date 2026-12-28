@@ -14,6 +14,11 @@
       (give gull-plume)))
   (face down))
 
+(on cast steal
+  (say "Your hand goes through.")
+  (face player)
+  (say "Ghost: My pockets? Eighty years I've been looking for them."))
+
 (test "seen with Scan★ in his ring, and his feather once"
   (learn scan)
   (master scan)
