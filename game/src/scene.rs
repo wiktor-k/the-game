@@ -453,7 +453,7 @@ impl Game {
                 None if self.menu.is_some() || self.give.is_some() || self.teaching.is_some() => {
                     ui::POPUP_LIGHT.min(self.light())
                 }
-                None => self.light(),
+                None => self.hushed().min(self.light()),
             },
         };
         let mut screen = Scaled::new(&mut dim, self.world_scale());
@@ -897,7 +897,10 @@ impl Game {
             let (owned, bag) = (&self.cards, &self.inventory);
             teaching.draw(&mut screen, &area, owned, bag, &self.party[0])?;
         }
-        self.draw_stealing(&mut screen, size)?;
+        if self.stealing.is_some() {
+            screen.inner().light = 8;
+            self.draw_stealing(&mut screen, size)?;
+        }
         if let Some((member, _, redeem)) = &self.redeem {
             let size = screen.size();
             let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));

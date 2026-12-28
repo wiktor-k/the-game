@@ -433,7 +433,14 @@ impl Game {
         }
         let ahead = (self.npc_in_front().map(|i| &self.npcs[i])).filter(|npc| !npc.busy());
         if let Some(def) = ahead.map(|npc| npc.def).filter(|def| def.talk.is_some()) {
-            return Some(def.plot.map_or(def.a, |plot| plot.a(&self.flags)));
+            // A chest that's been opened: nothing in it, but to see that.
+            let empty = def.opened.is_none()
+                && (def.chest).is_some_and(|open| self.flags[usize::from(open)]);
+            return Some(match def.plot {
+                Some(plot) => plot.a(&self.flags),
+                None if empty => "CHECK",
+                None => def.a,
+            });
         }
         if self.place_near().is_some_and(|place| !self.hidden(place)) {
             return Some("ENTER");

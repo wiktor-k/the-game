@@ -362,6 +362,9 @@ pub struct Game {
     /// Someone's pockets being picked, for a script,
     /// [`Pick::Stealing`](npc::Pick::Stealing).
     stealing: Option<stealing::Stealing>,
+    /// How far the screen has darkened for it, in ticks, up to
+    /// [`stealing::HUSH`].
+    hush: u16,
     /// Who's been stolen from.
     robbed: stealing::Robbed,
     /// Who cast the last spell on the map, by place in the party.
@@ -606,6 +609,7 @@ impl Game {
             give: None,
             teaching: None,
             stealing: None,
+            hush: 0,
             robbed: stealing::Robbed::new(),
             caster: 0,
             redeem: None,
@@ -697,8 +701,10 @@ impl Game {
             return Around::MUSIC;
         }
         let (sound, volume) = (self.map.ambient(self.player.feet())).unwrap_or((0, 0));
+        // Nearly none, while someone's pockets are picked.
+        let hushed = if self.stealing.is_some() { 5 } else { 1 };
         Around {
-            music: self.map.music_volume(),
+            music: self.map.music_volume() / hushed,
             sound,
             volume,
         }

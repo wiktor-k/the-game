@@ -43,6 +43,14 @@ pub(crate) const GUILT: i8 = 2;
 pub(crate) const LISTENS: u16 = 10 * crate::TICKS_PER_SECOND as u16;
 pub(crate) const LISTEN_BLINK: u16 = 3 * crate::TICKS_PER_SECOND as u16;
 
+/// How long the screen takes to darken as pockets are picked, and to light
+/// up after; and by how much, in eighths.
+pub(crate) const HUSH: u16 = 24;
+const DARKER: u16 = 3;
+
+/// How long a hand's in a pocket till it's known what comes of it.
+const REACH: u16 = 24;
+
 /// Things shown at once, and how tall the row of one is.
 const SHOWN: usize = 3;
 const ROW: i32 = 13;
@@ -133,6 +141,8 @@ pub(crate) struct Stealing {
     row: usize,
     /// Asking whether to take what's in the row, the arrow on Yes if so.
     asking: Option<bool>,
+    /// Reaching for it, and how long that still takes.
+    reaching: Option<u16>,
     /// Whether something was stolen, since it's up.
     stole: bool,
 }
@@ -147,13 +157,23 @@ impl Stealing {
     /// of it, and a sound.
     fn update(&mut self, pressed: Buttons, left: &Left) -> (Theft, Option<Sfx>) {
         let thing = left.shown[self.row];
+        if let Some(ticks) = self.reaching {
+            self.reaching = ticks.checked_sub(1);
+            return match self.reaching {
+                Some(_) => (Theft::Open, None),
+                None => (Theft::Tried(thing), None),
+            };
+        }
         if let Some(yes) = &mut self.asking {
             let answer = ui::answer(pressed, yes);
             if matches!(answer, ui::Answer::Yes | ui::Answer::No) {
                 self.asking = None;
             }
             return match answer {
-                ui::Answer::Yes => (Theft::Tried(thing), None),
+                ui::Answer::Yes => {
+                    self.reaching = Some(REACH);
+                    (Theft::Open, Some(Sfx::Rustle))
+                }
                 ui::Answer::No => (Theft::Open, Some(Sfx::Close)),
                 ui::Answer::Moved => (Theft::Open, Some(Sfx::Cursor)),
                 ui::Answer::Waiting => (Theft::Open, None),
@@ -305,9 +325,24 @@ impl Game {
             goes: steal.map_or(1, |steal| self.party[thief].goes(steal)),
             row: 0,
             asking: None,
+            reaching: None,
             stole: false,
         });
         self.play(Sfx::Open);
+    }
+
+    /// The light while someone's pockets are picked, in eighths: it goes down
+    /// bit by bit, and up again after.
+    pub(crate) fn hushed(&self) -> u8 {
+        8 - (self.hush * DARKER / HUSH) as u8
+    }
+
+    /// A tick of that.
+    pub(crate) fn update_hush(&mut self) {
+        self.hush = match self.stealing {
+            Some(_) => (self.hush + 1).min(HUSH),
+            None => self.hush.saturating_sub(1),
+        };
     }
 
     /// Someone's pockets, till they're closed, or a try fails: the script
@@ -351,6 +386,8 @@ impl Game {
                 self.npcs[npc].listening = None;
             }
             (self.stealing, self.pick) = (None, Pick::Stolen(Some(false)));
+            // Lit up at once.
+            self.hush = 0;
             self.play(Sfx::Denied);
             return;
         }
@@ -366,6 +403,12 @@ impl Game {
                 self.play(Sfx::LevelUp);
             }
         }
+    }
+
+    /// Whether a hand's in someone's pocket.
+    #[cfg(test)]
+    pub(crate) fn reaching(&self) -> bool {
+        (self.stealing.as_ref()).is_some_and(|stealing| stealing.reaching.is_some())
     }
 
     /// Puts the cursor on `item`, for a script's test.
@@ -418,6 +461,7 @@ impl Game {
 mod tests {
     use super::*;
     use crate::{
+        AudioEvent,
         assets::PAN_FLUTE,
         fixtures::leak,
         npc::{NpcDef, Op},
@@ -505,6 +549,50 @@ mod tests {
     fn take(game: &mut Game) {
         tap(game, PRESS_A);
         tap(game, PRESS_A);
+        while game.reaching() {
+            game.update(Buttons::default());
+        }
+        game.update(Buttons::default());
+    }
+
+    /// The music goes and the screen darkens as pockets are picked; a hand in
+    /// one rustles, and a moment later it's known what comes of it. Closed,
+    /// everything's back.
+    #[test]
+    fn it_feels_wrong() {
+        let mut game = before(&[(Loot::Item(0), 99)], 3);
+        let music = |game: &mut Game| {
+            let heard = game.take_audio();
+            heard.iter().rev().find_map(|event| match event {
+                AudioEvent::Around(around) => Some(around.music),
+                _ => None,
+            })
+        };
+        game.update(Buttons::default());
+        let full = music(&mut game).unwrap_or(255);
+        cast(&mut game);
+        assert!(music(&mut game).expect("another volume") < full / 2);
+        for _ in 0..HUSH {
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.hushed(), 8 - DARKER as u8);
+        tap(&mut game, PRESS_A);
+        tap(&mut game, PRESS_A);
+        let sounds = |game: &mut Game, sfx| (game.take_audio()).contains(&AudioEvent::Sfx(sfx));
+        assert!(sounds(&mut game, Sfx::Rustle) && game.reaching());
+        let had = game.inventory[0];
+        while game.reaching() {
+            assert_eq!(game.inventory[0], had, "not yet");
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.inventory[0], had + 1);
+        assert!(sounds(&mut game, Sfx::Item));
+        tap(&mut game, B);
+        assert_eq!(music(&mut game), Some(full));
+        for _ in 0..HUSH {
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.hushed(), 8);
     }
 
     /// A till what's said is over.
@@ -637,6 +725,7 @@ mod tests {
             song: 0,
             row: 0,
             asking: None,
+            reaching: None,
             stole: false,
         };
         assert_eq!([0, 1, 2].map(|n| stealing.chance(n)), [50, 100, 8]);

@@ -520,6 +520,7 @@ fn chest_gives_its_item_once() {
     };
     let mut game = Game::with_map(Map::new(&CHEST_MAP), Point::new(40, 38));
     game.player.dir = Dir::Up;
+    let does = game.a_does().expect("a chest ahead");
     tap(&mut game, A);
     let audio = game.take_audio();
     assert!(
@@ -543,6 +544,9 @@ fn chest_gives_its_item_once() {
     tap(&mut game, A); // shows the rest
     tap(&mut game, A); // closes
     assert!(game.dialogue.is_none());
+    // Open, there's only to look that it's empty.
+    game.update(Buttons::default());
+    assert_ne!(game.a_does(), Some(does));
     while game.holding.is_some() {
         game.update(Buttons::default());
     }

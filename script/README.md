@@ -865,11 +865,13 @@ picked, it asks first. What's gone stays where it was, grey, with "Got" for
 its chance; with no tries left it's all grey, and Steal opens the window
 for no MP, to look back on.
 
-It can be tried three times in all, or `n`, 1 to 9, ever: a success is a
-try too. The save keeps how many that took and what's gone, by who it is on
-the map (its place in the list: add new things at the end), so there's one
-`(steals …)` in a script. After a success the window stays up. A failure
-closes it and runs `(else …)`, or says "Couldn't steal.".
+It can be tried three times in all, or `n`, 1 to 9, ever: a success is a try
+too. The save keeps how many that took and what's gone, by who it is on the
+map (its place in the list: add new things at the end), so there's one
+`(steals …)` in a script. The music goes nearly quiet and the map darkens as
+long as the window's up, and there's a rustle and a moment before it's known
+how a try went. After a success the window stays up. A failure closes it and
+runs `(else …)`, or says "Couldn't steal.".
 
 However it went, the script then goes on, and may ask how: `(success)`, they
 have something they didn't before; `(failure)`, they were caught, whatever

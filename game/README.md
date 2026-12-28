@@ -858,16 +858,18 @@ thing or way within its reach: a hint, that, Scan★ working anywhere;
 `Game::y_hint`), X while it opens the bag on what just came.
 
 Beside each lit one, what it does, in a word of up to `HINT` (5) letters:
-for A what the script says, `(on interact "rest" …)`, else by kind: TALK
-to people and animals, OPEN a chest, READ a sign, TAKE an item lying
-about, SOW, PICK or WEED a garden square, LOOK at anything else; FIGHT and
-FISH are the game's own. Y's is always USE, as it opens the picker with
-all there is to choose from, spells, scrolls and the flute; X's is BAG.
+for A what the script says, `(on interact "rest" …)`, else by kind: TALK to
+people and animals, OPEN a chest, CHECK one that was opened, READ a sign,
+TAKE an item lying about, SOW, PICK or WEED a garden square, LOOK at
+anything else; FIGHT and FISH are the game's own. Y's is always USE, as it
+opens the picker with all there is to choose from, spells, scrolls and the
+flute; X's is BAG.
 
 They fade in over `HINT_FADE` ticks, and out while neither would, or while
 something else is up. They're as round as the screen's own pixels make them;
-lit ones and their words have a black outline, one of those wide, to read on sand and snow (`ui::Pad`), its corners
-grey, but in dark places and on windows, where grey would stick out.
+lit ones and their words have a black outline, one of those wide, to read on
+sand and snow (`ui::Pad`), its corners grey, but in dark places and on
+windows, where grey would stick out.
 
 ## Ice on water
 

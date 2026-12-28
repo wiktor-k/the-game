@@ -70,6 +70,7 @@ impl Game {
             return;
         }
         self.play_ticks = self.play_ticks.saturating_add(1);
+        self.update_hush();
 
         // Asleep: nothing else happens, but for words in the dark, read
         // before it goes on.

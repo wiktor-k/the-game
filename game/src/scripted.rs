@@ -474,6 +474,9 @@ impl Play {
                 // It, and Yes.
                 self.tap(button(A));
                 self.tap(button(A));
+                while self.game.reaching() {
+                    self.tick(Buttons::default());
+                }
                 self.read_on()
             }
             Does::Pick(item) => {
