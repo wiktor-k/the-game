@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="6">
+ <properties>
+  <property name="music" value="37 - Dark Forest"/>
+  <property name="name" value="Behind the Water"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="../tilesets/relief.tsx"/>
+ <tileset firstgid="813" source="../tilesets/relief-detail.tsx"/>
+ <tileset firstgid="957" source="../tilesets/shio.tsx"/>
+ <tileset firstgid="972" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1082" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="9" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,430,430,434,431,430,430,430,0,
+0,434,431,430,430,430,434,431,0,
+0,430,430,430,434,431,430,430,0,
+0,0,0,0,431,0,0,0,0,
+0,0,0,0,434,0,0,0,0,
+0,0,0,0,430,0,0,0,0
+</data>
+ </layer>
+ <layer id="2" name="walls" width="9" height="9">
+  <data encoding="csv">
+1022,1022,1022,1022,1022,1022,1022,1022,1022,
+1022,597,598,598,598,598,598,599,1022,
+1022,617,618,618,618,618,618,619,1022,
+1022,0,0,0,0,0,0,0,1022,
+1022,0,0,0,0,0,0,0,1022,
+1022,0,0,0,0,0,0,0,1022,
+1022,1022,1022,1022,0,1022,1022,1022,1022,
+1022,1022,1022,1022,0,1022,1022,1022,1022,
+1022,1022,1022,1022,0,1022,1022,1022,1022
+</data>
+ </layer>
+ <layer id="3" name="decor" width="9" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,837,0,
+0,0,813,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="collision" width="9" height="9" opacity="0.5">
+  <data encoding="csv">
+1082,1082,1082,1082,1082,1082,1082,1082,1082,
+1082,1082,1082,1082,1082,1082,1082,1082,1082,
+1082,1082,1082,1082,1082,1082,1082,1082,1082,
+1082,0,0,0,0,0,0,0,1082,
+1082,0,0,0,0,0,0,0,1082,
+1082,0,0,0,0,0,0,0,1082,
+1082,1082,1082,1082,0,1082,1082,1082,1082,
+1082,1082,1082,1082,0,1082,1082,1082,1082,
+1082,1082,1082,1082,0,1082,1082,1082,1082
+</data>
+ </layer>
+ <objectgroup id="5" name="markers">
+  <object id="1" name="to clearing" x="64" y="136" width="16" height="8">
+   <properties>
+    <property name="map" value="clearing"/>
+    <property name="to" value="cave-door"/>
+   </properties>
+  </object>
+  <object id="2" name="entrance" x="72" y="126">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="3" name="ambient" x="64" y="128" width="16" height="16">
+   <properties>
+    <property name="reach" type="int" value="12"/>
+    <property name="sound" value="Rain"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="6" name="npcs">
+  <object id="4" name="clearing-cards" gid="961" x="48" y="64" width="16" height="16">
+   <properties>
+    <property name="script" type="file" value="clearing-cards.lisp"/>
+   </properties>
+  </object>
+  <object id="5" name="clearing-shop" gid="961" x="80" y="64" width="16" height="16">
+   <properties>
+    <property name="script" type="file" value="clearing-shop.lisp"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

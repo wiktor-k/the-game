@@ -37,8 +37,8 @@
 (allow stuck grod at-151-119)
 (allow stuck grod at-51-136)
 
-; The clearing hidden on the overworld is for trying things out: nobody
-; tells its code, so what's in there counts for nothing here either.
-(allow untold clearing clearing-cards)
-(allow untold clearing clearing-shop)
+; The cave in the clearing hidden on the overworld is for trying things out:
+; nobody tells its code, so what's in there counts for nothing here either.
+(allow untold clearing-cave clearing-cards)
+(allow untold clearing-cave clearing-shop)
 (allow missing the code up up down down x)

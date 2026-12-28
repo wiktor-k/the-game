@@ -342,6 +342,44 @@ impl Map {
         })
     }
 
+    /// The loudest ambient sound at `at`, and its volume, of 255: all of it
+    /// in its area, falling off with the square of the distance.
+    pub fn ambient(&self, at: Point) -> Option<(u8, u8)> {
+        let heard = self.data.ambients.iter().map(|ambient| {
+            let (from, to) = (
+                ambient.area.top_left,
+                ambient.area.top_left + ambient.area.size,
+            );
+            let away = at - Point::new(at.x.clamp(from.x, to.x), at.y.clamp(from.y, to.y));
+            let far = (away.x * away.x + away.y * away.y).isqrt();
+            let near = (ambient.reach - far).max(0);
+            let volume = 255 * near * near / (ambient.reach * ambient.reach);
+            (ambient.sound, volume as u8)
+        });
+        heard.max_by_key(|&(_, volume)| volume)
+    }
+
+    /// Whether some of what's above is clear, see [`MapData::clear`].
+    pub fn has_clear(&self) -> bool {
+        self.data.clear != 0
+    }
+
+    /// The colour of what's clear above `at`, like falling water, with
+    /// nothing over it.
+    pub fn clear(&self, at: Point, time_ms: u32) -> Option<Rgb565> {
+        let tile = tile_of(at);
+        let cell = self.cell(tile.x, tile.y)?;
+        let layers = self.data.above.iter().enumerate().rev();
+        let mut painted = layers.filter_map(|(i, layer)| {
+            let color = assets::tile_pixel(layer[cell], at - tile * TILE, time_ms)?;
+            Some((color, self.data.clear & (1 << i) != 0))
+        });
+        painted
+            .next()
+            .filter(|&(_, clear)| clear)
+            .map(|(color, _)| color)
+    }
+
     /// Mirrors, see [`MapData::mirrors`].
     pub fn mirrors(&self) -> &'static [Rectangle] {
         self.data.mirrors
@@ -541,6 +579,35 @@ mod tests {
         assert!(!blocked(0, 0) && !blocked(right - 1, bottom - 1));
         assert!(blocked(-1, 0) && blocked(right, 0));
         assert!(blocked(0, -1) && blocked(0, bottom));
+    }
+
+    /// What's clear, like falling water, casts no shade: none beside it but
+    /// what something else casts.
+    #[test]
+    fn whats_clear_casts_no_shade() {
+        for data in assets::MAPS.iter().filter(|data| data.clear != 0) {
+            let map = Map::new(data);
+            let ground = map.level(0);
+            let clear = |cell: usize| {
+                (data.above.iter().enumerate())
+                    .any(|(i, layer)| data.clear & (1 << i) != 0 && layer[cell] != 0)
+            };
+            let casts = |cell: usize| {
+                let layers = ground.layers.iter().enumerate();
+                let mut standing = layers.filter(|(i, _)| ground.ground & (1 << i) == 0);
+                standing.any(|(_, layer)| layer[cell] != 0)
+            };
+            for (tx, ty) in
+                tiles(&Rectangle::new(Point::zero(), map.size_px())).filter(|&(tx, _)| tx > 0)
+            {
+                let (left, cell) = (map.cell(tx - 1, ty), map.cell(tx, ty));
+                let (left, cell) = (left.unwrap(), cell.unwrap());
+                if clear(left) && !clear(cell) && !casts(left) && !casts(cell) {
+                    let beside = Point::new(tx, ty) * TILE + Point::new(0, TILE - 2);
+                    assert!(!map.shaded(beside), "{}: shade at {beside}", data.id);
+                }
+            }
+        }
     }
 
     /// Every cell of every map is painted: some layer has a tile there.

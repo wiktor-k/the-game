@@ -13,6 +13,7 @@ mod adpcm;
 /// Sounds and music, in the assets (see `asset`).
 pub const AUDIO: &str = "Audio";
 const MUSIC: &str = "Audio/Musics";
+const AMBIENT: &str = "Audio/Sounds/Ambient";
 pub const RATE: u32 = 16_000;
 
 /// Sound effects: `Sfx` variant and file in `AUDIO`, see `script::SFX`.
@@ -111,6 +112,65 @@ pub fn tracks_code(tracks: &[String], out_dir: &Path) -> String {
         writeln!(code, "    {sound}, // {name}").unwrap();
     }
     code + "];\n"
+}
+
+/// Path of a sound named in a map's `ambient` rectangle.
+pub fn ambient_path(name: &str) -> Result<std::path::PathBuf, String> {
+    let path = super::asset(Path::new(AMBIENT).join(format!("{name}.wav")));
+    match path.exists() {
+        true => Ok(path),
+        false => Err(format!("no sound: {} doesn't exist", path.display())),
+    }
+}
+
+/// Rust code for the `AMBIENTS` table.
+pub fn ambients_code(sounds: &[String], out_dir: &Path) -> String {
+    let mut code = String::from(
+        "/// Sounds maps' `ambient` rectangles name, to loop.\npub static AMBIENTS: &[Sound] = &[\n",
+    );
+    for name in sounds {
+        let path = ambient_path(name).unwrap();
+        let sound = convert(
+            &path,
+            &out_dir.join(format!("ambient-{name}.adpcm")),
+            steady,
+        );
+        writeln!(code, "    {sound}, // {name}").unwrap();
+    }
+    code + "];\n"
+}
+
+/// How loud ambient sounds are made, on average, of 1, for right beside
+/// them: under the music, which is about 0.12.
+const LOUDNESS: f32 = 0.05;
+
+/// A sound to loop, on and on: without its first and last moments, which
+/// fade in and out, its end blending into its start; as loud as the others.
+fn steady(mut samples: Vec<f32>) -> Vec<f32> {
+    // Some of the recordings are off to one side, and drift, too slow to be
+    // heard: it would take most of the loudness, and thump as the volume
+    // changes. What's under about 20 Hz goes.
+    let (mut before, mut level) = (0.0, 0.0);
+    for sample in &mut samples {
+        level = *sample - before + level * 0.992;
+        before = core::mem::replace(sample, level);
+    }
+    let (edge, blend) = (RATE as usize * 3 / 10, RATE as usize * 6 / 10);
+    let kept = samples.get(edge..samples.len().saturating_sub(edge));
+    let kept = kept.filter(|kept| kept.len() > 2 * blend);
+    let kept = kept.expect("too short to loop: 2 s at least");
+    let (start, rest) = kept.split_at(blend);
+    let mut looped = rest.to_vec();
+    let from = looped.len() - blend;
+    for (i, (end, start)) in looped[from..].iter_mut().zip(start).enumerate() {
+        // As loud all along: noise adds up by its power.
+        let t = i as f32 / blend as f32;
+        *end = *end * (1.0 - t).sqrt() + start * t.sqrt();
+    }
+    let power: f32 = looped.iter().map(|s| s.powi(2)).sum();
+    let louder = LOUDNESS / (power / looped.len() as f32).sqrt();
+    looped.iter_mut().for_each(|s| *s *= louder);
+    looped
 }
 
 /// The last samples of a track, 5 ms, fade out: it starts over from

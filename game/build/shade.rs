@@ -50,7 +50,7 @@ impl Marks {
 /// For each level of a map, the shade on its ground: a cell's shape, by its
 /// number in `ctx.shades`, 0 for none. All that isn't the ground casts it,
 /// but for what one walks over, like a doormat; so do bridges, and the
-/// levels above and the `above` layers whole.
+/// levels above and the `above` layers whole, but for those that are clear.
 pub fn shade(parts: &MapParts, ctx: &mut Context) -> Vec<Vec<u16>> {
     let columns = parts.width as usize;
     let cells = columns * parts.height as usize;
@@ -71,8 +71,10 @@ pub fn shade(parts: &MapParts, ctx: &mut Context) -> Vec<Vec<u16>> {
             over.draw(layer, &ctx.atlas, |_| true);
         }
         let higher = parts.levels[n + 1..].iter().flat_map(|l| &l.layers);
-        for layer in higher.chain(&parts.above) {
-            high.draw(layer, &ctx.atlas, |_| true);
+        let above = parts.above.iter().enumerate();
+        let above = above.map(|(i, layer)| (layer, parts.clear & (1 << i) == 0));
+        for (layer, casts) in higher.map(|layer| (layer, true)).chain(above) {
+            high.draw(layer, &ctx.atlas, |_| casts);
             over.draw(layer, &ctx.atlas, |_| true);
         }
         for (i, layer) in level.layers.iter().enumerate() {

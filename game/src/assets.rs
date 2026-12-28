@@ -50,6 +50,9 @@ pub struct MapData {
     pub levels: &'static [Level],
     /// Layers always drawn above the player (names starting with "above").
     pub above: &'static [&'static [u16]],
+    /// Which of them one sees through, like falling water, a bit each, from
+    /// the layer's `clear`: whoever's behind shows as a shadow.
+    pub clear: u16,
     /// Areas that put the player on another level, e.g. ends of a bridge.
     pub zones: &'static [Zone],
     /// Water to fish in.
@@ -59,6 +62,8 @@ pub struct MapData {
     /// Where water flows, a river say, and which way: Ice doesn't freeze
     /// it, glints and now and then a leaf drift along it.
     pub flowing: &'static [(Rectangle, Dir)],
+    /// What's heard near a place, on and on.
+    pub ambients: &'static [Ambient],
     /// Plates, and the flag each sets while a block pushed is on it.
     pub plates: &'static [(Rectangle, u16)],
     /// Places where Y's hint says what to use there.
@@ -127,6 +132,15 @@ pub struct Level {
 pub struct Zone {
     pub area: Rectangle,
     pub level: u8,
+}
+
+/// A sound heard on and on: loudest in `area`, and quieter the further from
+/// it, to nothing `reach` pixels away.
+pub struct Ambient {
+    pub area: Rectangle,
+    /// Index into [`AMBIENTS`].
+    pub sound: u8,
+    pub reach: i32,
 }
 
 /// Water to fish in, and what's caught there: items or cards and how often,

@@ -1,6 +1,7 @@
-; A mailbox in a clearing nothing points to, for trying things out: this one
-; has cards to call by, and those one of a kind that Call★ wakes, any that
-; aren't in the Cards. No one tells the code (world.lisp allows it).
+; A mailbox in a cave behind the water of a clearing nothing points to, for
+; trying things out: this one has cards to call by, and those one of a kind
+; that Call★ wakes, any that aren't in the Cards. No one tells the code
+; (world.lisp allows it).
 (on interact "open"
   (code "CARDS, it says. The code?"
     ((up up down down x)

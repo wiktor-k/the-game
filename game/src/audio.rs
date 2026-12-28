@@ -7,7 +7,7 @@
 
 use crate::adpcm;
 pub use crate::assets::Sfx;
-use crate::assets::{NOTE_SFX, SFX, TRACKS};
+use crate::assets::{AMBIENTS, NOTE_SFX, SFX, TRACKS};
 
 /// Rate the sounds are stored at, in samples per second.
 pub const SAMPLE_RATE: u32 = 16_000;
@@ -29,6 +29,12 @@ pub enum AudioEvent {
         volume: u8,
         ms: u16,
     },
+    /// What's heard nearby (index into the sounds maps' `ambient` rectangles
+    /// name), looping beside the music, `volume` of 255 loud.
+    Ambient {
+        sound: u8,
+        volume: u8,
+    },
 }
 
 impl AudioEvent {
@@ -48,6 +54,9 @@ const MUSIC_VOLUME: i32 = 200;
 const SFX_VOLUME: i32 = 256;
 /// The music at full volume, see [`Mixer::gain`].
 const FULL: i32 = 1 << 16;
+/// How much an ambient sound's volume moves a sample: all the way in a
+/// quarter of a second.
+const GLIDE: i32 = FULL / (SAMPLE_RATE as i32 / 4);
 /// Sound effects that can play at once.
 const VOICES: usize = 4;
 /// Samples a sound cut short fades out over, not to click.
@@ -102,6 +111,35 @@ impl Voice {
     }
 }
 
+/// The ambient sound: its volume glides to what the game says, and another
+/// one starts when it's gone quiet.
+struct Ambience {
+    voice: Option<Voice>,
+    /// Index into `AMBIENTS` of the one to play.
+    sound: u8,
+    /// Its volume, in 1/65536, and where it's going.
+    gain: i32,
+    target: i32,
+}
+
+impl Ambience {
+    fn next(&mut self) -> i32 {
+        let sound = AMBIENTS.get(usize::from(self.sound));
+        let playing = self.voice.as_ref().map(|v| v.sound);
+        let same = matches!((sound, playing), (Some(a), Some(b)) if core::ptr::eq(a, b));
+        let target = if same { self.target } else { 0 };
+        self.gain += (target - self.gain).clamp(-GLIDE, GLIDE);
+        if self.gain == 0 {
+            if !same && self.target > 0 {
+                self.voice = sound.map(|s| Voice::new(s, true));
+            }
+            return 0;
+        }
+        let sample = self.voice.as_mut().and_then(Voice::next);
+        (i32::from(sample.unwrap_or(0)) * (self.gain >> 8)) >> 8
+    }
+}
+
 pub struct Mixer {
     music: Option<Voice>,
     /// The music's volume, in 1/65536, where it's going, and how far a
@@ -109,6 +147,7 @@ pub struct Mixer {
     gain: i32,
     target: i32,
     step: i32,
+    ambience: Ambience,
     sfx: [Option<Voice>; VOICES],
     /// Output resampling: position between `prev` and `next` in 1/65536.
     phase: u32,
@@ -129,6 +168,12 @@ impl Mixer {
             gain: FULL,
             target: FULL,
             step: 0,
+            ambience: Ambience {
+                voice: None,
+                sound: 0,
+                gain: 0,
+                target: 0,
+            },
             sfx: [const { None }; VOICES],
             phase: 0,
             prev: 0,
@@ -156,6 +201,10 @@ impl Mixer {
                 }
                 let samples = (u32::from(ms) * SAMPLE_RATE / 1000).max(1) as i32;
                 self.step = ((self.target - self.gain).abs() / samples).max(1);
+            }
+            AudioEvent::Ambient { sound, volume } => {
+                self.ambience.sound = sound;
+                self.ambience.target = FULL * i32::from(volume) / 255;
             }
             // The flute plays a note at a time: a new one fades the one
             // before out, which would ring on, in a voice of its own.
@@ -196,6 +245,7 @@ impl Mixer {
             let volume = (MUSIC_VOLUME * (self.gain >> 8)) >> 8;
             sum += (i32::from(music.next().unwrap_or(0)) * volume) >> 8;
         }
+        sum += self.ambience.next();
         for slot in &mut self.sfx {
             if let Some(voice) = slot {
                 match voice.next() {
@@ -299,6 +349,36 @@ mod tests {
             loudness(&mut mixer, 16_000);
         }
         assert!(loudness(&mut mixer, 16_000) > 2 * start, "didn't come up");
+    }
+
+    /// An ambient sound is as loud as it's told to be, on and on; the next
+    /// starts once it's quiet.
+    #[test]
+    fn ambient_sounds_loop() {
+        let mut mixer = Mixer::new();
+        mixer.handle(AudioEvent::Ambient {
+            sound: 0,
+            volume: 255,
+        });
+        loudness(&mut mixer, 16_000);
+        let loud = loudness(&mut mixer, 16_000);
+        for _ in 0..AMBIENTS[0].samples / 4_000 {
+            let now = loudness(&mut mixer, 16_000);
+            assert!((loud / 2..loud * 2).contains(&now), "{now}, not {loud}");
+        }
+        mixer.handle(AudioEvent::Ambient {
+            sound: 0,
+            volume: 64,
+        });
+        loudness(&mut mixer, 16_000);
+        let low = loudness(&mut mixer, 16_000);
+        assert!((loud / 8..loud / 2).contains(&low), "{low}, not {loud} / 4");
+        mixer.handle(AudioEvent::Ambient {
+            sound: 0,
+            volume: 0,
+        });
+        loudness(&mut mixer, 16_000);
+        assert_eq!(loudness(&mut mixer, 16_000), 0, "still heard");
     }
 
     #[test]

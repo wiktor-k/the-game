@@ -20,7 +20,7 @@ use crate::{
     flow,
     items::{Gain, MAX_PARTY, Slot, Stats},
     line_room,
-    mirror::{self, Glass, Water},
+    mirror::{self, Behind, Glass, Water},
     npc::{self, Npc},
     rich,
     scaled::{self, Cast, Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Scaled, Shade, Wave},
@@ -95,13 +95,16 @@ impl Game {
     /// The row the water mirrors `actor` in at `time_ms`, if there's any
     /// where they'd show: as far under their feet as they stand above it.
     /// Right by the edge it's closer, for their feet to meet those of the
-    /// reflection there.
+    /// reflection there. Behind falling water they don't show.
     pub(crate) fn waterline(
         &self,
         actor: &Actor,
         fighter: Option<Fighter>,
         time_ms: u32,
     ) -> Option<i32> {
+        if self.map.clear(actor.feet(), time_ms).is_some() {
+            return None;
+        }
         let feet = match self.shadow(actor, fighter) {
             Some((at, _)) => at.y + SHADOW_SIZE.height as i32 / 2 + 1,
             None => actor.px().y + 16,
@@ -532,6 +535,11 @@ impl Game {
             })
             .take(dark::MAX_LIGHTS)
             .collect();
+        // Whoever may be behind something clear, like falling water.
+        let behind = match self.map.has_clear() {
+            true => under.clone(),
+            false => Actors::new(),
+        };
         let mut actors = under.into_iter().peekable();
         let mut moved = screen.translated(-view.top_left);
         // Black away from the lights, in the dark.
@@ -663,6 +671,14 @@ impl Game {
         }
         grey.set(grey_all);
         self.map.draw_above(&mut world, &view, time_ms)?;
+        for (actor, fighter) in behind {
+            let mut behind = Behind {
+                inner: &mut world,
+                map: &self.map,
+                time_ms,
+            };
+            self.draw_actor(&mut behind, actor, fighter, Seen::Plain)?;
+        }
         for (actor, fighter) in front {
             colour(actor);
             self.draw_actor(&mut world, actor, fighter, Seen::Plain)?;

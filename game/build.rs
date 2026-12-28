@@ -223,6 +223,7 @@ fn main() {
     code += &world::tests(&ctx);
     code += &audio::sfx_code(&out);
     code += &audio::tracks_code(&ctx.music, &out);
+    code += &audio::ambients_code(&ctx.ambients, &out);
 
     code += &images::sheets(&mut ctx, &out);
     code += &world::flags(&mut ctx);

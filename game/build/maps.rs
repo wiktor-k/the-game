@@ -27,8 +27,12 @@ pub struct MapParts {
     /// Its height levels.
     pub levels: Vec<LevelParts>,
     pub above: Vec<Vec<u16>>,
+    /// Which of them one sees through, a bit each, from the layer's `clear`.
+    pub clear: u16,
     /// x, y, width, height and the level the area switches to.
     pub zones: Vec<(i32, i32, u32, u32, u8)>,
+    /// `ambient` rectangles, their sounds, and how far they're heard.
+    pub ambients: Vec<(i32, i32, u32, u32, u8, i32)>,
     /// `flowing` rectangles: water there doesn't freeze; and which way it
     /// flows, `Up` say.
     pub flowing: Vec<(i32, i32, u32, u32, &'static str)>,
@@ -162,9 +166,11 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         height: map.height,
         levels: Vec::new(),
         above: Vec::new(),
+        clear: 0,
         zones: Vec::new(),
         fishing: Vec::new(),
         lying: Vec::new(),
+        ambients: Vec::new(),
         flowing: Vec::new(),
         ice: Vec::new(),
         gaps: Vec::new(),
@@ -397,6 +403,14 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
             )
         })
         .collect();
+    let ambients: Vec<String> = (parts.ambients.iter())
+        .map(|(x, y, w, h, sound, reach)| {
+            format!(
+                "Ambient {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), \
+                 sound: {sound}, reach: {reach} }}"
+            )
+        })
+        .collect();
     let flowing: Vec<String> = (parts.flowing.iter())
         .map(|(x, y, w, h, flow)| {
             format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), Dir::{flow})")
@@ -445,9 +459,11 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     height: {},
     levels: &[{}],
     above: {},
+    clear: {},
     zones: &[{}],
     fishing: &[{}],
     lying: &[{}],
+    ambients: &[{}],
     flowing: &[{}],
     plates: &[{}],
     hints: &[{}],
@@ -479,9 +495,11 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
         parts.height,
         levels.join(",\n        "),
         layers(&parts.above),
+        parts.clear,
         zones.join(", "),
         fishing.join(", "),
         lying.join(", "),
+        ambients.join(", "),
         flowing.join(", "),
         plates.join(", "),
         hints.join(", "),
@@ -584,8 +602,13 @@ pub fn add_layer(
             layer.offset_x, layer.offset_y
         ));
     }
-    for property in layer.properties.keys() {
-        odd(format!("property {property} does nothing on a layer"));
+    let above = name.starts_with("above");
+    let mut clear = false;
+    for (property, value) in &layer.properties {
+        match value {
+            tiled::PropertyValue::BoolValue(yes) if above && property == "clear" => clear = *yes,
+            _ => odd(format!("property {property} does nothing on this layer")),
+        }
     }
     match layer.layer_type() {
         tiled::LayerType::Tiles(tiled::TileLayer::Finite(tiles)) => {
@@ -620,7 +643,8 @@ pub fn add_layer(
                     }));
                 }
             }
-            if name.starts_with("above") {
+            if above {
+                parts.clear |= u16::from(clear) << parts.above.len();
                 parts.above.push(data);
             } else {
                 let level = parts.level(level);
@@ -776,6 +800,26 @@ pub fn add_layer(
                         return Err("torch must be a point, where its flame is".into());
                     };
                     parts.torches.push((object.x as i32, object.y as i32));
+                } else if object.name == "ambient" {
+                    only(&["sound", "reach"])?;
+                    let tiled::ObjectShape::Rect { width, height } = object.shape else {
+                        return Err("ambient must be a rectangle".into());
+                    };
+                    let sound = match object.properties.get("sound") {
+                        Some(tiled::PropertyValue::StringValue(name)) => {
+                            ctx.ambient(name).map_err(|e| format!("ambient: {e}"))?
+                        }
+                        _ => return Err("an ambient needs sound: what's heard there".into()),
+                    };
+                    let reach = match object.properties.get("reach") {
+                        Some(&tiled::PropertyValue::IntValue(n)) if (1..=99).contains(&n) => n,
+                        None => 8,
+                        _ => return Err("an ambient's reach must be an int, 1 to 99 tiles".into()),
+                    };
+                    let (x, y) = (object.x as i32, object.y as i32);
+                    let (w, h) = (width as u32, height as u32);
+                    let reach = reach * TILE as i32;
+                    parts.ambients.push((x, y, w, h, sound, reach));
                 } else if object.name == "flowing" {
                     only(&["flow"])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {

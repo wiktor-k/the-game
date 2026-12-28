@@ -12,7 +12,7 @@ examples: [`README.md`](README.md).
 - 16×16 tiles, finite (not infinite) maps, no image collection tilesets.
 - Maps sit in folders under `maps/`, one per location: `village/` (and
   its houses), `caves/`, `forest/` (the bridge, the tent, the burrow, a hidden
-  clearing to try things out in), `grod/`, `shio/` (Shiohama, its houses, caves and ship), `shrine/`
+  clearing with a cave to try things out in), `grod/`, `shio/` (Shiohama, its houses, caves and ship), `shrine/`
   (the mountain trail, the pass with its view, the lotus shrine, and it
   whole, remembered),
   `tsukishiro/` (so far a hall); the
@@ -49,7 +49,7 @@ are kept. Flipped or rotated tiles are drawn unflipped, with a warning.
 | Layer name | Becomes |
 |---|---|
 | `collision` | What blocks walking, not drawn. A tile from a tileset named `collision…` blocks only its drawn pixels; any other tile blocks the whole cell |
-| `above…` | Drawn over everyone (tree tops, roofs) |
+| `above…` | Drawn over everyone (tree tops, roofs). With the layer property `clear`, a bool: no shade, and those under it show as shadows (falling water) |
 | `ground`, `details`, `rugs`, `bridge` | The ground: shadows fall on it |
 | anything else | Drawn under the actors standing on it (walls, furniture) |
 
@@ -83,6 +83,7 @@ An object's properties decide what it is, checked in this order:
 | `catch` (point in a `fishing` rectangle) | Something lying in the water, caught once (`say` said then) |
 | name `fishing` (rectangle) | Water to fish in |
 | name `flowing` (rectangle), `flow` | Water Ice doesn't freeze, a river's; which way it flows, glints and a leaf showing it |
+| name `ambient` (rectangle), `sound`, `reach` | A sound heard on and on, fading out `reach` tiles away |
 | name `ice` (rectangle) | Ice painted there, slid on |
 | name `hint` (rectangle) + `use` | What to use there, an item or a spell: Y's hint is its name, grey while it can't be |
 | name `plate` (rectangle) + `flag` | Sets `flag` while a pushed block is on it |

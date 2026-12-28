@@ -1,14 +1,15 @@
 //! Reflections. In the water: whoever stands by it or on a bridge over it,
 //! upside down under their feet, faint and swaying, wherever the ground
 //! shows plain water. In mirrors: whoever's before them, from their other
-//! side, wherever there's plain glass.
+//! side, wherever there's plain glass. And whoever's behind something
+//! clear, like falling water: a shadow in it.
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, overlaps},
     map::Map,
-    scaled::mix,
+    scaled::{SHADOW_LIGHT, dim, mix},
 };
 
 /// How much of a reflection shows on the water and in the glass, in eighths.
@@ -62,6 +63,36 @@ impl<D: Dimensions> Dimensions for Water<'_, D> {
             Point::new(area.top_left.x, 2 * self.line - bottom),
             area.size,
         )
+    }
+}
+
+/// Draw target that draws only where there's something clear above, see
+/// [`Map::clear`]: a shadow of the shape drawn, in it.
+pub struct Behind<'a, D> {
+    pub inner: &'a mut D,
+    pub map: &'a Map,
+    pub time_ms: u32,
+}
+
+impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Behind<'_, D> {
+    type Color = Rgb565;
+    type Error = D::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        let (map, time_ms) = (self.map, self.time_ms);
+        let dimmed = pixels
+            .into_iter()
+            .filter_map(|Pixel(p, _)| Some(Pixel(p, dim(map.clear(p, time_ms)?, SHADOW_LIGHT))));
+        self.inner.draw_iter(dimmed)
+    }
+}
+
+impl<D: Dimensions> Dimensions for Behind<'_, D> {
+    fn bounding_box(&self) -> Rectangle {
+        self.inner.bounding_box()
     }
 }
 
@@ -184,6 +215,36 @@ mod tests {
         assert_eq!(line(1, 0), Some(BANK));
         assert!(line(2, 0) < Some(BANK));
         assert_eq!(line(3, 1), Some(0));
+    }
+
+    /// Behind something clear, like falling water, they're a shadow in it,
+    /// where it's drawn over them; and don't show in the water under it.
+    #[test]
+    fn a_shadow_in_falling_water() {
+        let ground = ["....", "....", "....", "~~~~", "~~~~"];
+        let mut fall: Vec<u16> = vec![0; 20];
+        (fall[4 + 1], fall[2 * 4 + 1]) = (1, 1);
+        let fall = fixtures::leak([&*fall.leak()]);
+        let game = |clear| {
+            let map = MapData {
+                above: fall,
+                clear,
+                ..fixtures::drawn(&[&ground])
+            };
+            fixtures::game_on(map, 1, 2)
+        };
+        let (mut behind, mut under) = (game(1), game(0));
+        assert_eq!(behind.waterline(&behind.player, None, 0), None);
+        assert!(under.waterline(&under.player, None, 0).is_some());
+        // Under what isn't clear, nothing of them shows, but in the water.
+        // The map's in the middle of the screen, 2 of its pixels each.
+        let bank = (240 / 2 + crate::map::TILE as usize) * 240;
+        let (seen, covered) = (shots::drawn(&mut behind).0, shots::drawn(&mut under).0);
+        let shadow = seen[..bank].iter().zip(&covered).filter(|(a, b)| a != b);
+        assert!(shadow.clone().count() > 100, "nobody shows");
+        for (&seen, &water) in shadow {
+            assert_eq!(seen, dim(water, SHADOW_LIGHT));
+        }
     }
 
     /// As far behind the glass as they're before it, till that's too far;

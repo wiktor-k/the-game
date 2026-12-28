@@ -26,6 +26,8 @@ pub struct Context {
     pub sounds: Vec<String>,
     /// Music tracks used by maps, indices into `TRACKS`.
     pub music: Vec<String>,
+    /// Sounds of maps' `ambient` rectangles, indices into `AMBIENTS`.
+    pub ambients: Vec<String>,
     /// Map and point of each script's `(warp …)` and `(lead …)`, see
     /// `SCRIPT_WARPS`.
     pub warps: Vec<(String, String)>,
@@ -359,6 +361,17 @@ impl Context {
             }
         };
         u8::try_from(i).map_err(|_| "too many music tracks".into())
+    }
+
+    /// Index of an ambient sound in `AMBIENTS`.
+    pub fn ambient(&mut self, name: &str) -> Result<u8, String> {
+        audio::ambient_path(name)?;
+        let i = self.ambients.iter().position(|n| n == name);
+        let i = i.unwrap_or_else(|| {
+            self.ambients.push(name.into());
+            self.ambients.len() - 1
+        });
+        u8::try_from(i).map_err(|_| "too many ambient sounds".into())
     }
 
     /// The sprite of monster `name`: a sheet in its folder in `MONSTERS`, or

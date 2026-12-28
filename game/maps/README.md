@@ -64,6 +64,10 @@ map. The way in, `entrance`, is for you to join to another map.
   row's tops cover the trunks behind them. A hidden way through trees: move
   its trunks from `objects` to an `above` layer before `above` (the forest's
   `above-hidden`) and clear their collision, so one can walk behind them.
+- A layer property `clear`, a bool, on an `above` layer is for what light
+  comes through, like falling water: it casts no shade, and whoever's under
+  it shows as a shadow in it, and not in the water below. The `clearing`'s
+  waterfall is on one, `above-water`.
 - Tiles on the `collision` layer block movement. Any tile works; the red one
   from `collision.tsx` is meant for it. The layer isn't drawn in the game.
   For edges that are only partly solid, like Chrono Trigger's, use the
@@ -170,6 +174,13 @@ map. The way in, `entrance`, is for you to join to another map.
   `4 - Village`. Every map needs one, so a save loaded there plays the right
   track. A map with the track that's playing already keeps it going rather
   than starting over.
+- Rectangle objects named `ambient` mark where a sound comes from, on and
+  on, like a waterfall's: `sound` (a string) names one in
+  `Audio/Sounds/Ambient` in the assets, without `.wav`. It's loudest in the
+  rectangle and fades out `reach` tiles away (an int, 8 unless given), in a
+  straight line, walls or not. One is heard at a time, the loudest where
+  the leader is; none in a battle or a game of cards. One beyond a door has
+  it heard from the next room, as in `clearing-cave`.
 - A map property `name` is what save slots and the journal call the place, e.g. `Hinoki
   Village` (default: the file name). With `announced`, a bool, it comes up
   for a moment as the party arrives: for a town, not for its houses, as

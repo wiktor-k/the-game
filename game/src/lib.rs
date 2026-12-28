@@ -295,6 +295,8 @@ pub struct Game {
     rng: u32,
     /// What should be heard since the frontend last asked.
     audio: heapless::Vec<AudioEvent, 8>,
+    /// The ambient sound heard, and its volume, as the frontend was told.
+    ambient: (u8, u8),
     /// What scripts trapped, see [`Game::take_traps`].
     traps: heapless::Vec<&'static str, 4>,
     /// The scripts followed, see [`Game::trace`].
@@ -563,6 +565,7 @@ impl Game {
             gold: 0,
             rng: 0x2545_f491,
             audio: heapless::Vec::new(),
+            ambient: (0, 0),
             traps: heapless::Vec::new(),
             #[cfg(debug_assertions)]
             trace: trace::Trace::OFF,
@@ -664,6 +667,17 @@ impl Game {
 
     /// Music and sound effects since the last call, for an [`audio::Mixer`].
     pub fn take_audio(&mut self) -> heapless::Vec<AudioEvent, 8> {
+        let heard = match self.battle.is_some() || self.duel.is_some() {
+            true => None,
+            false => self.map.ambient(self.player.feet()),
+        };
+        let (sound, volume) = heard.unwrap_or((self.ambient.0, 0));
+        // Told of when it changes; with no room for it, next time.
+        if (sound, volume) != self.ambient
+            && (self.audio.push(AudioEvent::Ambient { sound, volume })).is_ok()
+        {
+            self.ambient = (sound, volume);
+        }
         core::mem::take(&mut self.audio)
     }
 

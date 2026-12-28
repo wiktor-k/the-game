@@ -353,6 +353,41 @@ fn the_start_screen_has_music_of_its_own() {
     );
 }
 
+/// An ambient sound is loudest in its place, fainter the further away, and
+/// told of as that changes; not heard over a battle's music.
+#[test]
+fn ambient_sounds_fade_with_distance() {
+    let map = MapData {
+        ambients: leak([assets::Ambient {
+            area: tile(1, 0),
+            sound: 0,
+            reach: 5 * map::TILE,
+        }]),
+        ..drawn(&[&["........"]])
+    };
+    let mut game = game_on(map, 1, 0);
+    let mut volume = |x| {
+        game.player.pos = Actor::new(Sprite::Dot, &game.map, on(x, 0), 0, Dir::Down).pos;
+        let heard = game.take_audio();
+        assert!(game.take_audio().is_empty(), "told of twice");
+        match heard[..] {
+            [AudioEvent::Ambient { sound: 0, volume }] => volume,
+            _ => panic!("{heard:?}"),
+        }
+    };
+    let away = [1, 2, 3, 4, 7].map(&mut volume);
+    assert_eq!((away[0], away[4]), (255, 0));
+    assert!(away.is_sorted_by(|a, b| a > b), "{away:?}");
+    assert_eq!(volume(1), 255);
+    let (cards, rules) = (&game.cards, duel::Rules::KEEPS);
+    game.duel = Some(Duel::new(&[1], &[], (0, 0, 0), rules, cards, &[], 1));
+    let heard = game.take_audio();
+    assert!(heard.contains(&AudioEvent::Ambient {
+        sound: 0,
+        volume: 0
+    }));
+}
+
 /// Load opens the slots without New Game, and B goes back; Credits
 /// shows `start.lisp`'s page, and A goes back.
 #[test]

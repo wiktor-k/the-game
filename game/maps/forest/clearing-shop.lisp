@@ -1,4 +1,4 @@
-; The clearing's other mailbox (see clearing-cards.lisp), the same code:
+; The cave's other mailbox (see clearing-cards.lisp), the same code:
 ; scrolls for next to nothing.
 (on interact "open"
   (code "SHOP, it says. The code?"
@@ -11,7 +11,7 @@
   (join hana)
   (at clearing-cards)
   (interact)
-  (shot clearing)
+  (shot clearing-cave)
   (enter (up up down down a))
   (expect (said "Nothing clicks"))
   (interact)
