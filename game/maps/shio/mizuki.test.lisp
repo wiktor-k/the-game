@@ -42,6 +42,8 @@
   (interact)
   (expect (said "can't be far"))
   (set dozer-aboard)
+  (interact)
+  (expect (said "bosun knows"))
   (set pair-aboard)
   (clear hand-ashore)
   (interact)

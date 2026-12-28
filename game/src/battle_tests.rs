@@ -158,6 +158,34 @@ fn awake(monster: u16) -> Game {
     Game::with_map(Map::new(map), Point::new(46, 46))
 }
 
+/// A monster right by the party waits for a scene that keeps them there to
+/// be over: a battle would cut it short.
+#[test]
+fn no_monster_breaks_into_a_scene() {
+    use crate::npc::Op;
+    let base = arena(monster("Slime"));
+    let scene = NpcDef {
+        monster: None,
+        feet: Point::new(24, 30),
+        ops: &[Op::Lock, Op::Wait(60), Op::Set(0), Op::End],
+        start: None,
+        events: &[("scene", 0)],
+        ..base.npcs[0]
+    };
+    let foe = NpcDef { ..base.npcs[0] };
+    let npcs = Box::leak(Box::new([foe, scene]));
+    let map = Box::leak(Box::new(MapData { npcs, ..*base }));
+    let mut game = Game::with_map(Map::new(map), Point::new(46, 46));
+    game.npcs[1].trigger("scene");
+    let mut ticks = 0;
+    while game.battle.is_none() && ticks < 300 {
+        assert!(!game.flags[0] || ticks >= 60);
+        game.update(Buttons::default());
+        ticks += 1;
+    }
+    assert!(game.battle.is_some() && game.flags[0], "{ticks}");
+}
+
 /// The Cyclops and its two Flams, placed as in its hall: the Cyclops
 /// seeing two tiles ahead, down the room, the player some way below.
 fn cyclops_hall() -> Game {

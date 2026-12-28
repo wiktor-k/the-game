@@ -5,7 +5,11 @@
   (when (and crew-wanted (not hayate-paid))
     (if (and dozer-aboard pair-aboard (not hand-ashore))
       (say "All aboard. I've hidden the shore from them.")
-      (say "Ours? One snores. Two argue. One knocks on doors he shouldn't."))
+      ; Those still ashore.
+      (do
+        (unless dozer-aboard (say "One's still ashore, snoring."))
+        (unless pair-aboard (say "Two are still at the tavern, arguing about it."))
+        (when hand-ashore (say "One's still knocking on doors he shouldn't."))))
     (end))
   (when hayate-sailed
     (say "We've forgotten how to do anything but wait. It's coming back.")

@@ -13,7 +13,7 @@
         (hop)
         (sound rock)
         (give ship-papers))
-      (say "Papers for six. I count two, and one of those was counting me."))
+      (say "Papers for six. That isn't six out there, and one of those was counting me."))
     (face down)
     (end))
   (one-of
@@ -48,7 +48,7 @@
   (set crew-wanted)
   (set hand-ashore)
   (interact)
-  (expect (said "I count two"))
+  (expect (said "isn't six"))
   (expect (not (has ship-papers)))
   (set dozer-aboard)
   (set pair-aboard)
@@ -57,7 +57,7 @@
   (expect (said "They say SIX"))
   (expect (= (count ship-papers) 1))
   (interact)
-  (expect (not (said "I count two")))
+  (expect (not (said "isn't six")))
   (expect (= (count ship-papers) 1)))
 
 (test "the crab on his mind, till its mailbox is opened"

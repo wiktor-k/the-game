@@ -265,6 +265,8 @@ impl Game {
             self.encounter_cooldown -= 1;
         } else if self.battle.is_none()
             && !riding
+            // Not in the middle of a scene, which wouldn't go on after.
+            && !self.npcs.iter().any(Npc::locks)
             && let Some((npc, monster)) = self.monster_near()
         {
             self.start_battle(npc, monster);

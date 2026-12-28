@@ -31,7 +31,9 @@
     (unless (has ship-papers)
       (if (and dozer-aboard pair-aboard (not hand-ashore))
         (say "All six! One's even awake. Now Kenji. He'll want to count them.")
-        (say "Four of them. They can't be far. They've no money left."))
+        (if (or dozer-aboard pair-aboard (not hand-ashore))
+          (say "Not all of them. The bosun knows who's missing. Counting keeps him off the ropes.")
+          (say "Four of them. They can't be far. They've no money left.")))
       (end))
     (say "Stamped. He must like you.")
     (ask "300 gold, all of you?"
