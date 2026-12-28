@@ -286,7 +286,6 @@ const STEP_IN_TICKS: u16 = 6;
 pub(crate) const FLEE_TICKS: u16 = 16;
 /// How long a battle a monster ended takes to be over, after what it said.
 const ENDING_TICKS: u16 = 60;
-const COMMANDS_WIDTH: u32 = 52;
 /// Skills shown at once in the battle's picker, a row each this tall.
 /// Skills shown at once: fewer at the bottom, where the window is the
 /// whole width, so it clears the turn order column.
@@ -799,8 +798,9 @@ pub struct Look {
 enum Phase {
     /// The monsters walking into view, and ticks since the start.
     Gather(u16),
-    /// A party member chooses one of their [`commands`].
-    Command(usize),
+    /// A party member chooses what to do, a button for each, see
+    /// [`Battle::buttons`].
+    Command,
     /// Scan: what's seen in this monster; A or B closes it.
     Scan(usize),
     /// Choosing whom to attack, or to cast the spell `item` or `skill` at.
@@ -813,7 +813,7 @@ enum Phase {
     Skill(usize),
     /// Defending, or a monster called going home, pointed at the one whose
     /// turn it is, to confirm.
-    Confirm(Command),
+    Confirm(Sure),
     /// Choosing who of the party a skill heals.
     SkillTarget {
         skill: usize,
@@ -864,44 +864,14 @@ pub enum Choice {
     Defend,
 }
 
-/// What a party member can do on their turn.
+/// What a party member can do on their turn that's asked about first, as
+/// there's nobody to choose for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Command {
-    Attack,
-    Skill,
+enum Sure {
     Defend,
-    Use,
     /// A monster called goes home, whoever called it back.
     Return,
 }
-
-impl Command {
-    fn name(self) -> &'static str {
-        match self {
-            Command::Attack => "Attack",
-            Command::Skill => "Skill",
-            Command::Defend => "Defend",
-            Command::Use => "Use",
-            Command::Return => "Return",
-        }
-    }
-}
-
-const ALL_COMMANDS: [Command; 4] = [
-    Command::Attack,
-    Command::Skill,
-    Command::Defend,
-    Command::Use,
-];
-const NO_SKILL: [Command; 3] = [Command::Attack, Command::Defend, Command::Use];
-/// A monster called's: it doesn't use the bag.
-const CALLED: [Command; 4] = [
-    Command::Attack,
-    Command::Skill,
-    Command::Defend,
-    Command::Return,
-];
-const CALLED_NO_SKILL: [Command; 3] = [Command::Attack, Command::Defend, Command::Return];
 
 /// Those of the party standing, a bit each.
 fn standing(party: &Party) -> u8 {
@@ -913,17 +883,6 @@ fn standing(party: &Party) -> u8 {
 fn fallen(party: &Party) -> u8 {
     let down = (0..party.len()).filter(|&m| party[m].hp == 0 && party[m].called.is_some());
     down.fold(0, |mask, m| mask | 1 << m)
-}
-
-/// What party member `m` can do: Skill only with a spell to cast.
-fn commands(party: &Party, m: usize) -> &'static [Command] {
-    let called = party[m].called.is_some();
-    match (skill_list(party, m).is_empty(), called) {
-        (true, false) => &NO_SKILL,
-        (false, false) => &ALL_COMMANDS,
-        (true, true) => &CALLED_NO_SKILL,
-        (false, true) => &CALLED,
-    }
 }
 
 /// A skill in party member's list: which, how far it's learnt, and for a
@@ -1568,12 +1527,6 @@ impl Battle {
             self.dropped[scroll] = self.dropped[scroll].saturating_add(1);
             self.collect(inventory, cards);
         }
-        // Y moves the menu and messages between the top and the bottom.
-        if pressed.y {
-            self.panel_top = !self.panel_top;
-            return (Outcome::Fighting, Some(Sfx::Cursor));
-        }
-
         let member = match self.turn {
             Fighter::Party(i) => i,
             Fighter::Enemy(_) => 0,

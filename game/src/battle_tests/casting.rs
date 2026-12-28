@@ -57,7 +57,7 @@ fn steal_is_mastered_by_what_it_takes() {
     battle.set_enemy_hp(0, 999);
     let list = battle.steal_list(0).to_vec();
     // Skill, Steal, at the slime.
-    let steal_it = [DEFEND[0], A, A, A];
+    let steal_it = [Y, A, A];
     fight_until(&mut game, &steal_it, |game| {
         game.battle.as_ref().unwrap().steal_list(0).len() < list.len()
     });
@@ -120,24 +120,17 @@ fn a_mirror_sends_spells_back() {
     let fighting = game.battle.as_mut().unwrap();
     fighting.set_def(0, caster);
     fighting.set_enemy_hp(0, 999);
-    let down = Buttons {
-        down: true,
-        ..PRESS_NONE
-    };
     fn battle(game: &Game) -> &battle::Battle {
         game.battle.as_ref().unwrap()
     }
-    fight_until(&mut game, &[down, A, A, A], |game| {
-        battle(game).mirror(0) > 0
-    });
+    fight_until(&mut game, &[Y, A, A], |game| battle(game).mirror(0) > 0);
     assert_eq!(battle(&game).mirror(0), 3);
     // Defending from now on.
-    let defend = [down, down, A, A];
-    fight_until(&mut game, &defend, |game| battle(game).enemy_hp(0) < 999);
+    fight_until(&mut game, &DEFEND, |game| battle(game).enemy_hp(0) < 999);
     assert_eq!(game.party[0].hp, 999, "not reflected");
     assert_eq!(battle(&game).message(), "", "said");
-    fight_until(&mut game, &defend, |game| battle(game).mirror(0) == 0);
-    fight_until(&mut game, &defend, |game| game.party[0].hp < 999);
+    fight_until(&mut game, &DEFEND, |game| battle(game).mirror(0) == 0);
+    fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 999);
 }
 
 /// Healing cast at one of the party behind a Mirror heals the caster;
@@ -298,7 +291,7 @@ fn card_takes_a_monster() {
     let gold = game.gold;
     game.cards.set(slime_card(), 0);
     game.battle.as_mut().unwrap().set_capture_chance(100);
-    press_all(&mut game, &[DOWN, A, A, A]);
+    press_all(&mut game, &[Y, A, A]);
     let cost = assets::SKILLS[skill_index("card")].mp;
     assert_eq!(game.party[0].mp, 20 - cost);
     let got = format!("Got {} card!", assets::CARDS[slime_card()].name);
@@ -321,21 +314,21 @@ fn card_takes_a_monster() {
 fn card_misses_or_cant() {
     let mut game = card_fight(1);
     game.battle.as_mut().unwrap().set_capture_chance(0);
-    press_all(&mut game, &[DOWN, A, A, A]);
+    press_all(&mut game, &[Y, A, A]);
     assert_eq!(battle_says(&mut game), "It slips free!");
     let battle = game.battle.as_ref().unwrap();
     assert!(!battle.commanding() && battle.enemy_hp(0) > 0);
 
     let mut game = card_fight(1);
     game.battle.as_mut().unwrap().cards = false;
-    press_all(&mut game, &[DOWN, A, A]);
+    press_all(&mut game, &[Y, A]);
     assert!(game.battle.as_ref().unwrap().choosing_skill());
     assert_eq!(game.party[0].mp, 20);
 
     let mut game = card_fight(1);
     let cyclops = kind_of(monster("Cyclops"));
     game.battle.as_mut().unwrap().set_def(0, cyclops);
-    press_all(&mut game, &[DOWN, A, A, A]);
+    press_all(&mut game, &[Y, A, A]);
     let battle = game.battle.as_ref().unwrap();
     assert_eq!(battle.message(), "No card for it.");
     assert_eq!(battle.aimed_now(&game.party), 1);
@@ -359,7 +352,7 @@ fn card_star_in_battle() {
     for item in becomes {
         game.inventory[item] = 0;
     }
-    let to_star: Vec<Buttons> = [DOWN, A].into_iter().chain([DOWN].repeat(row)).collect();
+    let to_star: Vec<Buttons> = [Y].into_iter().chain([DOWN].repeat(row)).collect();
     press_all(&mut game, &to_star);
     press_all(&mut game, &[A, B]);
     assert!(game.battle.as_ref().unwrap().choosing_skill());
@@ -421,12 +414,8 @@ fn quick_draw_strikes_harder_and_sooner() {
         game.update(button);
         game.update(Buttons::default());
     };
-    let down = Buttons {
-        down: true,
-        ..Buttons::default()
-    };
     // Skill, Quick Draw, at the monster.
-    for button in [down, A, A] {
+    for button in [Y, A] {
         press(&mut game, button);
     }
     let battle = game.battle.as_ref().unwrap();
@@ -465,10 +454,6 @@ fn area_techs_hit_all_they_reach() {
         right: true,
         ..Buttons::default()
     };
-    let down = Buttons {
-        down: true,
-        ..Buttons::default()
-    };
     let press = |game: &mut Game, button: Buttons| {
         game.update(button);
         game.update(Buttons::default());
@@ -492,7 +477,7 @@ fn area_techs_hit_all_they_reach() {
             game.battle.as_mut().unwrap().set_enemy_hp(e, 999);
         }
         // Skill, the technique, then whichever monster it reaches most.
-        for button in [down, A, A] {
+        for button in [Y, A] {
             press(&mut game, button);
         }
         let aimed = |game: &Game| game.battle.as_ref().unwrap().aimed_now(&game.party);
@@ -583,8 +568,7 @@ fn double_techs_take_both() {
         },
     );
     // Skill, Frost Skip, then whichever monster it reaches most.
-    press(&mut game, down);
-    press(&mut game, A);
+    press(&mut game, Y);
     let at = list(&game, m).iter().position(|&s| s == frost).unwrap();
     for _ in 0..at {
         press(&mut game, down);
@@ -834,9 +818,7 @@ fn the_next_to_fall_gets_back_up() {
         for stats in game.party.iter_mut() {
             (stats.hp, stats.defense) = (1, 0);
         }
-        // Past Attack and Skill, to Defend.
-        let defend = [&DEFEND[..1], &DEFEND].concat();
-        fight_until(game, &defend, |game| game.party.iter().any(|s| s.hp == 0));
+        fight_until(game, &DEFEND, |game| game.party.iter().any(|s| s.hp == 0));
         game.party.iter().position(|s| s.hp == 0).unwrap()
     };
     let fell = falls(&mut game);
@@ -915,8 +897,7 @@ fn leaf_wheel_heals_everyone() {
         down: true,
         ..Buttons::default()
     };
-    press(&mut game, down);
-    press(&mut game, A);
+    press(&mut game, Y);
     for _ in 0..at {
         press(&mut game, down);
     }
@@ -953,15 +934,10 @@ fn songs_in_battle() {
     let battle = game.battle.as_mut().unwrap();
     battle.flute = true;
     battle.set_enemy_hp(0, 9999);
-    let up = Buttons {
-        up: true,
-        ..PRESS_NONE
-    };
-    // Use, the last command; the flute, first of the items.
+    // The bag; the flute, first of the items.
     let flute = |game: &mut Game| {
         fight_until(game, &[], |game| game.battle.as_ref().unwrap().commanding());
-        press_all(game, &[up]);
-        press_all(game, &[A]);
+        press_all(game, &[X]);
         press_all(game, &[A]);
         assert!(game.flute.is_some(), "no flute");
     };
@@ -1045,7 +1021,7 @@ fn scan_star_shows_what_a_monster_would_take() {
             down: true,
             ..PRESS_NONE
         };
-        let mut choose: std::vec::Vec<Buttons> = vec![down, A];
+        let mut choose: std::vec::Vec<Buttons> = vec![Y];
         choose.extend(std::iter::repeat_n(down, at.unwrap()));
         choose.push(A);
         fight_until(&mut game, &choose, |game| game.scan_hint.is_some());
@@ -1095,7 +1071,7 @@ fn scan_star_shows_a_weak_point() {
     let at = battle::skill_list(&game.party, 0)
         .iter()
         .position(|&(s, ..)| s == star);
-    let mut choose: std::vec::Vec<Buttons> = vec![down, A];
+    let mut choose: std::vec::Vec<Buttons> = vec![Y];
     choose.extend(std::iter::repeat_n(down, at.expect("no Scan★ in battle")));
     choose.push(A);
     fight_until(&mut game, &choose, |game| game.party[0].mp < 50);
@@ -1117,7 +1093,7 @@ fn scan_star_shows_a_weak_point() {
     let at = battle::skill_list(&game.party, 0)
         .iter()
         .position(|&(s, ..)| s == fire);
-    let mut cast: std::vec::Vec<Buttons> = vec![down, A];
+    let mut cast: std::vec::Vec<Buttons> = vec![Y];
     cast.extend(std::iter::repeat_n(down, at.expect("no Fire")));
     cast.extend([A, right, A]);
     let burnt = |game: &Game| battle(game).enemy_hp(1) < weak;
@@ -1162,13 +1138,9 @@ fn casting_a_learnt_spell() {
     let fire = skill_index("fire");
     game.party[0].learnt[fire] = 1;
     let mp = game.party[0].mp;
-    let down = Buttons {
-        down: true,
-        ..PRESS_NONE
-    };
     let hp = |game: &Game| game.battle.as_ref().map_or(0, |b| b.enemy_hp(0));
     let before = hp(&game);
-    fight_until(&mut game, &[down, A, A, A], |game| game.party[0].mp < mp);
+    fight_until(&mut game, &[Y, A, A], |game| game.party[0].mp < mp);
     // Arms up till it's done.
     let pose = |game: &Game| {
         (game.battle.as_ref().unwrap())
@@ -1280,7 +1252,7 @@ fn casting_masters_a_spell() {
         game.battle.as_mut().unwrap().set_enemy_hp(0, 10);
         let (mut said, mut overkill) = (std::string::String::new(), false);
         // Skill, Fire, at the snake.
-        let fire_at_it = [DEFEND[0], A, A, A];
+        let fire_at_it = [Y, A, A];
         for _ in 0..3000 {
             let Some(battle) = &game.battle else {
                 break;
@@ -1438,8 +1410,7 @@ fn mastered_spells_reach_more() {
             .iter()
             .position(|&s| s == star)
             .expect("no starred one");
-        press(&mut game, down);
-        press(&mut game, A);
+        press(&mut game, Y);
         for _ in 0..at {
             press(&mut game, down);
         }

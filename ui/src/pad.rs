@@ -20,12 +20,14 @@ pub const HINT_FONT: MonoFont = FONT_5X7;
 const UNLIT: Rgb565 = Rgb565::new(24, 48, 25);
 /// The action buttons round `middle`: X, Y, A and B lit with what each does
 /// beside it in a word, if anything, Y `grey` if it can't be done yet;
-/// `light` eighths bright. The words are in the screen's own pixels, thinner
+/// `light` eighths bright. Those that do nothing are empty `rings`, or not
+/// there at all. The words are in the screen's own pixels, thinner
 /// than the game's.
 pub fn draw_pad<D: DrawTarget<Color = Rgb565>>(
     screen: &mut Scaled<D>,
     middle: Point,
     [x, y, a, b]: [Option<&str>; 4],
+    rings: bool,
     grey: bool,
     light: u8,
 ) -> Result<(), D::Error> {
@@ -46,6 +48,9 @@ pub fn draw_pad<D: DrawTarget<Color = Rgb565>>(
             light,
         };
         let Some(word) = does else {
+            if !rings {
+                continue;
+            }
             Circle::with_center(centre, 7)
                 .into_styled(PrimitiveStyle::with_stroke(GREY, 1))
                 .draw(&mut d)?;
@@ -97,5 +102,12 @@ pub(crate) fn draw_answers<D: DrawTarget<Color = Rgb565>>(
     let word = 5 + (letters + scale) / scale;
     let corner = area.top_left + area.size;
     let middle = corner - Point::new(3 + word.max(11), 14);
-    draw_pad(screen, middle, [None, None, Some(""), Some(back)], false, 8)
+    draw_pad(
+        screen,
+        middle,
+        [None, None, Some(""), Some(back)],
+        true,
+        false,
+        8,
+    )
 }

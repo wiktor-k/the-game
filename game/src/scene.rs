@@ -844,6 +844,7 @@ impl Game {
         }
         if let Some(battle) = &self.battle {
             battle.draw_ui(&mut screen, &self.party, &self.inventory, &self.cards)?;
+            battle.draw_buttons(&mut screen, &self.party)?;
             battle.draw_numbers(&mut screen.translated(-view.top_left))?;
             if battle.flashing() {
                 screen.clear(Rgb565::WHITE)?;

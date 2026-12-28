@@ -210,7 +210,7 @@ impl Battle {
             Fighter::Party(m) => match self.party_endures(m, party) {
                 true => Phase::Show(SHOW_TICKS),
                 false if self.held[slot].is_some() => Phase::Windup(SHOW_TICKS / 2),
-                false => Phase::Command(0),
+                false => Phase::Command,
             },
             // The strike itself shows who attacks whom.
             Fighter::Enemy(_) => Phase::Windup(SHOW_TICKS / 2),
@@ -224,18 +224,14 @@ impl Battle {
     }
 
     /// The rank of what the party member whose turn it is would do, while
-    /// they choose it, see [`NORMAL_RANK`]: the command under the cursor, the
-    /// skill, or what they aim.
+    /// they choose it, see [`NORMAL_RANK`]: the skill, or what they aim; an
+    /// attack till they've chosen.
     pub(super) fn pending_rank(&self, party: &Party) -> Option<u32> {
         let Fighter::Party(m) = self.turn else {
             return None;
         };
         let skill = |s: usize| self.rank_of(m, s, party);
         match self.phase {
-            Phase::Command(cursor) => Some(match commands(party, m).get(cursor)? {
-                Command::Attack | Command::Skill => NORMAL_RANK,
-                Command::Defend | Command::Use | Command::Return => QUICK_RANK,
-            }),
             Phase::Skill(cursor) => skill_list(party, m).get(cursor).map(|&(s, ..)| skill(s)),
             Phase::Call(s) => Some(skill(s)),
             Phase::SkillTarget { skill: s, .. } | Phase::Target { skill: Some(s), .. } => {
@@ -246,7 +242,7 @@ impl Battle {
             | Phase::Target { item: Some(_), .. }
             | Phase::Redeem(_)
             | Phase::Confirm(_) => Some(QUICK_RANK),
-            Phase::Target { .. } => Some(NORMAL_RANK),
+            Phase::Command | Phase::Target { .. } => Some(NORMAL_RANK),
             _ => None,
         }
     }

@@ -148,29 +148,30 @@ impl Battle {
     ) -> (Outcome, Option<Sfx>) {
         let mut sound = None;
         match self.phase {
-            Phase::Command(before) => {
-                let commands = commands(party, member);
-                let cursor = ui::step(before, pressed, commands.len());
-                self.phase = Phase::Command(cursor);
-                if cursor != before {
+            // A button for each, see [`Battle::buttons`].
+            Phase::Command => {
+                self.miming = None;
+                self.phase = match () {
+                    _ if pressed.a => Phase::Target {
+                        enemy: self.targets().next().unwrap_or(0),
+                        item: None,
+                        skill: None,
+                    },
+                    _ if pressed.b => Phase::Confirm(Sure::Defend),
+                    _ if pressed.x && party[member].called.is_some() => {
+                        Phase::Confirm(Sure::Return)
+                    }
+                    _ if pressed.x => {
+                        self.items = Some(self.item_menu());
+                        Phase::Item
+                    }
+                    _ if pressed.y && !skill_list(party, member).is_empty() => Phase::Skill(0),
+                    _ => Phase::Command,
+                };
+                if self.phase != Phase::Command {
                     sound = Some(Sfx::Cursor);
-                }
-                if pressed.a {
-                    sound = Some(Sfx::Cursor);
-                    self.miming = None;
-                    self.phase = match commands[cursor] {
-                        Command::Attack => Phase::Target {
-                            enemy: self.targets().next().unwrap_or(0),
-                            item: None,
-                            skill: None,
-                        },
-                        Command::Skill => Phase::Skill(0),
-                        sure @ (Command::Defend | Command::Return) => Phase::Confirm(sure),
-                        Command::Use => {
-                            self.items = Some(self.item_menu());
-                            Phase::Item
-                        }
-                    };
+                } else if pressed.y {
+                    sound = Some(Sfx::Denied);
                 }
             }
             Phase::Skill(before) => {
@@ -181,7 +182,7 @@ impl Battle {
                     sound = Some(Sfx::Cursor);
                 }
                 if pressed.b {
-                    self.phase = Phase::Command(1);
+                    self.phase = Phase::Command;
                 } else if pressed.a
                     && let Some(&(skill, progress, with)) = spells.get(cursor)
                 {
@@ -204,7 +205,7 @@ impl Battle {
                                 skill: None,
                             };
                         }
-                        Some(Did::Defend) => self.phase = Phase::Confirm(Command::Defend),
+                        Some(Did::Defend) => self.phase = Phase::Confirm(Sure::Defend),
                         Some(Did::Skill(skill)) => {
                             self.pick_skill(party, member, (skill, progress));
                         }
@@ -220,11 +221,8 @@ impl Battle {
             {
                 self.phase = Phase::Skill(self.skill_cursor(party, member, mime));
             }
-            Phase::Confirm(what) if pressed.b => {
-                let at = commands(party, member).iter().position(|&c| c == what);
-                self.phase = Phase::Command(at.unwrap_or(0));
-            }
-            Phase::Confirm(Command::Return) if pressed.a => {
+            Phase::Confirm(_) if pressed.b => self.phase = Phase::Command,
+            Phase::Confirm(Sure::Return) if pressed.a => {
                 sound = Some(self.send_home(member));
             }
             Phase::Confirm(_) if pressed.a => {
@@ -284,7 +282,7 @@ impl Battle {
                     self.phase = match (item, skill) {
                         (Some(_), _) => Phase::Item,
                         (_, Some(skill)) => Phase::Skill(self.skill_cursor(party, member, skill)),
-                        _ => Phase::Command(0),
+                        _ => Phase::Command,
                     };
                 } else if let (true, Some(skill)) = (pressed.a, skill)
                     && SKILLS[skill].kind == Kind::Card
@@ -400,9 +398,7 @@ impl Battle {
                     }
                     Action::Picked(None) => {
                         self.items = None;
-                        let commands = commands(party, member);
-                        let used = commands.iter().position(|&c| c == Command::Use);
-                        self.phase = Phase::Command(used.unwrap_or(0));
+                        self.phase = Phase::Command;
                     }
                     Action::Play(sfx) => sound = Some(sfx),
                     _ => {}

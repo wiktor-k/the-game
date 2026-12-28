@@ -1,7 +1,7 @@
 //! How a battle is drawn: over the map, the numbers, the windows.
 
 use super::*;
-use crate::{assets::FX_STAR, rich};
+use crate::{assets::FX_STAR, rich, scaled::Scaled};
 
 /// Ticks a frame of the star over whoever's struck on time lasts.
 const STAR_PACE: u16 = 3;
@@ -49,9 +49,24 @@ pub(super) fn draw_health<D: DrawTarget<Color = Rgb565>>(
 pub fn windows(size: Size, top: bool) -> [Rectangle; 3] {
     [
         column_window(size, COLUMN_MAX, PREVIEW),
-        menu_window(size, ALL_COMMANDS.len(), COMMANDS_WIDTH, top),
+        pad_area(size, 1, top),
         message_window(size, 1, top),
     ]
+}
+
+/// Room for the buttons, with a word of six letters on either side.
+const PAD: Size = Size::new(56, 24);
+
+/// Where the buttons go: at the bottom in the corner, over the end of what
+/// window there is, as in a text box; at the top on the left, the turns being
+/// on the right, under a window of so many `rows`.
+fn pad_area(size: Size, rows: usize, top: bool) -> Rectangle {
+    let corner = match (top, rows) {
+        (false, _) => Point::zero() + size - PAD - Point::new(3, 1),
+        (true, 0) => Point::new(1, 2),
+        (true, _) => Point::new(1, message_window(size, rows, top).size.height as i32 + 3),
+    };
+    Rectangle::new(corner, PAD)
 }
 
 /// The turn order column, `width` wide with `shown` turns, at the top right.
@@ -59,15 +74,6 @@ pub(super) fn column_window(size: Size, width: u32, shown: usize) -> Rectangle {
     Rectangle::new(
         Point::new(size.width as i32 - width as i32 - 2, 2),
         Size::new(width, TAG.height * shown.max(1) as u32),
-    )
-}
-
-/// Commands or items, `entries` lines, at the bottom left, or the top.
-pub(super) fn menu_window(size: Size, entries: usize, width: u32, top: bool) -> Rectangle {
-    let height = entries as u32 * CHAR.height + 8;
-    Rectangle::new(
-        Point::new(2, edge(size, height, top)),
-        Size::new(width, height),
     )
 }
 
@@ -392,7 +398,7 @@ impl Battle {
                 }
             }
             // Whose turn it is: corners round them and their HP bar.
-            Phase::Command(_) | Phase::Item | Phase::Skill(_) => {
+            Phase::Command | Phase::Item | Phase::Skill(_) => {
                 if let Fighter::Party(i) = self.turn {
                     let who = Fighter::Party(i);
                     let at = self.at(who) + self.astray(who, party);
@@ -507,7 +513,73 @@ impl Battle {
         Point::new(x + popup.span().start - start, y + over)
     }
 
-    /// Windows: turn order, commands and messages.
+    /// What each button does now, in a word: X, Y, A and B. Whoever's turn
+    /// it is acts by one of them, then A does it and B goes back; in a list
+    /// they're what they always are.
+    fn buttons(&self, party: &Party) -> Option<[Option<&'static str>; 4]> {
+        let Fighter::Party(m) = self.turn else {
+            return None;
+        };
+        let does = match self.phase {
+            Phase::Command => {
+                // A monster called doesn't use the bag.
+                let x = match party[m].called {
+                    Some(_) => "RETURN",
+                    None => "ITEMS",
+                };
+                let y = (!skill_list(party, m).is_empty()).then_some("SKILLS");
+                return Some([Some(x), y, Some("ATTACK"), Some("DEFEND")]);
+            }
+            Phase::Confirm(Sure::Defend) => "DEFEND",
+            Phase::Confirm(Sure::Return) => "RETURN",
+            Phase::Target {
+                item: None,
+                skill: None,
+                ..
+            } => "ATTACK",
+            Phase::Target { .. } | Phase::SkillTarget { .. } | Phase::ItemTarget { .. } => "USE",
+            _ => return None,
+        };
+        Some([None, None, Some(does), Some("BACK")])
+    }
+
+    /// The buttons and what each does, see [`pad_area`].
+    pub fn draw_buttons<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        screen: &mut Scaled<D>,
+        party: &Party,
+    ) -> Result<(), D::Error> {
+        let Some(words) = self.buttons(party) else {
+            return Ok(());
+        };
+        let area = pad_area(screen.size(), self.window_rows(party), self.panel_top);
+        // Nothing sticking out of a window for what isn't there.
+        let rings = self.phase == Phase::Command;
+        ui::draw_pad(screen, area.center(), words, rings, false, 8)
+    }
+
+    /// How many rows the window has that says who's aimed at, if there's one.
+    fn window_rows(&self, party: &Party) -> usize {
+        match self.phase {
+            Phase::Command => 0,
+            Phase::SkillTarget { skill, .. } if heals(skill) && !at_all(skill) => 2,
+            Phase::ItemTarget {
+                item,
+                who: Fighter::Party(_),
+            } => {
+                let def = &ITEMS[item];
+                let rows = match def.effect {
+                    Effect::Flee => 1,
+                    _ if def.for_all() => party.len(),
+                    _ => 2,
+                };
+                rows + usize::from(def.boost.is_some())
+            }
+            _ => 1,
+        }
+    }
+
+    /// Windows: turn order, lists and messages.
     pub fn draw_ui<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -609,26 +681,9 @@ impl Battle {
             }
         }
 
-        // Commands or items, or a message, at the bottom left or the top.
+        // Skills or items, or a message, at the bottom left or the top.
         let top = self.panel_top;
-        let menu = |entries: usize, width: u32| menu_window(size, entries, width, top);
         match self.phase {
-            Phase::Command(cursor) => {
-                let member = match self.turn {
-                    Fighter::Party(m) => m,
-                    Fighter::Enemy(_) => 0,
-                };
-                let commands = commands(party, member);
-                let area = menu(commands.len(), COMMANDS_WIDTH);
-                ui::window(d, &area)?;
-                for (i, command) in commands.iter().enumerate() {
-                    let at = area.top_left + Point::new(10, 4 + i as i32 * line);
-                    ui::text(d, command.name(), at, WHITE)?;
-                    if i == cursor {
-                        ui::cursor(d, at + Point::new(-3, 4), false)?;
-                    }
-                }
-            }
             Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
             Phase::SkillTarget { skill, .. } if at_all(skill) => {
                 self.message_box(d, "Everyone", false)?
@@ -725,12 +780,7 @@ impl Battle {
         } = self.phase
         {
             let def = &ITEMS[item];
-            let rows = match def.effect {
-                Effect::Flee => 1,
-                _ if def.for_all() => party.len(),
-                _ => 2,
-            } + usize::from(def.boost.is_some());
-            // Where the commands go.
+            let rows = self.window_rows(party);
             let area = message_window(size, rows, top);
             ui::window(d, &area)?;
             let at = area.top_left + Point::new(5, 4);

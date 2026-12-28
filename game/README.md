@@ -485,16 +485,19 @@ monster felled by it leaves just a cheer and its spoils, the map's music
 playing on. Not on a boss, nor one in ambush. Beaten
 monsters are gone until the map is entered again, unless `defeated`.
 
-Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`,
-and the column on the right shows who's next. What a party member does
-has a rank, the wait after it in thirds of their usual one: an attack and
-spells 3 (`NORMAL_RANK`), defending and items 2 (`QUICK_RANK`), a spell
-anything from 1 to 8 with `(rank n)` in `skills.lisp`. While they choose,
-the column shows where their next turn would land, for the command, skill
-or target under the cursor. Defending doubles their defense till their next
-turn, and makes a monster's big blow, `(attack 200)`, a plain one; it's
-warned of a turn before, by a message and a bubble over it that stays till
-then (`emote` in [`script/README.md`](../script/README.md)).
+Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`, and
+the column on the right shows who's next. What a party member does has a
+rank, the wait after it in thirds of their usual one: an attack and spells 3
+(`NORMAL_RANK`), defending and items 2 (`QUICK_RANK`), a spell anything from
+1 to 8 with `(rank n)` in `skills.lisp`. On their turn each button does
+something, in the corner as on the map (`Battle::buttons`): A attacks, B
+defends, X opens the bag and Y the skills, if they've any; then A does it
+and B goes back. The column shows where their next turn would land, for the
+skill or target under the cursor, or defending. Defending doubles their
+defense till their next turn, and makes a monster's big blow, `(attack
+200)`, a plain one; it's warned of a turn before, by a message and a bubble
+over it that stays till then (`emote` in
+[`script/README.md`](../script/README.md)).
 
 ### Animations
 
@@ -640,12 +643,11 @@ as on the same monster met: what it's immune to does nothing, what it
 absorbs heals it, the opposite hurts it twice or three times over.
 The copy is used up (not if it fizzles, being learnt). The monster acts at
 once, commanded like one of the party but for the bag: Attack, as its kind
-strikes, in its element, what that `(inflicts …)` too; the
-skills its kind knows; Defend; and Return, a turn, asking first as
-Defend does. In the
-battle it's the `Stats` in the caster's place (`Stats::called`), theirs
-kept in `Battle::away` till it falls, returns or the battle's over: then
-they're back as they were, and learn from it if it's won.
+strikes, in its element, what that `(inflicts …)` too; the skills its kind
+knows; Defend; and Return, on X, a turn, asking first as Defend does. In the
+battle it's the `Stats` in the caster's place (`Stats::called`), theirs kept
+in `Battle::away` till it falls, returns or the battle's over: then they're
+back as they were, and learn from it if it's won.
 
 A card's `(calls …)` may name two more: they come along, in the others'
 places, with half of what the card's strength gives, and go when the first

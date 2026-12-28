@@ -261,11 +261,10 @@ fn a_monster_answers_what_hit_it() {
         ..PRESS_NONE
     };
     // Fire costs less, so it's first: Skill, Fire; Skill, down, Ice.
-    let (fire_it, ice_it) = ([down, A, A, A], [down, A, down, A, A]);
-    let defend = [down, down, A, A];
-    said(&mut game, &defend, "Gathering...");
+    let (fire_it, ice_it) = ([Y, A, A], [Y, down, A, A]);
+    said(&mut game, &DEFEND, "Gathering...");
     said(&mut game, &ice_it, "Broken!");
-    fight_until(&mut game, &defend, |game| battle(game).enemy_turns(0) >= 3);
+    fight_until(&mut game, &DEFEND, |game| battle(game).enemy_turns(0) >= 3);
     assert!(game.party[0].hp > 999 - strength("rock"), "the blow landed");
     said(&mut game, &[A, A], "Ouch!");
     said(&mut game, &fire_it, "Attacked");
@@ -451,7 +450,7 @@ fn a_spell_splits_a_monster() {
         battle.choose(battle::Choice::Skill(skill, Fighter::Enemy(0)));
         press_all(&mut game, &[A]);
         // Defending, below Skill.
-        fight_until(&mut game, &[DOWN, DOWN, A, A], |game| {
+        fight_until(&mut game, &DEFEND, |game| {
             game.battle.as_ref().unwrap().enemy_turns(0) >= 2
         });
         let battle = game.battle.as_ref().unwrap();
@@ -637,7 +636,7 @@ fn the_cyclops_cant_be_fled_and_leaves_its_eye() {
     game.update(Buttons::default());
     assert!(game.take_audio().contains(&music));
 
-    // Use, the smoke bomb, confirmed: never works, and isn't used up.
+    // The bag, the smoke bomb, confirmed: never works, and isn't used up.
     let bomb = assets::ITEM_IDS
         .iter()
         .position(|&id| id == "smoke-bomb")
@@ -646,15 +645,7 @@ fn the_cyclops_cant_be_fled_and_leaves_its_eye() {
     let mut tries = 0;
     while tries < 5 {
         if game.battle.as_ref().is_some_and(|b| b.commanding()) {
-            for input in [
-                up,
-                Buttons::default(),
-                A,
-                Buttons::default(),
-                A,
-                Buttons::default(),
-                A,
-            ] {
+            for input in [X, Buttons::default(), A, Buttons::default(), A] {
                 game.update(input);
             }
             tries += 1;
@@ -785,7 +776,7 @@ fn the_cyclops_counters_and_revives_its_flams() {
     game.party[0].attack = 1;
     let countered = core::cell::Cell::new(false);
     let said = core::cell::RefCell::new(Vec::new());
-    let turns = play(&mut game, &[down, A, A], |game| {
+    let turns = play(&mut game, &DEFEND, |game| {
         let message = battle(game).message();
         countered.set(countered.get() || battle(game).countering());
         let mut said = said.borrow_mut();
@@ -809,7 +800,7 @@ fn the_cyclops_counters_and_revives_its_flams() {
     assert!(turns >= 2, "back after {turns} turns");
     // A chance in four each time: if not yet, then soon.
     if !countered.get() {
-        play(&mut game, &[down, A, A], |game| battle(game).countering());
+        play(&mut game, &DEFEND, |game| battle(game).countering());
     }
     // Nobody vanished but what waits for the Cyclops to be beaten.
     assert!(game.npcs.iter().all(|n| !n.hidden || n.def.when.is_some()));
@@ -886,12 +877,10 @@ fn a_gift_ends_the_battle() {
     (hero.max_hp, hero.hp, hero.defense) = (200, 50, 999);
     game.update(Buttons::default());
     // Use, the honey: the hero eats it.
-    fight_until(&mut game, &[UP, A, A, A], |game| game.inventory[honey] == 1);
+    fight_until(&mut game, &[X, A, A], |game| game.inventory[honey] == 1);
     assert!(game.battle.is_some());
     // Down past the party, to the bear.
-    fight_until(&mut game, &[UP, A, A, DOWN, A], |game| {
-        game.battle.is_none()
-    });
+    fight_until(&mut game, &[X, A, DOWN, A], |game| game.battle.is_none());
     assert_eq!(game.inventory[honey], 0);
     // Long past the moment after a battle when nobody attacks, trying to
     // walk away: the player stays for it.
@@ -1140,15 +1129,11 @@ fn a_big_blow_is_warned_of() {
         Op::ClearSelf(0),
         Op::Attack(300),
     ]);
-    let down = Buttons {
-        down: true,
-        ..Buttons::default()
-    };
     let emote = |game: &Game| game.battle.as_ref().unwrap().emote_of(0);
     for (doing, most, least) in [
         // Up to half as much again, by luck.
         (&[A, A][..], 200 - 3 * foe.attack, 0),
-        (&[down, A, A], 199, 200 - foe.attack * 3 / 2),
+        (&DEFEND, 199, 200 - foe.attack * 3 / 2),
     ] {
         let mut game = fight(monster("Slime"));
         game.battle.as_mut().unwrap().set_def(0, foe);
@@ -1170,10 +1155,6 @@ fn monsters_heal_all() {
     game.party[0].defense = 999;
     let up = Buttons {
         up: true,
-        ..Buttons::default()
-    };
-    let down = Buttons {
-        down: true,
         ..Buttons::default()
     };
     for _ in 0..200 {
@@ -1205,7 +1186,7 @@ fn monsters_heal_all() {
     battle.set_enemy_hp(2, 1);
     let hp = |game: &Game, e| game.battle.as_ref().unwrap().enemy_hp(e);
     // Defend until it does.
-    fight_until(&mut game, &[down, A, A], |game| hp(game, 1) > 1);
+    fight_until(&mut game, &DEFEND, |game| hp(game, 1) > 1);
     assert_eq!((hp(&game, 1), hp(&game, 2)), (1 + heals, 1 + heals));
 }
 

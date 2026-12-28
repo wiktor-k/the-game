@@ -397,18 +397,18 @@ fn food_in_battle() {
         up: true,
         ..Buttons::default()
     };
-    // Use (up from Attack), then back; the same with an item picked.
+    // The bag, then back; the same with an item picked.
     let b = Buttons {
         b: true,
         ..Buttons::default()
     };
-    for input in [up, A, b, A, A, b, b] {
+    for input in [X, b, X, A, b, b] {
         game.update(input);
         game.update(Buttons::default());
     }
     assert!(game.battle.as_ref().unwrap().commanding(), "can't go back");
-    // Use; the key, greyed out: nothing; the onigiri; the hero.
-    for input in [A, down, A, up, A, A] {
+    // The bag; the key, greyed out: nothing; the onigiri; the hero.
+    for input in [X, down, A, up, A, A] {
         game.update(input);
         game.update(Buttons::default());
     }
@@ -443,10 +443,6 @@ fn the_star_qube_fells_them_all() {
         .filter(|&i| game.npcs[i].def.monster.is_some() && game.npcs[i].present())
         .collect();
     assert!(foes.len() >= 3, "{foes:?}");
-    let down = Buttons {
-        down: true,
-        ..Buttons::default()
-    };
     let mut said = std::string::String::new();
     let mut used = false;
     for _ in 0..3000 {
@@ -455,8 +451,8 @@ fn the_star_qube_fells_them_all() {
         };
         said += &battle.result().unwrap_or_default();
         if battle.commanding() && !used {
-            // Use, the Qube, at them all.
-            for button in [down, down, A, A, A] {
+            // The bag, the Qube, at them all.
+            for button in [X, A, A] {
                 game.update(button);
                 game.update(Buttons::default());
             }
@@ -492,10 +488,6 @@ fn scrolls_cast_spells() {
         right: true,
         ..Buttons::default()
     };
-    let up = Buttons {
-        up: true,
-        ..Buttons::default()
-    };
     let b = Buttons {
         b: true,
         ..Buttons::default()
@@ -505,8 +497,8 @@ fn scrolls_cast_spells() {
     }
     game.battle.as_mut().unwrap().set_enemy_hp(0, 200);
     let hp = game.battle.as_ref().unwrap().enemy_hp(0);
-    // Use, the scroll, back out, the scroll again, at the snake.
-    fight_until(&mut game, &[up, A, A, b, A, A], |game| {
+    // The bag, the scroll, back out, the scroll again, at the snake.
+    fight_until(&mut game, &[X, A, b, A, A], |game| {
         game.battle.as_ref().unwrap().enemy_hp(0) < hp
     });
     let crate::items::Effect::Spell(_, damage) = assets::ITEMS[scroll].effect else {
@@ -583,20 +575,16 @@ fn heal_all_in_battle() {
         right: true,
         ..Buttons::default()
     };
-    let up = Buttons {
-        up: true,
-        ..Buttons::default()
-    };
     while game.battle.is_none() {
         game.update(right);
     }
-    // Use, the roast meat: everyone pointed at, nothing yet; back to
+    // The bag, the roast meat: everyone pointed at, nothing yet; back to
     // the picker; the roast meat again, confirmed.
     let b = Buttons {
         b: true,
         ..Buttons::default()
     };
-    fight_until(&mut game, &[up, A, A], |game| {
+    fight_until(&mut game, &[X, A], |game| {
         game.battle.as_ref().unwrap().choosing_item()
     });
     let hp = |game: &Game| game.party.iter().map(|s| s.hp).collect::<Vec<_>>();
@@ -609,7 +597,7 @@ fn heal_all_in_battle() {
         game.update(input);
         game.update(Buttons::default());
     }
-    fight_until(&mut game, &[up, A, A, A], |game| {
+    fight_until(&mut game, &[X, A, A], |game| {
         game.party.iter().all(|s| s.hp > 1)
     });
     assert_eq!(game.inventory[medipack], 0);
@@ -631,7 +619,7 @@ fn mp_back_in_battle_shows_blue() {
             ..Buttons::default()
         });
     }
-    fight_until(&mut game, &[UP, A, A, A], |game| game.inventory[water] == 0);
+    fight_until(&mut game, &[X, A, A], |game| game.inventory[water] == 0);
     let [hp, _, mp, _] = game.battle.as_ref().unwrap().numbers();
     assert_eq!((hp, mp), (vec![], vec![10]));
     assert_eq!(game.party[0].mp, 11);
@@ -658,10 +646,6 @@ fn dishes_boost_in_battle() {
         right: true,
         ..Buttons::default()
     };
-    let up = Buttons {
-        up: true,
-        ..Buttons::default()
-    };
     while game.battle.is_none() {
         game.update(right);
     }
@@ -671,7 +655,7 @@ fn dishes_boost_in_battle() {
         .unwrap()
         .delay_of(Fighter::Party(0), &game.party);
     let boost = |game: &Game| game.battle.as_ref().unwrap().boost(Fighter::Party(0));
-    fight_until(&mut game, &[up, A, A, A], |game| boost(game).is_some());
+    fight_until(&mut game, &[X, A, A], |game| boost(game).is_some());
     assert_eq!(boost(&game), Some(items::Boost::Haste));
     assert_eq!(game.inventory[sushi], 0, "not eaten");
     // At full HP, what it gives still shows.
@@ -684,7 +668,7 @@ fn dishes_boost_in_battle() {
     // Regen: a tenth back at the next turn.
     game.inventory[stew] = 1;
     game.party[0].hp = 500;
-    fight_until(&mut game, &[up, A, A, A], |game| boost(game).is_some());
+    fight_until(&mut game, &[X, A, A], |game| boost(game).is_some());
     let fed = game.party[0].hp;
     assert!(fed >= 590, "{fed}");
     fight_until(&mut game, &[], |game| {
@@ -716,14 +700,10 @@ fn golden_dishes_in_battle() {
         right: true,
         ..Buttons::default()
     };
-    let up = Buttons {
-        up: true,
-        ..Buttons::default()
-    };
     while game.battle.is_none() {
         game.update(right);
     }
-    fight_until(&mut game, &[up, A, A, A], |game| game.inventory[sushi] == 0);
+    fight_until(&mut game, &[X, A, A], |game| game.inventory[sushi] == 0);
     assert_eq!(game.party[0].attack, attack + 1);
     let battle = game.battle.as_ref().unwrap();
     assert!(battle.message().contains("ATK +1"), "{}", battle.message());
@@ -747,10 +727,6 @@ fn favorite_food_heals_more() {
 
 #[test]
 fn a_smoke_bomb_gives_a_moment_to_leave() {
-    let up = Buttons {
-        up: true,
-        ..Buttons::default()
-    };
     let right = Buttons {
         right: true,
         ..Buttons::default()
@@ -770,10 +746,10 @@ fn a_smoke_bomb_gives_a_moment_to_leave() {
         game.update(right);
     }
     let start = game.player.feet();
-    // Use, the smoke bomb, confirmed: always works.
+    // The bag, the smoke bomb, confirmed: always works.
     for _ in 0..200 {
         if game.battle.as_ref().unwrap().commanding() {
-            for input in [up, none, A, none, A, none, A] {
+            for input in [X, none, A, none, A] {
                 game.update(input);
             }
         }

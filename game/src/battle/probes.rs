@@ -353,7 +353,7 @@ impl Battle {
     #[cfg(test)]
     pub fn choosing(&self) -> Option<usize> {
         match (self.phase, self.turn) {
-            (Phase::Command(_), Fighter::Party(m)) => Some(m),
+            (Phase::Command, Fighter::Party(m)) => Some(m),
             _ => None,
         }
     }
@@ -406,7 +406,7 @@ impl Battle {
                 Phase::Call(skill)
             }
             Choice::Song(_) => Phase::Flute,
-            Choice::Defend => Phase::Confirm(Command::Defend),
+            Choice::Defend => Phase::Confirm(Sure::Defend),
         };
     }
 
@@ -443,7 +443,7 @@ impl Battle {
     /// Whether a party member is choosing what to do.
     #[cfg(test)]
     pub fn commanding(&self) -> bool {
-        matches!(self.phase, Phase::Command(_))
+        self.phase == Phase::Command
     }
 
     /// Whether HP and damage vary by [`SPREAD`] from now on.

@@ -264,19 +264,6 @@ fn overkills() {
     );
 }
 
-/// Y moves the menu and messages to the other edge of the screen.
-#[test]
-fn y_moves_the_battle_menu() {
-    let mut game = fight(monster("Slime"));
-    gather(&mut game);
-    let top = game.battle.as_ref().unwrap().panel_top;
-    game.update(Buttons {
-        y: true,
-        ..Buttons::default()
-    });
-    assert_eq!(game.battle.as_ref().unwrap().panel_top, !top);
-}
-
 #[test]
 fn critical_hits_flash_and_hit_twice_as_hard() {
     let attack = Stats::new(0).get(Stat::Attack);
@@ -440,27 +427,18 @@ fn ranks_set_the_next_turn() {
         game.update(Buttons::default());
     };
     let attack = next(&game);
-    // Without spells: Attack, Defend, Use.
-    press(
-        &mut game,
-        Buttons {
-            down: true,
-            ..Buttons::default()
-        },
-    );
+    press(&mut game, B);
     let defend = next(&game);
     assert!(defend < attack, "defending {defend}, attacking {attack}");
     // Two thirds, give or take what's lost rounding.
     assert!((defend * 3).abs_diff(attack * 2) < 3, "not two thirds");
-    // Confirming it, the same; B goes back to the commands.
-    press(&mut game, A);
-    assert_eq!(next(&game), defend, "not shown while confirming");
+    // Asked first: B goes back.
     press(&mut game, B);
     assert!(
         game.battle.as_ref().unwrap().commanding(),
         "B didn't go back"
     );
-    press(&mut game, A);
+    press(&mut game, B);
     assert!(!game.battle.as_ref().unwrap().commanding());
     press(&mut game, A);
     assert_eq!(game.battle.as_ref().unwrap().message(), "", "said");
@@ -548,8 +526,13 @@ fn scroll_fight(foe: &str, scroll: &str) -> (Game, usize) {
     (game, scroll)
 }
 
-const UP: Buttons = Buttons {
-    up: true,
+/// The skills, and the bag.
+pub(crate) const Y: Buttons = Buttons {
+    y: true,
+    ..PRESS_NONE
+};
+pub(crate) const X: Buttons = Buttons {
+    x: true,
     ..PRESS_NONE
 };
 pub(crate) const PRESS_NONE: Buttons = Buttons {
@@ -564,15 +547,8 @@ pub(crate) const PRESS_NONE: Buttons = Buttons {
     y: false,
     repeat: false,
 };
-/// Down to Defend, then confirm it.
-const DEFEND: [Buttons; 3] = [
-    Buttons {
-        down: true,
-        ..PRESS_NONE
-    },
-    A,
-    A,
-];
+/// Defend, then sure of it.
+const DEFEND: [Buttons; 2] = [B, A];
 
 pub(crate) fn skill_index(id: &str) -> usize {
     assets::SKILL_IDS.iter().position(|&s| s == id).unwrap()
@@ -659,7 +635,7 @@ fn winning_ends_in_notes() {
 
 /// Casts the scroll at the monster, then waits for it to land.
 fn cast(game: &mut Game, scroll: usize) {
-    fight_until(game, &[UP, A, A, A], |game| game.inventory[scroll] == 0);
+    fight_until(game, &[X, A, A], |game| game.inventory[scroll] == 0);
     fight_until(game, &DEFEND, |game| {
         game.battle.as_ref().unwrap().casting().is_none()
     });
@@ -721,14 +697,10 @@ fn defending_halves_the_bites() {
         right: true,
         ..Buttons::default()
     };
-    let down = Buttons {
-        down: true,
-        ..Buttons::default()
-    };
     while game.battle.is_none() {
         game.update(right);
     }
-    fight_until(&mut game, &[down, A, A], |game| game.party[0].hp <= 996);
+    fight_until(&mut game, &DEFEND, |game| game.party[0].hp <= 996);
     assert_eq!(game.party[0].hp, 996, "bitten hard while defending");
 }
 
@@ -736,5 +708,30 @@ fn defending_halves_the_bites() {
 fn lands(game: &mut Game) {
     for _ in 0..4 {
         game.update(Buttons::default());
+    }
+}
+
+/// Each button does its thing on a party member's turn: A picks whom to
+/// attack, B asks about defending, X opens the bag, and Y the skills, if
+/// they've any; and B goes back.
+#[test]
+fn a_button_for_each_command() {
+    let mut game = fight(monster("Slime"));
+    game.party[0].learnt.fill(0);
+    game.party[0].scrolls.fill(None);
+    let battle = |game: &Game| game.battle.as_ref().unwrap().commanding();
+    fight_until(&mut game, &[], battle);
+    press_all(&mut game, &[Y]);
+    assert!(battle(&game), "no skills, but a list");
+    game.party[0].learnt[skill_index("fire")] = 1;
+    press_all(&mut game, &[Y]);
+    assert!(game.battle.as_ref().unwrap().choosing_skill());
+    press_all(&mut game, &[B, X]);
+    assert!(!battle(&game), "no bag");
+    for button in [A, B] {
+        press_all(&mut game, &[B]);
+        assert!(battle(&game), "B didn't go back");
+        press_all(&mut game, &[button]);
+        assert!(!battle(&game));
     }
 }

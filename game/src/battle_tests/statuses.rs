@@ -110,13 +110,7 @@ fn poison_lasts_till_cared_for() {
     assert_eq!(has(&game), Some(Status::Poison));
     let food = item_index("onigiri");
     game.inventory[food] = 1;
-    let down = Buttons {
-        down: true,
-        ..PRESS_NONE
-    };
-    fight_until(&mut game, &[down, down, A, A, A], |game| {
-        game.inventory[food] == 0
-    });
+    fight_until(&mut game, &[X, A, A], |game| game.inventory[food] == 0);
     assert_eq!(has(&game), Some(Status::Poison), "cured by food");
     let care = skill_index("heal");
     let hero = &mut game.party[0];

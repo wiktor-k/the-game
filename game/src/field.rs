@@ -592,7 +592,7 @@ impl Game {
         let Hints { a, y, x, .. } = self.hints;
         let grey = matches!(y, Some((_, false)));
         let words = [x, y.map(|(word, _)| word), a, None];
-        draw_pad(screen, middle, words, grey, light)
+        draw_pad(screen, middle, words, true, grey, light)
     }
 
     /// What A would start now, see [`Game::npc_in_front`]: an NPC with

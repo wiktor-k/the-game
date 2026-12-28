@@ -4,7 +4,7 @@ use crate::{
     Buttons, Game,
     assets::{self, CARDS, MONSTERS, SKILLS},
     battle::{Choice, Fighter, MonsterDef, Pose, Status, elemental, kind_of},
-    battle_tests::{A, B, DOWN, arena_of, doing, fight, fight_until, press_all, skill_index},
+    battle_tests::{A, B, DOWN, X, Y, arena_of, doing, fight, fight_until, press_all, skill_index},
     cards::{self, Card, LEVELS},
     fixtures::monster,
     items::{Slot, Spell, Stats},
@@ -66,7 +66,7 @@ fn caller(card: usize, copies: &[Card]) -> Game {
     });
     game.party[0].hp = 77;
     // To the Skill list, its only one, and the cards.
-    press_all(&mut game, &[DOWN, A, A]);
+    press_all(&mut game, &[Y, A]);
     assert!(game.battle.as_ref().unwrap().calling());
     game.battle.as_mut().unwrap().call_from(card);
     game
@@ -115,11 +115,7 @@ fn a_monster_called_and_sent_home() {
     );
     // Return, the last command.
     game.party[0].hp -= 1;
-    let up = Buttons {
-        up: true,
-        ..Buttons::default()
-    };
-    press_all(&mut game, &[up, A, A]);
+    press_all(&mut game, &[X, A]);
     fight_until(&mut game, &[], |game| game.party[0].called.is_none());
     assert_eq!((game.party[0].hp, game.party[0].max_hp), (77, 200));
     assert_eq!(game.cards.count(card), 1, "it's used up");
@@ -315,7 +311,7 @@ fn waker(card: usize, star: bool) -> Game {
     let mut game = caller(card, &[Card::plain(card)]);
     press_all(&mut game, &[B, B]);
     game.party[0].learnt[skill_index("call")] = 2;
-    press_all(&mut game, &[A]);
+    press_all(&mut game, &[Y]);
     if star {
         press_all(&mut game, &[DOWN]);
     }
@@ -346,14 +342,10 @@ fn call_star_wakes_one_of_a_kind() {
     let resting = |game: &Game| game.cards.resting.contains(&(card as u8));
     assert!(resting(&game));
     // Home, and not again today.
-    let up = Buttons {
-        up: true,
-        ..Buttons::default()
-    };
-    press_all(&mut game, &[up, A, A]);
+    press_all(&mut game, &[X, A]);
     fight_until(&mut game, &[], |game| game.party[0].called.is_none());
     till_command(&mut game);
-    press_all(&mut game, &[DOWN, A, DOWN, A]);
+    press_all(&mut game, &[Y, DOWN, A]);
     game.battle.as_mut().unwrap().call_from(card);
     press_all(&mut game, &[A, A]);
     assert!(calling(&game));
@@ -828,15 +820,11 @@ fn return_is_confirmed() {
     let mut game = caller(card, &[Card::plain(card); 2]);
     press_all(&mut game, &[A, A]);
     till_command(&mut game);
-    let up = Buttons {
-        up: true,
-        ..Buttons::default()
-    };
-    press_all(&mut game, &[up, A]);
+    press_all(&mut game, &[X]);
     let battle = |game: &Game| game.battle.as_ref().unwrap().commanding();
     assert!(!battle(&game) && game.party[0].called.is_some());
     press_all(&mut game, &[B]);
     assert!(battle(&game) && game.party[0].called.is_some());
-    press_all(&mut game, &[A, A]);
+    press_all(&mut game, &[X, A]);
     fight_until(&mut game, &[], |game| game.party[0].called.is_none());
 }
