@@ -631,3 +631,76 @@ fn a_place_says_what_to_cast() {
     let cast = game.spell_fx.map(|(skill, ..)| skill);
     assert_eq!(cast, Some(ice));
 }
+
+/// Scan★, its look all in, shows what's in a chest till it's opened, even
+/// what isn't known; and over whoever listens for a song, a music note and
+/// how it begins, never all of it.
+#[test]
+fn scan_star_peeks() {
+    let unknown = (0..assets::ITEM_COUNT).find(|&i| items::known(i) != i);
+    let unknown = unknown.unwrap();
+    let data = arena(monster("Slime"));
+    let give: &'static [npc::Op] =
+        Box::leak(Box::new([npc::Op::Give(unknown as u16, 1), npc::Op::End]));
+    let base = NpcDef {
+        monster: None,
+        ops: give,
+        ..data.npcs[0]
+    };
+    let song = &assets::SONGS[0];
+    let events: &'static [(&str, u16)] = Box::leak(Box::new([(song.event, 0)]));
+    let tune: &'static [(&str, u16)] = &[("song:012", 0), ("song:else", 0)];
+    let npcs: &'static [NpcDef] = Box::leak(Box::new([
+        NpcDef {
+            chest: Some(1),
+            ..base
+        },
+        NpcDef { events, ..base },
+        NpcDef {
+            events: tune,
+            ..base
+        },
+        NpcDef {
+            events: &[("song:else", 0)],
+            ..base
+        },
+    ]));
+    let data: &'static MapData = Box::leak(Box::new(MapData { npcs, ..*data }));
+    let mut game = Game::with_map(Map::new(data), Point::new(40, 46));
+    // What's shown over each in ten seconds, one after another.
+    let seen = |game: &mut Game, n: usize| {
+        let mut seen = std::vec::Vec::new();
+        game.tick = 0;
+        for _ in 0..600 {
+            game.tick += 1;
+            let peek = game.peek(&game.npcs[n]);
+            if let Some((sheet, bubble)) = peek
+                && !seen.contains(&(core::ptr::from_ref(sheet), bubble))
+            {
+                seen.push((core::ptr::from_ref(sheet), bubble));
+            }
+        }
+        seen
+    };
+    assert!(seen(&mut game, 0).is_empty(), "shown without Scan★");
+    game.reveal = Some(game.npcs[0].actor.feet());
+    assert!(seen(&mut game, 0).is_empty(), "shown before its look");
+    game.scan.1 = 2 * SCAN_RAMP;
+    let icon = assets::ITEMS[items::known(unknown)].icon;
+    assert_eq!(seen(&mut game, 0), [(core::ptr::from_ref(icon), false)]);
+    game.flags[1] = true;
+    assert!(seen(&mut game, 0).is_empty(), "shown of an open one");
+    let notes = |notes: &[u8]| {
+        let mut all = std::vec![(core::ptr::from_ref(&assets::EMOTE_MUSIC), true)];
+        for &n in notes {
+            let key = (core::ptr::from_ref(dialogue::LOOK.note(n.into())), true);
+            if !all.contains(&key) {
+                all.push(key);
+            }
+        }
+        all
+    };
+    assert_eq!(seen(&mut game, 1), notes(&song.notes[..PEEK_NOTES]));
+    assert_eq!(seen(&mut game, 2), notes(&[0, 1]), "all of a short one");
+    assert!(seen(&mut game, 3).is_empty(), "a note for any song");
+}

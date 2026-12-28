@@ -542,3 +542,6 @@
 (item 163 unknown:haste-scroll)
 (item 164 unknown:leak-scroll)
 (item 165 unknown:sloth-scroll)
+(item 166 unknown:mirror-scroll)
+(item 167 unknown:petal-scroll)
+(item 168 unknown:shrine-robe)

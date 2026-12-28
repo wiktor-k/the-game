@@ -389,8 +389,9 @@ object. A `code` ("up down a", see `code` in
 first. It gives its item once and stays open
 (a flag `chest:<map>:<object id>` remembers it). A card stays in it, the
 lid closing again, until the player has the Cards. `unknown:` and a piece
-of gear, `unknown:wasp-sai`, gives it unknown, see `give-unknown` in
-[`script/README.md`](../../script/README.md).
+of gear or a scroll, `unknown:wasp-sai`, gives it unknown, see
+`give-unknown` in [`script/README.md`](../../script/README.md); Scan★ shows
+what it is.
 
 With `monster` too, a chest is a mimic: opening it is a battle first, a
 deadly one, and beaten it opens. It needs a name of its own on the map. Its

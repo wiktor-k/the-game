@@ -541,7 +541,7 @@
  <objectgroup id="11" name="npcs">
   <object id="14" name="chest" x="136" y="270">
    <properties>
-    <property name="chest" value="mirror-scroll"/>
+    <property name="chest" value="unknown:mirror-scroll"/>
    </properties>
    <point/>
   </object>
@@ -561,7 +561,7 @@
   </object>
   <object id="17" name="chest" x="344" y="686">
    <properties>
-    <property name="chest" value="petal-scroll"/>
+    <property name="chest" value="unknown:petal-scroll"/>
    </properties>
    <point/>
   </object>

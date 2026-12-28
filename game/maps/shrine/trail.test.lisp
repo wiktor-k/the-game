@@ -71,7 +71,7 @@
   (press left 120)
   (press up 120)
   (interact)
-  (expect (has mirror-scroll)))
+  (expect (has unknown:mirror-scroll)))
 
 (test "hard snow piles up against the ledge, to walk up"
   (no-monsters)
@@ -82,7 +82,7 @@
   (set raining)
   (press up 60)
   (interact)
-  (expect (has petal-scroll)))
+  (expect (has unknown:petal-scroll)))
 
 (test "six stone frogs, and a place for a seventh"
   (no-monsters)

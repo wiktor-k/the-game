@@ -702,6 +702,25 @@ impl Game {
             grey.set(grey_all);
             still.set(looking);
         }
+        // On the map, what's in chests and who listens for what, the same.
+        for npc in &self.npcs {
+            let Some((sheet, bubble)) = self.peek(npc) else {
+                continue;
+            };
+            let head = npc.actor.px() + CROWN;
+            let looking = still.replace(Some((head - Point::new(0, 8), 16)));
+            grey.set(0);
+            if bubble {
+                ui::bubble(&mut world, sheet, head)?;
+            } else {
+                let size = sheet.size();
+                let over = Point::new(size.width as i32 / 2, size.height as i32 + 2);
+                let top = Point::new(npc.actor.px().x + 8, npc.actor.top());
+                sheet.draw_all(&mut world, top - over)?;
+            }
+            grey.set(grey_all);
+            still.set(looking);
+        }
         if let Some(fishing) = &self.fishing {
             fishing.draw(&mut world, &self.player)?;
         }

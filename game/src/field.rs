@@ -5,11 +5,12 @@ use defs::HINT;
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
-    Game, HINT_FADE, Note, REVEAL,
+    Game, HINT_FADE, Note, PEEK_BEAT, PEEK_NOTES, REVEAL, SCAN_RAMP,
     actor::overlaps,
-    assets::{self, Sfx, Use, Warp},
-    cards,
+    assets::{self, Sfx, Sheet, Use, Warp},
+    cards, dialogue,
     fishing::Fishing,
+    flute,
     items::{self, Gain, Stats},
     map,
     menu::{self, Menu},
@@ -365,6 +366,41 @@ impl Game {
         match &self.battle {
             Some(battle) => battle.scan_at(&self.party),
             None => self.reveal,
+        }
+    }
+
+    /// What Scan★ shows over `npc` on the map, its look all in, blinking as
+    /// the ticks go by; and whether in a bubble. In a chest that's still
+    /// shut: what. For whoever listens for a song: a music note, then the
+    /// first notes of it, half of them, [`PEEK_NOTES`] at most; one song
+    /// after another if there are more.
+    pub(crate) fn peek(&self, npc: &Npc) -> Option<(&'static Sheet, bool)> {
+        let at = self.reveal.filter(|_| self.battle.is_none())?;
+        if self.scan.1 < 2 * SCAN_RAMP || !npc.present() || !within(npc.actor.feet(), at, REVEAL) {
+            return None;
+        }
+        let beat = (self.tick / PEEK_BEAT) as usize;
+        if let Some(icon) = npc.holds(&self.flags) {
+            return (!beat.is_multiple_of(3)).then_some((icon, false));
+        }
+        // Off for a moment at the end of each beat: two notes alike are two.
+        if self.tick % PEEK_BEAT >= PEEK_BEAT * 4 / 5 {
+            return None;
+        }
+        let events = npc.def.events.iter().map(|&(event, _)| event);
+        let songs: heapless::Vec<_, 8> = events
+            .filter(|event| npc.first_op(event, &self.flags).is_some())
+            .filter_map(flute::notes)
+            .collect();
+        // A beat for the music note, one a note, and two of rest.
+        let bar = PEEK_NOTES + 3;
+        let song = songs.get((beat / bar) % songs.len().max(1))?;
+        match beat % bar {
+            0 => Some((&assets::EMOTE_MUSIC, true)),
+            n if n <= PEEK_NOTES.min(song.len().div_ceil(2)) => {
+                Some((dialogue::LOOK.note(song[n - 1].into()), true))
+            }
+            _ => None,
         }
     }
 

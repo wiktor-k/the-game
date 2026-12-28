@@ -168,6 +168,15 @@ pub fn tune(event: &str) -> Option<&[u8]> {
     (!digits.is_empty() && digits.iter().all(u8::is_ascii_digit)).then_some(digits)
 }
 
+/// The notes `(on song …)`'s `event` is for, a song's or a tune's, buttons as
+/// [`note`] has them; none for `(on song else …)`.
+pub fn notes(event: &str) -> Option<heapless::Vec<u8, MAX_NOTES>> {
+    match SONGS.iter().find(|song| song.event == event) {
+        Some(song) => heapless::Vec::from_slice(song.notes).ok(),
+        None => Some(tune(event)?.iter().map(|&digit| digit - b'0').collect()),
+    }
+}
+
 /// Whether the notes `played` end with the tune `event` is for.
 pub fn ends_tune(event: &str, played: &[u8]) -> bool {
     tune(event).is_some_and(|tune| {

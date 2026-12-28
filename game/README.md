@@ -818,26 +818,30 @@ more than one cast with no affinity, less than one at home in the
 element. The status screen shows what they're most at home in.
 
 Scan, `(scan …)` in `skills.lisp`, cast at a foe opens a window over the
-battle (`Phase::Scan`): its name and HP, its element (immune or
-absorbing), what there still is to steal, what it may drop
-(`Battle::loot`), and its `(about …)` from `monsters.lisp`; A or B closes
-it. The Scan Scroll teaches it, sold
-by the Burrow's snake. On the map, Scan at someone runs their `(on cast
-scan …)`, which may `(think …)`: the Kappa, the Mole, Ben, the miner,
+battle (`Phase::Scan`): its name and HP, its element (immune or absorbing),
+what there still is to steal, what it may drop (`Battle::loot`), and its
+`(about …)` from `monsters.lisp`; A or B closes it. The Scan Scroll teaches
+it, sold by the Burrow's snake. On the map, Scan at someone runs their `(on
+cast scan …)`, which may `(think …)`: the Kappa, the Mole, Ben, the miner,
 the hen, the frog and the thief do, two of them about what Scan★ shows.
 Mastered by uses, as Steal, Scan has Scan★ beside it, `(reveal …)` in
 `skills.lisp` (as Card has Card★), for the map only: Y with nothing else
-ahead casts it around the leader (`CastAt::Reveal`):
-until they step `REVEAL` pixels from there, the map is grey
-(`scaled::Gray`) but for `secret` NPCs and warps, there in colour, and
-everything outside a circle of `REVEAL` pixels sways (`scaled::Wave`),
-no ring around it: where the swaying rows leave gaps, by the circle and
-at the screen's sides, what's there unswayed shows through. Scan★ again, from Y with nothing else ahead, lets it
-go at 0 MP (`CastAt::Dispel`): something revealed might be in the way. Revealed so far: a hatch in
-the Burrow's corner down to an old cellar (`burrow-cellar.tmx`, the
-Study Tome and the AP x3 Scroll), and a chest in Ben's house. Its look
-comes in by degrees (`SCAN_RAMP`): the wave first, then the grey; let
-go, the other way round.
+ahead casts it around the leader (`CastAt::Reveal`): until they step
+`REVEAL` pixels from there, the map is grey (`scaled::Gray`) but for
+`secret` NPCs and warps, there in colour, and everything outside a circle of
+`REVEAL` pixels sways (`scaled::Wave`), no ring around it: where the swaying
+rows leave gaps, by the circle and at the screen's sides, what's there
+unswayed shows through. Scan★ again, from Y with nothing else ahead, lets it
+go at 0 MP (`CastAt::Dispel`): something revealed might be in the way.
+Revealed so far: a hatch in the Burrow's corner down to an old cellar
+(`burrow-cellar.tmx`, the Study Tome and the AP x3 Scroll), and a chest in
+Ben's house. Its look comes in by degrees (`SCAN_RAMP`): the wave first,
+then the grey; let go, the other way round. All in, it shows over what's in
+the circle, in colour (`Game::peek`): over a chest that's still shut, a
+mimic too, the icon of what's in it, what it really is if it's unknown
+(`Npc::holds`), blinking; and over whoever listens for a song or a tune, a
+music note, then its first notes in turn, as keys, half of them and three at
+most, one song after another.
 
 In battle Scan★ is in the Skill list: held (`Battle::focus`), the same
 look plays, centred halfway from the party to the weak points (or the

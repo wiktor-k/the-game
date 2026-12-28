@@ -16,8 +16,8 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{
-        CARD_CASE, CHATTER, EMOTES, ITEMS, NOTE_SFX, SCRIPT_WARPS, SFX_ALL, SKILLS, SPROUT, Sfx,
-        Sheet, WEEDS, Warp,
+        CARD_CASE, CARD_ICON, CHATTER, EMOTES, ITEMS, NOTE_SFX, SCRIPT_WARPS, SFX_ALL, SKILLS,
+        SPROUT, Sfx, Sheet, WEEDS, Warp,
     },
     battle::Pose,
     cards::Card,
@@ -631,31 +631,49 @@ impl Npc {
     /// spells is `castable`, or the `flute` is of use. Other checks count
     /// as doing something.
     pub fn takes(&self, flags: &[bool], castable: impl Fn(usize) -> bool, flute: bool) -> bool {
-        let Some(&(_, start)) = self.def.events.iter().find(|&&(e, _)| e == CAST_EVENT) else {
-            return false;
-        };
+        match self.first_op(CAST_EVENT, flags) {
+            Some(Op::AskCast {
+                spells, otherwise, ..
+            }) => {
+                let can = spells.iter().any(|&s| castable(usize::from(s)));
+                otherwise.is_some() || flute || can
+            }
+            first => first.is_some(),
+        }
+    }
+
+    /// The first thing its `(on event name …)` section does, its flag checks
+    /// gone through as the `flags` stand; none if it ends before.
+    pub fn first_op(&self, event: &str, flags: &[bool]) -> Option<&'static Op> {
+        let &(_, start) = self.def.events.iter().find(|&&(e, _)| e == event)?;
         let mut at = usize::from(start);
         // Each op once at most: a jump back would go round for ever.
         for _ in 0..self.def.ops.len() {
-            match self.def.ops.get(at) {
-                Some(&Op::JumpIf {
+            match self.def.ops.get(at)? {
+                &Op::JumpIf {
                     flag,
                     value,
                     target,
-                }) if flags.get(usize::from(flag)) == Some(&value) => at = usize::from(target),
-                Some(Op::JumpIf { .. }) => at += 1,
-                Some(&Op::Jump(target)) => at = usize::from(target),
-                Some(Op::End) | None => return false,
-                Some(Op::AskCast {
-                    spells, otherwise, ..
-                }) => {
-                    let can = spells.iter().any(|&s| castable(usize::from(s)));
-                    return otherwise.is_some() || flute || can;
-                }
-                Some(_) => return true,
+                } if flags.get(usize::from(flag)) == Some(&value) => at = usize::from(target),
+                Op::JumpIf { .. } => at += 1,
+                &Op::Jump(target) => at = usize::from(target),
+                Op::End => return None,
+                op => return Some(op),
             }
         }
-        true
+        self.def.ops.get(at)
+    }
+
+    /// For a chest that's still shut: the icon of what's in it, what it
+    /// really is, known or not.
+    pub fn holds(&self, flags: &[bool]) -> Option<&'static Sheet> {
+        let shut = self.def.chest.is_some_and(|open| !flags[usize::from(open)]);
+        let mut ops = self.def.ops.iter().filter(|_| shut);
+        ops.find_map(|op| match op {
+            &Op::Give(item, _) => Some(ITEMS[items::known(item.into())].icon),
+            Op::GiveCard(..) => Some(&CARD_ICON),
+            _ => None,
+        })
     }
 
     /// Runs its `(on event name …)` section if it has one, like talking.
