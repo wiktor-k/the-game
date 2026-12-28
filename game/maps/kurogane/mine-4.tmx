@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="6" nextobjectid="24">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="6" nextobjectid="29">
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="kurogane mine"/>
@@ -173,7 +173,7 @@
     <property name="rest" type="int" value="31"/>
     <property name="script" type="file" value="bellows.lisp"/>
     <property name="sprite" value="SorcererOrange"/>
-    <property name="unless" value="akane-saved"/>
+    <property name="unless" value="kurogane-beaten"/>
    </properties>
    <point/>
   </object>
@@ -188,7 +188,7 @@
     <property name="rest" type="int" value="44"/>
     <property name="script" type="file" value="bellows.lisp"/>
     <property name="sprite" value="Cavegirl2"/>
-    <property name="unless" value="akane-saved"/>
+    <property name="unless" value="kurogane-beaten"/>
    </properties>
    <point/>
   </object>
@@ -218,7 +218,7 @@
     <property name="rest" type="int" value="37"/>
     <property name="script" type="file" value="bellows.lisp"/>
     <property name="sprite" value="Villager4"/>
-    <property name="unless" value="akane-saved"/>
+    <property name="unless" value="kurogane-beaten"/>
    </properties>
    <point/>
   </object>
@@ -233,7 +233,7 @@
     <property name="rest" type="int" value="50"/>
     <property name="script" type="file" value="bellows.lisp"/>
     <property name="sprite" value="Village6"/>
-    <property name="unless" value="akane-saved"/>
+    <property name="unless" value="kurogane-beaten"/>
    </properties>
    <point/>
   </object>
@@ -248,7 +248,7 @@
     <property name="rest" type="int" value="41"/>
     <property name="script" type="file" value="bellows.lisp"/>
     <property name="sprite" value="Woman"/>
-    <property name="unless" value="akane-saved"/>
+    <property name="unless" value="kurogane-beaten"/>
    </properties>
    <point/>
   </object>
@@ -261,6 +261,61 @@
    <properties>
     <property name="script" type="file" value="hall.lisp"/>
    </properties>
+  </object>
+  <object id="24" name="Sayo-still" x="136" y="142">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="rest" type="int" value="31"/>
+    <property name="script" type="file" value="bellows-still.lisp"/>
+    <property name="sprite" value="SorcererOrange"/>
+    <property name="unless" value="akane-saved"/>
+    <property name="when" value="kurogane-beaten"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="25" name="Natsu-still" x="136" y="174">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="rest" type="int" value="44"/>
+    <property name="script" type="file" value="bellows-still.lisp"/>
+    <property name="sprite" value="Cavegirl2"/>
+    <property name="unless" value="akane-saved"/>
+    <property name="when" value="kurogane-beaten"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="26" name="Kinu-still" x="328" y="142">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="rest" type="int" value="37"/>
+    <property name="script" type="file" value="bellows-still.lisp"/>
+    <property name="sprite" value="Villager4"/>
+    <property name="unless" value="akane-saved"/>
+    <property name="when" value="kurogane-beaten"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="27" name="Omi-still" x="328" y="174">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="rest" type="int" value="50"/>
+    <property name="script" type="file" value="bellows-still.lisp"/>
+    <property name="sprite" value="Village6"/>
+    <property name="unless" value="akane-saved"/>
+    <property name="when" value="kurogane-beaten"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="28" name="Chiyo-still" x="328" y="206">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="rest" type="int" value="41"/>
+    <property name="script" type="file" value="bellows-still.lisp"/>
+    <property name="sprite" value="Woman"/>
+    <property name="unless" value="akane-saved"/>
+    <property name="when" value="kurogane-beaten"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>

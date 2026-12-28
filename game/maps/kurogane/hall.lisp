@@ -11,7 +11,7 @@
     (lock)
     (camera Akane)
     (until (calm))
-    (with Akane (stance stand) (face right) (emote gasp) (wait 60))
+    (with Akane (emote gasp) (wait 60))
     (say "Akane: Hana? No. No, no, NO!")
     (camera party)
     (until (calm))))
