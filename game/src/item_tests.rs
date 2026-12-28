@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     assets::{ITEM_COUNT, ITEMS, Level, MapData},
     fixtures::{BARE, drawn, game_on, on},
-    items::{Effect, Slot, Stat},
+    items::{Bad, Effect, Slot, Stat, known},
     npc::{NpcDef, Op},
     tests::item_index,
 };
@@ -1220,4 +1220,55 @@ fn accessories_say_what_they_give() {
         item.write_effect(&mut s);
         assert!(s.len() <= 48, "{}: {s}", item.name);
     }
+}
+
+/// A bad scroll put in a weapon before anyone knew what it was: stuck there,
+/// its penalty on, and the weapon stuck with it, till a curse is lifted or
+/// battles have purified it. Who can't stand a cursed weapon won't put it in.
+#[test]
+fn a_bad_scroll_is_stuck_in_a_weapon() {
+    let unknown = |what: &dyn Fn(usize) -> bool| {
+        let mut items = (0..ITEM_COUNT).filter(|&i| ITEMS[i].effect == Effect::Scroll);
+        items.find(|&i| known(i) != i && what(known(i))).unwrap()
+    };
+    let slows = |i: usize| matches!(ITEMS[i].bad, Some(Bad::Stat(Stat::Speed, _)));
+    let (bad, good) = (
+        unknown(&slows),
+        unknown(&|i| crate::skills::taught(i).is_some()),
+    );
+    let (staff, sword) = (item_index("bo-staff"), item_index("sword"));
+    let mut bag = [0; ITEM_COUNT];
+    (bag[staff], bag[sword], bag[bad], bag[good]) = (1, 1, 2, 1);
+    let mut hero = Stats::new(0);
+    hero.use_item(&mut bag, staff);
+    let speed = hero.get(Stat::Speed);
+    hero.socket(&mut bag, 0, Some(bad));
+    hero.socket(&mut bag, 1, Some(good));
+    let holds = |hero: &Stats, n: usize| hero.scrolls[n].map(|s| usize::from(s.scroll));
+    assert_eq!(holds(&hero, 0), Some(known(bad)));
+    assert_eq!(holds(&hero, 1), Some(known(good)));
+    assert_eq!((bag[bad], bag[good]), (1, 0));
+    assert!(hero.get(Stat::Speed) < speed);
+    // Nothing takes it out, nor the weapon off; the other comes out.
+    hero.socket(&mut bag, 0, None);
+    hero.socket(&mut bag, 1, None);
+    assert_eq!(holds(&hero, 0), Some(known(bad)));
+    assert_eq!((holds(&hero, 1), bag[known(good)]), (None, 1));
+    assert!(!hero.unequip(&mut bag, Slot::Weapon));
+    hero.use_item(&mut bag, sword);
+    assert_eq!(hero.worn(Slot::Weapon), Some(staff));
+    // The curse lifted: in the bag, the weapon still on.
+    assert!(hero.lift_curse(&mut bag));
+    assert_eq!((holds(&hero, 0), bag[known(bad)]), (None, 1));
+    assert_eq!(hero.worn(Slot::Weapon), Some(staff));
+    assert!(!hero.lift_curse(&mut bag));
+    // Or purified, by all of the AP.
+    hero.socket(&mut bag, 0, Some(bad));
+    let needed = crate::skills::purify_needed(known(bad));
+    assert!(hero.cleanse(needed - 1).is_empty());
+    let clean = ITEMS[known(bad)].purifies.map(usize::from).unwrap();
+    assert_eq!(hero.cleanse(1), [(known(bad), clean)]);
+    assert_eq!((holds(&hero, 0), hero.get(Stat::Speed)), (None, speed));
+    hero.affinity = [0, 0, 0, 0, 10];
+    assert!(hero.refuses(bad) && !hero.refuses(good));
 }

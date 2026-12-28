@@ -232,7 +232,7 @@ pub(super) fn draw_skills<D: DrawTarget<Color = Rgb565>>(
 /// an accessory's, in a window over `area` as [`draw_skill_details`] has it: its icon and name, its
 /// description, what it does to whoever wears it, and where a skill's says
 /// how far it's learnt, "Cursed", or what it purifies into; in a charm,
-/// the AP left to purify it, `purifying`, a bar draining as it goes.
+/// or stuck in a weapon, the AP left to purify it, `purifying`, a bar draining as it goes.
 pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
@@ -339,6 +339,9 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         return Ok(());
     };
     let (skill, progress, with) = match shown {
+        About::Slot(n) if let Some((scroll, left)) = stats.sticking(n) => {
+            return draw_worn_details(d, area, scroll, Some(left));
+        }
         About::Slot(n) => {
             let Some(skill) = stats.scrolls[n].and_then(|s| skills::taught(usize::from(s.scroll)))
             else {

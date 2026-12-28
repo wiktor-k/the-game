@@ -48,8 +48,9 @@ Drawn or changed for this game, in the pack's style:
 - `Items/Object/ScrollDark.png` (`ScrollEmpty.png` darkened, a black orb on
   it) and `Items/WeaponCharacter/NightFang` (`Katana` recoloured): the
   cursed gear.
-- `Items/Gear/UnknownWeapon.png`, `UnknownArmor.png` and
-  `UnknownAccessory.png`: drawn, wrapped up like `QuestionSeed.png`.
+- `Items/Gear/UnknownWeapon.png`, `UnknownArmor.png`,
+  `UnknownAccessory.png` and `UnknownScroll.png`: drawn, in the colours of
+  `QuestionSeed.png`.
 - `Items/Gear/Lotus.png`: `Charm.png` recoloured white and pink, for the
   Lotus Charm.
 - `Backgrounds/Tilesets/Interior/TilesetInterior.png`: the pack's own,

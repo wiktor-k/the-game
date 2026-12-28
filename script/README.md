@@ -585,13 +585,19 @@ come together. `(give here:name)` gives one of the item the name holds, see
 Map. Gives gear the player doesn't know yet: "Weapon", "Armor" or
 "Accessory", with a "?" on its icon, at the bottom of the bag. What it is
 shows once it's put on, or `identify`d; till then nothing tells, neither
-its price, the same for all of them (100), nor its stats ("ATK: 12 → ?" where
-it's put on). If it's cursed,
-it's found out the hard way; but who'd refuse a cursed weapon refuses it
-unknown as well.
+its price, the same for all of them (100), nor its stats ("ATK: 12 → ?"
+where it's put on). If it's cursed, it's found out the hard way; but who'd
+refuse a cursed weapon refuses it unknown as well.
 
-The build makes an item for each piece given like this somewhere, its id
-`unknown:` and the piece's, with its own number in `saved.lisp`. It stays
+A scroll that teaches can be unknown too, "Scroll", and so can a bad one:
+in a weapon's slot it shows what it is. A bad one is stuck there, and the
+weapon with it, its penalty on, till battles' AP have purified it or a
+`lift-curse` takes it out; who'd refuse a cursed weapon won't put it in.
+Those that are only ever burned in (dark ones, more AP) can't be: nothing
+would tell what they are.
+
+The build makes an item for each one given like this somewhere, its id
+`unknown:` and the item's, with its own number in `saved.lisp`. It stays
 as long as it's listed there, though nothing gives it any more: somebody
 may have one in their bag. That's a name for it wherever an item's named:
 `(has unknown:wasp-sai)`, a monster's `(drop unknown:dew-ring 5)`, a
@@ -608,7 +614,7 @@ chest's `contains`.
 (identify (else …))
 ```
 
-Map. Asks "Which one?" for a piece of unknown gear in the bag, which turns
+Map. Asks "Which one?" for unknown gear or a scroll in the bag, which turns
 into what it is; `(else …)` runs if nothing is picked. The same as a
 `pick-item` with a branch for each, so something has to be given with
 `give-unknown` somewhere.
@@ -955,7 +961,8 @@ For a flag, the object's `unless` or `when` property does it at any time
 ```
 
 Map. Takes off anything cursed the party wears, into the bag, still
-cursed (see `game/README.md`). The frog, for ginseng:
+cursed, and out bad scrolls stuck in their weapons (see `game/README.md`).
+The frog, for ginseng:
 
 ```lisp
 (ginseng
@@ -1930,7 +1937,8 @@ Map:
 - `(player-on)`: the leader stands on the object, a rectangle, as on a
   stage.
 - `(knows-song id)`: the song's learnt, see `teach-song`.
-- `(cursed)`: someone in the party wears something cursed.
+- `(cursed)`: someone in the party wears something cursed, or has a bad
+  scroll stuck in their weapon.
 - `(worn item)`: someone in the party wears it.
 - `(picked item)`: what the last `pick-item` got.
 - `(can-cast skill)`: someone has learnt it, or a scroll teaching it is in

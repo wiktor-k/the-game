@@ -171,8 +171,8 @@ does says "DEF +6" where a slot's says "Learn DEF +6". The Guard Ring has
 Wall.
 
 A bad scroll, `(bad …)` and `(purifies scroll)` instead of `(teaches …)`,
-never goes in a weapon's slot (the scroll picker lists only scrolls that
-teach). Bad gear is an accessory with a bad one burned in beside a good
+only gets in a weapon's slot unknown, see below (the scroll picker lists
+none that's known). Bad gear is an accessory with a bad one burned in beside a good
 one (or a stat of its own): a stat penalty, `(bad (speed -3))`, folds
 into its stats after the good ones' gains at build ("DEF +6, SPD -3"); a
 Leak, `(bad (leak 3))`, is the battle's: at one in three of the
@@ -202,7 +202,12 @@ in the bag into its two scrolls, the piece gone (script/README.md).
 Gear can come unknown, `(give-unknown …)` (script/README.md): an item the
 build makes (`script::unknowns`), last in the list, so last in the bag and
 among what fits. `ItemDef::unknown` says what it is, `items::known` too;
-worn (`Stats::put_on`), it's that from then on, and says so.
+worn (`Stats::put_on`), it's that from then on, and says so. So can
+scrolls that teach, and bad ones, till they're in a weapon's slot
+(`Stats::socket`). A bad one is stuck there (`Stats::stuck`): it won't
+come out, nor the weapon off (`Stats::clings`), and its penalty's on, till
+battles' AP, all of it, has purified it as in the Lotus Charm, or the
+stone frog lifts the curse and it goes in the bag.
 
 A weapon may be `(forged weapon card gold)`: at a forge, `(forge)`
 (script/README.md), a list as a shop's (`Menu::forge`) shows all there

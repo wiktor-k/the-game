@@ -4,9 +4,9 @@
   (describe here:lot))
 
 ; here:worth is what a shop asks, or what's written beside it here;
-; here:dark, bad for whoever wears it; here:rare, no shop has it. Some gear's
-; unknown, and what it's worth is what it is: Racoon's bids tell, and he
-; makes none on what's dark.
+; here:dark, bad for whoever wears it; here:rare, no shop has it. Some gear
+; and scrolls are unknown, and what they're worth is what they are: Racoon's
+; bids tell, and he makes none on what's dark.
 (on event pick-lot
   (set here:worth 0)
   (clear here:rare)
@@ -41,17 +41,17 @@
         (set here:lot swift-boots)
         (set here:lot ink-charm)
         (do (set here:lot brawl-band) (set here:dark)))))
-  ; The last: no gear anyone knows, only what isn't gear has a name.
+  ; The last: nothing anyone knows, but for what can't be tried on.
   (when (= here:n 3)
     (if (chance 40)
       (do
         (set here:rare)
         (one-of
-          (do (set here:lot haste-scroll) (set here:worth 600))
+          (do (set here:lot unknown:haste-scroll) (set here:worth 600))
           (do (set here:lot double-scroll) (set here:worth 800))
           (do (set here:lot golden-egg) (set here:worth 300))
-          (do (set here:lot leak-scroll) (set here:worth 250) (set here:dark))
-          (do (set here:lot sloth-scroll) (set here:worth 300) (set here:dark))
+          (do (set here:lot unknown:leak-scroll) (set here:worth 250) (set here:dark))
+          (do (set here:lot unknown:sloth-scroll) (set here:worth 300) (set here:dark))
           (do (set here:lot unknown:thorn-blade) (set here:worth 800) (set here:dark))
           (do (set here:lot unknown:night-fang) (set here:worth 900) (set here:dark))))
       (one-of

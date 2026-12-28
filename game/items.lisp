@@ -740,7 +740,8 @@
   "A short, straight ninja blade."
   (price 80))
 
-; Last, so it's at the bottom of the bag, as what's unknown is: gear given
-; with (give-unknown …), which the build makes an item of its own.
+; Last, so it's at the bottom of the bag, as what's unknown is: gear and
+; scrolls given with (give-unknown …), which the build makes items of their
+; own.
 (item question-seed "Seed" "Food/QuestionSeed.png" (seed gold-turnip 1)
   "What will it grow?")

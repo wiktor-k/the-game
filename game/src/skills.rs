@@ -158,6 +158,23 @@ pub fn purify_needed(scroll: usize) -> u32 {
     clean.map_or(1, |skill| u32::from(SKILLS[skill].learn))
 }
 
+/// How much is left of purifying `slot`'s scroll, if it's a bad one: AP left,
+/// of all it takes.
+fn purifying(slot: Socketed) -> Option<(usize, Progress)> {
+    let scroll = usize::from(slot.scroll);
+    ITEMS[scroll].bad?;
+    let needed = purify_needed(scroll);
+    let left = needed.saturating_sub(u32::from(slot.ap));
+    Some((
+        scroll,
+        Progress {
+            ap: left,
+            needed,
+            mastery: false,
+        },
+    ))
+}
+
 impl Progress {
     /// Its share of `n`, rounded down: `n` × p. Only what's learnt in full
     /// gets all of it, never 99%.
@@ -506,6 +523,12 @@ impl Stats {
         })
     }
 
+    /// Whether the scroll in slot `n` of their weapon is a bad one: it was
+    /// put in unknown, and won't come out till battles have purified it.
+    pub fn stuck(&self, n: usize) -> bool {
+        self.scrolls[n].is_some_and(|s| ITEMS[usize::from(s.scroll)].bad.is_some())
+    }
+
     /// Whether `scroll` may go in their weapon's free slot.
     pub fn takes(&self, scroll: usize) -> bool {
         self.keeps_out(scroll).is_none()
@@ -517,7 +540,7 @@ impl Stats {
         let mut why = heapless::String::new();
         let _ = match ITEMS[scroll].only {
             Some(only) if !ITEMS[scroll].fits(self) => only.told(&mut why, "use"),
-            _ if leafy(scroll) && self.curses().next().is_some() => {
+            _ if leafy(crate::items::known(scroll)) && self.curses().next().is_some() => {
                 write!(why, "Its dark scroll keeps leaf ones out.")
             }
             _ => return None,
@@ -527,11 +550,12 @@ impl Stats {
 
     /// Puts `scroll` in slot `n` (or nothing), taking out what was there,
     /// its progress lost, back into `inventory`. The same kind again does
-    /// nothing, as does anything in a burned one's slot.
+    /// nothing, as does anything in a burned one's slot, or a bad one's. One
+    /// that isn't known is what it is from then on.
     pub fn socket(&mut self, inventory: &mut [u8], n: usize, scroll: Option<usize>) {
         debug_assert!(scroll.is_none() || n < self.slots(), "no slot {n}");
         let had = self.scrolls[n].map(|s| usize::from(s.scroll));
-        if had == scroll || self.burned(n) {
+        if had == scroll || self.burned(n) || self.stuck(n) {
             return;
         }
         if let Some(had) = had {
@@ -541,7 +565,7 @@ impl Stats {
         self.scrolls[n] = scroll.map(|scroll| {
             inventory[scroll] -= 1;
             Socketed {
-                scroll: scroll as u16,
+                scroll: crate::items::known(scroll) as u16,
                 ap: 0,
                 gained: 0,
             }
@@ -581,46 +605,45 @@ impl Stats {
     /// The bad scroll in their charm, and how much is left of purifying
     /// it: AP left, of the AP learning what it purifies into takes.
     pub fn purifying(&self) -> Option<(usize, Progress)> {
-        let charm = self.charm?;
-        let scroll = usize::from(charm.scroll);
-        ITEMS[scroll].bad?;
-        let needed = purify_needed(scroll);
-        let left = needed.saturating_sub(u32::from(charm.ap));
-        Some((
-            scroll,
-            Progress {
-                ap: left,
-                needed,
-                mastery: false,
-            },
-        ))
+        purifying(self.charm?)
     }
 
-    /// A battle's `ap`, all of it, for the bad scroll in their charm: the
-    /// scroll it purified into, the charm empty then, once it's had all
-    /// it needs. Put it in the bag.
-    pub fn cleanse(&mut self, ap: u32) -> Option<usize> {
-        let charm = self
-            .charm
-            .as_mut()
-            .filter(|c| ITEMS[usize::from(c.scroll)].bad.is_some())?;
-        charm.ap = (u32::from(charm.ap) + ap).min(u32::from(u16::MAX)) as u16;
-        let scroll = usize::from(charm.scroll);
-        if u32::from(charm.ap) < purify_needed(scroll) {
-            return None;
+    /// The same of the bad scroll stuck in slot `n` of their weapon.
+    pub fn sticking(&self, n: usize) -> Option<(usize, Progress)> {
+        purifying(self.scrolls[n]?)
+    }
+
+    /// A battle's `ap`, all of it, for each bad scroll in their charm, or
+    /// stuck in their weapon: those that have had all they need, gone, and
+    /// what they purified into. Put that in the bag.
+    pub fn cleanse(&mut self, ap: u32) -> heapless::Vec<(usize, usize), { MAX_SLOTS + 1 }> {
+        let mut clean = heapless::Vec::new();
+        for slot in self.scrolls.iter_mut().chain([&mut self.charm]) {
+            let Some(bad) = slot.as_mut().filter(|s| purifying(**s).is_some()) else {
+                continue;
+            };
+            bad.ap = (u32::from(bad.ap) + ap).min(u32::from(u16::MAX)) as u16;
+            let scroll = usize::from(bad.scroll);
+            if u32::from(bad.ap) >= purify_needed(scroll) {
+                *slot = None;
+                let into = ITEMS[scroll].purifies.map(usize::from);
+                clean.extend(into.map(|into| (scroll, into)));
+            }
         }
-        self.charm = None;
-        ITEMS[scroll].purifies.map(usize::from)
+        clean
     }
 
-    /// Takes every scroll out of their weapon, back into `inventory`; the
-    /// burned ones stay with it.
+    /// Takes every scroll out of their weapon, back into `inventory`, a stuck
+    /// one too; the burned ones stay with it.
     pub fn unsocket_all(&mut self, inventory: &mut [u8]) {
         for n in 0..MAX_SLOTS {
-            if self.burned(n) {
-                self.scrolls[n] = None;
+            if !self.burned(n)
+                && let Some(had) = self.scrolls[n]
+            {
+                self.set_ap(n, 0);
+                crate::items::add(inventory, had.scroll.into(), 1);
             }
-            self.socket(inventory, n, None);
+            self.scrolls[n] = None;
         }
     }
 

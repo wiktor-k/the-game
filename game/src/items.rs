@@ -89,7 +89,8 @@ pub struct ItemDef {
     pub burned: &'static [u16],
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
-    /// Gear that isn't known yet: what it is, an index into `ITEMS`.
+    /// Gear or a scroll that isn't known yet: what it is, an index into
+    /// `ITEMS`.
     pub unknown: Option<u16>,
 }
 
@@ -133,7 +134,7 @@ pub fn cursed(item: usize) -> bool {
         .any(|&s| ITEMS[usize::from(s)].curse.is_some())
 }
 
-/// What `item` is, if it's gear that isn't known; or `item`.
+/// What `item` is, if it's gear or a scroll that isn't known; or `item`.
 pub fn known(item: usize) -> usize {
     ITEMS[item].unknown.map_or(item, usize::from)
 }
@@ -511,11 +512,19 @@ impl Stats {
             })
             .sum::<i32>();
         // A bad scroll being purified: its penalty meanwhile.
-        let purifying = match self.charm.and_then(|c| ITEMS[usize::from(c.scroll)].bad) {
+        let purifying = self.purified().map(|scroll| match ITEMS[scroll].bad {
             Some(Bad::Stat(s, n)) if s == stat => i32::from(n),
             _ => 0,
-        };
+        });
+        let purifying: i32 = purifying.sum();
         (i32::from(base) + gear + purifying).max(0) as u16
+    }
+
+    /// The scrolls in their charm and in their weapon's slots: a bad one there
+    /// is being purified.
+    fn purified(&self) -> impl Iterator<Item = usize> {
+        let slots = self.scrolls.iter().chain([&self.charm]).flatten();
+        slots.map(|slot| usize::from(slot.scroll))
     }
 
     /// The item worn in `slot`.
@@ -575,9 +584,9 @@ impl Stats {
     pub fn leak(&self) -> Option<u8> {
         let worn = self.gear.iter().flatten();
         let burned = worn.flat_map(|&item| ITEMS[usize::from(item)].burned);
-        let purifying = self.charm.map(|c| c.scroll);
-        let scrolls = burned.copied().chain(purifying);
-        let leaks = scrolls.filter_map(|scroll| match ITEMS[usize::from(scroll)].bad {
+        let burned = burned.map(|&scroll| usize::from(scroll));
+        let scrolls = burned.chain(self.purified());
+        let leaks = scrolls.filter_map(|scroll| match ITEMS[scroll].bad {
             Some(Bad::Leak(n)) => Some(n),
             _ => None,
         });
@@ -594,18 +603,33 @@ impl Stats {
         chances.fold(0, u8::saturating_add).min(100)
     }
 
-    /// Takes off what's in `slot`, back into `inventory`, unless it's
-    /// cursed. Whether it came off.
+    /// Whether what's in `slot` won't come off: it's cursed, or a bad scroll
+    /// is stuck in it.
+    pub fn clings(&self, slot: Slot) -> bool {
+        let stuck = slot == Slot::Weapon && (0..self.scrolls.len()).any(|n| self.stuck(n));
+        self.worn(slot).is_some_and(cursed) || stuck
+    }
+
+    /// Takes off what's in `slot`, back into `inventory`, unless it won't
+    /// come off. Whether it did.
     pub fn unequip(&mut self, inventory: &mut [u8], slot: Slot) -> bool {
-        if self.worn(slot).is_some_and(cursed) {
+        if self.clings(slot) {
             return false;
         }
         self.take_off(inventory, slot)
     }
 
-    /// Takes off anything cursed they wear, back into `inventory`: the
-    /// curse lifted. Whether there was anything.
+    /// Takes off anything cursed they wear, back into `inventory`, and out a
+    /// bad scroll that's stuck: the curse lifted. Whether there was anything.
     pub fn lift_curse(&mut self, inventory: &mut [u8]) -> bool {
+        let stuck = |s: &mut Socketed| ITEMS[usize::from(s.scroll)].bad.is_some();
+        let mut freed = false;
+        for slot in &mut self.scrolls {
+            if let Some(bad) = slot.take_if(stuck) {
+                add(inventory, bad.scroll.into(), 1);
+                freed = true;
+            }
+        }
         let cursed = SLOTS
             .iter()
             .filter(|&&slot| self.worn(slot).is_some_and(cursed));
@@ -613,7 +637,7 @@ impl Stats {
         for &slot in &slots {
             self.take_off(inventory, slot);
         }
-        !slots.is_empty()
+        freed || !slots.is_empty()
     }
 
     /// Takes off what's in `slot`, back into `inventory`, cursed or not.
@@ -776,13 +800,17 @@ impl Stats {
             .collect()
     }
 
-    /// Whether they won't put on `item`, a cursed weapon: those most at home
-    /// in leaf magic (on a tie too) can't stand one, even if it isn't known
-    /// to be. One already on stays.
+    /// Whether they won't put on `item`, a cursed weapon, or put a bad scroll
+    /// in one: those most at home in leaf magic (on a tie too) can't stand
+    /// them, even if it isn't known what it is. One already on stays.
     pub fn refuses(&self, item: usize) -> bool {
-        matches!(ITEMS[item].effect, Effect::Equip(Slot::Weapon, ..))
-            && cursed(known(item))
-            && crate::skills::leaning(self).any(|home| home == crate::skills::LEAF)
+        let what = known(item);
+        let foul = match ITEMS[item].effect {
+            Effect::Equip(Slot::Weapon, ..) => cursed(what),
+            Effect::Scroll => ITEMS[what].bad.is_some(),
+            _ => false,
+        };
+        foul && crate::skills::leaning(self).any(|home| home == crate::skills::LEAF)
     }
 
     /// What they say to it, a line of theirs picked by `dice`; or, without

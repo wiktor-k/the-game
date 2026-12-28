@@ -547,7 +547,7 @@ fn a_rod_with_a_slot_for_bait() {
     hero.purify(&mut inventory, Some(shrimp));
     assert_eq!(hero.charm.map(|c| usize::from(c.scroll)), Some(shrimp));
     assert_eq!(inventory[shrimp], 2, "the one in the slot");
-    assert_eq!(hero.cleanse(9999), None, "bait isn't purified");
+    assert_eq!(hero.cleanse(9999), [], "bait isn't purified");
 }
 
 /// The Lotus Charm's slot, under it: A lists only bad scrolls; one in,
@@ -587,7 +587,7 @@ fn the_charm_in_the_equip_tab() {
     assert!(!scrolls(&inventory, CHARM).any(|i| i == empty));
     other.purify(&mut inventory, Some(empty));
     assert!(other.catching() && other.purifying().is_none());
-    assert_eq!(other.cleanse(9999), None, "an Empty Scroll isn't purified");
+    assert_eq!(other.cleanse(9999), [], "an Empty Scroll isn't purified");
     assert!(other.catching());
     let mut menu = Menu::new(None);
     press(&mut menu, RIGHT, &mut inventory, &mut party);
@@ -912,17 +912,22 @@ fn unknown_gear_tells_nothing() {
         effect[..end].to_owned()
     };
     for item in unknown() {
-        let Effect::Equip(slot, ..) = ITEMS[item].effect else {
-            panic!("{} isn't worn", ITEMS[item].name);
-        };
         assert_eq!(who.effect_of(item), None);
-        assert!(who.side_effects(slot, Some(item)).is_empty());
         for other in unknown().filter(|&other| ITEMS[other].name == ITEMS[item].name) {
             assert_eq!(says(item), says(other));
             assert_eq!(who.unsure_of(item), who.unsure_of(other));
             assert_eq!(ITEMS[item].price, ITEMS[other].price);
         }
-        let fits: Vec<usize> = equip::fitting(&[1; ITEM_COUNT], slot, &who).collect();
+        let bag = [1; ITEM_COUNT];
+        let fits: Vec<usize> = match ITEMS[item].effect {
+            Effect::Equip(slot, ..) => {
+                assert!(who.side_effects(slot, Some(item)).is_empty());
+                equip::fitting(&bag, slot, &who).collect()
+            }
+            Effect::Scroll => scrolls(&bag, 0).collect(),
+            _ => panic!("{} isn't worn", ITEMS[item].name),
+        };
+        assert!(fits.contains(&item) || !ITEMS[item].fits(&who));
         assert!(fits.is_sorted_by_key(|&item| ITEMS[item].unknown.is_some()));
     }
 }

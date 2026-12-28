@@ -1,11 +1,12 @@
 ; The stone frog: a save point with a saying, that takes offerings, only
 ; those that do something: it eats an apple and heals the party, or a cookie
 ; and reads out its fortune, a hint, or ginseng, drawing out a curse: every
-; cursed piece the party wears comes off, into the bag; the first time, it
-; gives the Lotus Charm too. With one worn, it greets with a remark about it
-; instead. Among its sayings: what was taken while nobody was looking. The
-; cups stay the party's: the Gold Cup takes them to Grod, the Silver Cup back
-; to the village. It asks again until there's nothing more.
+; cursed piece the party wears comes off, into the bag, and a scroll stuck in
+; a weapon comes out; the first time, it gives the Lotus Charm too. With one
+; worn, it greets with a remark about it instead. Among its sayings: what was
+; taken while nobody was looking. The cups stay the party's: the Gold Cup
+; takes them to Grod, the Silver Cup back to the village. It asks again until
+; there's nothing more.
 
 (const nothing "Nothing")
 (const offer "Offer")

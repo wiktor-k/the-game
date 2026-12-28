@@ -82,7 +82,8 @@ impl Battle {
         // What was gained, if anything: no line for nothing, nor for AP
         // with no scroll to learn from.
         let learning = party.iter().any(|s| {
-            s.hp > 0 && ((0..MAX_SLOTS).any(|n| s.learning(n).is_some()) || s.charm.is_some())
+            let slots = (0..MAX_SLOTS).any(|n| s.learning(n).is_some() || s.stuck(n));
+            s.hp > 0 && (slots || s.charm.is_some())
         });
         let ap = if learning { ap } else { 0 };
         // One line for it all, "Got Apple, 3 AP and $100" (a coin for $,
@@ -140,12 +141,10 @@ impl Battle {
                 sound = Sfx::LevelUp;
             }
         }
-        // A bad scroll in a charm, purified by all of the AP.
+        // A bad scroll in a charm, or stuck in a weapon, purified by all of
+        // the AP.
         for stats in party.iter_mut().filter(|s| s.hp > 0) {
-            let Some(bad) = stats.charm.map(|c| usize::from(c.scroll)) else {
-                continue;
-            };
-            if let Some(clean) = stats.cleanse(ap) {
+            for (bad, clean) in stats.cleanse(ap) {
                 items::add(inventory, clean, 1);
                 let mut line = heapless::String::new();
                 let _ = write!(

@@ -539,3 +539,6 @@
 (item 160 unknown:storm-ring)
 (item 161 unknown:pearl-ring)
 (item 162 unknown:night-fang)
+(item 163 unknown:haste-scroll)
+(item 164 unknown:leak-scroll)
+(item 165 unknown:sloth-scroll)

@@ -2637,6 +2637,13 @@ fn unknown_gear() {
     }
     let e = ops("(on interact (give-unknown potion))").unwrap_err();
     assert!(e.contains("potion isn't gear"), "{e}");
+    // A scroll that teaches as well.
+    let scroll = &super::unknowns(items, |id| id == "fury-scroll")[0];
+    assert_eq!(
+        (scroll.name.as_str(), scroll.effect),
+        ("Scroll", Effect::Scroll)
+    );
+    assert_eq!(scroll.teaches, None);
     assert!(err("(on interact (identify))").contains("give-unknown"));
 }
 

@@ -95,11 +95,12 @@ pub struct Item {
     pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
-    /// Gear that isn't known yet: what it is, by id. See [`unknowns`].
+    /// Gear or a scroll that isn't known yet: what it is, by id. See
+    /// [`unknowns`].
     pub unknown: Option<String>,
 }
 
-/// What the id of gear that isn't known yet starts with, then the id of
+/// What the id of gear, or a scroll, that isn't known yet starts with, then the id of
 /// what it is: `unknown:dew-ring`.
 pub const UNKNOWN: &str = "unknown:";
 
@@ -107,18 +108,23 @@ pub const UNKNOWN: &str = "unknown:";
 /// would tell.
 const UNKNOWN_PRICE: u16 = 100;
 
-/// The gear among `items` that's `wanted`, by id, as long as it isn't known
-/// what it is: only what it's worn as, and by whom.
+/// The gear among `items` that's `wanted`, by id, and scrolls that go in a
+/// weapon's slot, or would be taken for one that does, bad ones: each as
+/// long as it isn't known what it is, only what it's worn as, and by whom.
 pub fn unknowns(items: &[Item], wanted: impl Fn(&str) -> bool) -> Vec<Item> {
     let made = |item: &Item| {
-        let Effect::Equip(slot, stat, _) = item.effect else {
-            return None;
+        let (name, effect) = match item.effect {
+            Effect::Equip(slot, stat, _) => (slot.name(), Effect::Equip(slot, stat, 0)),
+            Effect::Scroll if item.teaches.is_some() || item.bad.is_some() => {
+                ("Scroll", Effect::Scroll)
+            }
+            _ => return None,
         };
         Some(Item {
             id: format!("{UNKNOWN}{}", item.id),
-            name: slot.name().to_owned(),
-            icon: format!("Gear/Unknown{}.png", slot.name()),
-            effect: Effect::Equip(slot, stat, 0),
+            name: name.to_owned(),
+            icon: format!("Gear/Unknown{name}.png"),
+            effect,
             description: "Who knows what.".to_owned(),
             price: Some(UNKNOWN_PRICE),
             most: 99,

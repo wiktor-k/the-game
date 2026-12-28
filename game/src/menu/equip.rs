@@ -73,13 +73,17 @@ impl Menu {
                 }
                 None => Action::None,
             },
-            EquipRow::Gear(slot) if pressed.a && stats.worn(SLOTS[slot]).is_some_and(cursed) => {
+            EquipRow::Gear(slot) if pressed.a && stats.clings(SLOTS[slot]) => {
                 self.say(format_args!("It won't come off!"));
                 Action::Play(Sfx::Denied)
             }
             EquipRow::Scroll(n) if pressed.y && stats.scrolls[n].is_some() => {
                 (self.details, self.details_first, self.about) = (true, 0, About::Slot(n));
                 Action::Play(Sfx::Open)
+            }
+            EquipRow::Scroll(n) if pressed.a && stats.stuck(n) => {
+                self.say(format_args!("It won't come out."));
+                Action::Play(Sfx::Denied)
             }
             EquipRow::Scroll(n) if pressed.a => {
                 if stats.begun(n) {
@@ -147,12 +151,25 @@ impl Menu {
             if slot < CHARM && scroll.is_some_and(|scroll| !stats.takes(scroll)) {
                 return Action::Play(Sfx::Denied);
             }
-            match party.get_mut(self.member) {
-                Some(stats) if slot >= CHARM => stats.purify(inventory, scroll),
-                Some(stats) => stats.socket(inventory, slot, scroll),
-                None => {}
-            }
             self.scroll_pick = None;
+            let Some(stats) = party.get_mut(self.member) else {
+                return Action::None;
+            };
+            if slot >= CHARM {
+                stats.purify(inventory, scroll);
+            } else if scroll.is_some_and(|scroll| stats.refuses(scroll)) {
+                self.message = stats.refusal(self.dice);
+                self.message_ticks = self.message_lasts();
+                return Action::Play(Sfx::Denied);
+            } else {
+                stats.socket(inventory, slot, scroll);
+            }
+            // One that wasn't known has a name in its row now; a bad one is
+            // there to stay.
+            if slot < CHARM && stats.stuck(slot) {
+                self.say(format_args!("It won't come out!"));
+                return Action::Play(Sfx::Curse);
+            }
             return Action::Play(if scroll.is_some() {
                 Sfx::Equip
             } else {
@@ -280,14 +297,18 @@ pub(super) fn burned_on(stats: &Stats, row: EquipRow) -> Option<usize> {
 }
 
 /// The scrolls in the bag for weapon slot `slot`, those that teach a
-/// skill (some may not go in, see [`Stats::takes`]); or for [`CHARM`],
+/// skill (some may not go in, see [`Stats::takes`]), and, as the list of
+/// items ends in them, last those that aren't known; or for [`CHARM`],
 /// the bad ones; [`CATCHER`], the Empty Scroll; [`BAIT`], bait.
 pub(super) fn scrolls(inventory: &[u8], slot: usize) -> impl Iterator<Item = usize> + '_ {
     owned(inventory).filter(move |&item| match slot {
         CHARM => ITEMS[item].bad.is_some(),
         CATCHER => ITEMS[item].empty,
         BAIT => ITEMS[item].bait.is_some(),
-        _ => skills::taught(item).is_some(),
+        _ => {
+            let unknown = ITEMS[item].effect == Effect::Scroll && ITEMS[item].unknown.is_some();
+            unknown || skills::taught(item).is_some()
+        }
     })
 }
 

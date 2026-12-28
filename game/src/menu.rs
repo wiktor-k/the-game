@@ -38,7 +38,6 @@ use crate::{
     dialogue,
     items::{
         self, Effect, Gain, Lack, MAX_PARTY, Message, Recipe, SLOTS, Slot, Stat, Stats, boost_icon,
-        cursed,
     },
     journal,
     npc::Shop,

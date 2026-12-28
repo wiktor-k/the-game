@@ -23,7 +23,7 @@ use crate::{
     cards::Card,
     dialogue::Dialogue,
     duel::Rules,
-    items::{self, Party, Poses, SLOTS, Stats, cursed},
+    items::{self, Party, Poses, SLOTS, Stats},
     journal::Journal,
     map::{Map, TILE},
     skills,

@@ -1133,13 +1133,15 @@ impl<'a> Compiler<'a> {
                 arity(1..=MAX_GIVEN)?;
                 for arg in args {
                     let item = self.item(arg)?;
-                    let id = &self.items[usize::from(item)].id;
-                    let defs::Effect::Equip(..) = self.items[usize::from(item)].effect else {
+                    let def = &self.items[usize::from(item)];
+                    let id = &def.id;
+                    if crate::unknowns(std::slice::from_ref(def), |_| true).is_empty() {
                         return Err(format!(
-                            "line {}: {id} isn't gear: only that can be unknown",
+                            "line {}: {id} isn't gear, nor a scroll for a slot: only those can \
+                             be unknown",
                             arg.pos()
                         ));
-                    };
+                    }
                     let unknown = Expr::Symbol(format!("{UNKNOWN}{id}"), arg.pos());
                     let unknown = self.item(&unknown)?;
                     self.ops.push(Op::Give(unknown, 1));
