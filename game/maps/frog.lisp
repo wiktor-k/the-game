@@ -70,7 +70,7 @@
                   (sound revive)
                   (flash)
                   (lift-curse)
-                  (say "The frog gulps the ginseng. The dark blade slips free!")
+                  (say "The frog gulps the ginseng. Something dark slips free!")
                   (if (not got-lotus-charm)
                     (do (say "Ribbit. Take this lotus. Mud can't stain it."
                           "Lay what ails you in it, and fight. It comes clean.")

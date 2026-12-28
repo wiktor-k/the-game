@@ -968,7 +968,7 @@ The frog, for ginseng:
 (ginseng
   (if (cursed)
     (do (take ginseng) (sound revive) (lift-curse)
-        (say "The frog gulps the ginseng. The dark blade slips free!"))
+        (say "The frog gulps the ginseng. Something dark slips free!"))
     (say "Ribbit. Nothing here is cursed. Keep the ginseng.")))
 ```
 
