@@ -9,6 +9,7 @@ use crate::{
     ops::{Flags, Script},
     read::{Expr, Pos, dir, form, int, read, string, symbol},
     songs::{code, notes},
+    uses::Does,
 };
 
 /// A test in an NPC's script, `(test "name" step …)`: it plays the game
@@ -246,7 +247,7 @@ impl Test {
             }
         }
         // An error's line in the probe is a step's.
-        compile(&probe, flags, defs).map_err(|e| {
+        let mut script = compile(&probe, flags, defs).map_err(|e| {
             let line = e
                 .strip_prefix("line ")
                 .and_then(|rest| rest.split([':', ' ']).next())
@@ -259,7 +260,13 @@ impl Test {
                 ),
                 None => at(self.line, e),
             }
-        })
+        })?;
+        // So is a flag's. The game's what sets it and asks about it.
+        for used in &mut script.uses {
+            used.at = lines.get(used.at.line - 1).copied().unwrap_or(self.line);
+            used.does = Does::Names;
+        }
+        Ok(script)
     }
 }
 

@@ -14,7 +14,7 @@ use defs::{
     PAGE_LINES, Pockets, Pose, Rules, Spell, TRIES, columns,
 };
 
-pub use self::habits::{backs_out, tidy};
+pub use self::habits::{UNREAD, backs_out, tidy};
 use self::{deeds::DEEDS, habits::Doubt};
 use crate::{
     cards::{Card, each_row},
@@ -26,6 +26,7 @@ use crate::{
     read::{Expr, Pos, ascii, dir, form, int, pictured, read, string, symbol, wrapped},
     skills::Skill,
     songs::{HUM_TICKS, NOTES, SONG_FLAG, Song, buttons, notes, tune_event},
+    uses::{Does, Use},
 };
 
 /// Most things one `(give …)` gives.
@@ -86,6 +87,7 @@ fn compile_with(
         wanted: Vec::new(),
         awaited: Vec::new(),
         warnings: Vec::new(),
+        uses: Vec::new(),
         doubts: Vec::new(),
         sources: String::new(),
         source: String::new(),
@@ -112,6 +114,10 @@ fn compile_with(
         }
     }
     script.warnings = c.settled();
+    if let Some(unset) = script.warnings.iter().find(|w| w.code == habits::UNSET) {
+        return Err(unset.to_string());
+    }
+    script.uses = c.uses;
     let names = c.props.iter().map(|(name, _)| name);
     let read = |name: &&String| c.sources.contains(&format!("prop:{name}"));
     script.props = names.filter(read).cloned().collect();
@@ -192,6 +198,8 @@ struct Compiler<'a> {
     awaited: Vec<(&'static str, Pos)>,
     /// See [`Script::warnings`].
     warnings: Vec<Warning>,
+    /// See [`Script::uses`].
+    uses: Vec<Use>,
     /// What may take a warning back, by its number, in the end.
     doubts: Vec<(usize, Doubt)>,
     /// The script's text, its includes' too, and the one's being compiled.
@@ -443,10 +451,17 @@ impl<'a> Compiler<'a> {
                 let src = std::fs::read_to_string(dir.join(file))
                     .map_err(|e| format!("line {line}: {file}: {e}"))?;
                 let (warned, compiled) = (self.warnings.len(), self.lines.len());
+                let used = self.uses.len();
                 self.sections(script, &src, Some(dir), depth + 1)
                     .map_err(|e| format!("{file}: {e}"))?;
                 for warning in &mut self.warnings[warned..] {
                     warning.file = match warning.file.as_str() {
+                        "" => file.to_owned(),
+                        inner => format!("{file}: {inner}"),
+                    };
+                }
+                for used in &mut self.uses[used..] {
+                    used.file = match used.file.as_str() {
                         "" => file.to_owned(),
                         inner => format!("{file}: {inner}"),
                     };
@@ -499,10 +514,21 @@ impl<'a> Compiler<'a> {
         held.map_err(|e| format!("line {at}: {e}"))
     }
 
-    /// The `here:` name `expr` is, if it's one, holding an item.
+    /// Notes what's done with the flag or name `name` at `at`.
+    fn used(&mut self, name: &str, at: Pos, does: Does) {
+        self.uses.push(Use {
+            name: name.to_owned(),
+            does,
+            file: String::new(),
+            at,
+        });
+    }
+
+    /// The `here:` name `expr` is, if it's one, holding an item, asked about.
     fn item_held(&mut self, expr: &Expr) -> Result<Option<u16>, String> {
         match expr {
             Expr::Symbol(name, at) if name.starts_with(HERE) => {
+                self.used(name, *at, Does::Asks);
                 self.held(name, Held::Item, *at).map(Some)
             }
             _ => Ok(None),
@@ -1006,12 +1032,14 @@ impl<'a> Compiler<'a> {
             }
             "tomorrow" => {
                 arity(1..=1)?;
-                let flag = self.flags.id(&format!("{TOMORROW}{}", symbol(&args[0])?));
-                self.ops.push(Op::Set(flag));
+                let name = format!("{TOMORROW}{}", symbol(&args[0])?);
+                self.used(&name, args[0].pos(), Does::Sets);
+                self.ops.push(Op::Set(self.flags.id(&name)));
             }
             // A number or an item for a `here:` name to hold.
             "set" if args.len() == 2 => {
                 let (name, at) = (symbol(&args[0])?, args[0].pos());
+                self.used(name, at, Does::Sets);
                 let op = match self.item(&args[1]) {
                     Ok(item) => Op::HoldItem(self.held(name, Held::Item, at)?, item),
                     Err(_) => {
@@ -1025,6 +1053,7 @@ impl<'a> Compiler<'a> {
                 if let [Expr::Symbol(name, at)] = args
                     && self.flags.holds(name) == Some(Held::Item) =>
             {
+                self.used(name, *at, Does::Names);
                 let name = self.held(name, Held::Item, *at)?;
                 self.ops.push(Op::Hold(name, Num::Int(0)));
             }
@@ -1045,6 +1074,9 @@ impl<'a> Compiler<'a> {
                 let flag = self.flag(&args[0])?;
                 if let (Flag::Own(own), true) = (&flag, set) {
                     self.own_flag(&args[0], *own, true);
+                } else if let Flag::Global(_) = flag {
+                    let does = if set { Does::Sets } else { Does::Names };
+                    self.used(symbol(&args[0])?, args[0].pos(), does);
                 }
                 self.ops.push(match flag {
                     Flag::Global(flag) if set => Op::Set(flag),
@@ -1423,7 +1455,7 @@ impl<'a> Compiler<'a> {
             // Its notes shown, played after them: learnt if right.
             "teach-song" if !self.monster => {
                 arity(1..=1)?;
-                let (song, flag) = self.song(&args[0])?;
+                let (song, flag) = self.song(&args[0], Does::Sets)?;
                 self.ops.push(Op::Teach { song, flag });
             }
             "sound" => {
@@ -1523,6 +1555,7 @@ impl<'a> Compiler<'a> {
                 let Flag::Global(flag) = self.flag(&args[0])? else {
                     return Err(format!("line {line}: expected (once flag commands…)"));
                 };
+                self.used(symbol(&args[0])?, args[0].pos(), Does::Sets);
                 self.ops.push(Op::Set(flag));
                 // In a scene that locks, it stays locked after.
                 let locked = std::mem::replace(&mut self.locked, true);
@@ -1684,9 +1717,11 @@ impl<'a> Compiler<'a> {
         let (taught, end) = (self.label(), self.label());
         if let Some(flag) = lesson {
             self.cond(flag, true, taught)?;
-            let Flag::Global(flag) = self.flag(flag)? else {
+            let name = flag;
+            let Flag::Global(flag) = self.flag(name)? else {
                 return Err(format!("line {line}: expected (lesson flag)"));
             };
+            self.used(symbol(name)?, name.pos(), Does::Sets);
             self.ops.extend([Op::Set(flag), game(true), Op::Jump(end)]);
         }
         self.place(taught);
@@ -1864,6 +1899,7 @@ impl<'a> Compiler<'a> {
         match expr {
             Expr::Int(..) => return Ok(Num::Int(int(expr, 0..=i64::from(u32::MAX))? as u32)),
             Expr::Symbol(name, at) if name.starts_with(HERE) => {
+                self.used(name, *at, Does::Asks);
                 return Ok(Num::Held(self.held(name, Held::Number, *at)?));
             }
             _ => {}
@@ -1919,20 +1955,24 @@ impl<'a> Compiler<'a> {
     }
 
     /// Emits jumps to `target`, taken when `cond` evaluates to `when`.
-    /// Song `id`, by its place in `songs.lisp`, and its flag.
-    fn song(&mut self, id: &Expr) -> Result<(u16, u16), String> {
+    /// Song `id`, by its place in `songs.lisp`, and its flag, set once it's
+    /// taught: what's done with that.
+    fn song(&mut self, id: &Expr, does: Does) -> Result<(u16, u16), String> {
         let name = symbol(id)?;
         let Some(song) = self.songs.iter().position(|s| s.id == name) else {
             return Err(format!("line {}: no song {name}", id.pos()));
         };
-        Ok((song as u16, self.flags.id(&format!("{SONG_FLAG}{name}"))))
+        let flag = format!("{SONG_FLAG}{name}");
+        self.used(&flag, id.pos(), does);
+        Ok((song as u16, self.flags.id(&flag)))
     }
 
     fn cond(&mut self, cond: &Expr, when: bool, target: u16) -> Result<(), String> {
         if let Expr::Symbol(..) = cond {
             let flag = self.flag(cond)?;
-            if let Flag::Own(own) = flag {
-                self.own_flag(cond, own, false);
+            match flag {
+                Flag::Own(own) => self.own_flag(cond, own, false),
+                Flag::Global(_) => self.used(symbol(cond)?, cond.pos(), Does::Asks),
             }
             self.ops.push(match flag {
                 Flag::Global(flag) => Op::JumpIf {
@@ -2026,7 +2066,7 @@ impl<'a> Compiler<'a> {
                 Ok(())
             }
             ("knows-song", [song]) if !self.monster => {
-                let (_, flag) = self.song(song)?;
+                let (_, flag) = self.song(song, Does::Asks)?;
                 self.ops.push(Op::JumpIf {
                     flag,
                     value: when,

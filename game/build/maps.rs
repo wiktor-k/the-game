@@ -1,6 +1,7 @@
 //! Maps, from Tiled's files to `MapData`, with their NPCs and scripts.
 
 use super::*;
+use script::Does;
 
 /// Tile layers that are the ground, or lie flat on it: shadows fall on
 /// them; the rest (trees, walls, furniture) stand over shadows.
@@ -345,7 +346,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             let script = ctx
                 .compile(&format!("(on start {init})"), Some(&parts.dir))
                 .unwrap_or_else(|e| fail(&format!("init: {e}")));
-            ctx.warn(&format!("{}.tmx, its init", ctx.map), &script);
+            ctx.note(&format!("{}.tmx, its init", ctx.map), &script);
             parts.npcs.insert(0, hidden_npc(":init", &script, ctx));
         }
         None => {}
@@ -765,6 +766,8 @@ pub fn add_layer(
                         );
                     };
                     let (x, y) = (object.x as i32, object.y as i32);
+                    let here = format!("{}.tmx, object {}", ctx.map, object.id());
+                    ctx.uses.add(flag, Does::Sets, here);
                     let flag = ctx.flags.id(flag);
                     parts.plates.push((x, y, width as u32, height as u32, flag));
                 } else if object.name == "hint" {
@@ -1087,7 +1090,7 @@ pub fn convert_npc(
         Some(path) => path.display().to_string(),
         None => format!("{}.tmx, {}'s script", ctx.map, object.name),
     };
-    ctx.warn(&here, &script);
+    ctx.note(&here, &script);
     script.set_files(&here, dir);
     // Its tests, each once, on its map if it names one, else the first.
     let defs = script::Defs {
@@ -1424,7 +1427,7 @@ pub fn convert_chest(
     };
     let source = format!("(on interact (if {flag} (say \"{{chest-empty}}\") {take})) {more}");
     let script = ctx.compile(&source, None)?;
-    ctx.warn(&format!("{map}.tmx, chest {}", object.id()), &script);
+    ctx.note(&format!("{map}.tmx, chest {}", object.id()), &script);
     let opened = ctx.flags.id(&flag);
     if !container {
         let feet = (object.x as i32, object.y as i32);
@@ -1588,7 +1591,7 @@ pub fn convert_plot(
     };
     let script = ctx.compile(&source, None)?;
     let here = format!("{}.tmx, a plot", ctx.map);
-    ctx.warn(&here, &script);
+    ctx.note(&here, &script);
     let start = tile.map(|tile| (tile, ctx.flags.id(&flag)));
     let seeds: Vec<String> = seeds
         .iter()
@@ -1660,7 +1663,7 @@ pub fn convert_sign(
     };
     let script = ctx.compile(&format!("(on interact (say {text:?}))"), None)?;
     let here = format!("{}.tmx, a sign", ctx.map);
-    ctx.warn(&here, &script);
+    ctx.note(&here, &script);
     let (sprite, feet) = hidden(object);
     npc_def(
         object,
@@ -1687,6 +1690,7 @@ pub fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Resu
     let script = ctx
         .compile_test(test, &pending.dir, &pending.props)
         .map_err(|e| format!("{file}: {e}"))?;
+    ctx.uses.note(file, &script);
     let place = |place: &Place| match place {
         Place::Tile(x, y) => Ok(format!(
             "Target::Point(Point::new({}, {}))",
@@ -1811,8 +1815,15 @@ pub fn npc_def(
     let name = &object.name;
     // Others strike theirs once the whole map's read.
     ctx.with.extend(stances(&script.ops).1);
+    let place = format!("{}.tmx, object {}", ctx.map, object.id());
     let mut flag = |key: &str| match object.properties.get(key) {
-        Some(tiled::PropertyValue::StringValue(flag)) => Ok(Some(ctx.flags.id(flag))),
+        Some(tiled::PropertyValue::StringValue(flag)) => {
+            ctx.uses.add(flag, Does::Asks, place.clone());
+            if matches!(key, "defeated" | "away") {
+                ctx.uses.add(flag, Does::Sets, place.clone());
+            }
+            Ok(Some(ctx.flags.id(flag)))
+        }
         None => Ok(None),
         _ => Err(format!("{key} must be a string, a flag's name")),
     };
@@ -1866,6 +1877,7 @@ pub fn npc_def(
     // The item a name holds.
     let shows = match object.properties.get("icon") {
         Some(tiled::PropertyValue::StringValue(name)) if name.starts_with(script::HERE) => {
+            ctx.uses.add(name, Does::Asks, place);
             Some(ctx.flags.held(name, script::Held::Item)?)
         }
         _ => None,

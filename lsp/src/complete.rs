@@ -488,6 +488,8 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
             // A plate's, while a block's on it.
             ("name=\"flag\" value=\"", ""),
             ("(teach-song ", script::SONG_FLAG),
+            // Still to be written, in world.lisp.
+            ("(allow unset ", ""),
         ];
         let names = |src: &str, head: &str| -> Vec<String> {
             (src.split(head).skip(1))
@@ -530,13 +532,10 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
     found
 }
 
-/// Whether the game sets `flag` itself: on rainy days, chests', the
-/// garden's, places been to; or it's a monster's own, or a map object's property.
+/// Whether the game sets `flag` itself, or it's a monster's own, or a map
+/// object's property.
 pub fn engine_flag(flag: &str) -> bool {
-    flag == "raining"
-        || ["chest:", "plot:", "visited:", "self:", "prop:"]
-            .iter()
-            .any(|p| flag.starts_with(p))
+    script::kept(flag) || ["self:", "prop:"].iter().any(|p| flag.starts_with(p))
 }
 
 /// A flag a script names.

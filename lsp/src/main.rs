@@ -1223,7 +1223,7 @@ fn format(src: &str) -> Option<Vec<TextEdit>> {
 /// What's wrong in `src`, the file at `path`: the compiler's error, where
 /// it says (`line 3:5: …`): the word there, a form's command, the whole
 /// line without a column; or its warnings; and flags read that nothing
-/// sets, as warnings.
+/// sets, as errors, which they are to the build.
 fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Diagnostic> {
     let mut found = match check(path, src, open) {
         Err(message) => vec![at_line(src, message, DiagnosticSeverity::ERROR)],
@@ -1253,7 +1253,7 @@ fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<D
         for complete::Named { at, name, .. } in complete::unset_flags(src, &set) {
             found.push(Diagnostic {
                 range: saved::range(src, at, name.len()),
-                severity: Some(DiagnosticSeverity::WARNING),
+                severity: Some(DiagnosticSeverity::ERROR),
                 source: Some("script".into()),
                 message: format!("{name} is never set: no (set {name}) anywhere"),
                 ..Diagnostic::default()
@@ -2085,9 +2085,9 @@ mod tests {
         assert!(found.iter().any(|l| l.uri.path().ends_with("party.lisp")));
     }
 
-    /// A flag read that nothing sets is a warning, on it.
+    /// A flag read that nothing sets is an error, on it, unless it's allowed.
     #[test]
-    fn warns_of_flags_never_set() {
+    fn flags_never_set() {
         let path = game("maps/new.lisp");
         let found = diagnostics(
             &path,
@@ -2095,20 +2095,17 @@ mod tests {
             &HashMap::new(),
         );
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].severity, Some(DiagnosticSeverity::WARNING));
+        assert_eq!(found[0].severity, Some(DiagnosticSeverity::ERROR));
         let range = found[0].range;
         assert_eq!(
             (range.start.line, range.start.character, range.end.character),
             (1, 8, 16)
         );
-        assert!(
-            diagnostics(
-                &path,
-                "(on touch (when met-rin (say \"Hi\")))",
-                &HashMap::new()
-            )
-            .is_empty()
-        );
+        for flag in ["met-rin", "met-lord"] {
+            let src = format!("(on touch (when {flag} (say \"Hi\")))");
+            let found = diagnostics(&path, &src, &HashMap::new());
+            assert!(found.is_empty(), "{found:?}");
+        }
     }
 
     /// A text leaving a word alone in its last box is a warning, on it; one

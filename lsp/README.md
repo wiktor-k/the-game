@@ -7,10 +7,10 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   the game's data (items, skills, cards, party, consts, monsters) as it is
   in the editor, or on disk; on the word the error's at (`line 3:5: …`), a
   form's command. A broken data file shows in what's open too, named.
-- Warnings for flags read (`when`, `unless`, `if`, `not`…) that nothing
-  sets: no `(set …)` or `(tomorrow …)` anywhere, no monster's `defeated` or
-  `away` in a map; not the game's own (`raining`, `chest:`, `plot:`,
-  `self:`).
+- Errors, as the build has them, for flags read (`when`, `unless`, `if`,
+  `not`…) that nothing sets: no `(set …)` or `(tomorrow …)` anywhere, no monster's `defeated` or
+  `away` in a map; not the game's own (`raining`, `chest:`, `plot:`), nor
+  what `world.lisp` allows, `(allow unset flag)`.
 - The compiler's warnings (`script/src/compile/habits.rs`), which the build
   prints too, for monsters and the scripts inside maps as well. Those marked * have a
   quick fix, the light bulb:
@@ -35,7 +35,7 @@ A language server for the game's scripts, the `.lisp` files under `game/`
     without a way out; a flag another script sets, asked about in a loop at
     the start, where an event would do;
   - * the screen darkened and left so; a monster's own flag set and never
-    asked about, or the other way round;
+    asked about (the other way round is an error);
   - * a question that doesn't fit with its choices in the four lines of its
     box: the fix says its first sentences before;
   - * a question whose last choice, which B picks, does something;

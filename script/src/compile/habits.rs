@@ -13,6 +13,11 @@ use crate::{
     read::{Expr, Pos, form, pictured, string, symbol},
 };
 
+/// The codes of a monster's own flag that's asked about and never set, which
+/// is an error in the end, and of one that's set and never asked about.
+pub const UNSET: &str = "unset";
+pub const UNREAD: &str = "unread";
+
 /// What takes time, or waits for the player: a loop needs one of them.
 const PAUSES: &[&str] = &[
     "wait",
@@ -416,14 +421,18 @@ impl Compiler<'_> {
     }
 
     /// Warns of a monster's own flag, `name`, `set` or asked about, unless
-    /// it's the other somewhere too.
+    /// it's the other somewhere too: see [`UNSET`].
     pub(super) fn own_flag(&mut self, name: &Expr, flag: u8, set: bool) {
-        let (doubt, what) = match set {
-            true => (Doubt::Asked(flag), "is set, and nothing asks about it"),
-            false => (Doubt::SetSelf(flag), "is never set"),
+        let (code, doubt, what) = match set {
+            true => (
+                UNREAD,
+                Doubt::Asked(flag),
+                "is set, and nothing asks about it",
+            ),
+            false => (UNSET, Doubt::SetSelf(flag), "is never set"),
         };
         let what = format!("{name} {what}");
-        self.warn(name.pos(), "own-flag", Some(doubt), &what);
+        self.warn(name.pos(), code, Some(doubt), &what);
     }
 
     /// Warns of a question about something this script does, unless it does

@@ -1252,7 +1252,8 @@ Card★, purifying, burning in or gear of whoever joins); scenes where someone o
 may not be along, not joined yet or gone again (an `(in-party …)` in the
 script settles it); who walks into a wall, everyone watched going about
 for a while; what a shop sells for less than shops pay; and loose ends (`loose.rs`), by the scripts alone:
-flags set and never asked about, favours never done, songs that do
+flags set and never asked about, or the other way round (as the build has
+it, `build/uses.rs`), favours never done, songs that do
 nothing and nobody minds; locks whose code no one tells, and hints of
 none (`untold`, `idle-hint`). It ends with the people who always say the
 same. In the graph, blue dotted arrows run from where a gate's

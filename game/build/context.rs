@@ -65,8 +65,12 @@ pub struct Context {
     /// Tests naming a map other than the one being read: where they're
     /// written, the line and the map, to check they were played there.
     pub elsewhere: Vec<(String, usize, String)>,
-    /// What scripts are warned of, see [`Context::warn`].
+    /// What scripts are warned of, see [`Context::note`].
     pub warned: std::collections::HashSet<String>,
+    /// Where flags, and names holding something, are set and asked about.
+    pub uses: script::Uses,
+    /// Monsters' own flags that are set and never asked about, as warnings.
+    pub unread: Vec<String>,
 }
 
 /// An entry of the journal, and who gives it where first.
@@ -154,9 +158,19 @@ impl Context {
         });
         let places = included("monsters.lisp");
         for monster in &ctx.monsters {
+            let here = |what: String| {
+                let what = places.locate(format!("{}: {what}", monster.id));
+                format!("monsters.lisp: {what}")
+            };
             for warning in &monster.script.warnings {
-                let warning = places.warning(warning);
-                println!("cargo:warning=monsters.lisp: {}: {warning}", monster.id);
+                let text = here(warning.to_string());
+                match warning.code {
+                    script::UNREAD => ctx.unread.push(text),
+                    _ => println!("cargo:warning={text}"),
+                }
+            }
+            for used in &monster.script.uses {
+                ctx.uses.add(&used.name, used.does, here(used.to_string()));
             }
         }
         ctx.anims = data("anims.lisp", script::anims);
@@ -278,9 +292,10 @@ impl Context {
         script::compile(src, &mut self.flags, defs)
     }
 
-    /// Prints what the compiler warns of in `script`, which `file` names;
-    /// once, however many objects share it.
-    pub fn warn(&mut self, file: &str, script: &script::Script) {
+    /// Notes where `script`, which `file` names, uses flags, and prints what
+    /// the compiler warns of in it; once, however many objects share it.
+    pub fn note(&mut self, file: &str, script: &script::Script) {
+        self.uses.note(file, script);
         for warning in &script.warnings {
             let warning = format!("{file}: {warning}");
             if self.warned.insert(warning.clone()) {

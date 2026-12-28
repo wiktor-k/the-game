@@ -110,6 +110,8 @@ mod maps;
 mod props;
 #[path = "build/shade.rs"]
 mod shade;
+#[path = "build/uses.rs"]
+mod uses;
 #[path = "build/world.rs"]
 mod world;
 
@@ -128,7 +130,7 @@ const TILE: u32 = 16;
 const SAVED: &str = "saved.lisp";
 
 /// The lists of the game's content, and the start screen's script.
-const LISTS: [&str; 11] = [
+const LISTS: [&str; 12] = [
     "items.lisp",
     "party.lisp",
     "cast.lisp",
@@ -140,6 +142,7 @@ const LISTS: [&str; 11] = [
     "songs.lisp",
     SAVED,
     START_SCRIPT,
+    uses::WORLD,
 ];
 
 fn main() {
@@ -230,6 +233,7 @@ fn main() {
     code += &images::sheets(&mut ctx, &out);
     code += &world::flags(&mut ctx);
     code += &world::numbers(&ctx);
+    code += &uses::code(&ctx);
     code += &images::tiles(&ctx.atlas, &out);
 
     fs::write(out.join("assets.rs"), code).unwrap();

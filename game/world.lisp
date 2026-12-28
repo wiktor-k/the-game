@@ -6,8 +6,9 @@
 ; Keys: unreached map, never-runs map npc, missing item-or-flag,
 ; way-around map flag, repeatable map npc (an NPC without a name:
 ; at-x-y), unreachable-warp map at-x-y, unobtainable item (nothing that's
-; reached gives it), unread flag (set,
-; never asked about), untold map npc (a code no (hint code …) tells),
+; reached gives it), unset flag (asked
+; about, never set: the build fails on it too, till it's allowed), unread
+; flag (set, never asked about: the build fails only for release), untold map npc (a code no (hint code …) tells),
 ; idle-hint map npc (told, but no lock's), undone errand, unheard
 ; song, absent character map npc (they speak, and may not be along),
 ; stuck map npc (walks into a wall), cheap map item (shops pay more

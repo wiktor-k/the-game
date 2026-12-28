@@ -3146,10 +3146,6 @@ fn warns_of_monsters_habits() {
             "never runs: (attack) ends it",
             "(on turn (attack) (say \"Ha!\"))",
         ),
-        (
-            "self:up is never set",
-            "(on turn (when self:up (pass)) (clear self:up))",
-        ),
         ("self:up is set, and nothing", "(on turn (set self:up))"),
         (
             "never runs: (skill rock) ends it",
@@ -3164,6 +3160,8 @@ fn warns_of_monsters_habits() {
     }
     let fine = "(on turn (skill care) (when self:up (skill rock)) (attack)) (on hit (set self:up))";
     assert_eq!(warned(fine), Vec::<String>::new());
+    let e = of("(on turn (when self:up (pass)) (clear self:up))").unwrap_err();
+    assert!(e.contains("self:up is never set"), "{e}");
     let e = of("(on hurt (attack))").unwrap_err();
     assert!(e.contains("(attack …) does nothing in (on hurt …)"), "{e}");
     assert!(of("(hp 9)").unwrap_err().contains("(hp …) twice"));

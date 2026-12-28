@@ -35,6 +35,7 @@ mod songs;
 mod testing;
 #[cfg(test)]
 mod tests;
+mod uses;
 
 pub use defs::*;
 
@@ -53,3 +54,4 @@ pub use read::*;
 pub use skills::*;
 pub use songs::*;
 pub use testing::*;
+pub use uses::*;

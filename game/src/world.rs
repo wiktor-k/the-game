@@ -232,14 +232,6 @@ struct Rule {
     path: Path,
 }
 
-/// The findings `world.lisp` allows: `(allow key)`, one a line.
-fn allowed() -> Vec<String> {
-    (include_str!("../world.lisp").lines())
-        .filter_map(|line| line.trim().strip_prefix("(allow ")?.strip_suffix(')'))
-        .map(|key| key.split_whitespace().collect::<Vec<_>>().join(" "))
-        .collect()
-}
-
 /// A song's heard once it's learnt and there's a flute to play it on; a
 /// tune takes only the flute, and `else` any song.
 #[test]
@@ -337,12 +329,12 @@ fn world() {
         std::fs::write(&path, dot(&world, &have)).unwrap();
     }
     assert!(have.comps.len() > 1, "the start leads somewhere");
-    let allowed = allowed();
+    let allowed = assets::ALLOWED;
     let new: Vec<String> = (findings.iter())
-        .filter(|f| !allowed.contains(&f.key))
+        .filter(|f| !allowed.contains(&f.key.as_str()))
         .map(|f| format!("  {}\n    (allow {})", f.text, f.key))
         .collect();
-    let stale: Vec<&String> = (allowed.iter())
+    let stale: Vec<&&str> = (allowed.iter())
         .filter(|key| !findings.iter().any(|f| f.key == **key))
         .collect();
     assert!(

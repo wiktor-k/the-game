@@ -24,38 +24,12 @@ fn ops() -> impl Iterator<Item = &'static Op> {
     everyone().flat_map(|(_, npc)| npc.ops).chain(monsters)
 }
 
-/// A flag's name, but those the game keeps itself, `plot:…` and the like,
-/// and what's only for a while.
-fn named(flag: u16) -> Option<&'static str> {
-    let name = assets::FLAG_NAMES[usize::from(flag)];
-    (!name.contains(':')).then_some(name)
-}
-
 /// The loose ends, each its key for `world.lisp` and what it says.
 pub fn ends() -> Vec<(String, String)> {
     let mut found = Vec::new();
-    // Flags scripts set and nothing reads.
-    let (mut set, mut read) = (BTreeSet::new(), BTreeSet::new());
-    for op in ops() {
-        match *op {
-            Op::Set(flag) => set.insert(flag),
-            Op::JumpIf { flag, .. } => read.insert(flag),
-            _ => false,
-        };
-    }
-    for (_, npc) in everyone() {
-        read.extend(
-            [npc.when, npc.unless, npc.away, npc.defeated]
-                .into_iter()
-                .flatten(),
-        );
-    }
-    read.insert(assets::RAINING);
-    for name in set.difference(&read).filter_map(|&flag| named(flag)) {
-        found.push((
-            format!("unread {name}"),
-            format!("flag {name}: set, and nothing asks about it"),
-        ));
+    // Flags never set or never asked about, as the build has it.
+    for (key, text) in assets::LOOSE_FLAGS {
+        found.push(((*key).into(), (*text).into()));
     }
     // Favours asked and never done.
     let done: BTreeSet<u16> = (ops())

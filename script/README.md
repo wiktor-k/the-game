@@ -463,6 +463,14 @@ Map. A chest's lid opens until the talk ends, or till `close`. In a mimic's
 Both. Sets or clears a flag; in battle, one of the monster's own,
 `self:name`.
 
+A flag, or a `here:` name, has to be set somewhere: by a script, a plate, a
+monster's `defeated` or `away`, or the game itself. The build fails on one
+that's asked about, cleared or in a test, and never set (setting it in a
+test doesn't count). One that's set and never asked about is a warning, and
+an error when it's built for release. `(allow unset flag)` or `(allow
+unread flag)` in `game/world.lisp` lets either be, for a story still to be
+written.
+
 ```lisp
 (unless got-allowance
   (say "Here's your allowance. Don't spend it all at once!")

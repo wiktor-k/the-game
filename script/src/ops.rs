@@ -5,7 +5,7 @@ use std::path::Path;
 
 use defs::Op;
 
-use crate::read::Pos;
+use crate::{read::Pos, uses::Use};
 
 /// The event an `(on cast …)` section is: what spells cast from the field
 /// do to the NPC.
@@ -20,6 +20,8 @@ pub struct Script {
     pub names: Vec<Name>,
     /// What's likely a slip, but compiles.
     pub warnings: Vec<Warning>,
+    /// The flags, and names holding something, it sets and asks about.
+    pub uses: Vec<Use>,
     /// Which command begins at which op, for tracing it as it runs; in
     /// order.
     pub lines: Vec<Line>,
