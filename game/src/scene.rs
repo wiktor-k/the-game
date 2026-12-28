@@ -797,6 +797,9 @@ impl Game {
             battle.draw_world(&mut world, &self.party)?;
         }
         self.draw_label(&mut world, &view)?;
+        if let Some(battle) = &self.battle {
+            battle.draw_marks(&mut screen.translated(-view.top_left), &self.party)?;
+        }
 
         // Everything else at the scale chosen. Battles mix the two, but
         // there are none where it's far.

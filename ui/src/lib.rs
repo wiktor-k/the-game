@@ -452,7 +452,8 @@ pub fn number_bubble<D: DrawTarget<Color = Rgb565>>(
 }
 
 /// An [`arrow`] for what's chosen, bobbing back and forth: a pixel back,
-/// away from its tip, every other `BOB` ticks.
+/// away from its tip, every other `BOB` ticks. Edged in black, to see on
+/// anything.
 pub fn cursor<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     tip: Point,
@@ -473,6 +474,9 @@ pub fn cursor_in<D: DrawTarget<Color = Rgb565>>(
         true => tip - Point::new(0, back),
         false => tip - Point::new(back, 0),
     };
+    for edge in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+        arrow_in(d, tip + Point::new(edge.0, edge.1), down, Rgb565::BLACK)?;
+    }
     arrow_in(d, tip, down, color)
 }
 

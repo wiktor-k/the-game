@@ -298,8 +298,8 @@ impl Battle {
         ui::marquee(d, &second, at + Point::new(0, line), width, ticks, color)
     }
 
-    /// Cursors, the party's health bars and numbers floating over heads,
-    /// in map coordinates.
+    /// The party's health bars, effects and bubbles over heads, in map
+    /// coordinates.
     pub fn draw_world<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -331,6 +331,59 @@ impl Battle {
                 }
             }
         }
+        // The effects playing, how far in, centred on a sprite's middle.
+        let mut effects: heapless::Vec<(&Fx, Point, u16), MAX_ENEMIES> = heapless::Vec::new();
+        let enemies = 0..self.enemies.len();
+        match self.phase {
+            Phase::Act(played, t) => self.play(&played).draw(d, t)?,
+            // The smoke bomb's puff where the party stood, sped up to
+            // clear before they're gone.
+            Phase::Fled(left) => {
+                let t = (FLEE_TICKS - left) * FX_SMOKE.lasts() / FLEE_TICKS;
+                for m in 0..party.len() {
+                    let at = self.body(Fighter::Party(m)).center();
+                    let _ = effects.push((&FX_SMOKE, at, t));
+                }
+            }
+            Phase::Gather(t) => {
+                for e in enemies.filter(|&e| self.enemies[e].ambush) {
+                    let at = self.body(Fighter::Enemy(e)).center();
+                    let _ = effects.push((&FX_SMOKE, at, t));
+                }
+            }
+            _ => {}
+        }
+        for (fx, at, t) in effects {
+            fx.draw(d, at, t)?;
+        }
+        // Bubbles, on the right of the head, out of the numbers' way. A
+        // status's, or a monster's own.
+        for (e, enemy) in self.enemies.iter().enumerate() {
+            let who = Fighter::Enemy(e);
+            let own = enemy.emote.map(|n| EMOTES[usize::from(n)]);
+            let bubble = self.status_bubble(who).or(own);
+            if let Some(bubble) = bubble.filter(|_| enemy.hp > 0) {
+                ui::bubble(d, bubble, self.over(who) + HEAD)?;
+            }
+        }
+        // The party's, or a heart by whoever ate their favorite.
+        for (m, &heart) in self.hearts.iter().enumerate() {
+            let who = Fighter::Party(m);
+            let heart = (heart > 0).then_some(&EMOTE_HEART);
+            if let Some(bubble) = heart.or(self.status_bubble(who)) {
+                ui::bubble(d, bubble, self.over(who) + HEAD)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whose turn it is, and whom it's aimed at, as bright in the dark: `d` as
+    /// for [`Battle::draw_world`].
+    pub fn draw_marks<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        party: &Party,
+    ) -> Result<(), D::Error> {
         let above = |at: Point| at + Point::new(8, -3);
         // A technique's line or zone, dotted.
         if let (Phase::Target { enemy, .. }, Aim::Reach(doer, reach)) =
@@ -407,49 +460,6 @@ impl Battle {
                 }
             }
             _ => {}
-        }
-        // The effects playing, how far in, centred on a sprite's middle.
-        let mut effects: heapless::Vec<(&Fx, Point, u16), MAX_ENEMIES> = heapless::Vec::new();
-        let enemies = 0..self.enemies.len();
-        match self.phase {
-            Phase::Act(played, t) => self.play(&played).draw(d, t)?,
-            // The smoke bomb's puff where the party stood, sped up to
-            // clear before they're gone.
-            Phase::Fled(left) => {
-                let t = (FLEE_TICKS - left) * FX_SMOKE.lasts() / FLEE_TICKS;
-                for m in 0..party.len() {
-                    let at = self.body(Fighter::Party(m)).center();
-                    let _ = effects.push((&FX_SMOKE, at, t));
-                }
-            }
-            Phase::Gather(t) => {
-                for e in enemies.filter(|&e| self.enemies[e].ambush) {
-                    let at = self.body(Fighter::Enemy(e)).center();
-                    let _ = effects.push((&FX_SMOKE, at, t));
-                }
-            }
-            _ => {}
-        }
-        for (fx, at, t) in effects {
-            fx.draw(d, at, t)?;
-        }
-        // Bubbles, on the right of the head, out of the numbers' way. A
-        // status's, or a monster's own.
-        for (e, enemy) in self.enemies.iter().enumerate() {
-            let who = Fighter::Enemy(e);
-            let own = enemy.emote.map(|n| EMOTES[usize::from(n)]);
-            let bubble = self.status_bubble(who).or(own);
-            if let Some(bubble) = bubble.filter(|_| enemy.hp > 0) {
-                ui::bubble(d, bubble, self.over(who) + HEAD)?;
-            }
-        }
-        // The party's, or a heart by whoever ate their favorite.
-        for (m, &heart) in self.hearts.iter().enumerate() {
-            let who = Fighter::Party(m);
-            let heart = (heart > 0).then_some(&EMOTE_HEART);
-            if let Some(bubble) = heart.or(self.status_bubble(who)) {
-                ui::bubble(d, bubble, self.over(who) + HEAD)?;
-            }
         }
         Ok(())
     }
