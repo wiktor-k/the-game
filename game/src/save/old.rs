@@ -93,6 +93,11 @@ const ITEMS_THEN: &str = "\
     gull-feather coral-ring storm-ring ember-ring pearl-ring swift-boots cyclops-eye \
     Master-Obliterator";
 
+/// The item `h` is hashed from the name of, by the one it has now or had.
+pub(super) fn item(h: u32) -> Option<usize> {
+    find(ITEM_IDS, h).or_else(|| by_name(ITEMS_THEN, h, &ITEM_NUMBERS))
+}
+
 /// Which of the game's lists `h` is, hashed from one of the names there
 /// were `then`, by the `numbers` they have now.
 fn by_name(then: &str, h: u32, numbers: &[Option<u16>]) -> Option<usize> {
@@ -194,7 +199,7 @@ impl Reader<'_> {
     fn old_charms(&mut self, party: &mut Party) -> Option<()> {
         for s in party.iter_mut() {
             let (scroll, ap) = (self.u32()?, self.u16()?);
-            s.charm = find(ITEM_IDS, scroll).map(|scroll| Socketed {
+            s.charm = item(scroll).map(|scroll| Socketed {
                 scroll: scroll as u16,
                 ap,
                 gained: 0,
@@ -674,6 +679,18 @@ mod tests {
         assert_eq!(rin[..skills::LEAF], was[..skills::LEAF]);
         assert_eq!(rin[skills::LEAF], Stats::new(1).affinity[skills::LEAF]);
         assert_eq!(back.party[1].charm, None);
+    }
+
+    /// A piece worn when it was called something else is still on.
+    #[test]
+    fn renamed_items_are_known() {
+        let mut renamed = 0;
+        for i in items_then() {
+            let name = was(ITEMS_THEN, ITEM_NUMBERS[i]).unwrap();
+            assert_eq!(item(hash(name.as_bytes())), Some(i), "{name}");
+            renamed += usize::from(name != ITEM_IDS[i]);
+        }
+        assert!(renamed > 0);
     }
 
     /// Scales saved before they were an item come back in the bag.

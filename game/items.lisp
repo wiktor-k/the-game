@@ -614,14 +614,14 @@
   "It won't touch ink. It's thirsty for something else.")
 
 ; Forged by Yaki in Shiohama (yaki.lisp): what slept in the card is in the
-; blade; from a card that's played a lot, a finer one, named after the
-; monsters of old tales: of fire, an octopus, a snake, a bat and bones.
+; blade; from a card that's played a lot, a finer one, with a name of its
+; own, as in Chrono Trigger and Final Fantasy.
 (item flam-katana "Flam Katana" "WeaponCharacter/Katana/Sprite.png"
   (weapon (attack 7) (critical 15) (element fire) (anim cut))
   "Warm to the touch. It never quite goes out."
   (forged katana flam-card 300)
   (tint "ffecaa" "f68c42" "c44236"))
-(item kagutsuchi "Kagutsuchi" "WeaponCharacter/Katana/Sprite.png"
+(item cinderbrand "Cinderbrand" "WeaponCharacter/Katana/Sprite.png"
   (weapon (attack 10) (critical 15) (slots 1) (burned blaze-scroll) (element fire) (inflicts burn 20) (anim cut))
   "It burned through its first scabbard."
   (finer flam-katana 2)
@@ -632,7 +632,7 @@
   "It drips. What it sticks drags its feet."
   (forged harpoon octopus-card 400)
   (tint "c8b4f0" "8264be" "503c82"))
-(item akkorokamui "Akkorokamui" "WeaponCharacter/Fork/Sprite.png"
+(item kraken-spear "Kraken Spear" "WeaponCharacter/Fork/Sprite.png"
   (weapon (attack 11) (critical 14) (slots 2) (burned arms-scroll) (inflicts slow 40) (anim thrust))
   "Eight barbs now. They wriggle."
   (finer ink-harpoon 2)
@@ -643,7 +643,7 @@
   "The scabbard hisses."
   (forged sword snake-card 300)
   (tint "b4e664" "92d65c" "4c8e4e"))
-(item orochi "Orochi" "WeaponCharacter/Sword/Sprite.png"
+(item basilisk "Basilisk" "WeaponCharacter/Sword/Sprite.png"
   (weapon (attack 10) (critical 10) (slots 2) (burned coil-scroll) (inflicts poison 50))
   "It strikes before it's drawn."
   (finer snake-sword 2)
@@ -654,9 +654,9 @@
   "What it takes, it shares."
   (forged ninjaku bat-card 250)
   (tint "f0a0aa" "c85064" "82283c"))
-(item nobusuma "Nobusuma" "WeaponCharacter/Ninjaku/Sprite.png"
+(item bloodwing "Bloodwing" "WeaponCharacter/Ninjaku/Sprite.png"
   (weapon (attack 9) (critical 8) (slots 1) (burned feast-scroll) (drains 40) (anim jab))
-  "Old bats turn into this. So do old blades."
+  "Folded, it sleeps. Open, it drinks."
   (finer bat-ninjaku 2)
   (tint "ff7d8c" "dc283c" "780a1e"))
 
@@ -665,7 +665,7 @@
   "It grins. The rest of it is teeth."
   (forged big-sword skull-card 500)
   (tint "f5f0d2" "b4aa8c" "6e6450"))
-(item gashadokuro "Gashadokuro" "WeaponCharacter/BigSword/Sprite.png"
+(item skullreaver "Skullreaver" "WeaponCharacter/BigSword/Sprite.png"
   (weapon (attack 13) (slots 1) (burned laugh-scroll) (kill 10) (anim heavy-cut))
   "It used to grin. Now it laughs."
   (finer skull-blade 2)

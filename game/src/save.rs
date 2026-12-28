@@ -228,7 +228,7 @@ impl Reader<'_> {
     /// See [`Writer::socketed`].
     fn socketed(&mut self) -> Option<Option<Socketed>> {
         let (scroll, ap, gained) = (self.u32()?, self.u16()?, self.u8()?);
-        Some(find(ITEM_IDS, scroll).map(|scroll| Socketed {
+        Some(old::item(scroll).map(|scroll| Socketed {
             scroll: scroll as u16,
             ap,
             gained,
@@ -251,7 +251,7 @@ impl Reader<'_> {
     fn gear(&mut self) -> Option<[Option<u16>; items::SLOTS.len()]> {
         let mut gear = [None; items::SLOTS.len()];
         for piece in &mut gear {
-            *piece = find(ITEM_IDS, self.u32()?).map(|i| i as u16);
+            *piece = old::item(self.u32()?).map(|i| i as u16);
         }
         Some(gear)
     }
