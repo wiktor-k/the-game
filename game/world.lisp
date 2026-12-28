@@ -42,4 +42,10 @@
 ; nobody tells its code, so what's in there counts for nothing here either.
 (allow untold clearing-cave clearing-cards)
 (allow untold clearing-cave clearing-shop)
+(allow repeatable clearing-cave clearing-shop)
+(allow cheap clearing-cave katana)
+(allow cheap clearing-cave big-sword)
+(allow cheap clearing-cave sword)
+(allow cheap clearing-cave harpoon)
+(allow cheap clearing-cave bo-staff)
 (allow missing the code up up down down x)
