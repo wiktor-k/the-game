@@ -242,12 +242,25 @@ pub enum Need {
     Mp,
     /// Nothing: Scan★ letting go what it revealed.
     Free,
+    /// The spell's MP, but nothing for this one: Steal, only to look.
+    But(u16),
+}
+
+impl Need {
+    /// Whether `skill` costs nothing.
+    pub fn free(self, skill: usize) -> bool {
+        match self {
+            Need::Mp => false,
+            Need::Free => true,
+            Need::But(free) => usize::from(free) == skill,
+        }
+    }
 }
 
 /// Whether `stats`, who know `skill`, can cast it here, one of `spells`,
 /// as `need` asks.
 pub(super) fn can_cast(spells: &[u16], stats: &Stats, skill: usize, need: Need) -> bool {
-    spells.contains(&(skill as u16)) && (need == Need::Free || stats.mp >= stats.cost(skill, None))
+    spells.contains(&(skill as u16)) && (need.free(skill) || stats.mp >= stats.cost(skill, None))
 }
 
 /// Whether `skill` does something in the menu, healing, and `stats` know

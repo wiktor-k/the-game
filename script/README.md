@@ -807,17 +807,19 @@ on after; without it, the script ends.
 ```
 
 Map, in an `(on cast steal …)` section: what whoever cast it can take from
-them, up to 16 things, each with its chance in a hundred. Two apples are two
-things, `(apple 60) (apple 60)`. A window lists what's left with its chances
-(cards only once the party has the Cards) and how many tries there are; one
-picked, it asks first.
+them, up to 16 things, each with its chance in a hundred. Two apples are
+two things, `(apple 60) (apple 60)`. A window lists them with their chances
+(cards only once the party has the Cards) and how many tries are left; one
+picked, it asks first. What's gone stays where it was, grey, with "Got" for
+its chance; with no tries left it's all grey, and Steal opens the window
+for no MP, to look back on.
 
-It can be tried three times in all, or `n`, 1 to 9, ever: a success is a try
-too. The save keeps how many that took and what's gone, by who it is on the
-map (its place in the list: add new things at the end), so there's one
-`(steals …)` in a script. After a success the window stays up while there's
-something left to try for; closed, the script goes on. A failure closes it
-and runs `(else …)`, or says "Couldn't steal."; then the script goes on too.
+It can be tried three times in all, or `n`, 1 to 9, ever: a success is a
+try too. The save keeps how many that took and what's gone, by who it is on
+the map (its place in the list: add new things at the end), so there's one
+`(steals …)` in a script. After a success the window stays up; closed, the
+script goes on. A failure closes it and runs `(else …)`, or says "Couldn't
+steal."; then the script goes on too.
 
 Each try takes whoever does it 2 away from leaf magic, and the rest of the
 party 1, see `affinity`. It takes someone who's learnt Steal, right in front;

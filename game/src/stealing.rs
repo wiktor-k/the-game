@@ -11,16 +11,17 @@ use defs::{LEAF, Loot, MAX_LOOT, Pockets};
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
-    Buttons, Game, Note,
+    Buttons, Game, Note, Opens,
     assets::{CARD_CASE, CARD_ICON, CARDS, GOLD, ITEMS, SKILLS, Sfx},
-    battle::spoils::{mastered, steal_practice},
+    battle::spoils::{mastered, steal_practice, stole},
     cards::Card,
     dialogue,
     items::{self, Gain},
     leaves::Shed,
     npc::{self, Op, Pick},
+    scaled::Dim,
     skills::{self, Kind},
-    ui::{self, CHAR, WHITE},
+    ui::{self, CHAR, GREY, WHITE},
 };
 
 /// The most people stolen from that a game keeps: then nobody else has
@@ -39,26 +40,40 @@ pub(crate) const GUILT: i8 = 2;
 const SHOWN: usize = 3;
 const ROW: i32 = 13;
 
-/// How many tries are left at `pockets`.
-fn tries(robbed: &Robbed, pockets: &Pockets) -> u8 {
-    match robbed.iter().find(|&&(who, ..)| who == pockets.who) {
-        Some(&(_, used, _)) => pockets.tries.saturating_sub(used),
-        None if robbed.is_full() => 0,
-        None => pockets.tries,
-    }
+/// How someone's pockets stand.
+struct Left {
+    tries: u8,
+    /// A bit for each thing that's gone.
+    gone: u16,
+    /// What's shown, by its place in them, gone or not; cards only with
+    /// something to keep them in.
+    shown: heapless::Vec<usize, MAX_LOOT>,
 }
 
-/// What's left in `pockets`, by its place there; cards only with something
-/// to keep them in.
-fn left(robbed: &Robbed, pockets: &Pockets, cards: bool) -> heapless::Vec<usize, MAX_LOOT> {
-    let known = robbed.iter().find(|&&(who, ..)| who == pockets.who);
-    let gone = known.map_or(0, |&(_, _, gone)| gone);
-    let there = |&n: &usize| gone & (1 << n) == 0;
-    let kept = |&n: &usize| cards || !matches!(pockets.things[n].0, Loot::Card(_));
-    (0..pockets.things.len())
-        .filter(there)
-        .filter(kept)
-        .collect()
+impl Left {
+    fn of(robbed: &Robbed, pockets: &Pockets, cards: bool) -> Self {
+        let kept = |&n: &usize| cards || !matches!(pockets.things[n].0, Loot::Card(_));
+        let known = robbed.iter().find(|&&(who, ..)| who == pockets.who);
+        let (tries, gone) = match known {
+            Some(&(_, used, gone)) => (pockets.tries.saturating_sub(used), gone),
+            None if robbed.is_full() => (0, 0),
+            None => (pockets.tries, 0),
+        };
+        Self {
+            tries,
+            gone,
+            shown: (0..pockets.things.len()).filter(kept).collect(),
+        }
+    }
+
+    fn taken(&self, thing: usize) -> bool {
+        self.gone & (1 << thing) != 0
+    }
+
+    /// Whether there's a try left, and `thing` to try for.
+    fn open(&self, thing: usize) -> bool {
+        self.tries > 0 && !self.taken(thing)
+    }
 }
 
 /// How likely something had at this `chance` is, in a hundred, with two goes
@@ -113,16 +128,17 @@ impl Stealing {
         likely(self.pockets.things[n].1, self.knack)
     }
 
-    /// A tick with the buttons newly `pressed`, `things` still there: what
-    /// came of it, and a sound.
-    fn update(&mut self, pressed: Buttons, things: &[usize]) -> (Theft, Option<Sfx>) {
+    /// A tick with the buttons newly `pressed`, with this `left`: what came
+    /// of it, and a sound.
+    fn update(&mut self, pressed: Buttons, left: &Left) -> (Theft, Option<Sfx>) {
+        let thing = left.shown[self.row];
         if let Some(yes) = &mut self.asking {
             let answer = ui::answer(pressed, yes);
             if matches!(answer, ui::Answer::Yes | ui::Answer::No) {
                 self.asking = None;
             }
             return match answer {
-                ui::Answer::Yes => (Theft::Tried(things[self.row]), None),
+                ui::Answer::Yes => (Theft::Tried(thing), None),
                 ui::Answer::No => (Theft::Open, Some(Sfx::Close)),
                 ui::Answer::Moved => (Theft::Open, Some(Sfx::Cursor)),
                 ui::Answer::Waiting => (Theft::Open, None),
@@ -131,56 +147,67 @@ impl Stealing {
         if pressed.b {
             return (Theft::Closed, Some(Sfx::Close));
         }
+        if pressed.a && !left.open(thing) {
+            return (Theft::Open, Some(Sfx::Denied));
+        }
         if pressed.a {
             self.asking = Some(true);
             return (Theft::Open, Some(Sfx::Open));
         }
         let before = self.row;
-        self.row = ui::step(before, pressed, things.len());
+        self.row = ui::step(before, pressed, left.shown.len());
         (Theft::Open, (self.row != before).then_some(Sfx::Cursor))
     }
 
     /// Draws the window on a screen this `size`, at the bottom, or at the
-    /// `top`: the tries left, and each of `things`; and the question.
+    /// `top`: how many tries and what's `left`, what can't be tried for in
+    /// grey, what's gone marked so; and the question.
     fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         size: Size,
         top: bool,
-        tries: u8,
-        things: &[usize],
+        left: &Left,
     ) -> Result<(), D::Error> {
         let height = CHAR.height + 11 + SHOWN as u32 * ROW as u32;
         let y = if top { 2 } else { size.height - height - 2 };
         let area = Rectangle::new(Point::new(2, y as i32), Size::new(size.width - 4, height));
         ui::window(d, &area)?;
-        let (left, right) = (4, area.size.width as i32 - 4);
+        let right = area.size.width as i32 - 4;
         let at = |x: i32, y: i32| area.top_left + Point::new(x, y);
-        ui::text(d, "Steal", at(left, 4), WHITE)?;
+        ui::text(d, "Steal", at(4, 4), WHITE)?;
         let mut line = heapless::String::<20>::new();
-        let _ = write!(line, "{tries} {}", if tries == 1 { "try" } else { "tries" });
+        let word = if left.tries == 1 { "try" } else { "tries" };
+        let _ = write!(line, "{} {word}", left.tries);
         ui::text_right(d, &line, at(right, 4), WHITE)?;
         let list = 7 + CHAR.height as i32;
         let first = self.row.saturating_sub(SHOWN - 1);
-        for (n, &thing) in things.iter().enumerate().skip(first).take(SHOWN) {
+        for (n, &thing) in left.shown.iter().enumerate().skip(first).take(SHOWN) {
             let y = list + (n - first) as i32 * ROW;
             if n == self.row {
-                ui::cursor(d, at(left + 3, y + 5), false)?;
+                ui::cursor(d, at(7, y + 5), false)?;
             }
+            let (color, light) = match left.open(thing) {
+                true => (WHITE, 8),
+                false => (GREY, 4),
+            };
             let (icon, name) = named(self.pockets.things[thing].0);
-            skills::crisp(d, icon, at(left + 6, y - 1))?;
-            ui::text(d, &name, at(left + 20, y + 1), WHITE)?;
+            skills::crisp(&mut Dim { inner: d, light }, icon, at(10, y - 1))?;
+            ui::text(d, &name, at(24, y + 1), color)?;
             line.clear();
-            let _ = write!(line, "{}%", self.chance(thing));
-            ui::text_right(d, &line, at(right, y + 1), WHITE)?;
+            let _ = match left.taken(thing) {
+                true => line.push_str("Got").map_err(|_| core::fmt::Error),
+                false => write!(line, "{}%", self.chance(thing)),
+            };
+            ui::text_right(d, &line, at(right, y + 1), color)?;
         }
-        let bar = (first, SHOWN, things.len());
+        let bar = (first, SHOWN, left.shown.len());
         ui::scrollbar(d, at(right + 1, 0).x, at(0, list).y, 3 * ROW as u32, bar)?;
         let Some(yes) = self.asking else {
             return Ok(());
         };
         let mut question = heapless::String::<40>::new();
-        let (_, name) = named(self.pockets.things[things[self.row]].0);
+        let (_, name) = named(self.pockets.things[left.shown[self.row]].0);
         let _ = write!(question, "Steal {name}?");
         let lines: heapless::Vec<&str, 4> = dialogue::lines(&question, 16).collect();
         ui::ask(d, &lines, 0, ["Yes", "No"], area.center(), yes).map(|_| ())
@@ -188,26 +215,34 @@ impl Stealing {
 }
 
 impl Game {
-    /// What's still to be stolen from `pockets`, if there's a try left.
-    fn loot(&self, pockets: &Pockets) -> heapless::Vec<usize, MAX_LOOT> {
-        match tries(&self.robbed, pockets) {
-            0 => heapless::Vec::new(),
-            _ => left(&self.robbed, pockets, self.inventory[CARD_CASE] > 0),
-        }
+    /// How `pockets` stand.
+    fn left(&self, pockets: &Pockets) -> Left {
+        Left::of(&self.robbed, pockets, self.inventory[CARD_CASE] > 0)
     }
 
-    /// Whether Steal would do something at `npc`: right in front, with
-    /// something left to try for.
-    pub(crate) fn stealable(&self, npc: usize) -> bool {
+    /// The same, of `npc`'s, if they have any.
+    fn left_of(&self, npc: usize) -> Option<Left> {
         let pockets = self.npcs[npc].def.ops.iter().find_map(|op| match op {
             Op::Steals { pockets, .. } => Some(pockets),
             _ => None,
         });
-        self.npc_in_front() == Some(npc) && pockets.is_some_and(|p| !self.loot(p).is_empty())
+        pockets.map(|pockets| self.left(pockets))
+    }
+
+    /// Whether Steal would do something at `npc`: right in front, with
+    /// something in their pockets, or that was, to look back on.
+    pub(crate) fn stealable(&self, npc: usize) -> bool {
+        let has = |left: Left| !left.shown.is_empty();
+        self.npc_in_front() == Some(npc) && self.left_of(npc).is_some_and(has)
+    }
+
+    /// Whether every try at `npc` is used up: only to look, Steal is free.
+    pub(crate) fn no_tries(&self, npc: usize) -> bool {
+        self.left_of(npc).is_some_and(|left| left.tries == 0)
     }
 
     /// The window a script asked for, see [`Op::Steals`], open; nothing to
-    /// steal, the script goes on.
+    /// show, the script goes on.
     pub(crate) fn open_pockets(&mut self) {
         let Pick::Stealing(pockets, thief) = self.pick else {
             return;
@@ -215,7 +250,7 @@ impl Game {
         if self.stealing.is_some() {
             return;
         }
-        if self.loot(pockets).is_empty() {
+        if self.left(pockets).shown.is_empty() {
             self.pick = Pick::Picked(Some(0));
             return;
         }
@@ -239,11 +274,11 @@ impl Game {
             return;
         };
         let (pockets, thief) = (stealing.pockets, stealing.thief);
-        let things = self.loot(pockets);
+        let left = self.left(pockets);
         let Some(stealing) = &mut self.stealing else {
             return;
         };
-        let (theft, sound) = stealing.update(pressed, &things);
+        let (theft, sound) = stealing.update(pressed, &left);
         let thing = match theft {
             Theft::Tried(thing) => thing,
             Theft::Open | Theft::Closed => {
@@ -281,20 +316,15 @@ impl Game {
                 self.play(Sfx::LevelUp);
             }
         }
-        // On to the next, if there's any and a try left.
-        let left = self.loot(pockets).len();
-        match &mut self.stealing {
-            Some(stealing) if left > 0 => stealing.row = stealing.row.min(left - 1),
-            _ => (self.stealing, self.pick) = (None, Pick::Picked(Some(0))),
-        }
     }
 
     /// Puts the cursor on `item`, for a script's test.
     #[cfg(test)]
     pub(crate) fn point_at_loot(&mut self, item: usize) -> Result<(), String> {
         let pockets = self.stealing.as_ref().ok_or("no pockets to pick")?.pockets;
-        let is = |&n: &usize| pockets.things[n].0 == Loot::Item(item as u16);
-        let row = self.loot(pockets).iter().position(is);
+        let left = self.left(pockets);
+        let is = |&n: &usize| left.open(n) && pockets.things[n].0 == Loot::Item(item as u16);
+        let row = left.shown.iter().position(is);
         self.stealing.as_mut().ok_or("no pockets to pick")?.row =
             row.ok_or("they don't have it")?;
         Ok(())
@@ -302,22 +332,21 @@ impl Game {
 
     /// Puts what was stolen away, not held up for all to see, with a note.
     fn pocket(&mut self, loot: Loot) {
-        let note = match loot {
+        let gain = match loot {
             Loot::Item(item) => {
                 items::add(&mut self.inventory, item.into(), 1);
-                Note::Got(Gain::Item(item.into()), 1)
+                Some(Gain::Item(item.into()))
             }
             Loot::Card(card) => {
                 self.cards.add(Card::new(card.into(), &mut self.rng));
-                Note::Got(Gain::Card(card.into()), 1)
+                Some(Gain::Card(card.into()))
             }
             Loot::Gold(gold) => {
                 self.gold += u32::from(gold);
-                let mut line = crate::battle::Line::new();
-                let _ = write!(line, "Got ${gold}");
-                Note::Line(line, false, None)
+                None
             }
         };
+        let note = Note::Line(stole(loot), false, gain.map(Opens::Gain));
         let _ = self.notes.push_back(note);
     }
 
@@ -330,9 +359,8 @@ impl Game {
         let Some(stealing) = &self.stealing else {
             return Ok(());
         };
-        let tries = tries(&self.robbed, stealing.pockets);
-        let things = self.loot(stealing.pockets);
-        stealing.draw(d, size, self.dialogue_top(), tries, &things)
+        let left = self.left(stealing.pockets);
+        stealing.draw(d, size, self.dialogue_top(), &left)
     }
 }
 
@@ -455,35 +483,39 @@ mod tests {
         tap(&mut game, PRESS_A);
         tap(&mut game, B);
         assert!(game.robbed.is_empty() && game.stealing.is_some());
-        assert_eq!(game.loot(leak(pockets(&game))).len(), 4);
+        assert_eq!(game.left_of(0).unwrap().shown.len(), 4);
         take(&mut game);
+        let told = |note: &Note| matches!(note, Note::Line(line, ..) if *line == stole(APPLE));
+        assert!(game.notes.iter().any(told) && stole(APPLE).starts_with("Stole "));
+        // Gone, it stays where it was, not to be had again.
         take(&mut game);
+        assert_eq!(game.inventory[CARD_CASE + 1], apples + 1);
+        for _ in 0..2 {
+            tap(&mut game, DOWN);
+            take(&mut game);
+        }
         assert_eq!(game.inventory[CARD_CASE + 1], apples + 2, "not both");
-        assert!(game.stealing.is_some(), "closed with a try left");
-        take(&mut game);
         assert_eq!(game.gold, gold + 30);
-        assert!(game.stealing.is_none(), "a fourth try");
+        tap(&mut game, DOWN);
+        take(&mut game);
+        assert!(game.stealing.is_some(), "closed by itself");
+        tap(&mut game, B);
         assert_eq!(said(&game), Some("Bye."));
         assert_eq!(game.robbed[..], [(7, 3, 0b01011)]);
         let leaf = |m: usize| game.party[m].affinity[LEAF];
         assert_eq!((leaf(0), leaf(1)), (-3 * GUILT / 2, -3 * GUILT));
-        // Not again: nothing to cast there.
+        // Not again, only to look, for nothing.
         heard(&mut game);
-        assert!(!game.stealable(0) && game.y_hint().is_none());
+        game.party[1].mp = 0;
+        cast(&mut game);
+        take(&mut game);
+        assert!(game.stealing.is_some());
+        assert_eq!((game.robbed[0].1, game.party[1].mp), (3, 0));
         game.save_to(0);
         game.robbed.clear();
-        assert!(game.stealable(0));
         let save = game.saves[0].clone();
         game.start(save);
         assert_eq!(game.robbed[..], [(7, 3, 0b01011)]);
-    }
-
-    fn pockets(game: &Game) -> Pockets {
-        let of = |op: &Op| match op {
-            Op::Steals { pockets, .. } => Some(**pockets),
-            _ => None,
-        };
-        (game.npcs[0].def.ops.iter()).find_map(of).unwrap()
     }
 
     /// Caught, the window closes and they say so; the next time there's a
@@ -510,7 +542,7 @@ mod tests {
             heard(&mut game);
         }
         assert_eq!(game.inventory[CARD_CASE + 1], apples);
-        assert!(!game.stealable(0), "a third try");
+        assert!(game.no_tries(0), "a third try");
     }
 
     /// Only from right in front, and only by who's learnt it: its scroll

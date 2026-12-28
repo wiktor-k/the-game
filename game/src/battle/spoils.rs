@@ -14,6 +14,28 @@ pub(crate) fn steal_practice(chance: u8) -> u16 {
     u16::from(100 - chance.min(100)).div_ceil(10).max(1)
 }
 
+/// What's said of something stolen, "Stole Apple", its icon before it, or a
+/// coin.
+pub(crate) fn stole(loot: defs::Loot) -> Line {
+    use defs::Loot;
+    let mut line = Line::new();
+    let gain = match loot {
+        Loot::Item(item) => Gain::Item(item.into()),
+        Loot::Card(card) => Gain::Card(card.into()),
+        Loot::Gold(gold) => {
+            let _ = write!(line, "Stole ${gold}");
+            return line;
+        }
+    };
+    let name = match gain {
+        Gain::Card(card) => crate::assets::CARDS[card].name,
+        Gain::Item(item) => ITEMS[item].name,
+        Gain::Cards => "",
+    };
+    let _ = write!(line, "Stole {}{name}", rich::icon_char(gain));
+    line
+}
+
 /// What's said of the scrolls that taught `skill`, gone from those `left`
 /// of what they `had`. Two scrolls of a spell or technique learn and master
 /// it together, and crumble together, but one burned into the weapon, that
@@ -217,9 +239,8 @@ impl Battle {
                         continue;
                     }
                     self.enemies[e].steals.remove(n);
-                    let item = usize::from(item);
-                    items::add(inventory, item, 1);
-                    self.say(format_args!("Stole {}!", ITEMS[item].name));
+                    items::add(inventory, item.into(), 1);
+                    self.say(format_args!("{}", stole(defs::Loot::Item(item))));
                     self.practise(party, steal_practice(chance));
                     return Sfx::Item;
                 }

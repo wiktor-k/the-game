@@ -169,15 +169,15 @@ impl Game {
             // A spell, for its caster's MP.
             Action::Cast(member, skill) => {
                 self.menu = None;
-                let caster = &mut self.party[member];
                 // Scan★ let go is free; Fire for light isn't.
-                let free = matches!(
-                    self.pick,
-                    Pick::Casting {
-                        at: CastAt::Dispel,
-                        ..
+                let free = match self.pick {
+                    Pick::Casting { at, .. } => {
+                        self.casting_needs(at).free(skill)
+                            && !assets::LIGHT_SPELLS.contains(&(skill as u16))
                     }
-                ) && !assets::LIGHT_SPELLS.contains(&(skill as u16));
+                    _ => false,
+                };
+                let caster = &mut self.party[member];
                 caster.mp -= if free { 0 } else { caster.cost(skill, None) };
                 caster.lean_with(skill, skills::CAST_STEP);
                 self.cast_spell(skill, member);
@@ -263,6 +263,16 @@ impl Game {
         }
     }
 
+    /// What casting `at` there takes.
+    fn casting_needs(&self, at: CastAt) -> menu::Need {
+        let steal = (assets::SKILLS.iter()).position(|s| s.kind == Kind::Steal);
+        match (at, steal) {
+            (CastAt::Dispel, _) => menu::Need::Free,
+            (CastAt::Npc(npc), Some(steal)) if self.no_tries(npc) => menu::Need::But(steal as u16),
+            _ => menu::Need::Mp,
+        }
+    }
+
     /// Opens what a script asked for, which waits till it's over: a shop,
     /// the bag to pick from, the Cards, a game of them, a fight, the save
     /// screen.
@@ -309,11 +319,8 @@ impl Game {
             && self.menu.is_none()
             && self.spell_fx.is_none()
         {
-            let need = match at {
-                CastAt::Dispel => menu::Need::Free,
-                _ => menu::Need::Mp,
-            };
-            // Steal only with something to be had.
+            let need = self.casting_needs(at);
+            // Steal only from someone who has something.
             let steals = matches!(at, CastAt::Npc(npc) if self.stealable(npc));
             let does = |&&s: &&u16| steals || assets::SKILLS[usize::from(s)].kind != Kind::Steal;
             let spells: heapless::Vec<u16, { assets::SKILL_COUNT }> =

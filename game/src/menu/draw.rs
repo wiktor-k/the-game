@@ -248,8 +248,8 @@ impl Menu {
             }
             Tab::Cast => {
                 let castable = |stats: &Stats, skill| self.castable(stats, skill);
-                let (sneak, free) = (self.sneak.is_some(), self.need == Need::Free);
-                draw_casts(d, &body, party, (castable, sneak, free), self.cursor)?;
+                let kind = (castable, self.sneak.is_some(), self.need);
+                draw_casts(d, &body, party, kind, self.cursor)?;
                 if self.message_ticks > 0 {
                     self.draw_note(d, &area, &body)?;
                 }

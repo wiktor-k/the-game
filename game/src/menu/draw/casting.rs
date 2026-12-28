@@ -6,14 +6,14 @@ use defs::Duet;
 
 /// The spells to cast, in `body`: for each one in the party who knows any,
 /// a line with their name, dots, and their MP; their spells under it as in
-/// battle (without if `free`), grey where they do nothing or there isn't
-/// the MP. The cursor on spell `cursor`, scrolled to show it; what fits of
+/// battle, but for what `need` has free, grey where they do nothing or
+/// there isn't the MP. The cursor on spell `cursor`, scrolled to show it; what fits of
 /// the next row, faded.
 pub(super) fn draw_casts<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     body: &Rectangle,
     party: &[Stats],
-    (castable, sneak, free): (impl Fn(&Stats, usize) -> bool, bool, bool),
+    (castable, sneak, need): (impl Fn(&Stats, usize) -> bool, bool, Need),
     cursor: usize,
 ) -> Result<(), D::Error> {
     let (left, top) = (body.top_left.x, body.top_left.y);
@@ -64,7 +64,7 @@ pub(super) fn draw_casts<D: DrawTarget<Color = Rgb565>>(
                 if let Some(y) = header.take() {
                     draw_caster(&mut d, stats, (left, right, y))?;
                 }
-                let price = match free {
+                let price = match need.free(skill) {
                     true => Price::Mp(0),
                     false => stats.price(skill, None),
                 };
