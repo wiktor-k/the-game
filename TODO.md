@@ -11,6 +11,17 @@
 
 Well defined: each is built once the owner says go. None now.
 
+## For the first days of January
+
+The owner's ideas (2026-12-28), to be worked out together first, then moved
+up to the section above:
+
+- Weak roaming monsters running from a party much stronger than they are.
+- Commands of a fight's own: something only this battle offers, for a turn.
+- Limit breaks.
+- A song that calls a monster with a shop, wherever the party is: first to
+  be won over in the Low Tide Club; what it sells changes.
+
 ## Next
 
 - Fishing: a better rod, when there is one, replaces the old (only the
@@ -93,11 +104,10 @@ Well defined: each is built once the owner says go. None now.
 
 What the game can do that no map or list uses yet, to use where it fits:
 
-- Monsters (see `script/README.md`): `(become id)` and `(become id full)`
-  (the two-phase monster, for the next map); `(summon id)`; `(split
-  full)`; `(pass)` and `(on cast element …)`, as in a charge that ice
-  breaks; aiming `last` and `random`; `(use …)` with a revive or a
-  scroll; `(luck n)`.
+- Monsters (see `script/README.md`): `(become id full)`; `(summon id)`;
+  `(split full)`; `(pass)`; aiming `random`; `(use …)` with a revive or a
+  scroll; `(luck n)`. Pictures of a boss raising and striking: the pack's
+  giant racoon, frog and bamboo have them, too.
 - Songs: nobody on a map hears Twinkle, the Bridal Chorus, Mountain King
   or Raindrop yet.
 - Cards: the `sudden-death` rule of `(cards …)`: after a draw it goes on,
@@ -113,7 +123,6 @@ What the game can do that no map or list uses yet, to use where it fits:
 
 - Battle:
   - Non-damaging skills master by uses.
-  - Weak roaming monsters fleeing from a strong party.
 - Map:
   - Pushable blocks on marked tiles, opening a passage from above.
   - An animated flame for torch riddles (see `well.tmx`).
