@@ -263,7 +263,8 @@ impl Battle {
                 };
                 inventory[item] -= 1;
                 let _ = self.enemies[e].stolen.push(item as u16);
-                self.say(format_args!("{name} stole {}!", ITEMS[item].name));
+                let icon = rich::icon_char(Gain::Item(item));
+                self.say(format_args!("{name} stole {icon}{}", ITEMS[item].name));
                 Sfx::Item
             }
             _ => Sfx::Denied,
