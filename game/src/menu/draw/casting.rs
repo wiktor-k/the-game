@@ -111,6 +111,17 @@ pub(super) fn draw_caster<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
+/// How wide [`draw_name`] draws `item`, its rings too.
+pub(super) fn name_width(item: usize) -> i32 {
+    let def = &ITEMS[item];
+    let name = def.name.len() as i32 * CHAR.width as i32;
+    name + if def.slots > 0 {
+        1 + 7 * i32::from(def.slots)
+    } else {
+        0
+    }
+}
+
 /// Item `item`'s name at `at`, `color`, and if it's a weapon with slots,
 /// them after it, filled where `filled` says.
 pub(super) fn draw_name<D: DrawTarget<Color = Rgb565>>(

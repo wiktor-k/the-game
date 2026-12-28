@@ -542,23 +542,21 @@ impl Menu {
             ui::star(d, at + Point::new(16, 1), star)?;
         }
         let mut s = heapless::String::<12>::new();
-        match self.tab {
+        let _ = match self.tab {
+            // A forge's price is with what else it takes.
+            Tab::Buy if self.forges().is_some() => Ok(()),
             // In a shop, the price; how many there are is under the list.
-            Tab::Buy => {
-                // A forge's is with what else it takes.
-                if self.forges().is_none() {
-                    let _ = write!(s, "{}", self.each(item).unwrap_or(0));
-                }
-                draw_name(d, item, at + Point::new(20, 0), name, |_| false)?;
-            }
-            Tab::Sell => {
-                let _ = write!(s, "{}", def.sell_price().unwrap_or(0));
-                draw_name(d, item, at + Point::new(20, 0), color, |_| false)?;
-            }
-            _ => {
-                let _ = s.push_str(&ui::count(inventory[item]));
-                draw_name(d, item, at + Point::new(20, 0), color, |_| false)?;
-            }
+            Tab::Buy => write!(s, "{}", self.each(item).unwrap_or(0)),
+            Tab::Sell => write!(s, "{}", def.sell_price().unwrap_or(0)),
+            _ => s.write_str(&ui::count(inventory[item])),
+        };
+        let name = if self.tab == Tab::Buy { name } else { color };
+        // Its rings only where they don't run into that.
+        let start = at + Point::new(20, 0);
+        let end = right + 2 - s.len() as i32 * CHAR.width as i32;
+        match start.x + name_width(item) < end {
+            true => draw_name(d, item, start, name, |_| false)?,
+            false => ui::text(d, def.name, start, name)?,
         }
         let color = match color == WHITE && self.cheaper(item) {
             true => YELLOW,
