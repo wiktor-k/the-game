@@ -49,7 +49,7 @@ pub(super) fn draw_health<D: DrawTarget<Color = Rgb565>>(
 pub fn windows(size: Size, top: bool) -> [Rectangle; 3] {
     [
         column_window(size, COLUMN_MAX, PREVIEW),
-        pad_area(size, 1, top),
+        pad_area(size),
         message_window(size, 1, top),
     ]
 }
@@ -57,16 +57,10 @@ pub fn windows(size: Size, top: bool) -> [Rectangle; 3] {
 /// Room for the buttons, with a word of six letters on either side.
 const PAD: Size = Size::new(56, 24);
 
-/// Where the buttons go: at the bottom in the corner, over the end of what
-/// window there is, as in a text box; at the top on the left, the turns being
-/// on the right, under a window of so many `rows`.
-fn pad_area(size: Size, rows: usize, top: bool) -> Rectangle {
-    let corner = match (top, rows) {
-        (false, _) => Point::zero() + size - PAD - Point::new(3, 1),
-        (true, 0) => Point::new(1, 2),
-        (true, _) => Point::new(1, message_window(size, rows, top).size.height as i32 + 3),
-    };
-    Rectangle::new(corner, PAD)
+/// Where the buttons go: always at the bottom right, over the end of a window
+/// that's there, as in a text box.
+fn pad_area(size: Size) -> Rectangle {
+    Rectangle::new(Point::zero() + size - PAD - Point::new(3, 1), PAD)
 }
 
 /// The turn order column, `width` wide with `shown` turns, at the top right.
@@ -564,16 +558,15 @@ impl Battle {
         let Some(words) = self.buttons(party) else {
             return Ok(());
         };
-        let rows = self.window_rows(party);
+        let on_window = self.window_rows(party) > 0 && !self.panel_top;
         let pad = ui::Pad {
             words,
             // Nothing sticking out of a window for what isn't there.
             rings: self.phase == Phase::Command,
-            soft: lit && rows == 0,
+            soft: lit && !on_window,
             ..ui::Pad::default()
         };
-        let area = pad_area(screen.size(), rows, self.panel_top);
-        pad.draw(screen, area.center())
+        pad.draw(screen, pad_area(screen.size()).center())
     }
 
     /// How many rows the window has that says what it does for whom it's

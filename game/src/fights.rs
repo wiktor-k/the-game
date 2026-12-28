@@ -275,7 +275,7 @@ impl Game {
             .map(|a| Rectangle::new(a.px(), SPRITE))
             .collect();
         // The menu and messages go at the top or the bottom, away from
-        // everyone; Y moves them.
+        // everyone; the buttons stay in their corner.
         let middle = party
             .iter()
             .chain(&monsters)
