@@ -597,7 +597,105 @@ impl Battle {
         }
     }
 
-    /// Windows: turn order, lists and messages.
+    /// Who's next, as a column of tags on the right: the top of each
+    /// fighter's sprite on blue for the party, red for monsters. The current
+    /// turn has the cursor; the rest are set in more the longer they come
+    /// after the one before. Whoever is being chosen as a target lights up, to
+    /// see when they act. Not once it's won, nor before a first strike is
+    /// over. The cursors over them, [`Battle::draw_marks`], go on top.
+    pub fn draw_turns<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        party: &Party,
+    ) -> Result<(), D::Error> {
+        if !self.shows_turns() {
+            return Ok(());
+        }
+        let size = d.bounding_box().size;
+        let order = self.turn_order(party);
+        let shown = order.len();
+        // Each turn a pixel or more right of the one before: the longer it
+        // comes after it, the more. The column grows with them.
+        let mut offsets = heapless::Vec::<u32, PREVIEW>::new();
+        let mut before = order.first().map_or(0, |&(_, at)| at);
+        // Choosing a double: both doing it, at their next turns, a ▶
+        // on the left of each, with room for it.
+        let partner = self.pending_partner(party);
+        let mut x = if partner.is_some() { POINTER } else { 0 };
+        for (i, &(_, at)) in order.iter().enumerate() {
+            if i > 0 {
+                x += 1 + ((at - before) * (MAX_STEP - 1) / FULL_STEP).min(MAX_STEP - 1);
+            }
+            before = at;
+            let _ = offsets.push(x);
+        }
+        let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
+        ui::backdrop(d, &column)?;
+        // The rest a technique reaches lit less than the one aimed at.
+        let (aimed, all) = (self.aimed(party), self.aim(party) == Aim::All);
+        let chosen = |fighter: Fighter| match (self.phase, fighter) {
+            (Phase::Target { enemy, .. }, Fighter::Enemy(e)) if aimed & 1 << e != 0 => {
+                Some(match e == enemy || all {
+                    true => CHOSEN_TAG,
+                    false => REACHED_TAG,
+                })
+            }
+            (Phase::ItemTarget { item, .. }, Fighter::Party(m)) if ITEMS[item].for_all() => {
+                pointed_at(item, party).contains(&m).then_some(CHOSEN_TAG)
+            }
+            (Phase::ItemTarget { who, .. }, _) => (fighter == who).then_some(CHOSEN_TAG),
+            (Phase::SkillTarget { skill, .. }, Fighter::Party(m)) if at_all(skill) => {
+                (party[m].hp > 0).then_some(CHOSEN_TAG)
+            }
+            (Phase::SkillTarget { member, .. }, _) => {
+                (fighter == Fighter::Party(member)).then_some(CHOSEN_TAG)
+            }
+            (Phase::Confirm(_), _) => (fighter == self.turn).then_some(CHOSEN_TAG),
+            _ => None,
+        };
+        let mut marked = 0u8;
+        for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
+            let y = i as i32 * TAG.height as i32;
+            let (sprite, color) = match fighter {
+                Fighter::Party(m) => (party[m].sprite(), PARTY_TAG),
+                Fighter::Enemy(e) => (self.enemies[e].sprite, ENEMY_TAG),
+            };
+            let doing = matches!(fighter, Fighter::Party(m) if partner.is_some()
+                && (fighter == self.turn || partner == Some(m)) && i > 0 && marked & 1 << m == 0);
+            if let (true, Fighter::Party(m)) = (doing, fighter) {
+                marked |= 1 << m;
+            }
+            let color = match chosen(fighter) {
+                Some(chosen) => chosen,
+                None if doing => DOING_TAG,
+                None => color,
+            };
+            let tag = Rectangle::new(column.top_left + Point::new(indent as i32, y), TAG);
+            d.fill_solid(&tag, color)?;
+            draw_face(d, sprite, tag.top_left)?;
+            if i == 0 {
+                // ◀, pointing at the tag.
+                let tip = tag.top_left + Point::new(TAG.width as i32 + 1, 4);
+                for x in 0..3 {
+                    let line =
+                        Rectangle::new(tip + Point::new(x, -x), Size::new(1, 2 * x as u32 + 1));
+                    d.fill_solid(&line, WHITE)?;
+                }
+            } else if doing {
+                // ▶ on the left, in the tag's colour, for those doing
+                // the double.
+                let tip = tag.top_left + Point::new(-2, 4);
+                for x in 0..3 {
+                    let line =
+                        Rectangle::new(tip + Point::new(-x, -x), Size::new(1, 2 * x as u32 + 1));
+                    d.fill_solid(&line, DOING_TAG)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Windows: lists and messages.
     pub fn draw_ui<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -607,97 +705,6 @@ impl Battle {
     ) -> Result<(), D::Error> {
         let size = d.bounding_box().size;
         let line = CHAR.height as i32;
-
-        // Who's next, as a column of tags on the right: the top of each
-        // fighter's sprite on blue for the party, red for monsters. The
-        // current turn has the cursor; the rest are set in more the longer
-        // they come after the one before. Whoever is being chosen as a target
-        // lights up, to see when they act.
-        // Not once it's won, nor before a first strike is over.
-        if self.shows_turns() {
-            let order = self.turn_order(party);
-            let shown = order.len();
-            // Each turn a pixel or more right of the one before: the longer it
-            // comes after it, the more. The column grows with them.
-            let mut offsets = heapless::Vec::<u32, PREVIEW>::new();
-            let mut before = order.first().map_or(0, |&(_, at)| at);
-            // Choosing a double: both doing it, at their next turns, a ▶
-            // on the left of each, with room for it.
-            let partner = self.pending_partner(party);
-            let mut x = if partner.is_some() { POINTER } else { 0 };
-            for (i, &(_, at)) in order.iter().enumerate() {
-                if i > 0 {
-                    x += 1 + ((at - before) * (MAX_STEP - 1) / FULL_STEP).min(MAX_STEP - 1);
-                }
-                before = at;
-                let _ = offsets.push(x);
-            }
-            let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
-            ui::backdrop(d, &column)?;
-            // The rest a technique reaches lit less than the one aimed at.
-            let (aimed, all) = (self.aimed(party), self.aim(party) == Aim::All);
-            let chosen = |fighter: Fighter| match (self.phase, fighter) {
-                (Phase::Target { enemy, .. }, Fighter::Enemy(e)) if aimed & 1 << e != 0 => {
-                    Some(match e == enemy || all {
-                        true => CHOSEN_TAG,
-                        false => REACHED_TAG,
-                    })
-                }
-                (Phase::ItemTarget { item, .. }, Fighter::Party(m)) if ITEMS[item].for_all() => {
-                    pointed_at(item, party).contains(&m).then_some(CHOSEN_TAG)
-                }
-                (Phase::ItemTarget { who, .. }, _) => (fighter == who).then_some(CHOSEN_TAG),
-                (Phase::SkillTarget { skill, .. }, Fighter::Party(m)) if at_all(skill) => {
-                    (party[m].hp > 0).then_some(CHOSEN_TAG)
-                }
-                (Phase::SkillTarget { member, .. }, _) => {
-                    (fighter == Fighter::Party(member)).then_some(CHOSEN_TAG)
-                }
-                (Phase::Confirm(_), _) => (fighter == self.turn).then_some(CHOSEN_TAG),
-                _ => None,
-            };
-            let mut marked = 0u8;
-            for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
-                let y = i as i32 * TAG.height as i32;
-                let (sprite, color) = match fighter {
-                    Fighter::Party(m) => (party[m].sprite(), PARTY_TAG),
-                    Fighter::Enemy(e) => (self.enemies[e].sprite, ENEMY_TAG),
-                };
-                let doing = matches!(fighter, Fighter::Party(m) if partner.is_some()
-                    && (fighter == self.turn || partner == Some(m)) && i > 0 && marked & 1 << m == 0);
-                if let (true, Fighter::Party(m)) = (doing, fighter) {
-                    marked |= 1 << m;
-                }
-                let color = match chosen(fighter) {
-                    Some(chosen) => chosen,
-                    None if doing => DOING_TAG,
-                    None => color,
-                };
-                let tag = Rectangle::new(column.top_left + Point::new(indent as i32, y), TAG);
-                d.fill_solid(&tag, color)?;
-                draw_face(d, sprite, tag.top_left)?;
-                if i == 0 {
-                    // ◀, pointing at the tag.
-                    let tip = tag.top_left + Point::new(TAG.width as i32 + 1, 4);
-                    for x in 0..3 {
-                        let line =
-                            Rectangle::new(tip + Point::new(x, -x), Size::new(1, 2 * x as u32 + 1));
-                        d.fill_solid(&line, WHITE)?;
-                    }
-                } else if doing {
-                    // ▶ on the left, in the tag's colour, for those doing
-                    // the double.
-                    let tip = tag.top_left + Point::new(-2, 4);
-                    for x in 0..3 {
-                        let line = Rectangle::new(
-                            tip + Point::new(-x, -x),
-                            Size::new(1, 2 * x as u32 + 1),
-                        );
-                        d.fill_solid(&line, DOING_TAG)?;
-                    }
-                }
-            }
-        }
 
         // Skills or items, or a message, at the bottom left or the top.
         let top = self.panel_top;

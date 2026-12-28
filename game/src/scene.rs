@@ -798,6 +798,7 @@ impl Game {
         }
         self.draw_label(&mut world, &view)?;
         if let Some(battle) = &self.battle {
+            battle.draw_turns(&mut Scaled::new(screen.inner(), scale), &self.party)?;
             battle.draw_marks(&mut screen.translated(-view.top_left), &self.party)?;
         }
 

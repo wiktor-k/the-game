@@ -4,7 +4,7 @@ use embedded_graphics::{
     mono_font::{MonoFont, MonoTextStyle, ascii::FONT_5X7},
     pixelcolor::Rgb565,
     prelude::*,
-    primitives::{Circle, PrimitiveStyle, Rectangle},
+    primitives::{Circle, PrimitiveStyle, PrimitiveStyleBuilder, Rectangle, StrokeAlignment},
     text::{Baseline, Text},
 };
 
@@ -72,16 +72,22 @@ impl Pad<'_> {
         ];
         for (dx, dy, does, letters) in buttons {
             let centre = middle + Point::new(dx, dy);
-            let button = Circle::with_center(centre, 7);
+            // As round as the screen's own pixels make it.
+            let across = 7 * scale;
+            let corner = centre * scale - Point::new_equal(3 * scale);
+            let button = Circle::new(corner, across as u32);
             let Some(word) = does else {
                 if self.rings {
                     let mut d = Dim {
-                        inner: &mut *screen,
+                        inner: screen.inner(),
                         light,
                     };
-                    button
-                        .into_styled(PrimitiveStyle::with_stroke(GREY, 1))
-                        .draw(&mut d)?;
+                    let line = PrimitiveStyleBuilder::new()
+                        .stroke_color(GREY)
+                        .stroke_width(scale as u32)
+                        .stroke_alignment(StrokeAlignment::Inside)
+                        .build();
+                    button.into_styled(line).draw(&mut d)?;
                 }
                 continue;
             };
@@ -104,11 +110,11 @@ impl Pad<'_> {
                 inner: screen.inner(),
                 light,
             };
-            let area = button.bounding_box();
-            let area = Rectangle::new(area.top_left * scale, area.size * scale as u32).offset(1);
+            let area = button.bounding_box().offset(1);
             scaled::ring(&mut d, area, Rgb565::BLACK, corners, |mask| {
-                button.draw(&mut Scaled::new(mask, scale as u32))
+                button.draw(mask)
             })?;
+            button.draw(&mut d)?;
             let area = word.bounding_box().offset(1);
             scaled::ring(&mut d, area, Rgb565::BLACK, corners, |mask| {
                 word.draw(mask).map(drop)
@@ -118,7 +124,6 @@ impl Pad<'_> {
                 inner: &mut *screen,
                 light,
             };
-            button.draw(&mut d)?;
             let pixels = (0..5).flat_map(|row| {
                 (0..3)
                     .filter(move |col| letters[row] & (4 >> col) != 0)
