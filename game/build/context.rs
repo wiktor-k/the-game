@@ -105,13 +105,18 @@ pub struct Pending {
     pub props: Vec<(String, String)>,
 }
 
-/// The gear a script, a map or a monster gives unknown, by id: only those
-/// have an item for it.
+/// The gear a script, a map or a monster gives unknown, by id, or once did,
+/// as `saved.lisp` still has it: somebody may have one in their bag. Only
+/// those have an item for it.
 fn unknown() -> std::collections::BTreeSet<String> {
     let maps = files(Path::new("maps"), &["tmx", "lisp"]);
     let sources = maps.into_iter().chain(["monsters.lisp".into()]);
     let sources = sources.map(|path| fs::read_to_string(path).unwrap_or_default());
-    let mut found = std::collections::BTreeSet::new();
+    let listed = data(SAVED, script::saved::saved).into_iter();
+    let listed = listed.filter(|entry| entry.kind == script::saved::Kind::Item && !entry.removed);
+    let mut found: std::collections::BTreeSet<String> = listed
+        .filter_map(|entry| Some(entry.name.strip_prefix(script::UNKNOWN)?.to_owned()))
+        .collect();
     for src in sources {
         found.extend(script::unknown_in(&src).map(str::to_owned));
     }

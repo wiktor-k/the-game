@@ -8,7 +8,7 @@ use super::*;
 use crate::songs::code;
 
 /// Most items or branches one `(pick-item …)` has.
-const MAX_PICKS: usize = 32;
+const MAX_PICKS: usize = 64;
 
 /// Most guarded choices, `(when cond (choice …))`, in one question: each
 /// doubles the copies of it.

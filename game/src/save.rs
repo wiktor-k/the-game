@@ -1130,6 +1130,21 @@ pub(super) mod tests {
         }
     }
 
+    /// Unknown gear there's a number for is still an item, though nothing
+    /// may give it any more: it's in someone's bag.
+    #[test]
+    fn unknown_gear_stays() {
+        use script::saved::{Kind, saved};
+        let listed = saved(&std::fs::read_to_string("saved.lisp").unwrap()).unwrap();
+        for entry in listed {
+            if entry.kind == Kind::Item && !entry.removed && entry.name.starts_with(script::UNKNOWN)
+            {
+                let there = ITEM_IDS.contains(&entry.name.as_str());
+                assert!(there, "{} is lost from bags", entry.name);
+            }
+        }
+    }
+
     /// `just fix`: adds what `saved.lisp` doesn't have yet.
     #[test]
     #[ignore = "it changes saved.lisp: just fix"]

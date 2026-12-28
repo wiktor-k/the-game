@@ -591,7 +591,9 @@ it's found out the hard way; but who'd refuse a cursed weapon refuses it
 unknown as well.
 
 The build makes an item for each piece given like this somewhere, its id
-`unknown:` and the piece's. That's a name for it wherever an item's named:
+`unknown:` and the piece's, with its own number in `saved.lisp`. It stays
+as long as it's listed there, though nothing gives it any more: somebody
+may have one in their bag. That's a name for it wherever an item's named:
 `(has unknown:wasp-sai)`, a monster's `(drop unknown:dew-ring 5)`, a
 chest's `contains`.
 
