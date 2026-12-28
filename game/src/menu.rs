@@ -851,7 +851,7 @@ impl Menu {
         self.message_ticks = self.message_lasts();
         let sound = match ITEMS[item].effect {
             Effect::Equip(..) if inventory[item] == left => Sfx::Denied,
-            Effect::Equip(..) if items::cursed(item) => Sfx::Curse,
+            Effect::Equip(..) if items::cursed(items::known(item)) => Sfx::Curse,
             Effect::Equip(..) => Sfx::Equip,
             _ if inventory[item] < left => Sfx::Heal,
             _ => Sfx::Denied,

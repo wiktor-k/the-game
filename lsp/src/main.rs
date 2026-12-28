@@ -1176,6 +1176,7 @@ fn data(root: &Path, open: &HashMap<PathBuf, String>) -> complete::Data {
     let mut items = script::items(&text("items.lisp")).unwrap_or_default();
     let skills = script::skills(&text("skills.lisp")).unwrap_or_default();
     let _ = script::burn_in(&mut items, &skills);
+    complete::add_unknown(&mut items, root, open);
     let cards = script::cards(&text("cards.lisp")).unwrap_or_default();
     let characters = script::characters(&text("party.lisp")).unwrap_or_default();
     let consts = script::consts(&text("consts.lisp")).unwrap_or_default();
@@ -1439,6 +1440,7 @@ fn check(
     let mut items = script::items(&text("items.lisp")).map_err(at("items.lisp"))?;
     let skills = script::skills(&text("skills.lisp")).map_err(at("skills.lisp"))?;
     script::burn_in(&mut items, &skills).map_err(at("items.lisp"))?;
+    complete::add_unknown(&mut items, root, &open);
     let cards = script::cards(&text("cards.lisp")).map_err(at("cards.lisp"))?;
     let characters = script::characters(&text("party.lisp")).map_err(at("party.lisp"))?;
     let consts = script::consts(&text("consts.lisp")).map_err(at("consts.lisp"))?;

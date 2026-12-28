@@ -18,7 +18,7 @@ pub use self::habits::{UNREAD, backs_out, tidy};
 use self::{deeds::DEEDS, habits::Doubt};
 use crate::{
     cards::{Card, each_row},
-    items::Item,
+    items::{Item, UNKNOWN},
     monsters::Monster,
     names::{Defs, EMOTES, fill, is_const, names, picture, script_consts},
     ops::{CAST_EVENT, Errand, Flags, HERE, Held, Line, Name, Script, TOMORROW, Warning},
@@ -1129,6 +1129,22 @@ impl<'a> Compiler<'a> {
                 }
                 self.ops.extend(items.into_iter().chain(cards));
             }
+            "give-unknown" => {
+                arity(1..=MAX_GIVEN)?;
+                for arg in args {
+                    let item = self.item(arg)?;
+                    let id = &self.items[usize::from(item)].id;
+                    let defs::Effect::Equip(..) = self.items[usize::from(item)].effect else {
+                        return Err(format!(
+                            "line {}: {id} isn't gear: only that can be unknown",
+                            arg.pos()
+                        ));
+                    };
+                    let unknown = Expr::Symbol(format!("{UNKNOWN}{id}"), arg.pos());
+                    let unknown = self.item(&unknown)?;
+                    self.ops.push(Op::Give(unknown, 1));
+                }
+            }
             "snatch" => {
                 arity(1..=1)?;
                 self.ops.push(Op::Snatch(self.item(&args[0])?));
@@ -1356,6 +1372,7 @@ impl<'a> Compiler<'a> {
                 (self.ops).extend(moved.map(|(by, home)| Op::Sway { home, by }));
             }
             "refine" => self.refine(args, line)?,
+            "identify" => self.identify(args, line)?,
             "forge" => self.forge(args, line)?,
             "pick-item" | "take-items" => self.pick(head, args, line)?,
             "fight" => {

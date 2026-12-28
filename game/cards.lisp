@@ -146,7 +146,7 @@
 ; Odds and ends; the last a blocker, like a rock where it's put, no one's.
 (row odd (scales 28)
   (card gold-turnip-card "Gold Turnip" "GoldTurnip" (strength 4) (arrows n ne e se s sw w nw)
-    "Grown from a ? Seed. Lucky."
+    "Grown from an odd seed. Lucky."
     (becomes gold-turnip turnip-seeds) (does hot-pot okonomiyaki (fire* 300)))
   (card cat-card "Cat" "Actor/Animal/Cat/SpriteSheet.png" (strength 2) (arrows n ne e w nw)
     "It was never near the fish."

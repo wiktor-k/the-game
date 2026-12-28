@@ -218,7 +218,7 @@ fn together(text: &mut Text, list: &[Expr], n: usize) -> Option<String> {
     if matches!(head(last), "set" | "tomorrow") {
         let given = before
             .iter()
-            .find(|e| matches!(head(e), "give" | "give-money"))?;
+            .find(|e| matches!(head(e), "give" | "give-unknown" | "give-money"))?;
         let flag = text.text(last).to_owned();
         text.put(text.span(given).end, &format!("\n{flag}"));
         text.cut(text.span(last));

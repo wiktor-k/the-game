@@ -88,7 +88,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
             | "describe",
             0,
         )
-        | ("give", _)
+        | ("give" | "give-unknown", _)
         | ("set", 1) => Arg::Item,
         ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Arg::Item,
         (

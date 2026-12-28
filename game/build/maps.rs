@@ -140,13 +140,17 @@ pub fn lexical(path: &Path) -> PathBuf {
     out
 }
 
-pub fn tmx_files(dir: &Path) -> Vec<PathBuf> {
+/// The files in `dir`, and in folders in it, with one of these extensions.
+pub fn files(dir: &Path, kinds: &[&str]) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            found.extend(tmx_files(&path));
-        } else if path.extension().is_some_and(|ext| ext == "tmx") {
+            found.extend(files(&path, kinds));
+        } else if path
+            .extension()
+            .is_some_and(|ext| kinds.iter().any(|kind| ext == *kind))
+        {
             found.push(path);
         }
     }

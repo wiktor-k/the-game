@@ -460,6 +460,18 @@ pub fn find_placeholder(src: &str, name: &str) -> Vec<(usize, usize)> {
     found
 }
 
+/// Adds to `items` those given unknown somewhere under `root`, as the build
+/// does: see `script::unknowns`.
+pub fn add_unknown(items: &mut Vec<script::Item>, root: &Path, open: &HashMap<PathBuf, String>) {
+    let mut found = BTreeSet::new();
+    for path in scripts(root) {
+        let src = (open.get(&path).cloned()).or_else(|| std::fs::read_to_string(&path).ok());
+        let src = src.unwrap_or_default();
+        found.extend(script::unknown_in(&src).map(str::to_owned));
+    }
+    items.extend(script::unknowns(items, |id| found.contains(id)));
+}
+
 /// The flags that get set somewhere under `root` (open files as they're
 /// being written): by `(set …)` and `(tomorrow …)`, a script file's
 /// `(set prop:name)` as the map objects using it have `name`, and maps'
@@ -849,6 +861,7 @@ pub fn candidates(kind: script::Arg, data: &Data) -> Vec<CompletionItem> {
             .map(|(n, doc)| item(n, "", doc, K::KEYWORD))
             .collect(),
         script::Arg::Item => (data.items.iter())
+            .filter(|i| i.unknown.is_none())
             .map(|i| item(&i.id, &i.name, &i.description, K::CONSTANT))
             .collect(),
         script::Arg::Flag => (data.flags.iter())

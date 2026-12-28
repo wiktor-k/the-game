@@ -2602,6 +2602,44 @@ fn refining_bad_gear() {
     }
 }
 
+/// Gear given unknown is an item of its own, what's left of the piece only
+/// where it's worn and by whom; identified, it's taken for the piece.
+#[test]
+fn unknown_gear() {
+    let gear = r#"(item fang "Fang" "Fang.png" (weapon (attack 9) (slots 1) (only rin)) "Sharp." (price 900))"#;
+    let mut items = items(&format!("{ITEMS} {gear}")).unwrap();
+    let real = items.len() as u16 - 1;
+    let used: Vec<&str> =
+        super::unknown_in("(when a (give-unknown fang)) (has unknown:band)").collect();
+    assert_eq!(used, ["fang", "band"]);
+    items.extend(super::unknowns(&items, |id| id == "fang"));
+    let unknown = real + 1;
+    let made = &items[usize::from(unknown)];
+    assert_eq!(
+        (made.id.as_str(), made.name.as_str()),
+        ("unknown:fang", "Weapon")
+    );
+    assert_eq!(made.effect, Effect::Equip(Slot::Weapon, Stat::Attack, 0));
+    assert_eq!(
+        (made.slots, &made.only),
+        (0, &items[usize::from(real)].only)
+    );
+    assert_ne!(made.price, Some(900), "its price would tell");
+
+    let items: &'static [Item] = Box::leak(items.into_boxed_slice());
+    let defs = Defs { items, ..defs() };
+    let ops = |src: &str| compile(src, &mut Flags::default(), defs).map(|script| script.ops);
+    let given = ops("(on interact (give-unknown fang))").unwrap();
+    assert_eq!(given, [Op::Give(unknown, 1), Op::End]);
+    let named = ops("(on interact (identify) (say \"There.\"))").unwrap();
+    for op in [Op::Take(unknown, 1), Op::Give(real, 1)] {
+        assert!(named.contains(&op), "{op:?} in {named:?}");
+    }
+    let e = ops("(on interact (give-unknown potion))").unwrap_err();
+    assert!(e.contains("potion isn't gear"), "{e}");
+    assert!(err("(on interact (identify))").contains("give-unknown"));
+}
+
 /// A forge: what's forged from other weapons, at its price or for free;
 /// the commands before it's given.
 #[test]

@@ -197,11 +197,14 @@ impl Menu {
                             self.message_ticks = self.message_lasts();
                             Sfx::Denied
                         }
-                        // A cursed one says so.
-                        Some(item) if items::cursed(item) => {
+                        // A cursed one says so, an unknown one what it is.
+                        Some(item) if items::cursed(item) || items::known(item) != item => {
                             self.message = stats.use_item(inventory, item);
                             self.message_ticks = self.message_lasts();
-                            Sfx::Curse
+                            match items::cursed(items::known(item)) {
+                                true => Sfx::Curse,
+                                false => Sfx::Equip,
+                            }
                         }
                         Some(item) => {
                             stats.use_item(inventory, item);
@@ -289,7 +292,8 @@ pub(super) fn scrolls(inventory: &[u8], slot: usize) -> impl Iterator<Item = usi
 }
 
 /// The gear in the bag that goes in `slot`, the best first: what raises
-/// its stat most, the later in the list of items of two the same.
+/// its stat most, the later in the list of items of two the same; those
+/// that aren't known last.
 pub(super) fn fitting(inventory: &[u8], slot: Slot, who: &Stats) -> impl Iterator<Item = usize> {
     let raise = |item: usize| match ITEMS[item].effect {
         Effect::Equip(s, _, n) if s == slot => Some(n),
@@ -298,6 +302,8 @@ pub(super) fn fitting(inventory: &[u8], slot: Slot, who: &Stats) -> impl Iterato
     let mut gear: heapless::Vec<usize, ITEM_COUNT> = owned(inventory)
         .filter(|&item| raise(item).is_some() && ITEMS[item].fits(who))
         .collect();
-    gear.sort_unstable_by_key(|&item| core::cmp::Reverse((raise(item), item)));
+    gear.sort_unstable_by_key(|&item| {
+        core::cmp::Reverse((ITEMS[item].unknown.is_none(), raise(item), item))
+    });
     gear.into_iter()
 }

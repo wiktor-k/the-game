@@ -94,6 +94,29 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// Finding out what something is, `(identify …)`: unknown gear picked
+    /// from the bag turns into what it is; `(else commands…)` if none is. As
+    /// `(pick-item "Which one?" (unknown:dew-ring (take unknown:dew-ring)
+    /// (give dew-ring)) …)`.
+    pub(super) fn identify(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        let sym = |s: &str| Expr::Symbol(s.to_owned(), line);
+        let list = |v| Expr::List(v, line);
+        let mut pick = vec![sym("pick-item"), Expr::Str("Which one?".into(), line)];
+        for (item, known) in (self.items.iter()).filter_map(|i| Some((i, i.unknown.as_ref()?))) {
+            let take = list(vec![sym("take"), sym(&item.id)]);
+            let give = list(vec![sym("give"), sym(known)]);
+            pick.push(list(vec![sym(&item.id), take, give]));
+        }
+        if pick.len() == 2 {
+            return Err(format!(
+                "line {line}: (identify) needs something given with (give-unknown …)"
+            ));
+        }
+        pick.extend(args.iter().cloned());
+        self.stmt(&list(pick))?;
+        Ok(())
+    }
+
     /// The forge, `(forge commands… (else commands…))`: one of the weapons
     /// that are forged picked, the commands run, then it's given and what
     /// it's made from taken, all at once, so walking away meanwhile costs

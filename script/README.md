@@ -576,6 +576,45 @@ come together. `(give here:name)` gives one of the item the name holds, see
 (give card-case mouse-card slime-card)
 ```
 
+## `give-unknown`
+
+```
+(give-unknown item …)
+```
+
+Map. Gives gear the player doesn't know yet: "Weapon", "Armor" or
+"Accessory", with a "?" on its icon, at the bottom of the bag. What it is
+shows once it's put on, or `identify`d; till then nothing tells, neither
+its price, the same for all of them (100), nor its stats. If it's cursed,
+it's found out the hard way; but who'd refuse a cursed weapon refuses it
+unknown as well.
+
+The build makes an item for each piece given like this somewhere, its id
+`unknown:` and the piece's. That's a name for it wherever an item's named:
+`(has unknown:wasp-sai)`, a monster's `(drop unknown:dew-ring 5)`, a
+chest's `contains`.
+
+```lisp
+(one-of (give-unknown dew-ring) (give-unknown wasp-sai))
+```
+
+## `identify`
+
+```
+(identify)
+(identify (else …))
+```
+
+Map. Asks "Which one?" for a piece of unknown gear in the bag, which turns
+into what it is; `(else …)` runs if nothing is picked. The same as a
+`pick-item` with a branch for each, so something has to be given with
+`give-unknown` somewhere.
+
+```lisp
+(identify (else (say "Come back with something odd.") (end)))
+(take-money 50)
+```
+
 ## `give-money`, `take-money`
 
 ```

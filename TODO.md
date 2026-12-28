@@ -141,7 +141,7 @@ What the game can do that no map or list uses yet, to use where it fits:
   aren't in it.
 - Vibration on the console: a small motor for `AudioEvent::buzz`.
 
-- Skills that raise the chance of rare drops like the ? Seed.
+- Skills that raise the chance of rare drops like the Seed.
 
 - Test on the hardware: display rotation and colour inversion.
 - Send frames to the display with DMA, so drawing and sending overlap.

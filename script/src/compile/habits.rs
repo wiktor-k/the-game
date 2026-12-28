@@ -48,6 +48,7 @@ const PAUSES: &[&str] = &[
     "shop",
     "shop-scales",
     "refine",
+    "identify",
     "forge",
     "cards",
     "dice",
@@ -459,7 +460,7 @@ impl Compiler<'_> {
         let Some((last, before)) = done.split_last() else {
             return;
         };
-        let given = |e: &Expr| matches!(head(e), "give" | "give-money");
+        let given = |e: &Expr| matches!(head(e), "give" | "give-unknown" | "give-money");
         let paid = |e: &Expr| matches!(head(e), "take" | "take-money" | "set" | "tomorrow");
         let (gives, sets) = (given(last), matches!(head(last), "set" | "tomorrow"));
         let first = match (gives, sets) {

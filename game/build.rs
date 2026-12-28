@@ -181,7 +181,7 @@ fn main() {
     // Maps in folders too, one per location if you like; named by their
     // file names alone, so those are unique, and in their order, so saves
     // keep finding them when they move.
-    let mut maps = tmx_files(Path::new("maps"));
+    let mut maps = files(Path::new("maps"), &["tmx"]);
     let stem = |path: &PathBuf| path.file_stem().unwrap().to_owned();
     maps.sort_by_key(stem);
     for pair in maps.windows(2) {

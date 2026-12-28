@@ -217,6 +217,10 @@ pub(super) fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     let at = at + Point::new(0, line + 1);
     if let Some((label, now, after)) = change {
         ui::change(d, at, label, now, Some(after))?;
+    } else if let Some(item) = picked {
+        let mut effect = heapless::String::<EFFECT>::new();
+        ITEMS[item].write_effect(&mut effect);
+        ui::text(d, &effect, at, GREY)?;
     }
     // Each with the icon of the piece it comes from.
     for (n, &(piece, label, now, after)) in others.iter().enumerate() {

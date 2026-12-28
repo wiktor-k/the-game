@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// An item, as `items.lisp` has it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Item {
     /// Name used in scripts.
     pub id: String,
@@ -95,6 +95,52 @@ pub struct Item {
     pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
+    /// Gear that isn't known yet: what it is, by id. See [`unknowns`].
+    pub unknown: Option<String>,
+}
+
+/// What the id of gear that isn't known yet starts with, then the id of
+/// what it is: `unknown:dew-ring`.
+pub const UNKNOWN: &str = "unknown:";
+
+/// What shops ask for gear that isn't known, whatever it is: its own price
+/// would tell.
+const UNKNOWN_PRICE: u16 = 100;
+
+/// The gear among `items` that's `wanted`, by id, as long as it isn't known
+/// what it is: only what it's worn as, and by whom.
+pub fn unknowns(items: &[Item], wanted: impl Fn(&str) -> bool) -> Vec<Item> {
+    let made = |item: &Item| {
+        let Effect::Equip(slot, stat, _) = item.effect else {
+            return None;
+        };
+        Some(Item {
+            id: format!("{UNKNOWN}{}", item.id),
+            name: slot.name().to_owned(),
+            icon: format!("Gear/Unknown{}.png", slot.name()),
+            effect: Effect::Equip(slot, stat, 0),
+            description: "Who knows what.".to_owned(),
+            price: Some(UNKNOWN_PRICE),
+            most: 99,
+            only: item.only.clone(),
+            unknown: Some(item.id.clone()),
+            ..Item::default()
+        })
+    };
+    let wanted = items.iter().filter(|item| wanted(&item.id));
+    wanted.filter_map(made).collect()
+}
+
+/// The ids of what's given unknown in `src`, a script or a map: in a
+/// `(give-unknown …)`, or named `unknown:…`.
+pub fn unknown_in(src: &str) -> impl Iterator<Item = &str> {
+    let given = src.split("(give-unknown ").skip(1);
+    let given = given.flat_map(|rest| rest.split(')').next().unwrap_or("").split_whitespace());
+    let named = src.split(UNKNOWN).skip(1).map(|rest| {
+        let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '-');
+        &rest[..end.unwrap_or(rest.len())]
+    });
+    given.chain(named)
 }
 
 impl Item {
@@ -651,6 +697,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             purifies,
             burned,
             boost,
+            unknown: None,
         });
     }
     // Nobody eats a scroll, though it heals.

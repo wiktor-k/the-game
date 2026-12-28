@@ -297,7 +297,9 @@ fn unused(root: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Findin
         let object = parts.next().zip(parts.next());
         let object = object.map(|(map, id)| (format!("{map}.tmx"), format!("<object id=\"{id}\"")));
         match entry.kind {
-            Kind::Item => items.contains(name),
+            Kind::Item => {
+                items.contains(name.strip_prefix(script::UNKNOWN).unwrap_or(name.as_str()))
+            }
             Kind::Flag => {
                 name == "raining"
                     || flags.contains(name)

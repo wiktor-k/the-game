@@ -105,6 +105,19 @@ pub struct Pending {
     pub props: Vec<(String, String)>,
 }
 
+/// The gear a script, a map or a monster gives unknown, by id: only those
+/// have an item for it.
+fn unknown() -> std::collections::BTreeSet<String> {
+    let maps = files(Path::new("maps"), &["tmx", "lisp"]);
+    let sources = maps.into_iter().chain(["monsters.lisp".into()]);
+    let sources = sources.map(|path| fs::read_to_string(path).unwrap_or_default());
+    let mut found = std::collections::BTreeSet::new();
+    for src in sources {
+        found.extend(script::unknown_in(&src).map(str::to_owned));
+    }
+    found
+}
+
 impl Context {
     /// Reads the lists, `*.lisp`, and checks that they fit together.
     pub fn read() -> Self {
@@ -115,6 +128,10 @@ impl Context {
         ctx.items = data("items.lisp", script::items);
         ctx.skills = data("skills.lisp", script::skills);
         script::burn_in(&mut ctx.items, &ctx.skills).unwrap_or_else(|e| panic!("items.lisp: {e}"));
+        // Last, so they're at the bottom of the bag.
+        let unknown = unknown();
+        let unknown = script::unknowns(&ctx.items, |id| unknown.contains(id));
+        ctx.items.extend(unknown);
         for item in &ctx.items {
             assert!(
                 item.name.len() <= MAX_ITEM_NAME,

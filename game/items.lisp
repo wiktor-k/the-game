@@ -225,9 +225,6 @@
   "Cabbages by tomorrow."
   (price 10))
 
-(item question-seed "? Seed" "Food/QuestionSeed.png" (seed gold-turnip 1)
-  "What will it grow?")
-
 (item turnip "Turnip" "Food/SeedBig2.png" (heal 8)
   "Crisp and white."
   (price 6))
@@ -420,6 +417,15 @@
   "The letters have thorns."
   (curse (recoil 8)))
 
+; Two that ask for less.
+(item nick-scroll "Nick Scroll" "Object/ScrollDark.png" scroll
+  "Every line ends in a scratch."
+  (curse (recoil 16)))
+
+(item vein-scroll "Vein Scroll" "Object/ScrollDark.png" scroll
+  "The ink runs, slowly, one way."
+  (curse (blood 1)))
+
 ; Bad scrolls: burned into bad gear beside a good one, a penalty while
 ; it's worn.
 (item leak-scroll "Leak Scroll" "Object/ScrollIce.png" scroll
@@ -574,6 +580,15 @@
   (weapon (attack 10) (slots 2) (burned bane-scroll) (anim thrust))
   "Thorns on the grip, too.")
 
+; Cursed as well, but one could live with these.
+(item wasp-sai "Wasp Sai" "WeaponCharacter/Sai/Sprite.png"
+  (weapon (attack 8) (critical 18) (slots 2) (burned nick-scroll) (anim jab))
+  "It stings. Them, mostly.")
+
+(item leech-lance "Leech Lance" "WeaponCharacter/Lance2/Sprite.png"
+  (weapon (attack 9) (slots 2) (burned vein-scroll) (anim thrust))
+  "It won't touch ink. It's thirsty for something else.")
+
 ; Forged by Yaki in Shiohama (yaki.lisp): what slept in the card is in the
 ; blade; from a card that's played a lot, a finer one, named after the
 ; monsters of old tales: of fire, an octopus, a snake, a bat and bones.
@@ -724,3 +739,8 @@
 (item Master-Obliterator "Obliterator" "Projectile/Dynamite.png" (weapon (attack 50) (critical 8))
   "A short, straight ninja blade."
   (price 80))
+
+; Last, so it's at the bottom of the bag, as what's unknown is: gear given
+; with (give-unknown …), which the build makes an item of its own.
+(item question-seed "Seed" "Food/QuestionSeed.png" (seed gold-turnip 1)
+  "What will it grow?")

@@ -226,6 +226,7 @@
   (at Racoon)
   (interact)
   (expect (said "never met"))
+  (answer "Nothing")
   (at Frog)
   (interact)
   (expect (said "never here"))

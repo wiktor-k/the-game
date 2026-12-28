@@ -111,7 +111,9 @@ Blood Scroll, `(curse (blood 2))`: techniques, doubles' too, cost twice
 their MP in HP and no MP, shown as "6HP", never taking the last HP (grey
 without enough), the HP lost rising over them. The Thorn Blade has the
 Bane Scroll, `(curse (recoil 8))`: an eighth of every blow its wearer
-lands on a monster, rounded up, comes back at them, never the last HP.
+lands on a monster, rounded up, comes back at them, never the last HP. The
+Leech Lance and the Wasp Sai ask for less: the MP itself in HP, and a
+sixteenth.
 
 An AP x2 or x3 Scroll, `(ap-times n)` instead of `(teaches …)`, burns
 into a weapon only, teaching nothing: the scroll in the other slot gets
@@ -196,6 +198,11 @@ bag, its progress lost. It's saved with the character (`Stats::charm`).
 The stone frog gives the Lotus Charm the first time it lifts a curse
 (`got-lotus-charm`). The Refiner's `(refine)` splits a piece of bad gear
 in the bag into its two scrolls, the piece gone (script/README.md).
+
+Gear can come unknown, `(give-unknown …)` (script/README.md): an item the
+build makes (`script::unknowns`), last in the list, so last in the bag and
+among what fits. `ItemDef::unknown` says what it is, `items::known` too;
+worn (`Stats::put_on`), it's that from then on, and says so.
 
 A weapon may be `(forged weapon card gold)`: at a forge, `(forge)`
 (script/README.md), a list as a shop's (`Menu::forge`) shows all there
@@ -854,8 +861,8 @@ FISH are the game's own. Y's is always USE, as it opens the picker with
 all there is to choose from, spells, scrolls and the flute; X's is BAG.
 
 They fade in over `HINT_FADE` ticks, and out while neither would, or while
-something else is up. Lit ones and their words have a black outline a pixel
-of the screen's own wide, to read on sand and snow (`ui::Pad`), its corners
+something else is up. They're as round as the screen's own pixels make them;
+lit ones and their words have a black outline, one of those wide, to read on sand and snow (`ui::Pad`), its corners
 grey, but in dark places and on windows, where grey would stick out.
 
 ## Ice on water

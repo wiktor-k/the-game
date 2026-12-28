@@ -445,7 +445,12 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
     writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
     let mut held_code = String::new();
     for item in ctx.items.clone() {
-        let icon = format!("ICON_{}", item.id.to_uppercase().replace('-', "_"));
+        // One for all unknown gear of a kind.
+        let icon = match item.unknown {
+            Some(_) => format!("UNKNOWN_{}", item.name),
+            None => item.id.replace('-', "_"),
+        };
+        let icon = format!("ICON_{}", icon.to_uppercase());
         let icon_path = Path::new(ITEM_ICONS).join(&item.icon);
         let path = asset(&icon_path);
         ctx.sheets.insert(icon.clone(), path.clone());
@@ -564,7 +569,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
              price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, \
              counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, bait: {bait}, rod: {}, \
-             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
+             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, unknown: {:?} }},",
             item.name,
             effect,
             item.description,
@@ -604,6 +609,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             item.burned.iter().map(|id| ctx.item_index(id)).collect::<Vec<_>>(),
             item.boost
                 .map_or("None".into(), |boost| format!("Some(Boost::{boost:?})")),
+            item.unknown.as_ref().map(|id| ctx.item_index(id)),
         )
         .unwrap();
     }

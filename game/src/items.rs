@@ -89,6 +89,8 @@ pub struct ItemDef {
     pub burned: &'static [u16],
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
+    /// Gear that isn't known yet: what it is, an index into `ITEMS`.
+    pub unknown: Option<u16>,
 }
 
 /// What a weapon is forged from, used up: another, index into `ITEMS`, a
@@ -129,6 +131,11 @@ pub fn cursed(item: usize) -> bool {
         .burned
         .iter()
         .any(|&s| ITEMS[usize::from(s)].curse.is_some())
+}
+
+/// What `item` is, if it's gear that isn't known; or `item`.
+pub fn known(item: usize) -> usize {
+    ITEMS[item].unknown.map_or(item, usize::from)
 }
 
 /// A boost's icon, after a dish's effect in the menu, and in battle.
@@ -214,6 +221,7 @@ impl ItemDef {
             Effect::Blast(n) => write!(w, "{n} damage to all foes"),
             Effect::Seed(..) => w.write_str("Plant it in soil"),
             Effect::Random(_) => w.write_str("Open it and see"),
+            Effect::Equip(..) if self.unknown.is_some() => w.write_str("Wear it and see"),
             // Nothing of its own: a slot to purify in.
             Effect::Equip(Slot::Accessory, _, 0) if self.catches => {
                 w.write_str("Catches a foe's skill")
@@ -663,8 +671,12 @@ impl Stats {
     }
 
     /// What item `item` would do: the stat it changes, its value now and
-    /// after. `None` for what's only for battles, and keys.
+    /// after. `None` for what's only for battles, and keys, and for gear
+    /// that isn't known.
     pub fn effect_of(&self, item: usize) -> Option<(&'static str, u16, u16)> {
+        if ITEMS[item].unknown.is_some() {
+            return None;
+        }
         let heal = match ITEMS[item].effect {
             Effect::Heal(_) | Effect::HealAll(_) | Effect::HealFull => self.heal_of(item)?,
             Effect::Revive(_) => {
@@ -717,11 +729,15 @@ impl Stats {
     /// what's there), besides the stat the piece put on or taken off
     /// raises: each other stat now and after, with the piece it comes
     /// from, the new one for its own other stat, or else the old one.
+    /// Nothing for one that isn't known.
     pub fn side_effects(
         &self,
         slot: Slot,
         item: Option<usize>,
     ) -> heapless::Vec<(usize, &'static str, u16, u16), 2> {
+        if item.is_some_and(|item| ITEMS[item].unknown.is_some()) {
+            return heapless::Vec::new();
+        }
         let old = self.worn(slot);
         let raised = |item: usize| match ITEMS[item].effect {
             Effect::Equip(_, stat, _) => Some(stat),
@@ -746,10 +762,11 @@ impl Stats {
     }
 
     /// Whether they won't put on `item`, a cursed weapon: those most at home
-    /// in leaf magic (on a tie too) can't stand one. One already on stays.
+    /// in leaf magic (on a tie too) can't stand one, even if it isn't known
+    /// to be. One already on stays.
     pub fn refuses(&self, item: usize) -> bool {
         matches!(ITEMS[item].effect, Effect::Equip(Slot::Weapon, ..))
-            && cursed(item)
+            && cursed(known(item))
             && crate::skills::leaning(self).any(|home| home == crate::skills::LEAF)
     }
 
@@ -772,6 +789,9 @@ impl Stats {
         if inventory[item] == 0 {
             return message;
         }
+        if let Effect::Equip(slot, ..) = ITEMS[item].effect {
+            return self.put_on(inventory, item, slot);
+        }
         let Some((_, now, after)) = self.effect_of(item) else {
             let _ = message.push_str("Keep it for later.");
             return message;
@@ -782,29 +802,6 @@ impl Stats {
             self.grow(growth, n);
             inventory[item] -= 1;
             let _ = write!(message, "{} +{n} for good!", growth.label());
-        } else if let Effect::Equip(slot, ..) = ITEMS[item].effect {
-            if let Some(only) = ITEMS[item].only
-                && !ITEMS[item].fits(self)
-            {
-                let _ = only.told(&mut message, "wear");
-                return message;
-            }
-            if self.refuses(item) {
-                return self.refusal(0);
-            }
-            // What was on goes back in the bag, unless it's cursed.
-            if !self.unequip(inventory, slot) && self.worn(slot).is_some() {
-                let _ = message.push_str("It won't come off!");
-                return message;
-            }
-            self.gear[slot as usize] = Some(item as u16);
-            self.burn_in();
-            inventory[item] -= 1;
-            if cursed(item) {
-                let _ = write!(message, "It won't let go of {}!", self.name);
-            } else {
-                let _ = message.push_str("Equipped.");
-            }
         } else if let Effect::Mp(_) = ITEMS[item].effect {
             if after == now {
                 let full = if self.hp == 0 {
@@ -836,6 +833,41 @@ impl Stats {
             let loves = if self.loves(item) { "Loves it! " } else { "" };
             let _ = write!(message, "{yuck}{loves}+{} HP", after - now);
         }
+        message
+    }
+
+    /// Puts on `item`, one of those in `inventory`, in `slot`, unless it
+    /// isn't for them, or what's there won't come off. If it wasn't known
+    /// what it is, it is now.
+    fn put_on(&mut self, inventory: &mut [u8], item: usize, slot: Slot) -> Message {
+        let mut message = Message::new();
+        if let Some(only) = ITEMS[item].only
+            && !ITEMS[item].fits(self)
+        {
+            let _ = only.told(&mut message, "wear");
+            return message;
+        }
+        if self.refuses(item) {
+            return self.refusal(0);
+        }
+        // What was on goes back in the bag, unless it's cursed.
+        if !self.unequip(inventory, slot) && self.worn(slot).is_some() {
+            let _ = message.push_str("It won't come off!");
+            return message;
+        }
+        let what = known(item);
+        self.gear[slot as usize] = Some(what as u16);
+        self.burn_in();
+        inventory[item] -= 1;
+        if what != item {
+            let _ = write!(message, "{}!", ITEMS[what].name);
+        }
+        let _ = match (cursed(what), what != item) {
+            (true, true) => write!(message, " It won't let go of {}!", self.name),
+            (true, false) => write!(message, "It won't let go of {}!", self.name),
+            (false, true) => Ok(()),
+            (false, false) => message.write_str("Equipped."),
+        };
         message
     }
 }

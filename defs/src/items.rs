@@ -2,7 +2,7 @@
 
 use core::fmt::Write;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
 pub enum Effect {
     Heal(u16),
@@ -16,6 +16,7 @@ pub enum Effect {
     /// So much MP to one of the party, standing.
     Mp(u16),
     /// Kept for a script to take, like a key.
+    #[default]
     Key,
     /// Only goes in a weapon's slot, to learn its skill from.
     Scroll,

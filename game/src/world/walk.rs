@@ -41,6 +41,12 @@ pub(super) enum Src {
 impl Have {
     /// Got `need` in `round` from `src`, unless they had it.
     pub(super) fn got(&mut self, need: Need, round: usize, src: Src) {
+        // Worn or identified, it's what it is.
+        if let Need::Item(i) = need
+            && let Some(what) = assets::ITEMS[usize::from(i)].unknown
+        {
+            self.got(Need::Item(what), round, src);
+        }
         let (map, key) = match need {
             Need::Flag(f) => (&mut self.flags, f),
             Need::Item(i) => (&mut self.items, i),
