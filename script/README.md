@@ -764,10 +764,11 @@ a pair).
 ```
 
 Map. Spells cast at an NPC run its `(on cast spell …)` sections, one per
-spell (any that's cast, Mirror, Sap and Haste too; no technique), and `(on cast else …)` for nothing cast. Y casts at the first NPC
-with one up to three tiles ahead (`CAST_REACH`), while anyone knows a spell
-or the bag holds a scroll of one; `(take-spell)` asks the same, so talking
-can offer it too, and the script ends there.
+spell (any that's cast, Mirror, Sap and Haste too; no technique but Steal,
+see `steals`), and `(on cast else …)` for nothing cast. Y casts at the
+first NPC with one up to three tiles ahead (`CAST_REACH`), while anyone
+knows a spell or the bag holds a scroll of one; `(take-spell)` asks the
+same, so talking can offer it too, and the script ends there.
 
 One question offers them all: each spell the party has learnt, under its
 caster and their MP, greyed out if it costs more MP than they have; right
@@ -796,6 +797,55 @@ on after; without it, the script ends.
 
 ```lisp
 (on cast (when ready (take-spell (care …))))
+```
+
+## `steals`
+
+```
+(steals (item chance) … (else …))
+(steals (tries n) (item chance) (card chance) (money much chance) … (else …))
+```
+
+Map, in an `(on cast steal …)` section: what whoever cast it can take from
+them, up to 16 things, each with its chance in a hundred. Two apples are two
+things, `(apple 60) (apple 60)`. A window lists what's left with its chances
+(cards only once the party has the Cards) and how many tries there are; one
+picked, it asks first.
+
+It can be tried three times in all, or `n`, 1 to 9, ever: a success is a try
+too. The save keeps how many that took and what's gone, by who it is on the
+map (its place in the list: add new things at the end), so there's one
+`(steals …)` in a script. After a success the window stays up while there's
+something left to try for; closed, the script goes on. A failure closes it
+and runs `(else …)`, or says "Couldn't steal."; then the script goes on too.
+
+Each try takes whoever does it 2 away from leaf magic, and the rest of the
+party 1, see `affinity`. It takes someone who's learnt Steal, right in front;
+mastered, they have two goes at each thing, which the chances shown count.
+
+```lisp
+(on cast steal
+  (steals (turnip-seeds 60) (turnip-seeds 60) (cabbage 45) (question-seed 12)
+    (else (say "My cabbages have quicker hands than you."))))
+```
+
+## `affinity`
+
+```
+(affinity (element n) …)
+```
+
+Map. Moves how at home the party is in elements or leaf magic, written as in
+`party.lisp`: `fire`, `ice`, `thunder`, `rock` or `leaf`, by -50 to 50. It
+moves whoever cast what the section answers, or the leader, by `n`, and the
+others half as far; for an element, as far away from the opposite one.
+Leaves fall from them as they're taken away from leaf magic, and rise as
+they're brought closer: for what they do, bad or good.
+
+```lisp
+(ask "Give it back?"
+  ("Yes" (take honey) (affinity (leaf 4)))
+  ("No" (affinity (leaf -4))))
 ```
 
 ## `join`, `leave`
@@ -1838,7 +1888,7 @@ A test's `expect`, besides the map's (see Tests):
 - `(goal "Title")`: this is the journal's main goal.
 - `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them), `dice`,
   `giving` (the Cards, to give from), `teaching` (them, to teach a monster
-  by), `flute` or `save` (the slots) is up.
+  by), `stealing` (someone's pockets), `flute` or `save` (the slots) is up.
 
 ```lisp
 (when (alone 3) (say "Two..."))
@@ -1938,8 +1988,8 @@ over the test does it with breakpoints, see its
 - `(no-monsters)`: the map's monsters gone, for a test not about them.
 - `(seed n)`: the game's random numbers start from `n` (1 to 999999), so
   what's left to chance comes out the same each time.
-- `(pick item)`: with the bag up for a `pick-item`, the item picked, then
-  on as `interact`.
+- `(pick item)`: with the bag up for a `pick-item`, the item picked, or with
+  someone's pockets up, `steals`, a try at it; then on as `interact`.
 - `(wear item)`: the leader puts it on, from the bag.
 - `(wound n)`: everyone's HP down to `n`, if it's more.
 - `(sleep)`: a night's sleep where the leader stands, as in a bed.

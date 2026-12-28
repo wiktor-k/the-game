@@ -14,7 +14,7 @@ use defs::{Amounts, Num};
 
 static OPEN: [u8; 64] = [0; 64];
 
-static NPC_MAP: MapData = MapData {
+pub(crate) static NPC_MAP: MapData = MapData {
     width: 8,
     height: 8,
     levels: &[Level {
@@ -292,7 +292,7 @@ pub(crate) fn open_ground() -> Game {
 
 /// The test map with only `npc` on it, the player right below where the
 /// talker stands, facing up.
-fn alone_with(npc: NpcDef) -> Game {
+pub(crate) fn alone_with(npc: NpcDef) -> Game {
     let map: &'static MapData = Box::leak(Box::new(MapData {
         npcs: Box::leak(Box::new([npc])),
         ..NPC_MAP

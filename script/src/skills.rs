@@ -63,6 +63,7 @@ impl Skill {
                 | Kind::Sap(_)
                 | Kind::Boost(_)
                 | Kind::Scan
+                | Kind::Steal
         )
     }
 }

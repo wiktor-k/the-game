@@ -1876,6 +1876,7 @@ pub fn npc_def(
     }
     let giver = Giver {
         name: capital(name),
+        id: format!("{}:{}", ctx.map, object.id()),
         face: ctx.face(object),
     };
     let ops = ops_code(script, ctx, &giver);
@@ -2002,6 +2003,10 @@ pub fn ops_code(script: &script::Script, ctx: &mut Context, giver: &Giver) -> Ve
             | script::Op::Errand(n) = &mut op
             {
                 *n = numbers[usize::from(*n)] as u16;
+            }
+            if let script::Op::Steals { pockets, .. } = &mut op {
+                let who = script::hash(giver.id.as_bytes());
+                *pockets = Box::leak(Box::new(script::Pockets { who, ..**pockets }));
             }
             script::rust(&op)
         })

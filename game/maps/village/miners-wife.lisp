@@ -57,6 +57,10 @@
       (end)))
   (say "Was that a boom from the mine? Be careful down there."))
 
+(on cast steal
+  (steals (onigiri 60) (noodles 40) (spring-water 35) (money 80 25)
+    (else (face player) (say "Your mother will hear about this."))))
+
 ; Songs played nearby: she listens, smiling.
 (on song else (face player) (emote smile))
 

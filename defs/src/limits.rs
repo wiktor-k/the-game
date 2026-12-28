@@ -33,6 +33,11 @@ pub const MESSAGE: usize = 40;
 pub const ERRAND_TITLE: usize = 14;
 pub const ERRAND_LINES: usize = 2;
 
+/// The most things someone has that can be stolen, and how often that can be
+/// tried if their script doesn't say.
+pub const MAX_LOOT: usize = 16;
+pub const TRIES: u8 = 3;
+
 /// Most flags of its own a monster has.
 pub const MAX_SELF_FLAGS: usize = 8;
 

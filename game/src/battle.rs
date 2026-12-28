@@ -15,7 +15,7 @@ mod mime;
 mod orders;
 #[cfg(test)]
 mod probes;
-mod spoils;
+pub(crate) mod spoils;
 mod statuses;
 mod timing;
 mod turns;

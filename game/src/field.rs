@@ -15,7 +15,8 @@ use crate::{
     menu::{self, Menu},
     npc::{self, CastAt, Npc, Pick},
     scaled::{Dim, Scaled},
-    skills, spell_fx,
+    skills::{self, Kind},
+    spell_fx,
     ui::{self, HINT_FONT, draw_pad},
     within,
 };
@@ -322,12 +323,15 @@ impl Game {
         let p = &self.player;
         let target = (2..=CAST_REACH / 4).find_map(|k| {
             let at = p.feet() + p.dir.delta() * (k * 4);
-            let castable = |s| npc::can_cast(&self.party, &self.inventory, s);
-            self.npcs.iter().position(|npc| {
+            let castable = |s, i| {
+                npc::can_cast(&self.party, &self.inventory, s)
+                    && (assets::SKILLS[s].kind != Kind::Steal || self.stealable(i))
+            };
+            self.npcs.iter().enumerate().position(|(i, npc)| {
                 npc.present()
-                    && npc.takes(&self.flags, castable, flute)
                     && npc.actor.level == p.level
                     && npc.actor.hitbox().offset(4).contains(at)
+                    && npc.takes(&self.flags, |s| castable(s, i), flute)
             })
         });
         if let Some(npc) = target {
@@ -643,6 +647,7 @@ impl Game {
             CastAt::Reveal | CastAt::Dispel => self.player.px(),
         } + Point::new(8, 8);
         self.spell_fx = Some((skill, at, 0, caster));
+        self.caster = caster;
         self.play(spell_fx(skill).1);
     }
 

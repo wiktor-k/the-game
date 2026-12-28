@@ -31,3 +31,7 @@
                  "Want your card back? Win a rematch.")
             (say "Back to kicking, then."))))
       ("No"))))
+
+(on cast steal
+  (steals (egg 60) (cookie 45) (skull-card 20) (fury-scroll 6)
+    (else (face player) (say "Hyah! Ha, even I saw that one."))))

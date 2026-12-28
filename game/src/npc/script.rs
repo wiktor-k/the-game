@@ -2,7 +2,7 @@
 //! build time: what a script waits for, and its ops, one after another.
 
 use super::*;
-use crate::{assets::SCALE, way};
+use crate::{assets::SCALE, leaves::Shed, way};
 
 /// Walking speed in sub-pixels per tick, a stroll; and running speed, as
 /// fast as the party runs.
@@ -165,6 +165,15 @@ pub(super) enum Waits {
 }
 
 impl Npc {
+    /// Who of the party what the script does is about: whoever cast what it
+    /// answers, else the leader.
+    fn doer(&self, world: &World) -> usize {
+        match self.acting {
+            Some(CAST_EVENT) => world.caster,
+            _ => 0,
+        }
+    }
+
     /// A tick of being busy, `left` ticks to go: a dancer turns now and
     /// then, a chatter's bubbles come and go.
     pub(super) fn idling(&mut self, left: u16, me: usize, world: &mut World) {
@@ -250,7 +259,11 @@ impl Npc {
             Wait::Teach if world.teach.is_some() => return Waits::Still,
             Wait::Fade if world.light.0 != world.light.1 => return Waits::Still,
             Wait::Pick(otherwise) => match *world.pick {
-                Pick::Asking { .. } | Pick::Casting { .. } | Pick::Forging(_) | Pick::Teaching => {
+                Pick::Asking { .. }
+                | Pick::Casting { .. }
+                | Pick::Forging(_)
+                | Pick::Teaching
+                | Pick::Stealing(..) => {
                     return Waits::Still;
                 }
                 Pick::Smithing(made, card) => {
@@ -1024,6 +1037,21 @@ impl Npc {
                     }
                     *world.pick = Pick::Teaching;
                     thread.wait = Wait::Pick(None);
+                }
+                Op::Steals { pockets, caught } => {
+                    if world.dialogue.is_some() || *world.pick != Pick::None {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.pick = Pick::Stealing(pockets, self.doer(world));
+                    thread.wait = Wait::Pick(Some(caught));
+                }
+                Op::Sway { home, by } => {
+                    let (who, home) = (self.doer(world), usize::from(home));
+                    skills::sway(world.party, who, home, by);
+                    if home == skills::LEAF {
+                        *world.shed = Some(Shed::new(who, by < 0));
+                    }
                 }
                 Op::Forged { free } => {
                     let made = self.picked.map(usize::from);

@@ -14,6 +14,38 @@ pub(crate) fn steal_practice(chance: u8) -> u16 {
     u16::from(100 - chance.min(100)).div_ceil(10).max(1)
 }
 
+/// What's said of the scrolls that taught `skill`, gone from those `left`
+/// of what they `had`. Two scrolls of a spell or technique learn and master
+/// it together, and crumble together, but one burned into the weapon, that
+/// stays; a gain's, each its own.
+fn crumble(
+    skill: usize,
+    had: &[Option<skills::Socketed>],
+    left: &[Option<skills::Socketed>],
+) -> &'static str {
+    let of = |s: Option<skills::Socketed>| {
+        s.and_then(|s| skills::taught(usize::from(s.scroll))) == Some(skill)
+    };
+    let gone = |&(had, left): &(&_, &Option<_>)| of(*had) && left.is_none();
+    match had.iter().zip(left).filter(gone).count() {
+        2.. if !matches!(SKILLS[skill].kind, Kind::Gain(..)) => "Both scrolls crumble away.",
+        _ => "The scroll crumbles away.",
+    }
+}
+
+/// Has `stats` master what they've used enough: a line for each.
+pub(crate) fn mastered(stats: &mut Stats) -> heapless::Vec<Line, { skills::MAX_SLOTS }> {
+    let had = stats.scrolls;
+    let mastered = stats.master().into_iter();
+    let line = |skill: usize| {
+        let mut line = Line::new();
+        let _ = write!(line, "{} mastered {}!", stats.name, SKILLS[skill].name);
+        let _ = write!(line, " {}", crumble(skill, &had, &stats.scrolls));
+        line
+    };
+    mastered.map(line).collect()
+}
+
 impl Battle {
     pub(super) fn win(&mut self, party: &mut Party, gold: &mut u32, inventory: &mut [u8]) -> Sfx {
         // Nothing for one that ran away, or was turned into its card.
@@ -72,22 +104,6 @@ impl Battle {
         }
         // The standing learn from their scrolls.
         let mut sound = Sfx::Win;
-        // Two scrolls of a spell or technique learn and master it together,
-        // and crumble together, but one burned into the weapon, that stays;
-        // a gain's, each its own.
-        type Scrolls = [Option<skills::Socketed>];
-        let crumble = |skill: usize, had: &Scrolls, left: &Scrolls| {
-            let of = |s: Option<skills::Socketed>| {
-                s.and_then(|s| skills::taught(usize::from(s.scroll))) == Some(skill)
-            };
-            let gone = |&(had, left): &(&_, &Option<_>)| of(*had) && left.is_none();
-            match had.iter().zip(left).filter(gone).count() {
-                2.. if !matches!(SKILLS[skill].kind, Kind::Gain(..)) => {
-                    "Both scrolls crumble away."
-                }
-                _ => "The scroll crumbles away.",
-            }
-        };
         for stats in party.iter_mut().filter(|s| s.hp > 0) {
             let had = stats.scrolls;
             for skill in stats.teach(ap) {
@@ -121,11 +137,7 @@ impl Battle {
         }
         // And master what they've used enough.
         for stats in party.iter_mut() {
-            let had = stats.scrolls;
-            for skill in stats.master() {
-                let mut line = heapless::String::new();
-                let _ = write!(line, "{} mastered {}!", stats.name, SKILLS[skill].name);
-                let _ = write!(line, " {}", crumble(skill, &had, &stats.scrolls));
+            for line in mastered(stats) {
                 let _ = self.results.push((line, true, None));
                 sound = Sfx::LevelUp;
             }

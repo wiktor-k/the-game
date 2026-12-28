@@ -13,7 +13,12 @@ impl Menu {
                     && stats.affords(stats.price(skill, None))
                     && !(card && no_card.is_some())
             }
-            None => can_cast(self.spells.unwrap_or_default(), stats, skill, self.need),
+            None => can_cast(
+                self.spells.as_deref().unwrap_or_default(),
+                stats,
+                skill,
+                self.need,
+            ),
         }
     }
 

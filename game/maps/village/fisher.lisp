@@ -51,6 +51,10 @@
         ("No" (say "Oh... I'll just sit here and starve, then.")))))
   (face down))
 
+(on cast steal
+  (steals (worms 70) (worms 70) (scale 40) (fish 20)
+    (else (face player) (say "The only bite in days, and it's you."))))
+
 (test "her rod for any food"
   (give apple permit)
   (at fisher)

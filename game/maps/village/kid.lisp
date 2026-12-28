@@ -55,6 +55,10 @@
             (say "Scared? Ha!"))))
       ("No"))))
 
+(on cast steal
+  (steals (cookie 70) (slime-card 45) (mushroom-card 35) (smoke-bomb 25)
+    (else (face player) (say "MAMAAA!"))))
+
 (test "takoyaki for his lucky card, once"
   (give card-case takoyaki)
   (at kid)

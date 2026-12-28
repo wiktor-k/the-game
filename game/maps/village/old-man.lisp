@@ -28,7 +28,21 @@
         (when (chance 30)
           (say "My mother planted something once. A present from Mitsu, she said. He'd been dead three hundred years."))))))
 
+(on cast steal
+  (steals (turnip-seeds 60) (turnip-seeds 60) (cabbage 45) (yakitori 35) (question-seed 12)
+    (else (face player) (say "My cabbages have quicker hands than you."))))
+
 ; Scanned: his ring, hidden at home (a secret chest there, its code too).
 (on cast scan
   (think "My Dew Ring's locked away beside the dresser at home. Up, down, A, like hoeing. Safe from the cabbages.")
   (hint code up down a))
+
+(test "his pockets, a few tries at them"
+  (learn steal)
+  (at Ben)
+  (cast steal)
+  (expect (up stealing))
+  (shot stealing)
+  (pick turnip-seeds)
+  (press b)
+  (expect (not (up stealing))))

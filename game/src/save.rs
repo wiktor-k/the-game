@@ -25,9 +25,12 @@ use crate::{
     journal::Journal,
     scaled::Dim,
     skills::{self, Socketed},
+    stealing::Robbed,
     ui::{self, CHAR, GREY, WHITE},
     unseen::Unseen,
 };
+
+pub use defs::hash;
 
 mod old;
 #[cfg(test)]
@@ -78,6 +81,8 @@ pub struct Save {
     pub unseen: Unseen,
     /// How good who they play liar's dice with is, see [`crate::Game`].
     pub dice_level: u8,
+    /// Who's been stolen from.
+    pub robbed: Robbed,
 }
 
 /// The kinds of card a save lists, in its order; none for one that's gone
@@ -111,13 +116,6 @@ const GONE: &[(&str, &str)] = &[
 const NOWHERE: Point = Point::new(-64, -64);
 
 const DIRS: [Dir; 4] = [Dir::Down, Dir::Up, Dir::Left, Dir::Right];
-
-/// FNV-1a.
-pub fn hash(bytes: &[u8]) -> u32 {
-    bytes.iter().fold(0x811c_9dc5, |h, &b| {
-        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
-    })
-}
 
 /// The one of `names` that hashes to `h`.
 fn find<'a>(names: impl IntoIterator<Item = &'a str>, h: u32) -> Option<usize> {
@@ -486,6 +484,13 @@ impl Save {
             w.name(CARD_IDS[usize::from(c)]);
             w.name(SKILL_IDS[usize::from(skill)]);
         }
+        // Who's been stolen from.
+        w.put(&[self.robbed.len() as u8]);
+        for &(who, used, gone) in &self.robbed {
+            w.put(&who.to_le_bytes());
+            w.put(&[used]);
+            w.put(&gone.to_le_bytes());
+        }
         w.seal()
     }
 
@@ -553,6 +558,10 @@ impl Save {
                 cards.teach(card, skill);
             }
         }
+        let mut robbed = Robbed::new();
+        for _ in 0..r.u8().unwrap_or(0) {
+            let _ = robbed.push((r.u32()?, r.u8()?, r.u16()?));
+        }
         Some(Self {
             ticks,
             map,
@@ -572,6 +581,7 @@ impl Save {
             order,
             unseen,
             dice_level,
+            robbed,
         })
     }
 }
@@ -915,6 +925,7 @@ pub(super) mod tests {
         unseen.mark(Gain::Card((0..CARD_COUNT).rfind(|c| c % 3 > 0).unwrap()));
         Save {
             unseen,
+            robbed: Robbed::from_slice(&[(1234, 2, 0b101), (5, 1, 0)]).unwrap(),
             dice_level: 2,
             ticks: 12345,
             map: 2,
@@ -978,6 +989,7 @@ pub(super) mod tests {
             (2, Point::new(100, -3), Dir::Left)
         );
         assert_eq!((back.party[1].hp, back.dice_level), (33, 2));
+        assert_eq!(back.robbed, save.robbed);
         assert!(back.unseen.is_new(Gain::Item(oldest_item())) && back.unseen.is_new(Gain::Card(1)));
         assert!(!back.unseen.is_new(Gain::Card(2)));
         let rin = (
@@ -1154,6 +1166,7 @@ pub(super) mod tests {
         save.taken = core::iter::repeat_n(won, crate::duel::TAKEN).collect();
         save.wins = core::iter::repeat_n((0, 99), crate::duel::WINS).collect();
         save.cards.taught = (0..CARD_COUNT as u8).map(|card| (card, 0)).collect();
+        save.robbed = core::iter::repeat_n((0, 0, 0), crate::stealing::ROBBED).collect();
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more items, a byte each, and eight times as many

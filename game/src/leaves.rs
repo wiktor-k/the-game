@@ -93,14 +93,62 @@ impl Leaves {
 
     /// Draws them, `d` in map coordinates.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
-        for leaf in &self.leaves {
-            // A triangle wave: from one side to the other and back.
-            let phase = i32::from(leaf.t % SWAY_TICKS);
-            let half = i32::from(SWAY_TICKS / 2);
-            let sway = (half - (phase - half).abs()) * 2 * SWAY / half - SWAY;
-            let frame = i32::from(leaf.t / TURN % FRAMES);
-            let src = Rectangle::new(Point::new(frame * SIZE.width as i32, 0), SIZE);
-            LEAF.draw(d, src, leaf.at / SUBPX + Point::new(sway, 0))?;
+        (self.leaves.iter()).try_for_each(|leaf| draw_leaf(d, leaf.at / SUBPX, leaf.t))
+    }
+}
+
+/// Draws a leaf at `at`, swaying and turning, `t` ticks into it.
+fn draw_leaf<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point, t: u16) -> Result<(), D::Error> {
+    // A triangle wave: from one side to the other and back.
+    let phase = i32::from(t % SWAY_TICKS);
+    let half = i32::from(SWAY_TICKS / 2);
+    let sway = (half - (phase - half).abs()) * 2 * SWAY / half - SWAY;
+    let frame = i32::from(t / TURN % FRAMES);
+    let src = Rectangle::new(Point::new(frame * SIZE.width as i32, 0), SIZE);
+    LEAF.draw(d, src, at + Point::new(sway, 0))
+}
+
+/// Leaves the party lets go of as something takes them away from leaf
+/// magic, two whoever did it, one the others; or that rise to them as
+/// something brings them closer.
+pub struct Shed {
+    who: usize,
+    falls: bool,
+    t: u16,
+}
+
+/// Ticks they take, and how far they fall.
+const SHED_TICKS: u16 = 80;
+const SHED_FALL: i32 = 20;
+
+impl Shed {
+    /// By `who` of the party.
+    pub fn new(who: usize, falls: bool) -> Self {
+        Self { who, falls, t: 0 }
+    }
+
+    /// A tick later, till they're down.
+    pub fn update(self) -> Option<Self> {
+        let t = self.t + 1;
+        (t < SHED_TICKS).then_some(Self { t, ..self })
+    }
+
+    /// Draws them, `d` in map coordinates, from the party's `heads`.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        heads: impl Iterator<Item = Point>,
+    ) -> Result<(), D::Error> {
+        let gone = i32::from(self.t) * SHED_FALL / i32::from(SHED_TICKS);
+        let down = if self.falls { gone } else { SHED_FALL - gone };
+        for (m, head) in heads.enumerate() {
+            let middle = head - Point::new(SIZE.width as i32 / 2, SIZE.height as i32);
+            draw_leaf(d, middle + Point::new(0, down), self.t)?;
+            if m == self.who {
+                // The other way round, a little behind.
+                let at = middle + Point::new(0, down - 6);
+                draw_leaf(d, at, self.t + SWAY_TICKS / 2)?;
+            }
         }
         Ok(())
     }

@@ -65,6 +65,7 @@ mod scripted;
 #[cfg(test)]
 mod shots;
 mod skills;
+mod stealing;
 mod sweep;
 #[cfg(test)]
 mod tests;
@@ -358,6 +359,13 @@ pub struct Game {
     /// The Cards up to teach a monster by, for a script that waits on
     /// [`Pick::Teaching`](npc::Pick::Teaching).
     teaching: Option<case::Teaching>,
+    /// Someone's pockets being picked, for a script,
+    /// [`Pick::Stealing`](npc::Pick::Stealing).
+    stealing: Option<stealing::Stealing>,
+    /// Who's been stolen from.
+    robbed: stealing::Robbed,
+    /// Who cast the last spell on the map, by place in the party.
+    caster: usize,
     /// Card★ from the menu: who casts it, the skill, the cards.
     redeem: Option<(usize, usize, case::Redeeming)>,
     /// The monster sneaked up on, as (NPC, monster), while a skill to
@@ -410,6 +418,8 @@ pub struct Game {
     sleep: Option<Sleep>,
     /// Ticks since a script healed the party, while it sparkles.
     healing: Option<u16>,
+    /// Leaves the party lets go of, further from leaf magic.
+    shed: Option<leaves::Shed>,
     /// How far the player can go from who's talking before it closes, see
     /// [`TALK_RANGE`], while someone is.
     talk_range: Option<i32>,
@@ -595,6 +605,9 @@ impl Game {
             giving: false,
             give: None,
             teaching: None,
+            stealing: None,
+            robbed: stealing::Robbed::new(),
+            caster: 0,
             redeem: None,
             sneaking: None,
             pose: None,
@@ -610,6 +623,7 @@ impl Game {
             play_ticks: 0,
             sleep: None,
             healing: None,
+            shed: None,
             puffs: heapless::Vec::new(),
             spark: None,
             flute: None,
@@ -767,6 +781,8 @@ impl Game {
                 pick: &mut self.pick,
                 warp: &mut warp,
                 wake: &mut wake,
+                caster: self.caster,
+                shed: &mut self.shed,
                 healed: &mut healed,
                 given: &mut self.given,
                 fight: &mut self.fight,

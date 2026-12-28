@@ -779,6 +779,10 @@ impl Game {
                 assets::FX_SPARK.draw(&mut world, at, t / 2)?;
             }
         }
+        if let Some(shed) = &self.shed {
+            let party = core::iter::once(&self.player).chain(&self.followers);
+            shed.draw(&mut world, party.map(|a| a.px() + CROWN))?;
+        }
         // Spells keep their colours when they turn the rest to theirs.
         world.wash = None;
         if let Some(battle) = &self.battle {
@@ -815,6 +819,7 @@ impl Game {
             || self.duel.is_some()
             || self.dice.is_some()
             || self.flute.is_some()
+            || self.stealing.is_some()
             || self.transition.is_some();
         if !busy {
             screen.inner().light = 8;
@@ -879,6 +884,7 @@ impl Game {
             let (owned, bag) = (&self.cards, &self.inventory);
             teaching.draw(&mut screen, &area, owned, bag, &self.party[0])?;
         }
+        self.draw_stealing(&mut screen, size)?;
         if let Some((member, _, redeem)) = &self.redeem {
             let size = screen.size();
             let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
@@ -887,7 +893,7 @@ impl Game {
 
         // At the top, or the bottom when a dialogue is at the top or a menu
         // is open, over it; out of the way of a battle's windows too.
-        let below = self.dialogue.is_some() && self.dialogue_top()
+        let below = (self.dialogue.is_some() || self.stealing.is_some()) && self.dialogue_top()
             || self.menu.is_some()
             || self.battle.as_ref().is_some_and(|b| b.panel_top);
         let y = |height: u32| match below {

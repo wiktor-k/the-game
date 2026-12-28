@@ -54,6 +54,10 @@
       (if (won) (say "My, you're a natural!") (say "Ha! I've still got it.")))
     ("No")))
 
+(on cast steal
+  (steals (cookie 60) (cookie 60) (bat-card 30) (veggie-stew 25)
+    (else (face player) (say "That's my knitting. The cards are in the other pocket."))))
+
 (test "the Cards with five cards in them"
   (interact)
   (expect (said "my old ones"))

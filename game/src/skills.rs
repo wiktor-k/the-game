@@ -769,6 +769,15 @@ fn home(skill: usize) -> Option<usize> {
     }
 }
 
+/// What `who` of the `party` did moves them `by` towards what's at `home` in
+/// `Stats::affinity`, and the others half as far.
+pub fn sway(party: &mut [Stats], who: usize, home: usize, by: i8) {
+    for (m, stats) in party.iter_mut().enumerate() {
+        let by = if m == who { by } else { by / 2 };
+        defs::lean(&mut stats.affinity, home, by);
+    }
+}
+
 /// What they're most at home in, if above none, all of them on a tie: by
 /// place in `Stats::affinity`, elements then leaf.
 pub fn leaning(stats: &Stats) -> impl Iterator<Item = usize> + '_ {

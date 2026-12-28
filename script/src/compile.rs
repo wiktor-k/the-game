@@ -9,9 +9,9 @@ mod sure;
 use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
-    Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HIGHLIGHT, HINT, Idle, MAX_CODE,
-    MAX_NOTES, MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules,
-    Spell, columns,
+    Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HIGHLIGHT, HINT, Idle, Kind, Loot,
+    MAX_CODE, MAX_LOOT, MAX_NOTES, MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS,
+    PAGE_LINES, Pockets, Pose, Rules, Spell, TRIES, columns,
 };
 
 pub use self::habits::{backs_out, tidy};
@@ -763,13 +763,14 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// The scrolls that teach any of `spells`.
+    /// The scrolls that teach any of `spells`; but Steal's isn't used up for
+    /// a try: it takes someone who's learnt it.
     fn scrolls_teaching(&self, spells: &[u16]) -> Vec<u16> {
         let teaches = |item: &Item| {
             let skill = self
                 .skills
                 .iter()
-                .position(|s| Some(&s.id) == item.teaches.as_ref());
+                .position(|s| Some(&s.id) == item.teaches.as_ref() && s.kind != Kind::Steal);
             skill.is_some_and(|s| spells.contains(&(s as u16)))
         };
         (self.items.iter().enumerate())
@@ -1310,6 +1311,15 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Jump(section));
             }
             "take-spell" => self.cast_branches(args, line)?,
+            "steals" if !self.monster => self.steals(args, line)?,
+            // How at home whoever casts it, or the leader, is in elements and
+            // leaf magic, moved; the others half as far.
+            "affinity" if !self.monster => {
+                arity(1..=5)?;
+                let moved = crate::party::affinity(args)?;
+                let moved = moved.into_iter().zip(0..).filter(|&(by, _)| by != 0);
+                (self.ops).extend(moved.map(|(by, home)| Op::Sway { home, by }));
+            }
             "refine" => self.refine(args, line)?,
             "forge" => self.forge(args, line)?,
             "pick-item" | "take-items" => self.pick(head, args, line)?,

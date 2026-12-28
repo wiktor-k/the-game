@@ -77,7 +77,7 @@ pub enum Arg {
 pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
     let Some(head) = head else {
         return Some(match parent {
-            Some("pick-item" | "take-items" | "shop" | "shop-scales") => Arg::Item,
+            Some("pick-item" | "take-items" | "shop" | "shop-scales" | "steals") => Arg::Item,
             Some("take-spell") => Arg::Skill,
             _ => Arg::Command,
         });

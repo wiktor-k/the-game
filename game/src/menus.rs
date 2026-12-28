@@ -14,7 +14,7 @@ use crate::{
     menu::{self, Action, Menu},
     npc::{self, CastAt, Fight, Pick},
     save::Slots,
-    skills,
+    skills::{self, Kind},
 };
 
 impl Game {
@@ -284,6 +284,7 @@ impl Game {
             self.teaching = Some(case::Teaching::new(&self.cards));
             self.play(Sfx::Open);
         }
+        self.open_pockets();
         if let Pick::Asking {
             items,
             title,
@@ -312,7 +313,12 @@ impl Game {
                 CastAt::Dispel => menu::Need::Free,
                 _ => menu::Need::Mp,
             };
-            let mut menu = Menu::cast(spells, scrolls, &self.party, need);
+            // Steal only with something to be had.
+            let steals = matches!(at, CastAt::Npc(npc) if self.stealable(npc));
+            let does = |&&s: &&u16| steals || assets::SKILLS[usize::from(s)].kind != Kind::Steal;
+            let spells: heapless::Vec<u16, { assets::SKILL_COUNT }> =
+                spells.iter().filter(does).copied().collect();
+            let mut menu = Menu::cast(&spells, scrolls, &self.party, need);
             menu.also = self.flute_useful().then_some(assets::PAN_FLUTE);
             if let Some(Use::Spell(spell)) = self.hint() {
                 menu.point_at_spell(spell, &self.party);

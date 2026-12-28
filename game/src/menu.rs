@@ -181,7 +181,7 @@ pub struct Menu {
     pairs: &'static [(u16, u16)],
     /// The spells a script asks for, see [`Menu::cast`], and what casting
     /// one needs.
-    spells: Option<&'static [u16]>,
+    spells: Option<heapless::Vec<u16, SKILL_COUNT>>,
     need: Need,
     /// Skills to strike first with at a monster sneaked up on, see
     /// [`Menu::sneak`]: why Card won't do on it, if it won't.
@@ -326,18 +326,13 @@ impl Menu {
     /// The tabs: Skills only once there's someone for it, see [`skilled`].
     /// Casting one of `spells`, or using one of `scrolls` for one: on the
     /// first spell that can be cast, else on the scrolls.
-    pub fn cast(
-        spells: &'static [u16],
-        scrolls: &'static [u16],
-        party: &[Stats],
-        need: Need,
-    ) -> Self {
+    pub fn cast(spells: &[u16], scrolls: &'static [u16], party: &[Stats], need: Need) -> Self {
         // On the first that can be cast, if any.
         let first = casts(party, false)
             .iter()
             .position(|&(m, skill)| can_cast(spells, &party[m], skill, need));
         Self {
-            spells: Some(spells),
+            spells: heapless::Vec::from_slice(spells).ok(),
             need,
             tab: if first.is_some() { Tab::Cast } else { Tab::Use },
             cursor: first.unwrap_or(0),
@@ -351,7 +346,7 @@ impl Menu {
     /// do on it.
     pub fn sneak(no_card: Option<&'static str>) -> Self {
         Self {
-            spells: Some(&[]),
+            spells: Some(heapless::Vec::new()),
             sneak: Some(no_card),
             tab: Tab::Cast,
             ..Self::pick(&[], None, &[])

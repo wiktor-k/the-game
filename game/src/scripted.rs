@@ -469,6 +469,13 @@ impl Play {
                 }
                 Ok(())
             }
+            Does::Pick(item) if self.game.stealing.is_some() => {
+                self.game.point_at_loot(item)?;
+                // It, and Yes.
+                self.tap(button(A));
+                self.tap(button(A));
+                self.read_on()
+            }
             Does::Pick(item) => {
                 let inventory = &self.game.inventory;
                 let menu = self.game.menu.as_mut().ok_or("nothing to pick from")?;
@@ -566,6 +573,7 @@ impl Play {
                     "dice" => game.dice.is_some(),
                     "giving" => game.give.is_some(),
                     "teaching" => game.teaching.is_some(),
+                    "stealing" => game.stealing.is_some(),
                     "save" => game.slots.is_some(),
                     _ => game.flute.is_some(),
                 };
@@ -668,6 +676,7 @@ impl Play {
                 None => {
                     let game = &self.game;
                     let busy = game.flute.is_some()
+                        || game.stealing.is_some()
                         || game.menu.is_some()
                         || game.battle.is_some()
                         || game.duel.is_some()

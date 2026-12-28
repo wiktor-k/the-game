@@ -147,6 +147,66 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// What Steal can take from them, `(steals (tries n) (apple 60) (money
+    /// 120 40) … (else commands…))`: each thing's chance in a hundred, a
+    /// line each, two apples two; `else` when they're caught.
+    pub(super) fn steals(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        if (self.ops.iter()).any(|op| matches!(op, Op::Steals { .. })) {
+            return Err(format!("line {line}: (steals …) twice, once a script"));
+        }
+        let (args, caught) = split_else(args);
+        let (mut tries, mut things) = (TRIES, Vec::new());
+        for arg in args {
+            let chance = |n: &Expr| int(n, 1..=100).map(|n| n as u8);
+            things.push(match form(arg)? {
+                ("tries", [n], _) => {
+                    tries = int(n, 1..=9)? as u8;
+                    continue;
+                }
+                ("money", [gold, n], _) => {
+                    let gold = Loot::Gold(int(gold, 1..=9_999)? as u16);
+                    (gold, chance(n)?)
+                }
+                (id, [n], line) => {
+                    let id = Expr::Symbol(id.to_owned(), line);
+                    let loot = match self.card(&id) {
+                        Some(card) => Loot::Card(card),
+                        None => Loot::Item(self.item(&id)?),
+                    };
+                    (loot, chance(n)?)
+                }
+                (.., line) => {
+                    return Err(format!(
+                        "line {line}: expected (item chance), (money much chance) or (tries n)"
+                    ));
+                }
+            });
+        }
+        if things.is_empty() || things.len() > MAX_LOOT {
+            return Err(format!(
+                "line {line}: (steals …) takes 1 to {MAX_LOOT} things"
+            ));
+        }
+        let (caught_at, end) = (self.label(), self.label());
+        self.ops.push(Op::Steals {
+            // Whose, the build says, see `Pockets::who`.
+            pockets: Box::leak(Box::new(Pockets {
+                who: 0,
+                tries,
+                things: keep_all(things),
+            })),
+            caught: caught_at,
+        });
+        self.ops.push(Op::Jump(end));
+        self.place(caught_at);
+        match caught {
+            Some(body) => self.run(body)?,
+            None => self.ops.push(Op::Say(keep("Couldn't steal."))),
+        }
+        self.place(end);
+        Ok(())
+    }
+
     /// `(pick-item …)` and `(take-items …)`, which `take`s what's picked.
     pub(super) fn pick(&mut self, head: &str, args: &[Expr], line: Pos) -> Result<(), String> {
         let take = head == "take-items";

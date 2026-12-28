@@ -580,6 +580,17 @@ fails as often as other skills do. What it takes counts towards mastering
 it, the rarer the more: a tenth of 100 less the item's chance, rounded up,
 1 to 10; mastered, it has two goes at each.
 
+On the map, Y before someone with a `(steals …)` in their `(on cast steal …)`
+(`script/README.md`) offers it to who's learnt it (its scroll isn't used up
+for a try): a window (`stealing.rs`) with all they have left, each thing with
+its chance, to pick from, asked first. A few tries ever, three unless their
+script says, are kept in the save (`Game::robbed`). Each, whatever comes of
+it, moves the thief 2 away from leaf magic and the rest of the party 1
+(`skills::sway`): so they heal less, till they've healed enough, a point a
+cast; Hana may put on a cursed weapon then, and the Call Scroll wait for her
+to be at home enough in it again. It counts towards mastering Steal as in
+battle.
+
 Card, `(card id "Name" (mp n) (learn n) (master n) "About.")` (the Card
 Scroll teaches it), needs the Cards (grey in the list without them, "Needs
 the Cards"). Aimed at a monster, it turns it into its card, the first
@@ -1150,14 +1161,14 @@ world check starts there). Leaving the start screen's map ends it.
 `(save)` opens the save slots; where there are no monsters on the map the
 menu has a Save tab too.
 
-A save holds the flags, items, cards (each with its arrows and
-experience), the last hand played (each card's kind and level, picked
-again at that level if one's left, else the best), the cards opponents won
-and the games won against each, the journal, gold, party (and who left it)
-and where the player stands. Flags and items go by number, a bit for each
-flag and a byte for each item, how many; the rest is named by hashes of its
-name. Either way it still loads after `items.lisp`, the scripts or the maps
-change (whatever is gone is left out).
+A save holds the flags, items, cards (each with its arrows and experience),
+the last hand played (each card's kind and level, picked again at that
+level if one's left, else the best), the cards opponents won and the games
+won against each, who's been stolen from, the journal, gold, party (and who
+left it) and where the player stands. Flags and items go by number, a bit
+for each flag and a byte for each item, how many; the rest is named by
+hashes of its name. Either way it still loads after `items.lisp`, the
+scripts or the maps change (whatever is gone is left out).
 
 `saved.lisp` gives each flag and item its number, for good, and says what a
 flag means. What it doesn't have yet works, but isn't saved, with a warning

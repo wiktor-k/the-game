@@ -299,6 +299,19 @@ pub enum Op {
     /// The player teaches a monster of their Cards a skill, for scrolls of
     /// it, or backs out: then the script ends.
     TeachMonsters,
+    /// Whoever cast Steal picks from their pockets, till they back out or
+    /// the tries are up; or they're caught: then `caught`.
+    Steals {
+        pockets: &'static Pockets,
+        caught: u16,
+    },
+    /// Moves whoever cast, or the leader, `by` towards what's at `home` in
+    /// [`Affinities`](crate::Affinities), and the rest of the party half as
+    /// far.
+    Sway {
+        home: u8,
+        by: i8,
+    },
     /// The player picks one of these weapons to have forged, at these
     /// prices, or nothing: then `otherwise`, or the script ends.
     Forge {
@@ -527,6 +540,7 @@ impl Op {
             | Op::JumpIfHpBelow { target, .. }
             | Op::JumpIfSelf { target, .. }
             | Op::JumpIfCanCast { target, .. }
+            | Op::Steals { caught: target, .. }
             | Op::JumpIfOver { target, .. }
             | Op::JumpIfCalm { target, .. }
             | Op::JumpIfQuiet { target, .. } => Some(target),
@@ -549,6 +563,30 @@ impl Num {
             n => Some(leaf(n)),
         }
     }
+}
+
+/// What someone has that can be stolen, see [`Op::Steals`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub struct Pockets {
+    /// Whose, by a hash of `map:object`: what's gone from them is saved by
+    /// it.
+    pub who: u32,
+    /// How often it can be tried, ever.
+    pub tries: u8,
+    /// What's in them, and how likely each is to be had, in a hundred.
+    pub things: &'static [(Loot, u8)],
+}
+
+/// What can be stolen from someone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub enum Loot {
+    /// Index into `ITEMS`.
+    Item(u16),
+    /// Index into `CARDS`.
+    Card(u16),
+    Gold(u16),
 }
 
 /// The money [`Op::AskMoney`] asks for: at least and at most so much, or

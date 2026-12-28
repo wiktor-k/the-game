@@ -88,6 +88,10 @@
             (set got-permit)
             (goal "The Gold Cup" "Bring it back from the old mine.")))))))
 
+(on cast steal
+  (steals (smoke-bomb 50) (spider-card 35) (money 100 25) (owl-card 20) (mind-scroll 8)
+    (else (face player) (say "Ho! I'm eighty, not dead."))))
+
 ; Hana heard out (elder-hana.lisp): where to go next.
 (on event hana-heard
   (when amulet-stolen

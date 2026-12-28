@@ -106,4 +106,8 @@
       (say "{highlight The elder} is still waiting for you, dear. Off you go!")
       (say "Come home when it's done, dear. We'll cook something nice."))))
 
+(on cast steal
+  (steals (cookie 90) (cookie 90) (okonomiyaki 40) (money 200 15)
+    (else (face player) (say "If you're hungry, dear, just say so."))))
+
 (include "mom.test.lisp")

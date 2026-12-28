@@ -78,11 +78,13 @@ pub struct Noted {
     pub face: Option<String>,
 }
 
-/// Who gives what a script notes in the journal: an NPC's name on the map,
-/// and their face, its sheet's name and picture.
+/// Whose script it is, who gives what it notes in the journal: an NPC's
+/// name on the map, and their face, its sheet's name and picture.
 #[derive(Default)]
 pub struct Giver {
     pub name: String,
+    /// `map:object`, for what's kept of them in saves.
+    pub id: String,
     pub face: Option<(String, PathBuf)>,
 }
 

@@ -26,6 +26,8 @@ const EMOTE_TICKS: u16 = 90;
 /// Ticks between two of the buttons Simon shows, so the same twice reads
 /// as two.
 const SIGNAL_GAP: u16 = 10;
+/// How far the leader stands from the middle of the screen as they steal.
+const ASIDE: i32 = 12;
 /// How long the party sparkles after a script heals it.
 const HEAL_TICKS: u16 = 48;
 /// Pixels a tick the camera pans at most, following an NPC for a script.
@@ -114,6 +116,11 @@ impl Game {
         // Teaching a monster, the same.
         if self.teaching.is_some() {
             self.update_teaching(pressed);
+            return;
+        }
+        // Stealing, the same.
+        if self.stealing.is_some() {
+            self.update_stealing(pressed);
             return;
         }
         // Redeeming cards, over the menu: back to it after.
@@ -374,6 +381,7 @@ impl Game {
         self.rng ^= self.rng << 13;
         self.rng ^= self.rng >> 17;
         self.rng ^= self.rng << 5;
+        self.shed = self.shed.take().and_then(crate::leaves::Shed::update);
         self.healing = self.healing.map(|t| t + 1).filter(|&t| t < HEAL_TICKS);
         for (_, t) in &mut self.puffs {
             *t += 1;
@@ -443,13 +451,20 @@ impl Game {
     }
 
     /// The camera, eased over: to someone a script follows, while they're
-    /// there, or back.
+    /// there, or back; or for the leader to stand clear of the window as
+    /// they steal.
     fn pan_camera(&mut self) {
-        if self.battle.is_none() && (self.panning || self.camera_on.is_some()) {
+        let held = self.camera_on.is_some() || self.stealing.is_some();
+        if self.battle.is_none() && (self.panning || held) {
             let followed = self.followed();
             let target = followed.map(|npc| npc.actor.px() - self.player.px());
-            self.shift_to = target.unwrap_or_default();
-            self.panning = self.camera_on.is_some() || self.shift != self.shift_to;
+            let aside = match (&self.stealing, self.dialogue_top()) {
+                (None, _) => 0,
+                (_, true) => -ASIDE,
+                (_, false) => ASIDE,
+            };
+            self.shift_to = target.unwrap_or(Point::new(0, aside));
+            self.panning = held || self.shift != self.shift_to;
         }
         let most = if self.panning { PAN } else { i32::MAX };
         // A quarter of the way each tick, at least a pixel.

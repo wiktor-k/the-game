@@ -16,8 +16,8 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{
-        CARD_CASE, CHATTER, EMOTES, ITEMS, NOTE_SFX, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet,
-        WEEDS, Warp,
+        CARD_CASE, CHATTER, EMOTES, ITEMS, NOTE_SFX, SCRIPT_WARPS, SFX_ALL, SKILLS, SPROUT, Sfx,
+        Sheet, WEEDS, Warp,
     },
     battle::Pose,
     cards::Card,
@@ -42,7 +42,10 @@ pub enum Stage {
 pub const FLASH_TICKS: u8 = 6;
 /// Whether someone in `party` knows `spell` or a scroll of it is in the bag.
 pub fn can_cast(party: &Party, inventory: &[u8], spell: usize) -> bool {
-    let scroll = (0..inventory.len()).any(|i| inventory[i] > 0 && skills::taught(i) == Some(spell));
+    // Steal's isn't used up for a try.
+    let used = SKILLS[spell].kind != skills::Kind::Steal;
+    let scroll = |i: usize| inventory[i] > 0 && skills::taught(i) == Some(spell);
+    let scroll = used && (0..inventory.len()).any(scroll);
     scroll || party.iter().any(|s| s.knows(spell))
 }
 
@@ -128,6 +131,9 @@ pub enum Pick {
     /// Waiting for the player to teach a monster, see [`Op::TeachMonsters`]:
     /// then `Picked`, the scroll it took.
     Teaching,
+    /// Waiting for this one of the party to steal from someone, see
+    /// [`Op::Steals`]: then `Picked`, something unless they're caught.
+    Stealing(&'static defs::Pockets, usize),
     /// This weapon's to be forged, with this card of the player's.
     Smithing(u16, Card),
     /// The one they picked, if they did: an item, or after `Casting` a
@@ -310,6 +316,11 @@ pub struct World<'a> {
     pub warp: &'a mut Option<&'static Warp>,
     /// Where a script wakes the leader, see [`Op::WakeAt`].
     pub wake: &'a mut Option<&'static Warp>,
+    /// Who cast the last spell on the map, by place in the party.
+    pub caster: usize,
+    /// Set when a script takes the party away from leaf magic, or closer to
+    /// it, to show it.
+    pub shed: &'a mut Option<crate::leaves::Shed>,
     /// Set when a script heals the party, to show it.
     pub healed: &'a mut bool,
     /// The item a script gave last, to hold up.

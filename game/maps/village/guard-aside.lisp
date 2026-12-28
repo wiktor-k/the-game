@@ -22,3 +22,7 @@
               (say "Another time, then."))))
         ("No")))
       (say "Your permit's in order. Be careful down there.")))
+
+(on cast steal
+  (steals (onigiri 60) (money 60 40) (smoke-bomb 30) (chain-mail 5)
+    (else (face player) (say "I watch the mine. And my pockets."))))

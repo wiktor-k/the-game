@@ -29,6 +29,13 @@ pub use skills::*;
 pub use songs::*;
 pub use text::*;
 
+/// FNV-1a: a name by number, for saves.
+pub fn hash(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0x811c_9dc5, |h, &b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
+}
+
 /// `value` as Rust, for the code the game's build script writes.
 #[cfg(feature = "bake")]
 pub fn rust(value: &impl databake::Bake) -> String {

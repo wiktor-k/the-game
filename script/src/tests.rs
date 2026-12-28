@@ -1648,6 +1648,71 @@ fn casting_spells() {
     assert!(err("(on cast (end)) (on cast (end))").contains("twice"));
 }
 
+/// (steals …) in (on cast steal …): what they have, each with its chance,
+/// a line each, and what they do when they catch someone at it. Its scroll
+/// isn't asked for.
+#[test]
+fn stealing_from_people() {
+    let src = r#"(on cast steal (steals (tries 2) (potion 60) (potion 60) (slime-card 5) (money 120 40)
+            (else (say "Hey!"))) (say "Bye."))"#;
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let Op::Steals { pockets, caught } = script.ops[0] else {
+        panic!("{:?}", script.ops);
+    };
+    let things = [
+        (Loot::Item(0), 60),
+        (Loot::Item(0), 60),
+        (Loot::Card(0), 5),
+        (Loot::Gold(120), 40),
+    ];
+    assert_eq!((pockets.tries, pockets.things), (2, &things[..]));
+    assert_eq!(script.ops[usize::from(caught)], Op::Say("Hey!"));
+    assert_eq!(script.ops[1], Op::Jump(3));
+    assert_eq!(script.ops[3], Op::Say("Bye."));
+    let steal = |op: &Op| match *op {
+        Op::AskCast {
+            spells, scrolls, ..
+        } => (spells, scrolls) == (&[3], &[]),
+        _ => false,
+    };
+    assert!(script.ops.iter().any(steal), "{:?}", script.ops);
+    // Three tries, and a word for it, unless it says.
+    let script = compile(
+        "(on cast steal (steals (potion 1)))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    assert!(matches!(script.ops[0], Op::Steals { pockets, .. } if pockets.tries == TRIES));
+    assert_eq!(script.ops[2], Op::Say("Couldn't steal."));
+    let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+    assert!(err("(on cast steal (steals))").contains("1 to 16 things"));
+    assert!(err("(on cast steal (steals (potion 0)))").contains("line 1"));
+    assert!(err("(on cast steal (steals (potion 9)) (steals (potion 9)))").contains("twice"));
+    assert!(err("(on cast steal (steals (hat 9)))").contains("unknown item hat"));
+}
+
+/// (affinity …) moves how at home whoever does it is, as in party.lisp.
+#[test]
+fn moving_affinities() {
+    let src = "(on interact (affinity (leaf -5) (ice 3)))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let sways: Vec<Op> = (script.ops.into_iter())
+        .filter(|op| matches!(op, Op::Sway { .. }))
+        .collect();
+    let ice = Spell::Ice as u8;
+    assert_eq!(
+        sways,
+        [
+            Op::Sway { home: ice, by: 3 },
+            Op::Sway {
+                home: LEAF as u8,
+                by: -5
+            }
+        ]
+    );
+}
+
 /// (on cast spell …) sections, one per spell: one question for them
 /// all, Y's too, then on to the spell's section.
 #[test]

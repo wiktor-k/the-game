@@ -28,6 +28,10 @@
             (set got-still-scroll))
           (say "Rin still drops her left hand when she's winning. Stand on that side of her.")))))
 
+(on cast steal
+  (steals (spring-water 20) (ginseng 15) (wall-scroll 4)
+    (else (face player) (say "Your shoulder moved first."))))
+
 ; Songs played nearby.
 (on song lullaby (emote content))
 (on song joy (face player) (emote smile))

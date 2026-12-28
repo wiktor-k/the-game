@@ -107,6 +107,7 @@ impl Game {
             party: self.party.clone(),
             unseen: self.unseen,
             dice_level: self.dice_level,
+            robbed: self.robbed.clone(),
             order: save::latest(&self.saves)
                 .and_then(|i| self.saves[i].as_ref())
                 .map_or(0, |latest| latest.order + 1),
@@ -152,6 +153,7 @@ impl Game {
             (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
             self.wins = save.wins;
             self.dice_level = save.dice_level;
+            self.robbed = save.robbed;
             self.journal = save.journal;
             // No news what was there when it was saved.
             self.unseen = save.unseen;

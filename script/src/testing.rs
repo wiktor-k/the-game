@@ -127,10 +127,10 @@ pub enum TestDoes {
 }
 
 /// What a test's `(up what)` can see up: a shop, the menu, a battle, a
-/// game of cards or of dice, the Cards to give away or to teach by, the
-/// flute, the save slots.
+/// game of cards or of dice, the Cards to give away or to teach by,
+/// someone's pockets, the flute, the save slots.
 pub const TEST_UPS: &[&str] = &[
-    "shop", "menu", "fight", "cards", "dice", "giving", "teaching", "flute", "save",
+    "shop", "menu", "fight", "cards", "dice", "giving", "teaching", "stealing", "flute", "save",
 ];
 
 /// The tests in `src` and the files it includes (from `dir`), see

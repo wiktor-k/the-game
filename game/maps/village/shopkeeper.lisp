@@ -19,6 +19,10 @@
     (shop apple onigiri cookie yakitori noodles ginseng spring-water smoke-bomb ninjaku))
   (say "Come again, and mind the monsters!"))
 
+(on cast steal
+  (steals (apple 70) (honey 25) (money 150 20) (ninjaku 10)
+    (else (face player) (say "Come again! With money, next time."))))
+
 (test "the village's wares across the counter"
   (at shopkeeper)
   (interact)

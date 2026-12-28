@@ -27,6 +27,7 @@
 //! (dice-level 1)
 //! (resting bear-card)
 //! (taught flam-card heal)
+//! (robbed "village:Ben" 2 0 3)
 //! (member rin
 //!   (hp 71 90)
 //!   (weapon katana)
@@ -50,7 +51,11 @@ use std::{
 use script::{ARROWS, Expr};
 
 use super::*;
-use crate::{assets::FLAG_NAMES, items::Effect, npc::Op};
+use crate::{
+    assets::{FLAG_NAMES, MapData},
+    items::Effect,
+    npc::{NpcDef, Op},
+};
 
 /// What someone's at home in, in the order of [`Stats::affinity`].
 const HOMES: [&str; 5] = ["fire", "ice", "thunder", "rock", "leaf"];
@@ -88,6 +93,36 @@ fn who_text(who: u32) -> String {
     let known = opponents();
     match find(known.iter().copied(), who) {
         Some(i) => known[i].to_string(),
+        None => who.to_string(),
+    }
+}
+
+/// Everyone there's something to steal from, `map:name`, and what they're
+/// saved by, see `Pockets::who`.
+fn people() -> Vec<(String, u32)> {
+    let named = |map: &MapData, npc: &NpcDef| {
+        let who = npc.ops.iter().find_map(|op| match op {
+            Op::Steals { pockets, .. } => Some(pockets.who),
+            _ => None,
+        });
+        who.map(|who| (format!("{}:{}", map.id, npc.name), who))
+    };
+    let on = |map: &&'static MapData| {
+        let map = *map;
+        map.npcs.iter().filter_map(move |npc| named(map, npc))
+    };
+    MAPS.iter().flat_map(|map| on(map)).collect()
+}
+
+/// Who `who` is, stolen from; or the number, if it's no one else's name.
+fn person_text(who: u32) -> String {
+    let people = people();
+    let name = people
+        .iter()
+        .find(|&&(_, w)| w == who)
+        .map(|(name, _)| name);
+    match name.filter(|name| people.iter().filter(|(n, _)| n == *name).count() == 1) {
+        Some(name) => Expr::Str(name.clone(), Default::default()).to_string(),
         None => who.to_string(),
     }
 }
@@ -218,6 +253,11 @@ pub fn text(save: &Save) -> String {
         let (card, skill) = (usize::from(card), usize::from(skill));
         line(format!("(taught {} {})", CARD_IDS[card], SKILL_IDS[skill]));
     }
+    for &(who, used, gone) in &save.robbed {
+        let gone = (0..16).filter(|n| gone >> n & 1 > 0);
+        let gone: String = gone.map(|n| format!(" {n}")).collect();
+        line(format!("(robbed {} {used}{gone})", person_text(who)));
+    }
     for (head, party) in [("member", &save.party), ("away", &save.bench)] {
         for stats in party {
             line(format!("\n{}", member_text(head, stats)));
@@ -324,6 +364,21 @@ fn who(expr: &Expr) -> Read<u32> {
     }
 }
 
+/// Someone stolen from, by name or hash.
+fn person(expr: &Expr) -> Read<u32> {
+    match expr {
+        Expr::Str(name, _) => {
+            let people = people();
+            let found = people.iter().find(|(n, _)| n == name);
+            found.map_or_else(
+                || wrong(expr, "nobody's there by that name"),
+                |&(_, who)| Ok(who),
+            )
+        }
+        _ => number(expr),
+    }
+}
+
 /// Someone, after `member` or `away`.
 fn member(name: &Expr, about: &[Expr]) -> Read<Stats> {
     let mut stats = Stats::new(one_of(name, "character", CHARACTER_IDS)? as u16);
@@ -401,6 +456,7 @@ pub fn save(src: &str) -> Read<Save> {
         order: 0,
         unseen: Unseen::default(),
         dice_level: 0,
+        robbed: Robbed::new(),
     };
     let errands: Vec<&str> = ERRANDS.iter().map(|e| e.id).collect();
     let maps: Vec<&str> = MAPS.iter().map(|m| m.id).collect();
@@ -419,6 +475,15 @@ pub fn save(src: &str) -> Read<Save> {
             ("taught", [card, skill]) => {
                 let card = one_of(card, "card", &CARD_IDS)?;
                 save.cards.teach(card, one_of(skill, "skill", &SKILL_IDS)?);
+            }
+            // How many tries it took so far, then what's gone, by its place
+            // on their list.
+            ("robbed", [from, used, gone @ ..]) => {
+                let mut bits = 0;
+                for n in gone {
+                    bits |= 1u16.checked_shl(number(n)?).unwrap_or(0);
+                }
+                (save.robbed.push((person(from)?, number(used)?, bits))).map_err(|_| full())?;
             }
             ("at", [map, x, y, level, dir]) => {
                 save.map = one_of(map, "map", &maps)?;
