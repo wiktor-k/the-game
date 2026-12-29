@@ -933,6 +933,9 @@ fn sleeping_in_a_bed() {
     let mut game = roomy(8, bed, Point::new(40, 56));
     game.player.dir = Dir::Right;
     assert_eq!(game.actionable(), Some(0), "the bed's out of reach");
+    // The marker goes by all of it, so there's room for one somewhere.
+    let whole = Rectangle::new(Point::new(48, 32), Size::new(16, 32));
+    assert_eq!(game.npcs[0].actor.body(), whole);
     let _ = game.party.push(Stats::new(1));
     for stats in game.party.iter_mut() {
         (stats.hp, stats.mp) = (1, 0);

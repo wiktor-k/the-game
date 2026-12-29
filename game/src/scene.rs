@@ -786,16 +786,6 @@ impl Game {
                 ui::note(&mut world, at + Point::new(dx + sway, dy - 4 - t / 3))?;
             }
         }
-        // What A would start, as in Sea of Stars: a small triangle over
-        // it, bobbing.
-        if let Some(i) = self.actionable() {
-            let actor = &self.npcs[i].actor;
-            ui::cursor(
-                &mut world,
-                Point::new(actor.px().x + 8, actor.top() - 2),
-                true,
-            )?;
-        }
         // Monsters asleep, a sleepy bubble over each.
         let asleep = |n: &&Npc| n.asleep || n.idle == Some(npc::Idle::Doze);
         for npc in self.npcs.iter().filter(asleep).filter(|n| n.present()) {
@@ -847,6 +837,13 @@ impl Game {
             battle.draw_world(&mut world, &self.party)?;
         }
         self.draw_label(&mut world, &view)?;
+        // What A would start, as in Sea of Stars: a small triangle over
+        // it, bobbing, or beside it at the edge of the screen; as bright in
+        // the dark.
+        if let Some(i) = self.actionable() {
+            let body = self.npcs[i].actor.body();
+            ui::cursor_by(&mut screen.translated(-view.top_left), &body, ui::WHITE)?;
+        }
         if let Some(battle) = &self.battle {
             battle.draw_turns(&mut Scaled::new(screen.inner(), scale), &self.party)?;
             battle.draw_marks(&mut screen.translated(-view.top_left), &self.party)?;

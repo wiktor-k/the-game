@@ -73,7 +73,13 @@
   (shot kurogane-night)
   (at Gran)
   (interact)
-  (expect (said "isn't asleep")))
+  (expect (said "isn't asleep"))
+  ; The window's right over where they wake.
+  (at bedside)
+  (press up 20)
+  (shot kurogane-window)
+  (interact)
+  (expect (said "Lights")))
 
 (test "Hana's Care for her, with Akane gone"
   (join hana)

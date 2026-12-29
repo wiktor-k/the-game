@@ -163,6 +163,19 @@ impl Actor {
         }
     }
 
+    /// What's drawn of it, or where it's talked to if nothing is, in
+    /// pixels, for a cursor by it.
+    pub fn body(&self) -> Rectangle {
+        let (at, top) = (self.px(), self.top());
+        match self.sprite {
+            Sprite::Hidden(_) => self.hitbox(),
+            _ => Rectangle::new(
+                Point::new(at.x, top),
+                Size::new(16, (at.y + 16 - top) as u32),
+            ),
+        }
+    }
+
     /// Where the sprite is drawn with its usual 16×16 square at `px`.
     pub fn bounds_at(&self, px: Point) -> Rectangle {
         let size = self.sprite.size() as i32;

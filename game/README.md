@@ -880,6 +880,10 @@ first held, for the whole fight (`Battle::hint`).
 
 ## Action hints
 
+A small triangle bobs over what A would start (`Game::actionable`), or
+beside or under it where there's no room on the screen over it, like
+something on a wall at a map's top edge (`ui::cursor_by`, as in battle).
+
 In the bottom right corner, the buttons as on a pad (X up, Y left, A
 right, B down), empty grey rings: A lit, white with its letter, while it'd
 do something here (`Game::a_does`: a monster ahead to strike first,

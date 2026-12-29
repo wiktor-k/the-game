@@ -65,7 +65,7 @@
  </layer>
  <layer id="5" name="decor" width="15" height="9">
   <data encoding="csv">
-0,0,0,1654,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,1654,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -150,8 +150,9 @@
     <property name="script" type="file" value="akane-bed.lisp"/>
    </properties>
   </object>
-  <object id="8" name="window" x="48" y="0" width="16" height="16">
+  <object id="8" name="window" x="144" y="0" width="16" height="16">
    <properties>
+    <property name="glows" type="int" value="28"/>
     <property name="script" type="file" value="window.lisp"/>
    </properties>
   </object>

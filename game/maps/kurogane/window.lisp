@@ -1,5 +1,6 @@
-; The window at Akane's gran's, with the mine in it. In the night, looking
-; out of it shows her go (lantern.lisp).
+; The window at Akane's gran's, by the bed the party wakes in, with the mine
+; in it. In the night the lanterns outside light it, and looking out of it
+; shows her go (akane-going.lisp).
 (on interact "look"
   (if kurogane-night
     (do
