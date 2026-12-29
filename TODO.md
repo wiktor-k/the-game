@@ -89,14 +89,28 @@ Well defined: each is built once the owner says go.
   - It doesn't join a battle beside it (three tiles): it runs.
   - Never a boss (`defeated`), nor one in ambush. `brave`, a new property of
     a monster in Tiled, `true`: stands its ground too, attacking as now.
-
-## For the first days of January
-
-The owner's ideas (2026-12-28), to be worked out together first, then moved
-up to the section above:
-
-- A song that calls a monster with a shop, wherever the party is: first to
-  be won over in the Low Tide Club; what it sells changes.
+- **A song that calls a shop.** Hako, a mimic in the Low Tide Club, sells
+  what he's swallowed.
+  - Won over: he's a chest there with the hiccups, his wares all over the
+    floor, and needs a scare: the Mountain King. Not told, only hinted at, by
+    the hiccups and the club's ghost, whose "boo" does nothing. Then he
+    teaches Pop Goes the Weasel, its last line (`x left up right down`).
+  - Played on any map, a chest lands beside the party in a puff of smoke. A
+    line from him, one of a few, then a choice: his wares, a bit of talk
+    (where he's been, what he's swallowed), or nothing. A line as he goes,
+    the lid snaps shut, and he's off in smoke. To grow later.
+  - His wares: a few always there, food and drink, and four or so of a longer
+    list, others after each night's sleep; longer lists as the party gets to
+    new places, by `if`. Nothing unknown before the mountain. He buys as any
+    shop does.
+  - New: `(map (visit id))` in `songs.lisp`: someone on no map comes to the
+    party, their script runs, and they go. NPCs belong to a map till now, so
+    a song can't fetch one.
+  - New: `(some n item …)` among a shop's items: only `n` of these, drawn
+    at random, new ones after a night's sleep; the rest of the list is always
+    sold. Drawn from a number that's saved and changes with each sleep, so
+    leaving, or loading a save, doesn't draw again.
+  - His form in `cast.lisp`, first.
 
 ## Next
 
