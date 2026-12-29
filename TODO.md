@@ -9,7 +9,36 @@
 
 ## Ready, waiting for a go
 
-Well defined: each is built once the owner says go. None now.
+Well defined: each is built once the owner says go.
+
+- **Points and offers in battle.** Two kinds of things that aren't foes: a
+  point, hit like one (Ozzie's switches), found out by the player; and an
+  offer, said by the hint, at a moment (Final Fantasy X's trigger commands).
+  - `(point id)` in a boss's entry, once for each: monster `id` comes with
+    it, struck and cast at like any other, never taking a turn, not to be
+    beaten to win, gone when the boss goes. Its own script says what a blow
+    or an element does, as now. It counts among the four monsters a battle
+    has room for. It stands where the map has a point object of its name,
+    else halfway to the party.
+  - `(point id secret)`: only through Scan★, as `secret` things on the map.
+    That's what a `(weak-point id)` is, so that one goes: Kagemaru's becomes
+    `(point kagemaru-heart secret)`.
+  - `(point id)` as a condition: whether it still stands.
+  - `(offer "WORD" who target …)`, not an action: from now on, on `who`'s
+    turn (anyone's, left out), the hint shows `WORD` by a left arrow, in the
+    corner the d-pad is at. Left puts the cursor on `target` (`party`, `self`
+    for the boss, or a point), A does it, for their turn, B goes back. What
+    follows runs then, in the boss's script, as an `(on item …)` does. Gone
+    once done, till offered again; one for each of the party at a time.
+  - `(heal)` in battle too: the party's HP and MP, all of it.
+  - `self:` flags to last through a `(become …)`: now they're cleared, so
+    once a battle would be once a form.
+  - First: Kurogane, `HELP`, Hana's, once at half his HP: she calls Akane,
+    who heals the party. Kagemaru, `TALK`, one each: Rin provokes him, and he
+    goes for her; Hana gets through to him, and his mirror's down; the Hero
+    holds out a hand, and he hesitates.
+  - Then: a brazier by the Cyclops, a point: Ice puts it out, and without it
+    he can't call his Flams back.
 
 ## For the first days of January
 
@@ -17,7 +46,6 @@ The owner's ideas (2026-12-28), to be worked out together first, then moved
 up to the section above:
 
 - Weak roaming monsters running from a party much stronger than they are.
-- Commands of a fight's own: something only this battle offers, for a turn.
 - Limit breaks.
 - A song that calls a monster with a shop, wherever the party is: first to
   be won over in the Low Tide Club; what it sells changes.
