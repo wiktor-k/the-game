@@ -30,6 +30,9 @@ Well defined: each is built once the owner says go.
     for the boss, or a point), A does it, for their turn, B goes back. What
     follows runs then, in the boss's script, as an `(on item …)` does. Gone
     once done, till offered again; one for each of the party at a time.
+  - An offer may only say something: a hint, for the turn it takes. Offered
+    late, some turns in, for who hasn't found it out; it hints and doesn't
+    tell; and by who'd notice, Hana what an animal wants, Rin an opening.
   - `(heal)` in battle too: the party's HP and MP, all of it.
   - `self:` flags to last through a `(become …)`: now they're cleared, so
     once a battle would be once a form.
@@ -39,6 +42,10 @@ Well defined: each is built once the owner says go.
     holds out a hand, and he hesitates.
   - Then: a brazier by the Cyclops, a point: Ice puts it out, and without it
     he can't call his Flams back.
+  - And hints: the ninth cat, stolen from, takes a fish as the bear takes
+    honey, and is "a cat" again, there as before (`ninth-cat.lisp` has it run
+    off unless the party loses); Hana, late: "He washes his food, even now."
+    The bear (honey), the yeti (hot pot), Kurogane's raised blade (Rin).
 
 ## For the first days of January
 
