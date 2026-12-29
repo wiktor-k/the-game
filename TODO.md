@@ -48,7 +48,7 @@ Well defined: each is built once the owner says go.
     The bear (honey), the yeti (hot pot), Kurogane's raised blade (Rin).
 - **Limit breaks.** One for each of the party, done by an input of its own,
   once their gauge is full.
-  - Up, on their turn, under an offer's left, so either can be chosen: the
+  - Up, on their turn, beside an offer's left, so either can be chosen: the
     hint shows its name by an up arrow, small as the left one, a rainbow
     running through it. Then the cursor, for whom (the whole party, for
     Hana's); A begins the input, and that's their turn and the gauge; B,
@@ -77,13 +77,24 @@ Well defined: each is built once the owner says go.
     a script.
   - For testing: a way to learn all of them, and fill the gauges, in the cave
     behind the waterfall (`clearing-cave.tmx`), by its mailboxes.
+- **Weak monsters run away.** A roaming monster the leader's plain attack
+  would fell in one blow (its HP against `Battle`'s damage, no luck nor
+  timing) is weak.
+  - Where it would attack, seeing the party, it gets an alarm bubble instead
+    and runs the other way, till it's lost them. Asleep, eating or chatting,
+    it notices as little as now.
+  - Touched, it falls on the spot: a cheer and its spoils, no battle, as a
+    first strike that fells one (`FIRST_STRIKE`) does. A and Y from a tile
+    away are as now, so a Card or Steal can still be had by sneaking up.
+  - It doesn't join a battle beside it (three tiles): it runs.
+  - Never a boss (`defeated`), nor one in ambush. `brave`, a new property of
+    a monster in Tiled, `true`: stands its ground too, attacking as now.
 
 ## For the first days of January
 
 The owner's ideas (2026-12-28), to be worked out together first, then moved
 up to the section above:
 
-- Weak roaming monsters running from a party much stronger than they are.
 - A song that calls a monster with a shop, wherever the party is: first to
   be won over in the Low Tide Club; what it sells changes.
 
