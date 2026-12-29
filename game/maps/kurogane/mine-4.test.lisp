@@ -1,4 +1,10 @@
-; The bottom of the mine: Kurogane, and the chests after him.
+; The bottom of the mine: the frog, Kurogane, and the chests after him.
+
+(test "a frog on the way in"
+  (at frog)
+  (interact)
+  (expect (offers "Save"))
+  (shot kurogane-frog))
 
 (test "he sees the party coming; beaten, his glaive and the chests"
   (give card-case)
@@ -14,7 +20,8 @@
   (at 16 7)
   (press up)
   (interact)
-  (expect (has-card kurogane-card)))
+  (expect (has-card kurogane-card))
+  (shot kurogane-lit))
 
 (test "he's there once"
   (set kurogane-beaten)

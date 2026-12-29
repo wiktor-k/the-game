@@ -44,6 +44,7 @@ pub(crate) const BARE: MapData = MapData {
     faded: false,
     announced: false,
     dark: false,
+    lit: None,
     torches: &[],
     grown: false,
     music: None,

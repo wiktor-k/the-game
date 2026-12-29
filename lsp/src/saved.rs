@@ -217,13 +217,13 @@ fn flags_in(files: &[(PathBuf, String)]) -> Vec<Vec<Named>> {
             false => named_flags(src),
         })
         .collect();
-    // A map object's properties that hold a flag: the game's, and those a
+    // A map's and its objects' properties that hold a flag: the game's, and those a
     // script names one by.
     let named = found.iter().flatten();
     let mut holding: BTreeSet<String> = named
         .filter_map(|flag| Some(flag.name.strip_prefix("prop:")?.to_owned()))
         .collect();
-    let games = ["when", "unless", "defeated", "away", "flag"];
+    let games = ["when", "unless", "defeated", "away", "flag", "lit"];
     holding.extend(games.map(str::to_owned));
     for ((path, src), found) in files.iter().zip(&mut found) {
         if is_map(path) {

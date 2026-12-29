@@ -388,8 +388,15 @@ impl Game {
         };
         let reveal = assets::REVEAL_SPELLS.iter().any(knows);
         let fire = assets::LIGHT_SPELLS.iter().any(ice) || assets::LIGHT_SCROLLS.iter().any(scroll);
-        let light = fire && self.map.dark().is_some() && !self.lantern;
+        let light = fire && self.dark() && !self.lantern;
         (reveal || light || flute).then_some(YDoes::Around { reveal, light })
+    }
+
+    /// Whether it's dark here, seen only by lights: till the flag of the
+    /// map's `lit` is set, if it has one.
+    pub(crate) fn dark(&self) -> bool {
+        let map = self.map.data();
+        map.dark && !map.lit.is_some_and(|flag| self.flags[usize::from(flag)])
     }
 
     /// Where Scan★'s look is centred: in a battle, where whoever holds it
@@ -660,7 +667,7 @@ impl Game {
         let pad = Pad {
             words: [x, y.map(|(word, _)| word), a, None],
             grey: matches!(y, Some((_, false))),
-            soft: self.map.dark().is_none(),
+            soft: !self.dark(),
             light,
             ..Pad::default()
         };

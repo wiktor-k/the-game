@@ -101,6 +101,8 @@ pub struct MapParts {
     pub announced: bool,
     /// Whether it's dark, seen only by lights; its torches' points.
     pub dark: bool,
+    /// The flag that ends that, once it's set.
+    pub lit: Option<u16>,
     pub torches: Vec<(i32, i32)>,
     /// Whether it's grown anew each time it's entered.
     pub grown: bool,
@@ -283,6 +285,15 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             None => false,
             _ => fail("dark must be a bool"),
         },
+        lit: match map.properties.get("lit") {
+            Some(tiled::PropertyValue::StringValue(flag)) => {
+                let place = format!("{}, its lit", path.display());
+                ctx.uses.add(flag, Does::Asks, place);
+                Some(ctx.flags.id(flag))
+            }
+            None => None,
+            _ => fail("lit must be a string, a flag's name"),
+        },
         torches: Vec::new(),
         grown: match map.properties.get("grown") {
             Some(tiled::PropertyValue::BoolValue(b)) => *b,
@@ -290,6 +301,9 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             _ => fail("grown must be a bool"),
         },
     };
+    if parts.lit.is_some() && !parts.dark {
+        fail("lit is for a map that's dark till then");
+    }
     parts.level(0);
     ctx.map.clone_from(&parts.name);
     ctx.place.clone_from(&parts.title);
@@ -505,6 +519,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     faded: {},
     announced: {},
     dark: {},
+    lit: {:?},
     torches: &[{}],
     grown: {},
     music: {:?},
@@ -543,6 +558,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
         parts.faded,
         parts.announced,
         parts.dark,
+        parts.lit,
         (parts.torches.iter())
             .map(|(x, y)| format!("Point::new({x}, {y})"))
             .collect::<Vec<_>>()

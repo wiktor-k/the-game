@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="6" nextobjectid="29">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="6" nextobjectid="30">
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="kurogane mine"/>
+  <property name="lit" value="kurogane-beaten"/>
   <property name="music" value="2 - The Cave"/>
   <property name="name" value="Iron Mine B4"/>
  </properties>
@@ -14,6 +15,7 @@
  <tileset firstgid="1503" source="../tilesets/wall-simple.tsx"/>
  <tileset firstgid="1613" source="../tilesets/collision.tsx"/>
  <tileset firstgid="1614" source="../tilesets/kurogane.tsx"/>
+ <tileset firstgid="1619" source="../tilesets/house.tsx"/>
  <layer id="1" name="ground" width="24" height="20">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -77,8 +79,8 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,675,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,651,0,0,0,0,0,0,
+0,0,0,0,0,2315,2316,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,2348,2349,0,0,0,0,0,0,0,0,0,0,651,0,0,0,0,0,0,
 0,0,0,0,0,0,675,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,990,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -102,7 +104,7 @@
 1613,1613,1613,1613,1613,1613,1613,1613,0,0,0,0,0,0,0,0,0,0,0,0,0,1613,1613,1613,
 1613,1613,1613,1613,1613,1613,1613,1613,0,0,0,0,0,0,0,0,0,0,0,0,0,1613,1613,1613,
 1613,1613,1613,1613,1613,1613,1613,1613,0,0,0,0,0,0,0,0,0,0,0,0,0,1613,1613,1613,
-1613,1613,1613,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1613,1613,1613,
+1613,1613,1613,0,0,1613,1613,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1613,1613,1613,
 1613,1613,1613,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1613,1613,1613,
 1613,1613,1613,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1613,1613,1613,1613,
 1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,1613,
@@ -119,7 +121,7 @@
   </object>
   <object id="2" name="way out" gid="1464" x="64" y="240" width="16" height="16">
    <properties>
-    <property name="script" value="(on touch (warp kurogane mine))"/>
+    <property name="script" type="file" value="way-out.lisp"/>
    </properties>
   </object>
   <object id="3" name="Kurogane" x="232" y="142">
@@ -152,7 +154,7 @@
   <object id="7" name="torch" x="296" y="84">
    <point/>
   </object>
-  <object id="8" name="torch" x="104" y="212">
+  <object id="8" name="torch" x="72" y="212">
    <point/>
   </object>
   <object id="9" name="rescue" x="216" y="206">
@@ -316,6 +318,11 @@
     <property name="when" value="kurogane-beaten"/>
    </properties>
    <point/>
+  </object>
+  <object id="29" name="frog" x="80" y="208" width="32" height="32">
+   <properties>
+    <property name="script" type="file" value="../frog.lisp"/>
+   </properties>
   </object>
  </objectgroup>
 </map>

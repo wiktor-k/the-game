@@ -17,6 +17,7 @@ pub const MAP: &[&str] = &[
     "announced",
     "faded",
     "dark",
+    "lit",
     "grown",
     "init",
 ];

@@ -628,6 +628,23 @@ fn fire_lights_the_dark() {
     assert!(!game.lantern, "still lit on another map");
 }
 
+/// A dark map with a flag that lights it: dark till that's set, and light
+/// from then on, with no Fire asked for.
+#[test]
+fn a_flag_lights_the_dark() {
+    let map = MapData {
+        dark: true,
+        lit: Some(0),
+        ..drawn(&[&["......"; 6]])
+    };
+    let mut game = game_on(map, 3, 3);
+    let fire = assets::SKILL_IDS.iter().position(|&s| s == "fire").unwrap();
+    game.party[0].learnt[fire] = 1;
+    assert!(game.dark() && game.y_hint().is_some());
+    game.flags[0] = true;
+    assert!(!game.dark() && game.y_hint().is_none());
+}
+
 /// With Scan★ on, letting it go is free, but Fire for light isn't: it's
 /// not to be cast without the MP for it, and takes that.
 #[test]

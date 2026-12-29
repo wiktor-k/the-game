@@ -106,6 +106,8 @@ pub struct MapData {
     /// Whether it's dark, from `dark`: black but around lights, its
     /// `torches` (where their flames are) and the party.
     pub dark: bool,
+    /// The flag that ends that, once it's set, from `lit`.
+    pub lit: Option<u16>,
     pub torches: &'static [Point],
     /// Whether it's a cave grown anew each time it's entered, from `grown`,
     /// see [`crate::grown`]: it's painted for its size, and for what's in

@@ -219,13 +219,12 @@ impl Map {
         self.data.snow
     }
 
-    /// Whether it's dark, and where its torches' flames are.
-    pub fn dark(&self) -> Option<&[Point]> {
-        let torches = match &self.floor {
+    /// Where its torches' flames are.
+    pub fn torches(&self) -> &[Point] {
+        match &self.floor {
             Some(floor) => &floor.torches,
             None => self.data.torches,
-        };
-        self.data.dark.then_some(torches)
+        }
     }
 
     /// Whether it's seen from further away.

@@ -561,7 +561,7 @@ impl Game {
         let mut actors = under.into_iter().peekable();
         let mut moved = screen.translated(-view.top_left);
         // Black away from the lights, in the dark.
-        let torches = self.map.dark();
+        let torches = self.map.torches();
         // Lanterns carried about the map; put away in a battle.
         let mut carried = dark::Lights::new();
         for (n, npc) in self.npcs.iter().enumerate() {
@@ -573,7 +573,7 @@ impl Game {
             }
         }
         let lights = dark::lights(
-            torches.unwrap_or_default(),
+            torches,
             &view,
             self.player.feet() - Point::new(0, 6),
             self.lantern,
@@ -583,7 +583,7 @@ impl Game {
         );
         let mut moved = dark::Dark {
             inner: &mut moved,
-            on: torches.is_some(),
+            on: self.dark(),
             lights: &lights,
         };
         // Swaying outside what Scan★ reveals, then grey but for what it
@@ -651,7 +651,7 @@ impl Game {
             self.prints.draw(&mut world, level)?;
             if level == 0 {
                 flow::draw_leaves(&mut world, self.map.flows(), time_ms)?;
-                for (n, &at) in torches.unwrap_or_default().iter().enumerate() {
+                for (n, &at) in torches.iter().enumerate() {
                     dark::draw_torch(&mut world, at, n, time_ms)?;
                 }
                 // Fish in the water: the water again, darker, through their
@@ -895,7 +895,7 @@ impl Game {
         }
         if let Some(battle) = &self.battle {
             battle.draw_ui(&mut screen, &self.party, &self.inventory, &self.cards)?;
-            battle.draw_buttons(&mut screen, &self.party, self.map.dark().is_none())?;
+            battle.draw_buttons(&mut screen, &self.party, !self.dark())?;
             battle.draw_numbers(&mut screen.translated(-view.top_left))?;
             if battle.flashing() {
                 screen.clear(Rgb565::WHITE)?;

@@ -211,7 +211,7 @@
     "Sees to everyone else first, then beats you."
     unique
     (becomes life-scroll sea-curry) (does (heal* 150)))
-  (card kurogane-card "Kurogane" "SamuraiBlue" (strength 9) (arrows n e se sw w)
+  (card kurogane-card "Kurogane" "NinjaBlue" (strength 9) (arrows n e se sw w)
     "The island's named after him. Or the other way round."
     unique
     (becomes wall-scroll gold-mochi) (calls kurogane-woken)))

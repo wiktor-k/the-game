@@ -214,6 +214,8 @@ map. The way in, `entrance`, is for you to join to another map.
   lights a wide circle round the party, the lantern, its edge flickering
   as the torches' do, until the map is left, its MP paid once. The mine's
   first two levels are dark.
+- A map property `lit`, a flag's name, on a `dark` map: once that's set,
+  it's dark no more, for good.
 - A map property `grown`, a bool, has its floor grown anew each time it's
   entered (`game/src/grown.rs`), a cave like those painted here:
   corridors, shafts and side rooms, ledges up ladders, bridges over the
@@ -224,8 +226,8 @@ map. The way in, `entrance`, is for you to join to another map.
   its place on the floor:
   - the object named `way-in` where the party comes in, wherever the warp
     there points, and `way-on` as far from it as can be: both at a wall,
-    stairs with `(on touch (warp …))`, say, as the way back up a floor
-    that's gone leads out;
+    stairs with `(on touch (warp …))`, say; the way back up a floor
+    that's gone leads out, and had better ask first;
   - `random` monsters anywhere;
   - the rest, chests above all, up to eight of them, out of the way: at
     the ends of ledges, in side rooms, then at the corridors' ends. Those
