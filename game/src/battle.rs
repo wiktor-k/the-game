@@ -128,9 +128,9 @@ pub struct MonsterDef {
     pub turn: Option<u16>,
     pub attacked: Option<u16>,
     /// Instead of `attacked`: when a plain strike lands, `(on hit …)`, and
-    /// when each element's spell does, `(on cast fire …)`, by [`Spell`].
+    /// when anything of an element does, `(on element fire …)`, by [`Spell`].
     pub hit: Option<u16>,
-    pub casts: [Option<u16>; 4],
+    pub elements: [Option<u16>; 4],
     /// At once whenever any blow hurts it, `(on hurt …)`: no actions.
     pub hurt: Option<u16>,
     pub dead: Option<u16>,
@@ -416,6 +416,9 @@ struct Enemy {
     down: bool,
     /// Its own flags, `self:name` in its script, a bit each.
     flags: u8,
+    /// The elements that hit it and that it hasn't answered yet, a bit
+    /// each, by [`Spell`], see [`Battle::touch`].
+    touched: u8,
     /// The last of the party to attack it, and to give it an item.
     last: Option<u8>,
     giver: Option<u8>,
@@ -454,6 +457,7 @@ impl Enemy {
             steals: def.steals.iter().copied().take(MAX_STEALS).collect(),
             stolen: heapless::Vec::new(),
             overkilled: false,
+            touched: 0,
             down: false,
             flags: 0,
             turns: 0,
@@ -478,15 +482,6 @@ pub struct Summon {
     pub sprite: Sprite,
     hp: u16,
     max_hp: u16,
-}
-
-/// How someone was hit, for what comes after.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Blow {
-    /// A strike that landed.
-    Landed,
-    Spell(Spell),
-    Other,
 }
 
 struct Popup {
@@ -640,8 +635,9 @@ enum Also {
     Nothing,
     /// Their next turn comes so much later, see [`skills::SkillDef::later`].
     Trip(u8),
-    /// They're shocked, but those no status sticks to: Steam.
-    Shock,
+    /// They're shocked, but those no status sticks to, and touched by both
+    /// its elements, though neither counts for its damage: Steam.
+    Steam([Spell; 2]),
     /// On time, it bounces to the next of them, so many times more: Mirror
     /// Bolt.
     Bounce(u8),

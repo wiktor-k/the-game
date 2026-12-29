@@ -250,7 +250,7 @@ impl Battle {
                                 write!(second, "A {} {} hit", skills::strength(n), spell.name())
                             }
                             Some(Duet::Heal) => write!(second, "Heals {} HP each", skills::much(n)),
-                            Some(Duet::Steam) => {
+                            Some(Duet::Steam(_)) => {
                                 write!(second, "Does {} damage, shocks", skills::force(n))
                             }
                             Some(Duet::Hurry) => {

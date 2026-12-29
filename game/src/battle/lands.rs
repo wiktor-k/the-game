@@ -78,10 +78,11 @@ impl Battle {
         if ticks < played.end {
             return sound;
         }
-        let blow = match played.impact {
+        let landed = match played.impact {
             Impact::Heal { .. } | Impact::Aid | Impact::Revive | Impact::Appear | Impact::Trade => {
-                self.phase = self.after_act();
-                return sound;
+                let (phase, next) = self.next_fall(self.turn, party, npcs);
+                self.phase = phase;
+                return next.or(sound);
             }
             Impact::Card(card) => return self.does(who, card, party),
             // What it left behind, in the bag right away.
@@ -102,7 +103,8 @@ impl Battle {
             }
             // To the one behind the Mirror, it was cast at them all the same.
             Impact::Returned { spell, .. } => {
-                let (phase, sound) = self.after_hit(target, who, Blow::Spell(spell), party, npcs);
+                self.touch(who, spell);
+                let (phase, sound) = self.after_hit(target, who, false, party, npcs);
                 self.phase = phase;
                 return sound;
             }
@@ -122,11 +124,10 @@ impl Battle {
                 self.phase = self.fell(e);
                 return None;
             }
-            Impact::Strike { .. } if !self.missed => Blow::Landed,
-            Impact::Spell { spell, .. } => Blow::Spell(spell),
-            Impact::Strike { .. } | Impact::Steal { .. } => Blow::Other,
+            Impact::Strike { .. } => !self.missed,
+            Impact::Spell { .. } | Impact::Steal { .. } => false,
         };
-        let (phase, sound) = self.after_hit(who, target, blow, party, npcs);
+        let (phase, sound) = self.after_hit(who, target, landed, party, npcs);
         self.phase = phase;
         sound
     }
@@ -190,11 +191,15 @@ impl Battle {
                 };
                 // Said once, over the last of it.
                 let said = Number::by_element(plain, damage).filter(|_| part.last());
+                if let Some(element) = element.filter(|_| part.last()) {
+                    self.touch(target, element);
+                }
                 if feeds {
                     self.mend(target, damage, party);
                     return Some(Sfx::Slash);
                 }
                 let sound = self.land(who, target, (damage, said), party);
+                self.jolt(target, damage, element, party);
                 if critical {
                     self.flash = FLASH_TICKS;
                 }
@@ -302,8 +307,15 @@ impl Battle {
     fn does_also(&mut self, also: Also, target: Fighter, party: &Party) {
         match (also, target) {
             (Also::Trip(later), _) => self.trip(target, later, party),
-            (Also::Shock, _) if self.may_have(target, party) => {
-                self.afflict(target, Status::Shock);
+            (Also::Steam(elements), _) => {
+                for element in elements {
+                    self.touch(target, element);
+                    // It hurt, however little.
+                    self.jolt(target, 1, Some(element), party);
+                }
+                if self.may_have(target, party) {
+                    self.afflict(target, Status::Shock);
+                }
             }
             _ => {}
         }
@@ -418,15 +430,33 @@ impl Battle {
         }
     }
 
-    /// What comes after `who` hits `target` with `blow`, and its sound: a
-    /// monster beaten may do one last thing, then falls; gear may strike
-    /// back at a monster's strike that landed; a monster hit by the party
-    /// may answer.
+    /// Something of `element` hit `target`: if that's a monster, it may
+    /// answer once it's over, see [`Battle::answer`].
+    fn touch(&mut self, target: Fighter, element: Spell) {
+        if let Fighter::Enemy(e) = target {
+            self.enemies[e].touched |= 1 << element as u8;
+        }
+    }
+
+    /// Monster `e`'s section for an element that hit it since it was last
+    /// asked, `(on element fire …)`, if it has one: of several, the first.
+    fn answer(&mut self, e: usize) -> Option<u16> {
+        let enemy = &mut self.enemies[e];
+        let touched = core::mem::take(&mut enemy.touched);
+        (Spell::ALL.into_iter())
+            .filter(|&element| touched & 1 << element as u8 != 0)
+            .find_map(|element| enemy.def.elements[element as usize])
+    }
+
+    /// What comes after `who` hits `target`, a strike that `landed` or
+    /// anything else, and its sound: a monster beaten may do one last thing,
+    /// then falls; gear may strike back at a monster's strike that landed; a
+    /// monster hit by the party may answer.
     pub(super) fn after_hit(
         &mut self,
         who: Fighter,
         target: Fighter,
-        blow: Blow,
+        landed: bool,
         party: &Party,
         npcs: &mut [Npc],
     ) -> (Phase, Option<Sfx>) {
@@ -451,7 +481,7 @@ impl Battle {
                 }
             }
             // In a stance: answered, once.
-            _ if blow == Blow::Landed
+            _ if landed
                 && self.alive(who, party)
                 && let Some(held) = self.unbrace(target) =>
             {
@@ -461,7 +491,7 @@ impl Battle {
                 self.strike_with(target, held, who, party)
             }
             (Fighter::Enemy(e), Fighter::Party(m))
-                if blow == Blow::Landed
+                if landed
                     && party[m].hp > 0
                     && self.enemies[e].hp > 0
                     && self.roll() % 100 < u32::from(party[m].counter()) =>
@@ -475,28 +505,25 @@ impl Battle {
                     Impact::strike(damage, None),
                 )
             }
-            // What it answers with: for a strike landing or a spell of an
-            // element, its own section if it has one.
+            // What it answers with: for anything of an element or a strike
+            // landing, its own section if it has one.
             (Fighter::Party(m), Fighter::Enemy(e)) => {
                 self.enemies[e].last = Some(m as u8);
                 let def = self.enemies[e].def;
-                let section = match blow {
-                    Blow::Landed => def.hit,
-                    Blow::Spell(spell) => def.casts[spell as usize],
-                    Blow::Other => None,
-                };
+                let section = self.answer(e).or(def.hit.filter(|_| landed));
                 // With no answer, any its script felled falls.
                 match self.decide(e, section.or(def.attacked)) {
                     Some(deed) => self.deed(e, deed, Some(m), party, npcs),
                     None => self.next_fall(who, party, npcs),
                 }
             }
-            _ => (self.after_act(), None),
+            _ => self.next_fall(who, party, npcs),
         }
     }
 
     /// After a blast, the next monster it felled whose fall wasn't seen to
-    /// yet falls, as if `who` had struck it; when there's none, on.
+    /// yet falls, as if `who` had struck it; when there's none, the next one
+    /// with an answer to the blast's element gives it, and then it's on.
     pub(super) fn next_fall(
         &mut self,
         who: Fighter,
@@ -507,10 +534,23 @@ impl Battle {
             let enemy = &self.enemies[e];
             enemy.hp == 0 && !enemy.down && !enemy.fled
         });
-        match fallen {
-            Some(e) => self.after_hit(who, Fighter::Enemy(e), Blow::Other, party, npcs),
-            None => (self.after_act(), None),
+        if let Some(e) = fallen {
+            return self.after_hit(who, Fighter::Enemy(e), false, party, npcs);
         }
+        let by = match who {
+            Fighter::Party(m) => Some(m),
+            Fighter::Enemy(_) => None,
+        };
+        for e in 0..self.enemies.len() {
+            let section = self.answer(e).filter(|_| self.enemies[e].hp > 0);
+            if let Some(section) = section {
+                self.enemies[e].last = by.map(|m| m as u8).or(self.enemies[e].last);
+                if let Some(deed) = self.decide(e, Some(section)) {
+                    return self.deed(e, deed, by, party, npcs);
+                }
+            }
+        }
+        (self.after_act(), None)
     }
 
     /// What comes after an act: a monster that did one last thing falls.
@@ -561,6 +601,10 @@ impl Battle {
                 return;
             }
         };
+        // Even one that its Mirror sends back.
+        if last {
+            self.touch(target, spell);
+        }
         // Its Mirror sends the party's back at whoever cast it.
         if self.enemies[e].mirror > 0
             && let Fighter::Party(m) = who

@@ -85,7 +85,7 @@
 ;   on whoever defends. Two plain attacks make 200 at rank 3, 233 at 4,
 ;   267 at 5: it has to beat that.
 ; - (broken what …): what makes them lose it, their MP too, if it hurts them
-;   before: a spell of an element, or a blow taking so many in a hundred of
+;   before: anything of an element, or a blow taking so many in a hundred of
 ;   their most HP, 1 for any; or either.
 ; - With (learn n), a scroll teaches it; without, it's for monsters, called
 ;   ones too.

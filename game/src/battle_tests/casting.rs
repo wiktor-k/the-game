@@ -770,7 +770,7 @@ fn steam_has_no_element() {
         (monster("Slime"), true),
         (boss, false),
     ] {
-        let (mut game, steam) = duet(|d| d == Duet::Steam, &[foe]);
+        let (mut game, steam) = duet(|d| matches!(d, Duet::Steam(_)), &[foe]);
         let power = skills::duet_power(&game.party, 0, steam, None).unwrap();
         game.battle.as_mut().unwrap().set_steady(true);
         act_out(&mut game, steam, Fighter::Enemy(0), false);
@@ -783,6 +783,54 @@ fn steam_has_no_element() {
             "{foe}"
         );
     }
+}
+
+/// No element for its damage, but it's still of both: what minds either
+/// does what it does then, and what minds another doesn't.
+#[test]
+fn steam_sets_off_both_its_elements() {
+    for element in defs::Spell::ALL {
+        let foe = monster("Slime");
+        let (mut game, steam) = duet(|d| matches!(d, Duet::Steam(_)), &[foe]);
+        let Some(Duet::Steam(both)) = skills::duet(steam) else {
+            unreachable!()
+        };
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, Box::leak(Box::new(minding(element))));
+        act_out(&mut game, steam, Fighter::Enemy(0), false);
+        let changed = game.battle.as_ref().unwrap().enemy_name(0) == "Bat";
+        assert_eq!(changed, both.contains(&element), "{element:?}");
+    }
+}
+
+/// A spell at everyone sets off each it hits, one after another.
+#[test]
+fn a_spell_at_all_sets_each_off() {
+    let foes = [monster("Slime"); 3];
+    let mut game = Game::with_map(Map::new(arena_of(&foes)), Point::new(46, 46));
+    game.update(PRESS_NONE);
+    gather(&mut game);
+    let all = (0..assets::SKILL_COUNT).find_map(|s| match assets::SKILLS[s].kind {
+        Kind::Star {
+            of,
+            spread: Spread::All,
+            ..
+        } => match assets::SKILLS[of].kind {
+            Kind::Spell(element, _) => Some((s, of, element)),
+            _ => None,
+        },
+        _ => None,
+    });
+    let (star, of, element) = all.expect("a spell at every foe");
+    (game.party[0].learnt[of], game.party[0].mp) = (2, 99);
+    let battle = game.battle.as_mut().unwrap();
+    for e in 0..3 {
+        battle.set_def(e, Box::leak(Box::new(minding(element))));
+        battle.set_enemy_most(e, 9999);
+    }
+    act_out(&mut game, star, Fighter::Enemy(1), false);
+    let battle = game.battle.as_ref().unwrap();
+    assert_eq!([0, 1, 2].map(|e| battle.enemy_name(e)), ["Bat"; 3]);
 }
 
 /// One Breath: a blow held back lands there and then, nothing held after.

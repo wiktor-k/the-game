@@ -38,10 +38,10 @@ pub struct Script {
     /// battle, `(on item id …)`.
     pub items: Vec<(String, usize)>,
     /// A monster's: what it does when a plain strike lands on it, `(on hit
-    /// …)`, and when each element's spell does, `(on cast fire …)`, by
+    /// …)`, and when anything of an element does, `(on element fire …)`, by
     /// [`Spell`]: instead of `(on attacked …)`.
     pub hit: Option<usize>,
-    pub casts: [Option<usize>; 4],
+    pub elements: [Option<usize>; 4],
     /// A monster's: what it does at once whenever a blow hurts it, any
     /// blow, `(on hurt …)`; no actions, those are its answers' sections'.
     pub hurt: Option<usize>,

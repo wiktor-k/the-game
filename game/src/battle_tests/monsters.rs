@@ -190,7 +190,7 @@ fn golem() -> &'static crate::battle::MonsterDef {
         Op::Pass,
         Op::Attack(100),
         Op::End,
-        // (on cast ice
+        // (on element ice
         Op::JumpIfSelf {
             flag: 0,
             value: false,
@@ -209,7 +209,7 @@ fn golem() -> &'static crate::battle::MonsterDef {
     Box::leak(Box::new(crate::battle::MonsterDef {
         ops: ops.leak(),
         turn: Some(0),
-        casts: [None, Some(9), None, None],
+        elements: [None, Some(9), None, None],
         hit: Some(13),
         attacked: Some(15),
         dead: None,
@@ -432,10 +432,10 @@ fn a_spell_splits_a_monster() {
         (hero.hp, hero.max_hp, hero.defense, hero.mp) = (999, 999, 999, 99);
         let skill = skill_index(spell);
         hero.learnt[skill] = 1;
-        let mut casts = [None; 4];
-        casts[Spell::Thunder as usize] = Some(0);
+        let mut elements = [None; 4];
+        elements[Spell::Thunder as usize] = Some(0);
         let foe = crate::battle::MonsterDef {
-            casts,
+            elements,
             turn: None,
             ..*doing(vec![Op::Split { full: false }, Op::End])
         };

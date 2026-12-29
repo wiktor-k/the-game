@@ -74,8 +74,9 @@
 ; - (on hurt …): at once whenever any blow hurts it, a strike, spell,
 ;   technique or blast; no actions, they're for the sections above.
 ; - (on hit …): instead of (on attacked …), after a strike lands on it;
-;   (on cast fire …), and ice, thunder and rock, after the party's spell of
-;   that element hits it.
+;   (on element fire …), and ice, thunder and rock, after anything of that
+;   element hits it: a spell, one at everyone too, a double (Steam is of
+;   both), a weapon's strike.
 ; - (on item id …): when the party gives it that item in battle (a choice
 ;   whenever the item is used, after the party; for a scroll, instead of
 ;   its spell), once per item. It takes it; an action is its answer. Two
@@ -203,7 +204,7 @@
   (routine (doze 480) (wander 1) (wait 60))
   (absorb thunder)
   (on turn (when (chance 50) (say "Spores!") (skill heal)) (attack))
-  (on cast thunder (split))
+  (on element thunder (split))
   (steal heal-scroll 20) (steal ginseng 40)
   (on dead
     (drop question-seed 1) (drop heal-scroll 4) (drop mushroom-card 5) (drop life-scroll 6) (drop ginseng 8) (drop spring-water 12)
@@ -281,7 +282,7 @@
       (when (and (hp-below 60) (chance 30)) (say "It shuts itself up!") (defend))
       (when (chance 10) (skill mirror)))
     (attack))
-  (on cast fire (unless self:open (set self:open) (say "It springs open!")))
+  (on element fire (unless self:open (set self:open) (say "It springs open!")))
   (steal wall-scroll 20) (steal sashimi 45)
   (on dead (drop question-seed 1) (drop mollusc-card 5) (drop ice-scroll 5) (drop wall-scroll 8) (drop calamari 15) (drop kelp 50)))
 (monster lizard "Lizard" "Lizard" (hp 75) (mp 12) (attack 24) (defense 6) (speed 17) (ap 48) (gold 24)
@@ -317,7 +318,7 @@
     (when self:singed (clear self:singed) (attack 150 last))
     (when (= (% (turn) 3) 1) (emote alarm) (say "It lifts both fists!") (skill two-fists))
     (attack))
-  (on cast fire (set self:singed) (emote angry))
+  (on element fire (set self:singed) (emote angry))
   (steal coral-ring 15) (steal honey 50)
   (on dead (drop question-seed 1) (drop yeti-card 5) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
 ; Weak ones, for their cards. In Shiohama's first warehouse, after the rice:
@@ -462,7 +463,7 @@
     (when (= (turn) 2) (skill high-blade last))
     (when (> (turn) 4) (become kurogane-hot))
     (attack))
-  (on cast fire (become kurogane-hot))
+  (on element fire (become kurogane-hot))
   (on dead (drop iron-glaive 100) (drop question-seed 2) (trigger kurogane-fell)))
 (monster kurogane-hot "Kurogane" "KuroganeHot" (hp 1500) (mp 30) (attack 41) (defense 6) (speed 13) (ap 700) (gold 900)
   (about "Red hot, and soft with it. Quick, too.")
@@ -472,7 +473,7 @@
     (unless (hp-below 34) (when (> (turn) 5) (become kurogane)))
     (when (= (% (turn) 3) 1) (skill both-blades))
     (attack last))
-  (on cast ice (become kurogane))
+  (on element ice (become kurogane))
   (on dead (drop iron-glaive 100) (drop question-seed 2) (trigger kurogane-fell)))
 ; Never fought: how he is in his card, not yet quite awake.
 (monster kurogane-woken "Kurogane" "KuroganeCold" (hp 240) (mp 30) (attack 18) (defense 20) (speed 5) (ap 0) (gold 0)

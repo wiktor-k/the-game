@@ -327,7 +327,7 @@ impl Battle {
         self.stage(anim, who, target, Impact::strike(damage, None).sure())
     }
 
-    /// `target` was hurt for `damage`, by a spell of `element` or a blow:
+    /// `target` was hurt for `damage`, by something of `element` or none:
     /// a blow they hold back may be lost, and is if they fell.
     pub(super) fn jolt(
         &mut self,
@@ -400,8 +400,8 @@ impl Battle {
                 let at = self.reached(doer, reach, e);
                 self.stage_at(anim, (who, target), at, Impact::Tech { power })
             }
-            (Duet::Steam, Fighter::Enemy(_)) => {
-                also = Also::Shock;
+            (Duet::Steam(elements), Fighter::Enemy(_)) => {
+                also = Also::Steam(elements);
                 self.stage(anim, who, target, blast(None))
             }
             (Duet::Hurry, Fighter::Enemy(_)) => {

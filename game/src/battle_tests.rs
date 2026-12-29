@@ -145,6 +145,23 @@ pub(crate) fn doing(ops: Vec<crate::npc::Op>) -> &'static crate::battle::Monster
     }))
 }
 
+/// A monster that only turns into a Bat, once anything of `element` hits it.
+pub(crate) fn minding(element: crate::items::Spell) -> crate::battle::MonsterDef {
+    let becomes = crate::npc::Op::Become {
+        monster: monster("Bat"),
+        full: true,
+    };
+    let mut elements = [None; 4];
+    elements[element as usize] = Some(0);
+    crate::battle::MonsterDef {
+        elements,
+        turn: None,
+        attacked: None,
+        hit: None,
+        ..*doing(vec![becomes, crate::npc::Op::End])
+    }
+}
+
 /// Right next to a monster that's awake and standing still, not yet
 /// fought: no sneaking up on it.
 fn awake(monster: u16) -> Game {

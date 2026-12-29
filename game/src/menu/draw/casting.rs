@@ -414,7 +414,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
                     write!(does, "A {} {} hit", skills::strength(n), spell.name())
                 }
                 Some(Duet::Heal) => write!(does, "Heals {} HP each", skills::much(n)),
-                Some(Duet::Steam) => write!(
+                Some(Duet::Steam(_)) => write!(
                     does,
                     "Does {} damage no element stops, shocks",
                     skills::force(n)

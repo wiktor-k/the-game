@@ -600,20 +600,20 @@ impl<'a> Compiler<'a> {
                 script.events.push((event, start));
                 2
             }
-            // A monster's, when the party's spell of an element hits it.
-            ("on", Some("cast"), true) => {
+            // A monster's, when anything of an element hits it.
+            ("on", Some("element"), true) => {
                 let element = args
                     .get(1)
                     .and_then(|a| symbol(a).ok())
                     .and_then(Spell::named);
                 let Some(element) = element else {
                     return Err(format!(
-                        "line {line}: expected (on cast element …): fire, ice, thunder or rock"
+                        "line {line}: expected (on element fire …), or ice, thunder or rock"
                     ));
                 };
-                let entry = &mut script.casts[element as usize];
+                let entry = &mut script.elements[element as usize];
                 if entry.is_some() {
-                    return Err(format!("line {line}: the same (on cast …) twice"));
+                    return Err(format!("line {line}: the same (on element …) twice"));
                 }
                 *entry = Some(start);
                 2
@@ -657,7 +657,7 @@ impl<'a> Compiler<'a> {
                     (.., true) => {
                         return Err(format!(
                             "line {line}: expected (on turn …), (on attacked …), (on hit …), \
-                             (on hurt …), (on cast element …), (on dead …) or (on item id …)"
+                             (on hurt …), (on element fire …), (on dead …) or (on item id …)"
                         ));
                     }
                     _ => {

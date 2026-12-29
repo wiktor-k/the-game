@@ -14,7 +14,7 @@ fn sparring() -> Game {
     let foe = MonsterDef {
         attacked: None,
         hit: None,
-        casts: [None; 4],
+        elements: [None; 4],
         element: None,
         ..*doing(vec![Op::Pass])
     };
@@ -308,7 +308,7 @@ fn a_technique_on_time_is_for_all_it_cuts() {
             let foe = MonsterDef {
                 attacked: None,
                 hit: None,
-                casts: [None; 4],
+                elements: [None; 4],
                 element: None,
                 ..*doing(vec![Op::Pass])
             };

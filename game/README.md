@@ -795,7 +795,8 @@ column while choosing). What it does goes by its halves (`Duet::of`):
 - a line or zone technique and a spell: the technique, the element and its
   status counting on each foe hit; with healing, `(heal n)`, the party
   healed instead;
-- two spells, Steam: n in a hundred of both at one foe, no element in it, and
+- two spells, Steam: n in a hundred of both at one foe, no element in its
+  damage, though both set off what they do to it (`(on element …)`), and
   it's shocked;
 - a charge and Haste, One Breath: the blow lands there and then;
 - healing and a Mirror, Second Wind: the next of the party to fall gets back

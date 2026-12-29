@@ -254,7 +254,7 @@ fn test_monsters() -> Vec<MonsterDef> {
                 turn: section(script.turn),
                 attacked: section(script.attacked),
                 hit: section(script.hit),
-                casts: script.casts.map(section),
+                elements: script.elements.map(section),
                 hurt: section(script.hurt),
                 dead: section(script.dead),
             }

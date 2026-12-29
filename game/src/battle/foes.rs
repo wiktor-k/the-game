@@ -33,7 +33,7 @@ impl Battle {
             let gone = enemy.hp == 0;
             self.popup(self.over(who), lost, Number::Damage);
             if gone {
-                let (phase, sound) = self.after_hit(who, who, Blow::Other, party, npcs);
+                let (phase, sound) = self.after_hit(who, who, false, party, npcs);
                 self.phase = phase;
                 return sound.or(Some(Sfx::Fire));
             }

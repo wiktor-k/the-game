@@ -37,7 +37,7 @@ fn foe(element: Option<(Affinity, Spell)>) -> &'static MonsterDef {
         turn: None,
         attacked: None,
         hit: None,
-        casts: [None; 4],
+        elements: [None; 4],
         hurt: None,
         dead: None,
         ..*kind_of(monster("Snake"))

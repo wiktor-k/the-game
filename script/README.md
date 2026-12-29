@@ -155,10 +155,13 @@ Sections:
   use up its turn.
 - `(on hit …)`: instead of `attacked`, after a strike (an Attack or a
   technique) lands on it.
-- `(on cast element …)`, `fire`, `ice`, `thunder` or `rock`, once each:
-  instead of `attacked`, after a spell of that element hits it, a scroll's
-  too. Spells and techniques that reach several foes at once don't count
-  for any of these.
+- `(on element fire …)`, or `ice`, `thunder` or `rock`, once each: instead
+  of those two, after anything of that element hits it, even if it does no
+  damage: a spell, a scroll's too, a double with it in it (Steam is of both
+  its spells'), or a strike of a weapon in it. What reaches several foes at
+  once counts here, not for the two above, and they answer one after
+  another. Of several elements at once, the first of the four that it has a
+  section for.
 - `(on hurt …)`: at once whenever any blow hurts it, a strike, a spell,
   a technique or a blast, those reaching several too; no actions, only
   what it does then, like `hurt`.

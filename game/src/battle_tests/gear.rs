@@ -316,7 +316,7 @@ fn idle(element: Option<(battle::Affinity, items::Spell)>) -> battle::MonsterDef
         turn: None,
         attacked: None,
         hit: None,
-        casts: [None; 4],
+        elements: [None; 4],
         hurt: None,
         dead: None,
         ..*kind_of(monster("Snake"))
@@ -339,6 +339,15 @@ fn a_weapon_in_an_element() {
     assert!(plain < 0);
     assert_eq!(with(absorbs(element.opposite())), 3 * plain);
     assert_eq!(with(absorbs(element)), -plain);
+    // And sets off what its spells do.
+    for other in items::Spell::ALL {
+        let mut game = hit_with(|item| item.element.is_some(), minding(other));
+        for _ in 0..200 {
+            game.update(Buttons::default());
+        }
+        let changed = game.battle.as_ref().unwrap().enemy_name(0) == "Bat";
+        assert_eq!(changed, other == element, "{other:?}");
+    }
 }
 
 /// What a weapon inflicts is left on what an Attack hits, if any status is;

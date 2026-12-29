@@ -30,7 +30,7 @@ fn against(op: Op) -> Game {
         attack: 20,
         attacked: None,
         hit: None,
-        casts: [None; 4],
+        elements: [None; 4],
         ..*doing(vec![op])
     };
     battle.set_def(0, Box::leak(Box::new(foe)));

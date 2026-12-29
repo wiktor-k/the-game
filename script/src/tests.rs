@@ -1181,7 +1181,7 @@ fn monster_flags_turns_and_reactions() {
               (when (= (turn) 3) (set self:charging) (say "Gathering...") (pass))
               (attack))
             (on hit (when (chance 50) (set self:angry)))
-            (on cast ice (when self:charging (clear self:charging) (say "Broken!"))))"#;
+            (on element ice (when self:charging (clear self:charging) (say "Broken!"))))"#;
     let m = &monsters_of(src).unwrap()[0];
     let ops = &m.script.ops;
     assert!(ops.contains(&Op::SetSelf(0)) && ops.contains(&Op::ClearSelf(0)));
@@ -1201,13 +1201,14 @@ fn monster_flags_turns_and_reactions() {
     let after = ops.iter().position(|op| *op == Op::Skill(0)).unwrap() + 1;
     assert_eq!(self_jump.map(usize::from), Some(after), "to after the when");
     assert!(m.script.hit.is_some());
-    assert!(m.script.casts[Spell::Ice as usize].is_some());
-    assert!(m.script.casts[Spell::Fire as usize].is_none());
+    assert!(m.script.elements[Spell::Ice as usize].is_some());
+    assert!(m.script.elements[Spell::Fire as usize].is_none());
     let err = |src: &str| monsters_of(src).unwrap_err();
     let monster = |body: &str| format!(r#"(monster g "G" "G" (hp 1) (mp 9) (speed 1) {body})"#);
     assert!(err(&monster("(on turn (set charging))")).contains("self:charging"));
     assert!(err(&monster("(on turn (when (> (money) 1) (pass)))")).contains("(money"));
-    assert!(err(&monster("(on cast heal (pass))")).contains("fire, ice"));
+    assert!(err(&monster("(on element heal (pass))")).contains("fire …), or ice"));
+    assert!(err(&monster("(on cast ice (pass))")).contains("(on element fire …)"));
     // Aimed: the last word.
     let aimed =
         monster("(on item potion (skill care giver)) (on turn (skill rock random) (attack last))");

@@ -96,7 +96,7 @@ pub enum Duet {
     Heal,
     /// Two spells at one foe: so many in a hundred of both, with no element
     /// for it to resist, and it's shocked, never a boss.
-    Steam,
+    Steam([Spell; 2]),
     /// A blow held back, hurried: it lands now, so many in a hundred of
     /// their attack.
     Hurry,
@@ -115,7 +115,9 @@ impl Duet {
             (Kind::Tech(_, Reach::One), _) => return None,
             (Kind::Tech(_, reach), Kind::Spell(spell, _)) => Self::Element(reach, spell),
             (Kind::Tech(..), Kind::Heal(_)) => Self::Heal,
-            (Kind::Spell(one, _), Kind::Spell(other, _)) if one != other => Self::Steam,
+            (Kind::Spell(one, _), Kind::Spell(other, _)) if one != other => {
+                Self::Steam([one, other])
+            }
             (Kind::Charge { .. }, Kind::Boost(Boost::Haste)) => Self::Hurry,
             (Kind::Heal(_), Kind::Mirror(_)) => Self::Wind,
             (Kind::Mirror(_), Kind::Spell(spell, _)) => Self::Bounce(spell),

@@ -942,7 +942,7 @@ pub fn duet_power(party: &[Stats], m: usize, skill: usize, with: Option<usize>) 
         Duet::Element(..) | Duet::Hurry => return Some(hit),
         Duet::Heal | Duet::Bounce(_) => other,
         Duet::Wind => one,
-        Duet::Steam => one + other,
+        Duet::Steam(_) => one + other,
     };
     Some((u32::from(of) * u32::from(hit) / 100).max(1) as u16)
 }

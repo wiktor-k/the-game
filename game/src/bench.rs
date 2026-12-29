@@ -689,7 +689,7 @@ fn decide(
                     Some(Duet::Element(_, element)) => {
                         magic(element, struck(attack, power, e) as u16, e)
                     }
-                    Some(Duet::Steam) => power.into(),
+                    Some(Duet::Steam(_)) => power.into(),
                     Some(Duet::Hurry) => struck(attack, power, e),
                     // As often as their timing lets it.
                     Some(Duet::Bounce(element)) => {
