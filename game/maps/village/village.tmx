@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="75">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="77">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="music" value="4 - Village"/>
@@ -327,7 +327,7 @@
 3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335
 </data>
  </layer>
- <objectgroup id="11" name="markers" visible="0">
+ <objectgroup id="11" name="markers">
   <object id="52" name="to forest" x="0" y="416" width="16" height="16">
    <properties>
     <property name="map" value="forest"/>
@@ -451,6 +451,14 @@
     <property name="script" type="file" value="well.lisp"/>
    </properties>
    <point/>
+  </object>
+  <object id="75" x="18.3333" y="351.333" width="13.6667" height="16"/>
+  <object id="76" gid="1245" x="448" y="367.667" width="16" height="16">
+   <properties>
+    <property name="script">(on interact &quot;check&quot;
+  (code &quot;The code?&quot;
+    ((up up down down x) (warp clearing-cave entrance))))</property>
+   </properties>
   </object>
  </objectgroup>
  <objectgroup id="12" name="npcs">

@@ -9,6 +9,8 @@
         (say "You feel a little luckier.")))
     ("No")))
 
+(on song miki (vanish))
+
 (test "rubbed, it brings luck"
   (seed 1)
   (at statue)

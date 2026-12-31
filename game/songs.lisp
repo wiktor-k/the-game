@@ -64,3 +64,8 @@
   (notes x up down left right up a x y)
   (beats 12 4 4 6 2 4 4 4 12)
   "Slow and steady, like drops on a roof. It starts to rain." (map rain))
+
+(song miki "Dark melody"
+  (notes down left up right y x left up right down y x a)
+  (beats 5 3 3 3 3 3 3 3 3 3 3 3 5)
+  "a")

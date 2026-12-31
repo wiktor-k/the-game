@@ -490,3 +490,22 @@
   (on turn (if (chance 30) (do (say "Sap!") (skill sap)) (attack)))
   (steal dash-scroll 20) (steal noodles 55)
   (on dead (drop question-seed 1) (drop bat-card 5) (drop thunder-scroll 6) (drop dash-scroll 8) (drop onigiri 25) (drop apple 50)))
+; they've fallen it counts down, and brings them back on its third turn.
+(monster cyclops2 "Cyclops brother" "DemonCyclop2" (hp 900) (mp 64) (attack 39) (defense 15) (speed 6) (ap 600) (gold 800)
+  (about "Its Flams guard it, and it calls them back.")
+  (music "34  - Fight") (boss) (immune ice)
+  (on turn
+    (when (alone 1) (say "Four..."))
+    (when (alone 2) (say "Three..."))
+    (when (alone 3) (say "Two..."))
+    (when (alone 4) (say "One..."))
+    (when (alone 5) (say "Rise, my Cyclops!") (skill fire-call))
+    (attack))
+  (on attacked
+    (unless (alone) (say "Counter: Ice!") (skill fire)))
+  (on dead (drop cyclops-eye 100) (drop mind-scroll 100) (drop question-seed 4)))
+(monster minicyclops "Mini Cyclops" "Cyclope2" (hp 140) (mp 32) (attack 28) (defense 6) (speed 9) (ap 70) (gold 30)
+  (about "A mini cyclops brother. Fire feeds it.")
+  (absorb fire)
+  (on turn (when (chance 15) (skill fire)) (attack))
+  (on dead (drop question-seed 1) (drop flam-card 3) (drop fire-scroll 6) (drop fury-scroll 8) (drop noodles 20) (drop apple 50)))
