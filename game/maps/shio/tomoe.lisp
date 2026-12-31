@@ -9,12 +9,12 @@
       (errand lamp "The lamp" fire-scroll "Light Misaki's lamp for Tomoe."))
     (do
       (unless shio-lamp-thanked
-        (set shio-lamp-thanked)
         (say "Look at it! Ten miles out they'll see that. Here, it's what the harbour pays me.")
+        (set shio-lamp-thanked)
         (give-money 200))
       (unless shio-spyglass
-        (set shio-spyglass)
         (say "And take my spyglass. I see everything as it is.")
+        (set shio-spyglass)
         (give spyglass))
       (if (enough-cards)
         (ask "Long nights, up here. A game?"

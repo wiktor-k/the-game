@@ -594,3 +594,4 @@
 (item 176 ship-papers)
 (item 177 blade-scroll)
 (item 178 iron-glaive)
+(item 179 room-key)

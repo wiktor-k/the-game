@@ -25,8 +25,8 @@
   ; long as the bag holds that many more scales.
   (each-row
     (when (and (has-card {cards}) (not snake-row-{row}) (<= (+ (count scale) {scales}) 250))
-      (set snake-row-{row})
       (say "{whole-row} For that, {scales} scales.")
+      (set snake-row-{row})
       (give (scale {scales}))))
   (say "{hello}")
   (loop
@@ -36,9 +36,9 @@
         (give-cards)
         (say "{thanks}")
         (when (and (all-cards) (not star-qube-given))
+          (say "{every-card}" "{prize}")
           (set star-qube-given)
           (done snake)
-          (say "{every-card}" "{prize}")
           (give star-qube)))
       ("{wares}"
         (shop-scales (ginseng 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)

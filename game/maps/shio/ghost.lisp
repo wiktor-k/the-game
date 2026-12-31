@@ -7,10 +7,10 @@
       (say "Ghost: Sit. The sea does most of the talking.")
       (say "Ghost: Tama leaves me shrimp. I haven't the stomach for it. Or a stomach."))
     (do
-      (set met-ghost)
       (say "Ghost: You can see me? Eighty years, and nobody ever looks at the stones."
            "Ghost: Fish? What would I do with fish? I like to watch the boats come in."
            "Ghost: A gull left me this. You'll get more use out of it.")
+      (set met-ghost)
       (give gull-plume)))
   (face down))
 

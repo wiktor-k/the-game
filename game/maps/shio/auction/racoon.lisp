@@ -6,7 +6,7 @@
     (say "Racoon: Pretty words. I sell those too.")
     (end))
   (face player)
-  (ask "Racoon: We never met. Well?"
+  (ask "We never met, well?"
     ("Identify"
       (if (< (money) 50)
         (say "Racoon: It's fifty to look.")
@@ -14,13 +14,13 @@
           (identify (else (say "Racoon: I know those. So do you.") (end)))
           (take-money 50)
           (say "Racoon: There. Now it has a name."))))
-    ("Buy" (trigger racoon-sells))
-    ("Nothing" (say "Racoon: Same time tomorrow?"))))
+    ("Buy" (trigger racoon-sells)))
+  (say "Racoon: Same time tomorrow?"))
 
 (on event racoon-sells
   (if tomorrow:racoon-sold
     (say "Racoon: One an evening. I'm not a shop.")
-    (ask "Racoon: 150. Wrapped. I didn't look."
+    (ask "150. Wrapped. I didn't look."
       ("Yes"
         (if (< (money) 150)
           (say "Racoon: Then neither do you.")

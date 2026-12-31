@@ -22,8 +22,9 @@
           (do
             (emote gasp)
             (say "Nobody's ever done that one!")
-            (set ponta-all)
-            (give ponta-card)))
+            (when (has card-case)
+              (set ponta-all)
+              (give ponta-card))))
         (do (emote grin) (say "My gran does this one. Asleep."))))
     ("No")))
 

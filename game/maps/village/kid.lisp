@@ -29,10 +29,10 @@
         (do (say "Is that takoyaki? Can I have it?")
           (ask "Please, please?"
             ("Yes"
+              (say "Yum! A deal's a deal: my lucky card. I fished it out of the river!")
               (take takoyaki)
               (set errand-takoyaki)
               (done takoyaki)
-              (say "Yum! A deal's a deal: my lucky card. I fished it out of the river!")
               (give fish-card))
             ("No")))
         (do

@@ -18,9 +18,9 @@
       (do
         (say "Still here? Then make yourself useful. Seeds.")
         (give (turnip-seeds 3) (carrot-seeds 2))
+        (set ben-seeds)
         (say "Plant them in {highlight soft soil}. They'll be ready the next day."
-             "If you want more, they're 10 gold a bag.")
-        (set ben-seeds))
+             "If you want more, they're 10 gold a bag."))
       (do
         (say "Still here? The river won't cross itself. Seeds?")
         (shop (off here:ben-off) turnip-seeds carrot-seeds cabbage-seeds)

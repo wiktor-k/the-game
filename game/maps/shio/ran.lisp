@@ -121,9 +121,9 @@
       (say "Is that... me? I'd forgotten the freckles.")
       (if (has card-case)
         (do
-          (set ran-saw-herself)
           (emote smile)
           (say "Here. My best. Don't tell Shun.")
+          (set ran-saw-herself)
           (give gold-turnip-card))
         (say "I'd give you my best card, if you'd anywhere to keep it. Come back with something.")))))
 (on cast else)

@@ -17,8 +17,8 @@
   (face player)
   (emote love)
   (unless miner-anklet
-    (set miner-anklet)
     (say "Miner: Ha! My old waking song. Here, too heavy for me these days.")
+    (set miner-anklet)
     (give iron-anklet)))
 (on song else (emote content))
 

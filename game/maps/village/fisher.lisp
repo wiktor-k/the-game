@@ -18,10 +18,10 @@
           (do (say "Is that veggie stew? It smells like home...")
             (ask "Could I have it?"
               ("Yes"
+                (say "Warm at last! Here, for your trouble.")
                 (take veggie-stew)
                 (set errand-stew)
                 (done stew)
-                (say "Warm at last! Here, for your trouble.")
                 (give-money 150))
               ("No")))
           (do
@@ -41,13 +41,13 @@
         ("Yes"
           (pick-item "Give what?"
             (food
-              (take picked)
               (say "Mmm! ...Mmm. Here, take my rod. I've had enough of fish for a while.")
+              (take picked)
               (give (worms 10) fishing-rod)
+              (set fed-fisher)
               (say "Face the water, hold {icon a} and let go to cast. When it bites, {icon a}, quick!"
                    "Hold {icon a} to reel in, and ease off when it thrashes."
-                   "A worm a bite. When they run out, I've got more.")
-              (set fed-fisher))))
+                   "A worm a bite. When they run out, I've got more."))))
         ("No" (say "Oh... I'll just sit here and starve, then.")))))
   (face down))
 
