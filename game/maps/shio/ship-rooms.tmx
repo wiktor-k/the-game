@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="16">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="21">
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="music" value="39 - Boat"/>
@@ -11,11 +11,12 @@
  <tileset firstgid="882" source="../tilesets/deep.tsx"/>
  <tileset firstgid="902" source="../tilesets/collision.tsx"/>
  <tileset firstgid="903" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1662" source="../tilesets/dungeon.tsx"/>
  <layer id="1" name="ground" width="22" height="12">
   <data encoding="csv">
 1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,
-1061,771,771,771,771,771,771,771,771,771,771,771,1061,771,771,771,771,771,1061,771,771,1061,
-1061,771,771,771,771,771,771,771,771,771,771,771,1061,771,771,771,771,771,1061,771,771,1061,
+1061,771,1061,771,771,1061,771,771,771,771,771,771,1061,771,771,775,771,771,1061,771,771,1061,
+1061,771,1061,771,771,1061,771,771,771,771,771,771,1061,771,771,771,771,771,1061,771,771,1061,
 1061,771,771,771,771,771,771,771,771,771,771,771,1061,771,771,771,771,771,1061,771,771,1061,
 1061,771,771,771,771,771,771,771,771,771,771,771,1061,1058,1058,771,1058,1058,1061,771,771,1061,
 1061,771,771,771,771,771,771,771,771,771,771,771,771,771,771,771,771,771,771,771,771,1061,
@@ -30,8 +31,8 @@
  <layer id="2" name="details" width="22" height="12">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,1599,1600,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,1632,1633,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -46,7 +47,7 @@
  <layer id="3" name="furniture" width="22" height="12">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,183,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -94,8 +95,8 @@
  <layer id="6" name="collision" width="22" height="12" opacity="0.5">
   <data encoding="csv">
 902,902,902,902,902,902,902,902,902,902,902,902,902,902,902,902,902,902,902,902,902,902,
-902,0,0,0,0,0,0,0,0,0,0,0,902,0,0,0,0,0,902,0,0,902,
-902,0,0,0,0,0,0,0,0,0,0,0,902,0,0,0,0,0,902,0,0,902,
+902,0,902,0,0,902,0,0,0,0,0,0,902,0,0,0,0,0,902,0,0,902,
+902,0,902,902,902,902,0,0,0,0,0,0,902,0,0,0,0,0,902,0,0,902,
 902,0,0,0,0,0,0,0,0,0,0,0,902,0,0,0,0,0,902,0,0,902,
 902,0,0,0,0,0,0,0,0,0,0,0,902,902,902,0,902,902,902,0,0,902,
 902,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,902,
@@ -108,12 +109,6 @@
 </data>
  </layer>
  <objectgroup id="8" name="markers">
-  <object id="13" x="231.951" y="42.2181">
-   <properties>
-    <property name="sprite" value="snake"/>
-   </properties>
-   <point/>
-  </object>
   <object id="14" name="entrance" x="87.4164" y="161.422">
    <point/>
   </object>
@@ -121,6 +116,34 @@
    <properties>
     <property name="map" value="cabin-sea"/>
     <property name="to" value="exit"/>
+   </properties>
+  </object>
+  <object id="16" x="50.1651" y="17.3839" width="24.8342" height="29.3044">
+   <properties>
+    <property name="script" type="file" value="../frog.lisp"/>
+   </properties>
+  </object>
+  <object id="17" name="torch" x="38.7414" y="42.2181">
+   <point/>
+  </object>
+  <object id="18" name="torch" x="88.4098" y="40.7281">
+   <point/>
+  </object>
+  <object id="20" gid="1662" x="239.845" y="80.0192" width="16" height="16">
+   <properties>
+    <property name="script">(on start
+  (when ship+ (hide)))
+
+(on interact &quot;open&quot;
+  (say &quot;A locked door.&quot;))
+
+(on touch
+  (set lock-seen)
+  (pick-item room-key)
+  (sound door)
+  (set ship+)
+  (hide)
+  (say &quot;Something clicks.&quot;))</property>
    </properties>
   </object>
  </objectgroup>

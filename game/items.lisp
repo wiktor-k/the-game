@@ -780,3 +780,5 @@
 ; own.
 (item question-seed "Seed" "Food/QuestionSeed.png" (seed gold-turnip 1)
   "What will it grow?")
+(item room-key "ship key" "Treasure/SilverKey.png" key
+  "opens door in the ship.")
