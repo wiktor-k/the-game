@@ -82,6 +82,8 @@ agreed.
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'
   groups.
 
+- The Amulet only gives DEF +1, though its description says it wards off
+  status effects: nothing keeps a status off one of the party yet.
 - Gear and scrolls, later (bad gear, the Lotus Charm and the Refiner are
   there, and placed):
   - Weapons teach, armor guards, accessories change you. Two of the same in a
