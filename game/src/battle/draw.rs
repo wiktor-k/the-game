@@ -261,7 +261,7 @@ impl Battle {
                 .any(|s| s.passives().any(|p| p == Passive::Scan))
             {
                 for (e, enemy) in self.enemies.iter().enumerate() {
-                    if enemy.hp > 0 && !enemy.weak {
+                    if enemy.hp > 0 && enemy.of.is_none() {
                         let who = Fighter::Enemy(e);
                         let body = self.body(who).translate(self.astray(who, party));
                         let below = Point::new(
@@ -382,6 +382,22 @@ impl Battle {
                 }
             }
             Phase::SkillTarget { member, .. } => mark(d, Fighter::Party(member), WHITE)?,
+            // The party all at once, or whoever it is.
+            Phase::Offer(e, n) => {
+                let mut all = (0..party.len()).map(Fighter::Party);
+                match self.enemies[e].offers[n].at {
+                    Offered::Party if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) => {
+                        all.try_for_each(|who| mark(d, who, WHITE))?;
+                    }
+                    Offered::Party => {}
+                    Offered::Own => mark(d, Fighter::Enemy(e), WHITE)?,
+                    Offered::Point(kind) => {
+                        if let Some(point) = self.point_of(e, kind) {
+                            mark(d, Fighter::Enemy(point), WHITE)?;
+                        }
+                    }
+                }
+            }
             Phase::Confirm(_) => {
                 if let Fighter::Party(m) = self.turn {
                     mark(d, Fighter::Party(m), WHITE)?;
@@ -479,6 +495,7 @@ impl Battle {
             }
             Phase::Confirm(Sure::Defend) => "DEFEND",
             Phase::Confirm(Sure::Return) => "RETURN",
+            Phase::Offer(e, n) => self.enemies[e].offers[n].word,
             Phase::Target {
                 item: None,
                 skill: None,
@@ -511,7 +528,19 @@ impl Battle {
             soft: lit && !on_window,
             ..ui::Pad::default()
         };
-        pad.draw(screen, pad_area(screen.size()).center())
+        pad.draw(screen, pad_area(screen.size()).center())?;
+        // And what's there to do by the d-pad, in its corner.
+        if self.phase == Phase::Command {
+            let offer = self.offered(party);
+            let cross = ui::Cross {
+                left: offer.map(|(e, n)| self.enemies[e].offers[n].word),
+                up: None,
+                soft: lit && !on_window,
+            };
+            let corner = Point::new(4, screen.size().height as i32 - 4);
+            cross.draw(screen, corner)?;
+        }
+        Ok(())
     }
 
     /// `at`, in the window `area` that says what it does, and how wide it is

@@ -51,7 +51,7 @@ use crate::{
         Stats, boost_icon,
     },
     menu::{Action, Menu},
-    npc::{Aim as Aimed, Npc, Num, Op},
+    npc::{Aim as Aimed, Npc, Num, Offered, Op},
     skills::{self, Duet, Kind, MAX_SLOTS, Price, Progress, Reach, Spread, at_all, heals},
     sweep::{self, Course},
     ui::{self, After, CHAR, GREY, WHITE},
@@ -108,9 +108,9 @@ pub struct MonsterDef {
     /// A rare kind (index into `MONSTERS`) one of these on a map is now and
     /// then instead, chance in a hundred.
     pub rare: Option<(u16, u8)>,
-    /// The monster (index into `MONSTERS`) that comes with it into battle
-    /// as its weak point, see `Enemy::weak`.
-    pub weak_point: Option<u16>,
+    /// The monsters (indices into `MONSTERS`) that come with it into battle as
+    /// its points, and whether each is `secret`, see `Enemy::of`.
+    pub points: &'static [(u16, bool)],
     /// What it does with items given it, `(on item id …)`: the item and
     /// where its section starts in `ops`.
     pub items: &'static [(u16, u16)],
@@ -228,6 +228,8 @@ enum Deed {
     Retreat,
     /// Ending the battle, nobody winning.
     End,
+    /// The party's HP and MP all back, the fallen on their feet.
+    Restore,
 }
 
 /// A blow held back, of skill `skill`.
@@ -413,7 +415,7 @@ struct Enemy {
     /// blast felled waits its turn for that.
     down: bool,
     /// Its own flags, `self:name` in its script, a bit each.
-    flags: u8,
+    flags: u16,
     /// The elements that hit it and that it hasn't answered yet, a bit
     /// each, by [`Spell`], see [`Battle::touch`].
     touched: u8,
@@ -424,11 +426,30 @@ struct Enemy {
     captured: bool,
     /// Its turns so far, `(turn)` in its script.
     turns: u16,
-    /// A boss's weak point, `(weak-point id)`: seen and struck only
-    /// through Scan★, never taking a turn, not to be beaten to win.
-    weak: bool,
+    /// A point, `(point id)`: which monster's. Struck like any, but it never
+    /// takes a turn, needn't be beaten to win, and goes when that one does.
+    of: Option<usize>,
+    /// A point there only through Scan★, `(point id secret)`.
+    secret: bool,
+    /// What it offers the party to do, `(offer …)`: one for each of them, and
+    /// one for anyone, at most.
+    offers: heapless::Vec<Offer, { MAX_PARTY + 1 }>,
     /// The damage of the last blow that landed on it, `(damage)`.
     hit: u16,
+}
+
+/// Something a monster's script has the party able to do for now, by Left, for
+/// the turn: `(offer "WORD" who target …)`.
+#[derive(Clone, Copy, Debug)]
+struct Offer {
+    word: &'static str,
+    /// Which of the characters can; anyone, if none.
+    who: Option<u16>,
+    at: Offered,
+    /// What it does then, and where that starts: whatever it's turned into
+    /// since.
+    ops: &'static [Op],
+    start: u16,
 }
 
 impl Enemy {
@@ -462,7 +483,9 @@ impl Enemy {
             last: None,
             giver: None,
             captured: false,
-            weak: false,
+            of: None,
+            secret: false,
+            offers: heapless::Vec::new(),
             hit: 0,
         }
     }
@@ -480,6 +503,9 @@ pub struct Summon {
     pub sprite: Sprite,
     hp: u16,
     max_hp: u16,
+    /// A point of whoever's it is: its kind, an index into `MONSTERS`, and
+    /// whether it's secret, see [`Enemy::of`].
+    pub point: Option<(u16, bool)>,
 }
 
 struct Popup {
@@ -677,6 +703,9 @@ enum Impact {
     /// So much HP for each it's at, and what status they have gone, if it
     /// `cures`.
     Heal { hp: u16, cures: bool },
+    /// All HP and MP for each it's at, the fallen too, what status they have
+    /// gone.
+    Restore,
     /// Nothing more: what it does is done, its animation showing it, a
     /// dish eaten, a Mirror, a boost.
     Aid,
@@ -849,6 +878,9 @@ enum Phase {
     },
     /// Choosing a skill of theirs, the cursor on the nth of their spells.
     Skill(usize),
+    /// Doing the nth thing monster `.0` offers, pointed at whom it's for, to
+    /// confirm.
+    Offer(usize, usize),
     /// Defending, or a monster called going home, pointed at the one whose
     /// turn it is, to confirm.
     Confirm(Sure),
@@ -1232,12 +1264,13 @@ impl Battle {
                 }
             }
         }
-        // A boss's weak point comes with it, halfway to the party.
+        // Its points come with a monster, halfway to the party, if the map
+        // doesn't say where.
         let spots = &battle.spots[..party.len().clamp(1, MAX_PARTY)];
         let party_at = spots.iter().fold(Point::zero(), |sum, &p| sum + p) / spots.len() as i32;
         for e in 0..battle.enemies.len() {
             let enemy = &battle.enemies[e];
-            if let Some(kind) = enemy.def.weak_point {
+            for &(kind, secret) in enemy.def.points {
                 let def = kind_of(kind);
                 let summon = Summon {
                     npc: enemy.npc,
@@ -1246,6 +1279,7 @@ impl Battle {
                     sprite: def.sprite,
                     hp: def.hp,
                     max_hp: def.hp,
+                    point: Some((kind, secret)),
                 };
                 let _ = battle.summons.push(summon);
             }
@@ -1521,24 +1555,30 @@ impl Battle {
         let _ = self.message.write_fmt(args);
     }
 
-    /// Living enemies' indices: weak points only through Scan★.
+    /// Living enemies' indices: secret points only through Scan★.
     fn targets(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.enemies.len())
-            .filter(|&i| self.enemies[i].hp > 0 && (!self.enemies[i].weak || self.focus.is_some()))
-    }
-
-    /// Monster `e`'s weak points, which go when it does.
-    fn gone_with(&self, e: usize) -> impl Iterator<Item = usize> + '_ {
-        let kind = self.enemies[e].def.weak_point.map(kind_of);
-        (0..self.enemies.len()).filter(move |&w| {
-            let enemy = &self.enemies[w];
-            enemy.weak && kind.is_some_and(|k| core::ptr::eq(k, enemy.def))
+        (0..self.enemies.len()).filter(|&i| {
+            self.enemies[i].hp > 0 && (!self.enemies[i].secret || self.focus.is_some())
         })
     }
 
-    /// Whether `who` is a weak point, see [`Enemy::weak`].
-    fn weak(&self, who: Fighter) -> bool {
-        matches!(who, Fighter::Enemy(e) if self.enemies.get(e).is_some_and(|e| e.weak))
+    /// Monster `e`'s points, which go when it does.
+    fn gone_with(&self, e: usize) -> impl Iterator<Item = usize> + '_ {
+        (0..self.enemies.len()).filter(move |&p| self.enemies[p].of == Some(e))
+    }
+
+    /// Whether `who` is a point, see [`Enemy::of`].
+    fn point(&self, who: Fighter) -> bool {
+        matches!(who, Fighter::Enemy(e) if self.enemies.get(e).is_some_and(|e| e.of.is_some()))
+    }
+
+    /// Monster `e`'s point of this `kind`, if it's standing.
+    fn point_of(&self, e: usize, kind: u16) -> Option<usize> {
+        let kind = kind_of(kind);
+        self.gone_with(e).find(|&p| {
+            let point = &self.enemies[p];
+            point.hp > 0 && core::ptr::eq(point.def, kind)
+        })
     }
 
     /// A tick with buttons newly `pressed`. Defeated monsters are hidden

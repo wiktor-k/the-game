@@ -38,8 +38,12 @@ pub const ERRAND_LINES: usize = 2;
 pub const MAX_LOOT: usize = 16;
 pub const TRIES: u8 = 3;
 
-/// Most flags of its own a monster has.
-pub const MAX_SELF_FLAGS: usize = 8;
+/// Most points a monster brings into battle: with it, as many as there's
+/// room for.
+pub const MAX_POINTS: usize = 3;
+
+/// Most flags of their own monsters have, all their names together.
+pub const MAX_SELF_FLAGS: usize = 16;
 
 /// The rank of a skill, how long the next turn waits, unless it says
 /// otherwise, and an attack's, as in Final Fantasy X.

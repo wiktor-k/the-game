@@ -44,6 +44,19 @@
   (press left 40)
   (interact)
   (expect (not (said "running"))))
+(test "he can be talked to, by each of them"
+  (join rin)
+  (at 37 7)
+  (press left 40)
+  (interact)
+  (seed 7)
+  (fight "TALK")
+  (expect (said "Trees hit harder"))
+  (fight "TALK")
+  (expect (said "You needn't do this"))
+  (fight "TALK")
+  (expect (said "holds out a hand")))
+
 ; His card's left on the bridge, for whenever there are the Cards to keep it in.
 (test "what he left behind"
   (join rin)

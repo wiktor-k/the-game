@@ -1,13 +1,13 @@
 //! What monsters do in battle.
 
-use defs::{Aim, Boost, Effect, Kind};
+use defs::{Aim, Boost, Effect, Kind, Offered};
 
 use super::*;
 
 /// What only monsters do.
 pub(super) const DEEDS: &[&str] = &[
     "attack", "skill", "defend", "drop", "flee", "pass", "become", "summon", "split", "use",
-    "retreat", "hurt",
+    "retreat", "hurt", "dispel", "offer",
 ];
 
 /// What may be done to someone in particular, their last word.
@@ -45,7 +45,7 @@ impl Compiler<'_> {
         if !self.monster {
             return Err(format!("line {line}: ({head} …) is for monsters"));
         }
-        if self.section == "hurt" && !matches!(head, "hurt" | "drop") {
+        if self.section == "hurt" && !matches!(head, "hurt" | "drop" | "offer" | "dispel") {
             return Err(format!(
                 "line {line}: ({head} …) does nothing in (on hurt …), it isn't its turn"
             ));
@@ -70,12 +70,13 @@ impl Compiler<'_> {
                 let hard = args.first().map_or(Ok(100), |n| int(n, 1..=999))?;
                 self.ops.push(Op::Attack(hard as u16));
             }
-            "defend" | "flee" | "pass" | "retreat" => {
+            "defend" | "flee" | "pass" | "retreat" | "dispel" => {
                 arity(0..=0)?;
                 self.ops.push(match head {
                     "defend" => Op::Defend,
                     "flee" => Op::Flee,
                     "pass" => Op::Pass,
+                    "dispel" => Op::Dispel,
                     _ => Op::Retreat,
                 });
             }
@@ -98,25 +99,48 @@ impl Compiler<'_> {
             // (hurt id n): HP off another in the battle.
             "hurt" => {
                 arity(2..=2)?;
-                let id = symbol(&args[0])?;
-                let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
-                    return Err(format!("line {}: unknown monster {id}", args[0].pos()));
-                };
+                let monster = self.monster_kind(&args[0])?;
                 let damage = self.num(&args[1])?;
-                self.ops.push(Op::Hurt {
-                    monster: monster as u16,
-                    damage,
+                self.ops.push(Op::Hurt { monster, damage });
+            }
+            // (offer "TALK" rin self …): what the party can do by Left from
+            // now on, on their turn or anyone's.
+            "offer" => {
+                let expected = "(offer \"WORD\" who target …), who left out for anyone";
+                let [Expr::Str(word, at), rest @ ..] = args else {
+                    return Err(format!("line {line}: expected {expected}"));
+                };
+                let who = rest.first().and_then(|who| self.character(who).ok());
+                let [target, body @ ..] = &rest[usize::from(who.is_some())..] else {
+                    return Err(format!("line {line}: expected {expected}"));
+                };
+                let target = match symbol(target)? {
+                    "party" => Offered::Party,
+                    "self" => Offered::Own,
+                    _ => Offered::Point(self.monster_kind(target)?),
+                };
+                if body.is_empty() {
+                    return Err(format!("line {line}: {word} does nothing: {expected}"));
+                }
+                let end = self.label();
+                self.ops.push(Op::Offer {
+                    word: keep(&button_word(word, *at)?),
+                    who,
+                    at: target,
+                    end,
                 });
+                // On the turn of whoever does it.
+                let section = core::mem::replace(&mut self.section, "offer".into());
+                self.run(body)?;
+                self.section = section;
+                self.ops.push(Op::End);
+                self.place(end);
             }
             // (become id), (summon id), (split): another kind in its place,
             // or another beside it.
             "become" | "summon" => {
                 arity(1..=2)?;
-                let id = symbol(&args[0])?;
-                let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
-                    return Err(format!("line {}: unknown monster {id}", args[0].pos()));
-                };
-                let monster = monster as u16;
+                let monster = self.monster_kind(&args[0])?;
                 self.ops.push(match (head, &args[1..]) {
                     ("become", []) => Op::Become {
                         monster,

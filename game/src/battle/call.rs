@@ -262,7 +262,7 @@ impl Battle {
     /// nobody left to fight. Those who came along may fall before it.
     pub(super) fn leaving(&self, party: &Party) -> Option<usize> {
         let &(m, _) = self.away.first()?;
-        let over = !self.enemies.iter().any(|e| e.hp > 0 && !e.weak);
+        let over = !self.enemies.iter().any(|e| e.hp > 0 && e.of.is_none());
         (party[m].hp == 0 || over).then_some(m)
     }
 

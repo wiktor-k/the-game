@@ -32,3 +32,9 @@
   (press up)
   (interact)
   (expect (has fire-scroll)))
+
+(test "a brazier by the Cyclops, as they fight"
+  (at 11 17)
+  (press up 120)
+  (shot brazier)
+  (expect (foes 3)))

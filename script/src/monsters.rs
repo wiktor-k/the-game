@@ -1,10 +1,10 @@
 //! `monsters.lisp`: the monsters, and their scripts.
 
-use defs::{Affinity, Kind, Op, Spell, Status};
+use defs::{Affinity, Kind, MAX_POINTS, Op, Spell, Status};
 
 use crate::{
     Skill,
-    compile::{compile, compile_monster},
+    compile::{UNSET, compile, compile_monster},
     names::Defs,
     ops::{Flags, Script},
     party::LUCK,
@@ -61,9 +61,9 @@ pub struct Monster {
     /// How far ahead it sees, in tiles, placed without a `reach`:
     /// `(sight n)`, 1 if not given, 2 at most.
     pub sight: u8,
-    /// A monster that comes with it into battle, in the middle, seen only
-    /// through Scan★, doing nothing: `(weak-point id)`.
-    pub weak_point: Option<String>,
+    /// Monsters that come with it into battle and take no turns, and whether
+    /// each is only there through Scan★: `(point id)`, `(point id secret)`.
+    pub points: Vec<(String, bool)>,
     /// What it does on the map, placed without a script of its own: NPC
     /// scripts made of `(routine [name] …)`'s steps, the unnamed one by
     /// default, a named one picked by a `routine` property. Each starts a
@@ -149,7 +149,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             timed: 0,
             script: Script::default(),
             rare: None,
-            weak_point: None,
+            points: Vec::new(),
             steals: Vec::new(),
             sight: 1,
             routines: Vec::new(),
@@ -159,7 +159,10 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             affinity: None,
             knows: Vec::new(),
         };
-        once_each(stats, &["on", "steal", "routine", "anim", "immune"])?;
+        once_each(
+            stats,
+            &["on", "steal", "routine", "anim", "immune", "point"],
+        )?;
         let mut sections = Vec::new();
         for expr in stats {
             let (stat, value) = match form(expr)? {
@@ -241,8 +244,20 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                     m.routines.push((name, source));
                     continue;
                 }
-                ("weak-point", [kind], _) => {
-                    m.weak_point = Some(symbol(kind)?.to_owned());
+                ("point", [kind, secret @ ..], line) => {
+                    let secret = match secret {
+                        [] => false,
+                        [word] if symbol(word) == Ok("secret") => true,
+                        _ => {
+                            return Err(format!(
+                                "line {line}: expected (point id) or (point id secret)"
+                            ));
+                        }
+                    };
+                    if m.points.len() == MAX_POINTS {
+                        return Err(format!("line {line}: {id} has {MAX_POINTS} points at most"));
+                    }
+                    m.points.push((symbol(kind)?.to_owned(), secret));
                     continue;
                 }
                 ("rare", [kind, n], _) => {
@@ -316,6 +331,25 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
     for (m, script) in monsters.iter_mut().zip(scripts) {
         m.script = script;
     }
+    // A flag of its own that's set and asked about by another, which it turns
+    // into or was before, is no mistake.
+    let all: Vec<Op> = (monsters.iter())
+        .flat_map(|m| m.script.ops.iter().copied())
+        .collect();
+    let settled = |name: &str| {
+        let own = flags.own.iter().position(|own| own == name);
+        let own = own.map(|n| n as u8);
+        let any = |is: &dyn Fn(&Op) -> bool| all.iter().any(is);
+        any(&|op| matches!(op, Op::SetSelf(flag) if Some(*flag) == own))
+            && any(&|op| matches!(op, Op::JumpIfSelf { flag, .. } if Some(*flag) == own))
+    };
+    for m in &mut monsters {
+        let warnings = &mut m.script.warnings;
+        warnings.retain(|w| !w.what.split(' ').next().is_some_and(settled));
+        if let Some(unset) = warnings.iter().find(|w| w.code == UNSET) {
+            return Err(format!("{}: {unset}", m.id));
+        }
+    }
     for m in &monsters {
         for n in m.skills(skills) {
             let skill = &skills[usize::from(n)];
@@ -331,10 +365,10 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
         {
             return Err(format!("{}: no monster {kind} to be now and then", m.id));
         }
-        if let Some(kind) = &m.weak_point
-            && !monsters.iter().any(|other| other.id == *kind)
-        {
-            return Err(format!("{}: no monster {kind} for its weak point", m.id));
+        for (kind, _) in &m.points {
+            if !monsters.iter().any(|other| other.id == *kind) {
+                return Err(format!("{}: no monster {kind} for its point", m.id));
+            }
         }
     }
     Ok(monsters)

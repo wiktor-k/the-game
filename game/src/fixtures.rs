@@ -45,6 +45,7 @@ pub(crate) const BARE: MapData = MapData {
     announced: false,
     dark: 0,
     patches: &[],
+    stands: &[],
     lit: None,
     torches: &[],
     grown: false,
@@ -232,7 +233,10 @@ fn test_monsters() -> Vec<MonsterDef> {
                 drain_anim: anim(&m.drain_anim, strike),
                 sap_anim: anim(&m.sap_anim, anims.named("ice").unwrap()),
                 rare: m.rare.as_ref().map(|(id, chance)| (kind(id), *chance)),
-                weak_point: m.weak_point.as_deref().map(kind),
+                points: (m.points.iter())
+                    .map(|(id, secret)| (kind(id), *secret))
+                    .collect::<Vec<_>>()
+                    .leak(),
                 items: handled.collect::<Vec<_>>().leak(),
                 // What it may drop, rarest first.
                 steals: {

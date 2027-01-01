@@ -64,7 +64,7 @@
   (on hurt (hurt test-ninja (* (damage) 5))))
 (monster test-ninja "Ninja" "NinjaDark" (hp 500) (mp 99) (attack 28) (defense 4) (speed 10) (ap 500) (gold 500)
   (anim two-cuts)
-  (boss) (immune status) (weak-point test-heart)
+  (boss) (immune status) (point test-heart secret)
   (on turn
     (when (= (% (turn) 5) 1) (say "Mirror!") (skill mirror))
     (one-of (skill pinwheel) (attack)))
@@ -75,3 +75,25 @@
 ; Stands in for whoever's beside it, every turn.
 (monster test-knight "Knight" "Knight" (hp 100) (mp 99) (attack 5) (defense 5) (speed 9) (ap 5) (gold 5)
   (on turn (skill cover)))
+; Comes with a point anyone sees, put out by ice, and with things to do:
+; once each, for one of them or for anyone, as itself or as another.
+(monster test-brazier "Brazier" "Flam" (hp 50) (mp 99) (attack 0) (defense 99) (speed 99) (ap 0) (gold 0)
+  (on element ice (become test-ash)))
+(monster test-ash "Ash" "Skull" (hp 50) (mp 99) (attack 0) (defense 99) (speed 99) (ap 0) (gold 0))
+(monster test-host "Host" "NinjaDark" (hp 600) (mp 99) (attack 1) (defense 0) (speed 30) (ap 5) (gold 5)
+  (boss) (point test-brazier)
+  (on turn
+    (unless self:met
+      (set self:met)
+      (skill mirror))
+    (when (= (turn) 2)
+      (offer "HELP" party (say "Help comes.") (heal))
+      (offer "TALK" rin self (dispel) (set self:moved) (say "He listens."))
+      (become test-moved))
+    (attack)))
+(monster test-moved "Moved" "NinjaDark" (hp 600) (mp 99) (attack 1) (defense 0) (speed 30) (ap 5) (gold 5)
+  (boss)
+  (on turn
+    (when self:moved (say "Sorry.") (pass))
+    (unless (point test-brazier) (say "So cold.") (pass))
+    (attack)))

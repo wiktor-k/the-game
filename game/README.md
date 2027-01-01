@@ -525,6 +525,19 @@ it falls on the spot, as from a first strike that lands for sure
 tile off are as with any. Not so a boss, one in ambush or in a chest, one
 with a `defeated` flag, nor one that's `brave` in Tiled.
 
+A monster may come with points, up to three (`(point id)` in
+`monsters.lisp`): monsters struck and cast at as any, but taking no turns,
+not needed to win, and gone when it goes (`Enemy::of`). One stands where the
+map has a point object by its id, or halfway to the party. What a blow or an
+element does to it is its script's, and its monster's can ask whether it's
+there, `(point id)`: without its brazier, put out by Ice, the Cyclops calls
+nobody back. They take up room in the battle (`MAX_ENEMIES`).
+
+What a monster's script offers, `(offer "WORD" who target …)`, as Final
+Fantasy X's trigger commands, is in the lower left corner on the turn of
+whoever can do it: a word by a left arrow (`ui::Cross`). Left points at whom
+it's for, A does it, B goes back (`Phase::Offer`, `Battle::take_up`).
+
 Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`, and
 the column on the right shows who's next. What a party member does has a
 rank, the wait after it in thirds of their usual one: an attack and spells 3
@@ -875,15 +888,14 @@ few notes from the middle of it, in a bubble, as the flute's staff has it
 another.
 
 In battle Scan★ is in the Skill list: held (`Battle::focus`), the same
-look plays, centred halfway from the party to the weak points (or the
+look plays, centred halfway from the party to the secret points (or the
 monsters), which show in colour and can be struck; it takes 1 MP at each
 of its holder's turns, ends when they're out, and a blow on them makes
 them let go 1 time in 5 (`FOCUS_LOST`), said; chosen again, it's let go
-for nothing. A boss's `(weak-point id)` comes into the battle with it,
-halfway to the party, unseen and unstruck without Scan★, never taking a
-turn and not to be beaten to win: Kagemaru's passes blows on five times
-over, `(on hurt (hurt kagemaru (* (damage) 5)))`: any blow, strike,
-spell, technique or blast. Once the look is all in, for a second
+for nothing. A point of a monster's that's `secret` (see Battles) is unseen
+and unstruck without it: Kagemaru's passes blows on five times over, `(on
+hurt (hurt kagemaru (* (damage) 5)))`: any blow, strike, spell, technique or
+blast. Once the look is all in, for a second
 (`HINT_TICKS`), what a monster would take, `(on item …)`, blinks over it
 in colour: one monster and one item, picked at random when Scan★ is
 first held, for the whole fight (`Battle::hint`).

@@ -37,10 +37,12 @@
 ; - (timed n): optional, its strikes are on time n times in a hundred, a
 ;   quarter harder with a star, as the party's are with A pressed as they
 ;   land.
-; - (weak-point id): optional, monster id comes with it into battle,
-;   halfway to the party: seen and struck only through Scan★, never taking
-;   a turn, not to be beaten to win, gone when it goes. Its
-;   (on hurt (hurt it (* (damage) 5))) passes blows on.
+; - (point id): optional, three at most: monster id comes with it into
+;   battle, where the map has a point object of its name, or halfway to the
+;   party: struck and cast at like any, never taking a turn, not to be
+;   beaten to win, gone when it goes. What a blow or an element does is its
+;   own script's: (on hurt (hurt it (* (damage) 5))) passes blows on.
+;   (point id secret): seen and struck only through Scan★.
 ; - (anim name): optional, how its plain attack plays out, one of
 ;   anims.lisp's; claw if not. (anim drain name) and (anim sap name): its
 ;   bite that drains, as its plain attack if not, and its sap, ice if not.
@@ -118,9 +120,15 @@
 ; brings one back, a scroll hits the party; shown, and never running out.
 ; (say "text") puts up a battle message, (emote name) a bubble over it till
 ; its next turn. (set self:name) and (clear
-; self:name): its own flags, up to 8, clear as the battle starts.
+; self:name): its own flags, clear as the battle starts, kept as it turns into
+; another. (heal): all the party's HP and MP back, the fallen up. (dispel),
+; not an action: its Mirror and its boost gone.
+; (offer "WORD" who target …), not an action: from now on, on who's turn
+; (anyone's, left out), the party can do it by Left, WORD by the arrow, in
+; place of what they'd do: pointed at target (party, self, or a point), what
+; follows runs then, as in an (on item …). Once, till it's offered again.
 ; Conditions, with if, when, unless, and, or and not: (chance n), n in a
-; hundred; (alone), the others there were have all fallen; (alone n), and
+; hundred; (point id), its point's still there; (alone), the others there were have all fallen; (alone n), and
 ; it's its nth turn like that; (hp-below n), under n in a hundred of its
 ; HP; self:name; comparisons of numbers and (turn), its turn from 1, e.g.
 ; (= (turn) 3). See script/README.md.
@@ -233,7 +241,11 @@
   (about "Shy and shiny, gone in a blink.")
   (on item apple (say "The racoon nibbles it and shares a bite!") (skill heal giver))
   (on item cookie (say "The racoon nibbles it and shares a bite!") (skill heal giver))
-  (on turn (when (chance 35) (flee)) (when (chance 12) (skill steal)))
+  (on item fish (say "It washes the fish. Twice.") (end-battle))
+  (on turn
+    (when (= (turn) 1) (offer "LOOK" hana self (say "Hana: Does it wash everything it eats?")))
+    (when (chance 35) (flee))
+    (when (chance 12) (skill steal)))
   (on dead (drop gold-racoon-card 20) (drop petal-scroll 30) (drop question-seed 40)))
 ; The bear: back every day. Beaten, it leaves meat; given honey, it stops
 ; fighting and, on the map, plays cards for its own (its NPC's card-game).
@@ -245,6 +257,7 @@
   (knows two-fists)
   (on item honey (end-battle) (trigger card-game))
   (on turn
+    (when (= (turn) 4) (offer "LOOK" hana self (say "Hana: It keeps sniffing at your bag.")))
     (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
     (when (chance 35) (emote alarm) (say "The bear rears up!") (skill slam))
     (attack))
@@ -315,6 +328,7 @@
   (routine (doze 420) (wander 1) (wait 90))
   (on item hot-pot (say "It sniffs the pot and forgets about you.") (end-battle))
   (on turn
+    (when (= (turn) 4) (offer "LOOK" hana self (say "Hana: Look, it's shivering.")))
     (when self:singed (clear self:singed) (attack 150 last))
     (when (= (% (turn) 3) 1) (emote alarm) (say "It lifts both fists!") (skill two-fists))
     (attack))
@@ -391,22 +405,34 @@
   (knows me-too)
   (on turn (skill mime)))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
-; they've fallen it counts down, and calls them again: what Call does by
-; leaves, long before Hana has that.
+; they've fallen it counts down, and calls them again, out of its brazier:
+; what Call does by leaves, long before Hana has that. Ice puts the brazier
+; out, and nobody comes; fire lights it again.
 (monster cyclops "Cyclops" "DemonCyclop" (hp 360) (mp 32) (attack 24) (defense 8) (speed 6) (ap 300) (gold 400)
-  (about "Its Flams guard it, and it calls them back.")
+  (about "Its Flams guard it. It calls them back, out of the fire.")
   (anim smash)
-  (music "34  - Fight") (boss) (immune fire) (immune status)
+  (music "34  - Fight") (boss) (immune fire) (immune status) (point brazier)
   (on turn
     (when (alone 1) (say "Four..."))
     (when (alone 2) (say "Three..."))
     (when (alone 3) (say "Two..."))
     (when (alone 4) (say "One..."))
-    (when (alone 5) (skill fire-call))
+    (when (alone 5)
+      (when (point brazier) (skill fire-call))
+      (emote question)
+      (pass))
     (attack))
   (on attacked
     (unless (alone) (say "Counter: Fire!") (skill fire)))
   (on dead (drop cyclops-eye 100) (drop fury-scroll 100) (drop question-seed 2)))
+(monster brazier "Brazier" "Brazier" (hp 99) (attack 0) (defense 99) (speed 1) (ap 0) (gold 0)
+  (about "Burns hot. Things live in it.")
+  (immune fire) (immune status)
+  (on element ice (become cold-brazier)))
+(monster cold-brazier "Brazier" "BrazierCold" (hp 99) (attack 0) (defense 99) (speed 1) (ap 0) (gold 0)
+  (about "Ash, and stone cold.")
+  (immune ice) (immune status)
+  (on element fire (become brazier)))
 ; Kagemaru's weak point, seen only through Scan★: a blow to it hurts him
 ; five times as much.
 (monster kagemaru-heart "Weak Point" "HeartRed" (hp 999) (attack 0) (defense 0) (speed 1) (ap 0) (gold 0)
@@ -416,17 +442,38 @@
 ; The rogue ninja hunting Hana, met on the bridge (ambush.lisp): stronger
 ; than the Cyclops, but softer, so the party's blows tell. A Mirror for
 ; three of his turns, then two without, for spells; the techniques the
-; scrolls teach; Sap now and then. Long rather than hard, so there's some
+; scrolls teach; Sap now and then. He can be talked to, by each of them once:
+; goaded, he goes for Rin till he's over it; Hana gets through to him, and the
+; Mirror's down; he hesitates at the Hero's hand. Long rather than hard, so there's some
 ; wind left for what he does after. Beaten, he's still on his feet: the
 ; bridge's scene goes on with him.
 (monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (mp 60) (attack 19) (defense 4) (speed 10) (ap 500) (gold 500)
   (about "Quick hands; spells bounce off his mirror.")
   (timed 50)
   (anim two-cuts) (anim sap wisp)
-  (music "17 - Fight") (boss) (immune status) (weak-point kagemaru-heart)
+  (music "17 - Fight") (boss) (immune status) (point kagemaru-heart secret)
   (steal thorn-blade 15) (steal brawl-band 25) (steal mirror-scroll 40) (steal onigiri 60)
   (on turn
-    (when (= (% (turn) 5) 1) (say "Mirror!") (skill mirror))
+    (when (= (turn) 3)
+      (offer "TALK" rin self
+        (set self:goaded)
+        (say "Rin: That's it? Trees hit harder."))
+      (offer "TALK" hana self
+        (set self:shaken)
+        (clear self:goaded)
+        (dispel)
+        (say "Hana: You needn't do this, you know."))
+      (offer "TALK" hiro self
+        (set self:torn)
+        (clear self:goaded)
+        (say "He holds out a hand.")))
+    (when self:torn (clear self:torn) (emote dots) (pass))
+    (when (= (% (turn) 5) 1)
+      (unless self:shaken (say "Mirror!") (skill mirror))
+      (clear self:shaken))
+    (when self:goaded
+      (unless (chance 30) (attack giver))
+      (clear self:goaded))
     (when (chance 15) (say "I'll borrow that.") (skill sap))
     (one-of
       (skill quick-draw)
@@ -454,13 +501,19 @@
 ; scratch him, and he holds a blade up high for whoever struck him last;
 ; lightning strikes it down. Every few turns he heats up, or at once by Fire:
 ; soft then, and quick, both blades around him and burning. Ice cools him
-; down again, or he does by himself, till a third of his HP is left.
+; down again, or he does by himself, till a third of his HP is left. Under
+; half of it, Hana can call Akane from her bellows, once.
 (monster kurogane "Kurogane" "KuroganeCold" (hp 1500) (mp 30) (attack 44) (defense 34) (speed 7) (ap 700) (gold 900)
   (about "Black iron, all through. Cold, nothing dents him.")
   (anim cleave)
   (music "34  - Fight") (boss) (immune ice) (immune status)
   (on turn
-    (when (= (turn) 2) (skill high-blade last))
+    (when (= (turn) 2)
+      (unless self:told
+        (offer "LOOK" rin self
+          (set self:told)
+          (say "Rin: I'd hate to hold that in a storm.")))
+      (skill high-blade last))
     (when (> (turn) 4) (become kurogane-hot))
     (attack))
   (on element fire (become kurogane-hot))
@@ -470,6 +523,9 @@
   (anim cleave)
   (music "34  - Fight") (boss) (immune fire) (immune status) (inflicts burn 20)
   (on turn
+    (when (and (hp-below 50) (not self:helped))
+      (set self:helped)
+      (offer "HELP" hana party (say "Hana: Akane! ...Please.") (heal)))
     (unless (hp-below 34) (when (> (turn) 5) (become kurogane)))
     (when (= (% (turn) 3) 1) (skill both-blades))
     (attack last))

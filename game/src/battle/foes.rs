@@ -60,12 +60,22 @@ impl Battle {
     /// Runs monster `e`'s script from `start`: saying things, leaving
     /// things behind, until it decides what to do, if anything.
     pub(super) fn decide(&mut self, e: usize, start: Option<u16>) -> Option<(Deed, Option<Aimed>)> {
-        let (def, twice) = (self.enemies[e].def, self.enemies[e].overkilled);
+        self.decide_by(e, self.enemies[e].def.ops, start)
+    }
+
+    /// The same by these `ops`: what it offered as another kind, maybe.
+    fn decide_by(
+        &mut self,
+        e: usize,
+        ops: &'static [Op],
+        start: Option<u16>,
+    ) -> Option<(Deed, Option<Aimed>)> {
+        let twice = self.enemies[e].overkilled;
         let mut pc = usize::from(start?);
         let (mut dropped, mut ending, mut said) = (false, false, false);
         let mut aim = None;
         for _ in 0..MAX_STEPS {
-            let op = *def.ops.get(pc)?;
+            let op = *ops.get(pc)?;
             pc += 1;
             // An aim is for the action right after it.
             let aimed = aim.take();
@@ -85,6 +95,7 @@ impl Battle {
                     | Op::Flee
                     | Op::Snatch(_)
                     | Op::Retreat
+                    | Op::Heal
             );
             if ending && action {
                 continue;
@@ -97,6 +108,7 @@ impl Battle {
                 Op::Pass => Some(Deed::Pass),
                 Op::Flee => Some(Deed::Flee),
                 Op::Retreat => Some(Deed::Retreat),
+                Op::Heal => Some(Deed::Restore),
                 // For its MP; and what helps, only with someone to help, but
                 // aimed, healing's for one of the party.
                 Op::Skill(skill)
@@ -160,7 +172,29 @@ impl Battle {
                     jump(&mut pc, yes, value, target);
                 }
                 Op::EndBattle => ending = true,
-                // A weak point passes a blow on to its boss.
+                Op::JumpIfPoint {
+                    monster,
+                    value,
+                    target,
+                } => jump(&mut pc, self.point_of(e, monster).is_some(), value, target),
+                Op::Dispel => {
+                    self.enemies[e].mirror = 0;
+                    self.boosts[Self::slot(Fighter::Enemy(e))] = None;
+                }
+                // In place of what they, or anyone, could do before.
+                Op::Offer { word, who, at, end } => {
+                    let offers = &mut self.enemies[e].offers;
+                    offers.retain(|offer| offer.who != who);
+                    let _ = offers.push(Offer {
+                        word,
+                        who,
+                        at,
+                        ops,
+                        start: pc as u16,
+                    });
+                    pc = usize::from(end);
+                }
+                // A point passes a blow on to its boss.
                 Op::Hurt { monster, damage } => {
                     let damage = damage.value(&self.leaf(e)).unwrap_or(0);
                     let damage = damage.min(u32::from(u16::MAX)) as u16;
@@ -326,6 +360,11 @@ impl Battle {
         }
         if deed == Deed::Pass {
             return (Phase::Show(SHOW_TICKS), None);
+        }
+        if deed == Deed::Restore {
+            let all = (1 << party.len()) - 1;
+            let ends = (self.turn, Fighter::Party(0));
+            return self.stage_at(ANIM_HEAL, ends, all, Impact::Restore);
         }
         if deed == Deed::Defend {
             self.guarding |= 1 << Self::slot(Fighter::Enemy(e));
@@ -784,11 +823,12 @@ impl Battle {
             sprite,
             hp,
             max_hp,
+            point: None,
         });
     }
 
-    /// Monster `e` turns into `def`, keeping its share of HP unless `full`;
-    /// as new to its script, with its looks.
+    /// Monster `e` turns into `def`, keeping its share of HP unless `full`, and
+    /// its flags; its turns from 1 again, with its looks.
     pub(super) fn change(
         &mut self,
         e: usize,
@@ -802,7 +842,7 @@ impl Battle {
         (enemy.def, enemy.max_hp, enemy.sprite) = (def, def.hp, def.sprite);
         enemy.body = def.sprite.body();
         enemy.mp = def.mp;
-        (enemy.flags, enemy.turns) = (0, 0);
+        enemy.turns = 0;
         enemy.steals = def.steals.iter().copied().take(MAX_STEALS).collect();
         npcs[enemy.npc].actor.sprite = def.sprite;
         self.cure(Fighter::Enemy(e));
@@ -819,9 +859,11 @@ impl Battle {
     pub fn join(&mut self, npc: usize, summon: &Summon, npcs: &[Npc], party: &Party) {
         let mut enemy = Enemy::new(npc, summon.def, &npcs[npc], summon.max_hp);
         enemy.hp = summon.hp;
-        let weak_point = |b: &Enemy| b.def.weak_point.map(kind_of);
-        enemy.weak = (self.enemies.iter())
-            .any(|b| weak_point(b).is_some_and(|w| core::ptr::eq(w, summon.def)));
+        if let Some((_, secret)) = summon.point {
+            (enemy.of, enemy.secret) = (self.enemy_of(summon.npc), secret);
+            // There all of a sudden, for all to see.
+            enemy.ambush = !secret;
+        }
         let e = self.enemies.len();
         if self.enemies.push(enemy).is_err() {
             return;
@@ -928,10 +970,10 @@ impl Battle {
         self.enemies.iter().filter(|e| e.retreated).map(|e| e.npc)
     }
 
-    /// Whether NPC `npc` is a weak point in this battle: in colour under
+    /// Whether NPC `npc` is a secret point in this battle: in colour under
     /// Scan★.
-    pub fn weak_npc(&self, npc: usize) -> bool {
-        self.enemies.iter().any(|e| e.weak && e.npc == npc)
+    pub fn secret_npc(&self, npc: usize) -> bool {
+        self.enemies.iter().any(|e| e.secret && e.npc == npc)
     }
 
     /// Where monster `e`'s `(on item …)` for `item` starts, if it has one.
@@ -966,6 +1008,50 @@ impl Battle {
                 (phase, sound.or(Some(Sfx::Item)))
             }
             None => (Phase::Show(SHOW_TICKS), Some(Sfx::Item)),
+        }
+    }
+
+    /// What the party member whose turn it is can do by Left, if anything:
+    /// which of which monster's offers, one for them before one for anyone.
+    pub(super) fn offered(&self, party: &Party) -> Option<(usize, usize)> {
+        let Fighter::Party(m) = self.turn else {
+            return None;
+        };
+        let can = |e: usize, offer: &Offer| {
+            let theirs = offer.who.is_none_or(|who| who == party[m].character);
+            let there = match offer.at {
+                Offered::Point(kind) => self.point_of(e, kind).is_some(),
+                _ => true,
+            };
+            theirs && there && party[m].called.is_none()
+        };
+        let standing = self.enemies.iter().enumerate().filter(|(_, e)| e.hp > 0);
+        standing
+            .flat_map(|(e, enemy)| (enemy.offers.iter().enumerate()).map(move |(n, o)| (e, n, o)))
+            .filter(|&(e, _, offer)| can(e, offer))
+            .min_by_key(|(.., offer)| offer.who.is_none())
+            .map(|(e, n, _)| (e, n))
+    }
+
+    /// Party member `member` does the nth thing monster `e` offers: what its
+    /// script says follows, maybe a deed of the monster's.
+    pub(super) fn take_up(
+        &mut self,
+        (e, n): (usize, usize),
+        member: usize,
+        party: &Party,
+        npcs: &mut [Npc],
+    ) -> (Phase, Option<Sfx>) {
+        let offer = self.enemies[e].offers.remove(n);
+        self.enemies[e].giver = Some(member as u8);
+        self.message.clear();
+        let sound = Some(Sfx::Cursor);
+        match self.decide_by(e, offer.ops, Some(offer.start)) {
+            Some(deed) => {
+                let (phase, sfx) = self.deed(e, deed, Some(member), party, npcs);
+                (phase, sfx.or(sound))
+            }
+            None => (Phase::Show(SHOW_TICKS), sound),
         }
     }
 }

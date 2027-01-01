@@ -87,6 +87,8 @@ pub enum Does {
     Wound(u16),
     Sleep,
     Fight(bool),
+    /// Defending till someone can do this by Left, and done.
+    TakeUp(&'static str),
     /// The game of cards up is over so; `None`, a draw.
     Cards(Option<bool>),
     /// The game of dice up is over so.
@@ -278,6 +280,7 @@ fn walk(dir: Dir) -> Buttons {
     })
 }
 
+const LEFT: u8 = 1;
 const UP: u8 = 3;
 const A: u8 = 4;
 const B: u8 = 5;
@@ -437,6 +440,24 @@ impl Play {
                 }
                 Err("the fight never ended".into())
             }
+            Does::TakeUp(word) => {
+                for _ in 0..PATIENCE {
+                    let battle = self.game.battle.as_ref().ok_or("no fight")?;
+                    if battle.offers(&self.game.party) == Some(word) {
+                        self.tap(button(LEFT));
+                        self.tap(button(A));
+                        return Ok(());
+                    }
+                    // Too sturdy to fall meanwhile.
+                    for stats in self.game.party.iter_mut() {
+                        stats.hp = stats.most_hp();
+                    }
+                    // Defend, and that it's so.
+                    let commanding = battle.commanding();
+                    self.tap(button(if commanding { B } else { A }));
+                }
+                Err(format!("nobody could {word}"))
+            }
             Does::Simon(win) => self.simon(win),
             Does::Cards(won) => {
                 let duel = self.game.duel.as_mut().ok_or("no game of cards")?;
@@ -530,7 +551,7 @@ impl Play {
                 }
             }
             Does::Foes(n, want) => {
-                let foes = self.game.battle.as_ref().map(|b| b.enemy_count());
+                let foes = self.game.battle.as_ref().map(|b| b.foes().count());
                 match (foes == Some(usize::from(n))) == want {
                     true => Ok(()),
                     false => Err(format!("foes {foes:?}")),
@@ -646,6 +667,13 @@ impl Play {
             let said = (d.text, d.thinking());
             if self.heard.last() != Some(&said) {
                 self.heard.push(said);
+            }
+        }
+        if let Some(battle) = &self.game.battle {
+            let said = battle.message();
+            let last = self.heard.last().map(|&(text, _)| text);
+            if !said.is_empty() && last != Some(said) {
+                self.heard.push((said.to_owned().leak(), false));
             }
         }
     }

@@ -219,6 +219,13 @@ impl Map {
         self.data.snow
     }
 
+    /// Where in a battle a monster's point of this `kind` stands, if the map
+    /// says.
+    pub fn stand(&self, kind: u16) -> Option<Point> {
+        let mut stands = self.data.stands.iter();
+        stands.find(|&&(n, _)| n == kind).map(|&(_, at)| at)
+    }
+
     /// Where its torches' flames are.
     pub fn torches(&self) -> &[Point] {
         match &self.floor {

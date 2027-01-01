@@ -14,7 +14,7 @@ use defs::{
     PAGE_LINES, Pockets, Pose, Rules, Spell, TRIES, columns,
 };
 
-pub use self::habits::{UNREAD, backs_out, tidy};
+pub use self::habits::{UNREAD, UNSET, backs_out, tidy};
 use self::{deeds::DEEDS, habits::Doubt};
 use crate::{
     cards::{Card, each_row},
@@ -98,7 +98,6 @@ fn compile_with(
         skills: defs.skills,
         cast: None,
         cast_blocks: Vec::new(),
-        self_flags: Vec::new(),
         wanted: Vec::new(),
         awaited: Vec::new(),
         warnings: Vec::new(),
@@ -129,7 +128,9 @@ fn compile_with(
         }
     }
     script.warnings = c.settled();
-    if let Some(unset) = script.warnings.iter().find(|w| w.code == habits::UNSET) {
+    // A monster's may be set by what it was before, see [`crate::monsters`].
+    let unset = |w: &&Warning| w.code == habits::UNSET && !monster;
+    if let Some(unset) = script.warnings.iter().find(unset) {
         return Err(unset.to_string());
     }
     script.uses = c.uses;
@@ -205,8 +206,6 @@ struct Compiler<'a> {
     /// Each `(on cast spell …)` section, `None` for `(on cast else …)`, and
     /// its label.
     cast_blocks: Vec<(Option<u16>, u16)>,
-    /// A monster's own flags, `self:name`, by number.
-    self_flags: Vec<String>,
     /// See [`Script::names`].
     wanted: Vec<Name>,
     /// Events `(over …)` asks about, and where: what this script triggers.
@@ -262,6 +261,9 @@ const MONSTER_COMMANDS: &[&str] = &[
     "use",
     "hurt",
     "emote",
+    "heal",
+    "dispel",
+    "offer",
 ];
 
 /// That `head` has as many arguments as it takes.
@@ -316,6 +318,15 @@ impl<'a> Compiler<'a> {
                 expr.pos()
             )
         })
+    }
+
+    /// A kind of monster, by its id.
+    fn monster_kind(&self, expr: &Expr) -> Result<u16, String> {
+        let id = symbol(expr)?;
+        match self.monsters.iter().position(|m| m.id == id) {
+            Some(n) => Ok(n as u16),
+            None => Err(format!("line {}: unknown monster {id}", expr.pos())),
+        }
     }
 
     /// Number of the character named by `expr`.
@@ -1950,16 +1961,17 @@ impl<'a> Compiler<'a> {
                 "line {line}: {name}: a monster's flags are its own, self:{name}"
             )),
             (Some(_), true) => {
-                let n = match self.self_flags.iter().position(|f| f == name) {
+                let own = &mut self.flags.own;
+                let n = match own.iter().position(|f| f == name) {
                     Some(n) => n,
                     None => {
-                        self.self_flags.push(name.to_owned());
-                        self.self_flags.len() - 1
+                        own.push(name.to_owned());
+                        own.len() - 1
                     }
                 };
                 if n >= MAX_SELF_FLAGS {
                     return Err(format!(
-                        "line {line}: more than {MAX_SELF_FLAGS} self: flags"
+                        "line {line}: more than {MAX_SELF_FLAGS} self: flags among all monsters"
                     ));
                 }
                 Ok(Flag::Own(n as u8))
@@ -2141,6 +2153,16 @@ impl<'a> Compiler<'a> {
                 });
                 Ok(())
             }
+            // A point of its own, still there.
+            ("point", [id]) if self.monster => {
+                let monster = self.monster_kind(id)?;
+                self.ops.push(Op::JumpIfPoint {
+                    monster,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("knows-song", [song]) if !self.monster => {
                 let (_, flag) = self.song(song, Does::Asks)?;
                 self.ops.push(Op::JumpIf {
@@ -2297,7 +2319,7 @@ impl<'a> Compiler<'a> {
                 Ok(())
             }
             _ => Err(format!(
-                "line {line}: expected a flag, (has …), (in-party …), (picked …), (success), (party-full), (chance n), for monsters (alone), (alone n) and (hp-below n), (not …), (and …) or (or …)"
+                "line {line}: expected a flag, (has …), (in-party …), (picked …), (success), (party-full), (chance n), for monsters (alone), (alone n), (hp-below n) and (point id), (not …), (and …) or (or …)"
             )),
         }
     }

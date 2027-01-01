@@ -5,7 +5,7 @@ use super::*;
 
 impl Battle {
     /// Scan★ from party member `member`'s skills: held, its look and the
-    /// weak points it shows, for its MP now and one each of their turns;
+    /// secret points it shows, for its MP now and one each of their turns;
     /// chosen again, let go for nothing.
     pub(super) fn scan_star(
         &mut self,
@@ -151,7 +151,9 @@ impl Battle {
             // A button for each, see [`Battle::buttons`].
             Phase::Command => {
                 self.miming = None;
+                let offered = self.offered(party).filter(|_| pressed.left);
                 self.phase = match () {
+                    _ if let Some((e, n)) = offered => Phase::Offer(e, n),
                     _ if pressed.a => Phase::Target {
                         enemy: self.targets().next().unwrap_or(0),
                         item: None,
@@ -222,7 +224,11 @@ impl Battle {
             {
                 self.phase = Phase::Skill(self.skill_cursor(party, member, mime));
             }
-            Phase::Confirm(_) if pressed.b => self.phase = Phase::Command,
+            Phase::Confirm(_) | Phase::Offer(..) if pressed.b => self.phase = Phase::Command,
+            Phase::Offer(e, n) if pressed.a => {
+                (self.phase, sound) = self.take_up((e, n), member, party, npcs);
+            }
+            Phase::Offer(..) => {}
             Phase::Confirm(Sure::Return) if pressed.a => {
                 sound = Some(self.send_home(member));
             }
@@ -515,8 +521,8 @@ impl Battle {
                 sound = Some(self.send_home(m));
             }
             Phase::Show(_) => {
-                // Weak points needn't be beaten.
-                if !self.enemies.iter().any(|e| e.hp > 0 && !e.weak) {
+                // Points needn't be beaten.
+                if !self.enemies.iter().any(|e| e.hp > 0 && e.of.is_none()) {
                     sound = Some(self.win(party, gold, inventory));
                 } else if let Some((who, up)) = self.risen(party) {
                     sound = self.begin(ANIM_RISE, who, who, up);

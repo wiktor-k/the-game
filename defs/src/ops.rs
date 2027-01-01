@@ -166,7 +166,14 @@ pub enum Op {
         value: bool,
         target: u16,
     },
-    /// A monster's own flags, `self:name`, numbered in its script: set,
+    /// A monster's: jump to `target` if its point of this kind standing
+    /// equals `value`.
+    JumpIfPoint {
+        monster: u16,
+        value: bool,
+        target: u16,
+    },
+    /// A monster's own flags, `self:name`, numbered for all of them: set,
     /// cleared, or jump to `target` if it being set equals `value`.
     SetSelf(u8),
     ClearSelf(u8),
@@ -477,6 +484,18 @@ pub enum Op {
         monster: u16,
         damage: Num,
     },
+    /// What's on it goes: its Mirror, its boost.
+    Dispel,
+    /// From now on, on `who`'s turn (anyone's, if none), the party can do
+    /// this by Left, `word` beside the arrow: pointed `at` whom it's for, for
+    /// the turn. What it does then follows, an `End` after it; the script
+    /// goes on at `end`.
+    Offer {
+        word: &'static str,
+        who: Option<u16>,
+        at: Offered,
+        end: u16,
+    },
     /// Another of its kind comes beside it, each with half its HP, or
     /// `full`, the new one with all.
     Split {
@@ -555,6 +574,8 @@ impl Op {
             | Op::JumpIfChance { target, .. }
             | Op::JumpIfAlone { target, .. }
             | Op::JumpIfHpBelow { target, .. }
+            | Op::JumpIfPoint { target, .. }
+            | Op::Offer { end: target, .. }
             | Op::JumpIfSelf { target, .. }
             | Op::JumpIfCanCast { target, .. }
             | Op::Steals { caught: target, .. }
@@ -676,6 +697,16 @@ pub enum Aim {
     Last,
     Giver,
     Random,
+}
+
+/// Whom something offered in battle is for: the whole party, the monster
+/// offering it, or a point of its, by its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub enum Offered {
+    Party,
+    Own,
+    Point(u16),
 }
 
 impl Aim {

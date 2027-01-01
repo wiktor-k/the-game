@@ -6,6 +6,7 @@
 #[cfg(any(test, feature = "png"))]
 extern crate std;
 
+mod cross;
 pub mod dialogue;
 mod look;
 mod pad;
@@ -14,6 +15,7 @@ pub mod pictures;
 pub mod scaled;
 mod sheet;
 
+pub use cross::{Cross, Rainbow};
 pub use look::{Look, draw_line};
 pub use pad::{HINT_FONT, Pad};
 pub use sheet::Sheet;

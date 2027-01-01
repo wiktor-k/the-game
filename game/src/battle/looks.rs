@@ -77,8 +77,11 @@ impl Battle {
             let kind = self.kind(who, party);
             look.act = kind.and_then(|kind| kind.act(Act::Raise, raising));
         }
-        // A weak point shows only through Scan★.
-        if self.weak(who) && self.focus.is_none() {
+        // A secret point shows only through Scan★.
+        if let Fighter::Enemy(e) = who
+            && self.enemies.get(e).is_some_and(|e| e.secret)
+            && self.focus.is_none()
+        {
             look.visible = false;
         }
         if let Fighter::Party(m) = who {
@@ -261,7 +264,7 @@ impl Battle {
     }
 
     /// Where Scan★'s look is centred while someone holds it: halfway from
-    /// the party to the weak point, or to the monsters if there's none.
+    /// the party to the secret points, or to the monsters if there's none.
     pub fn scan_at(&self, party: &Party) -> Option<Point> {
         self.focus?;
         let middle = |points: &mut dyn Iterator<Item = Point>| {
@@ -270,14 +273,14 @@ impl Battle {
         };
         let party_at = middle(&mut (0..party.len()).map(|m| self.at(Fighter::Party(m))))?;
         let alive = |e: &&Enemy| e.hp > 0;
-        let weak = middle(
+        let secret = middle(
             &mut (self.enemies.iter())
                 .filter(alive)
-                .filter(|e| e.weak)
+                .filter(|e| e.secret)
                 .map(|e| e.at),
         );
         let foes = middle(&mut (self.enemies.iter()).filter(alive).map(|e| e.at));
-        let foes = weak.or(foes)?;
+        let foes = secret.or(foes)?;
         Some((party_at + foes) / 2 + Point::new(8, 8))
     }
 }

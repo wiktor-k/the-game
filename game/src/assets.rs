@@ -71,6 +71,9 @@ pub struct MapData {
     /// Where water flows, a river say, and which way: Ice doesn't freeze
     /// it, glints and now and then a leaf drift along it.
     pub flowing: &'static [(Rectangle, Dir)],
+    /// Where in a battle a monster's point of this kind stands, an index into
+    /// `MONSTERS`: a point object named as it is.
+    pub stands: &'static [(u16, Point)],
     /// What's heard near a place, on and on.
     pub ambients: &'static [Ambient],
     /// Plates, and the flag each sets while a block pushed is on it.

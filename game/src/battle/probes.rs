@@ -319,6 +319,13 @@ impl Battle {
         ]
     }
 
+    /// What Left does for whoever's turn it is, if anything.
+    #[cfg(test)]
+    pub fn offers(&self, party: &Party) -> Option<&'static str> {
+        let (e, n) = (self.phase == Phase::Command).then(|| self.offered(party))??;
+        Some(self.enemies[e].offers[n].word)
+    }
+
     #[cfg(test)]
     pub fn enemy_name(&self, i: usize) -> &str {
         self.enemies[i].def.name
@@ -370,10 +377,14 @@ impl Battle {
     }
 
     /// The foes standing: which, their HP and most HP, and whether a
-    /// mirror would turn a spell back.
+    /// mirror would turn a spell back; no points but secret ones seen.
     #[cfg(test)]
     pub fn foes(&self) -> impl Iterator<Item = (usize, u16, u16, bool)> + '_ {
-        self.targets().map(|e| {
+        let foes = self.targets().filter(|&e| {
+            let enemy = &self.enemies[e];
+            enemy.of.is_none() || enemy.secret
+        });
+        foes.map(|e| {
             let enemy = &self.enemies[e];
             (e, enemy.hp, enemy.max_hp, enemy.mirror > 0)
         })

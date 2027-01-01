@@ -28,3 +28,10 @@
   (at 14 15)
   (press up 200)
   (expect (not (foes 1))))
+
+(test "a word to who'd see it, about his blade"
+  (join rin)
+  (at 14 15)
+  (press up 200)
+  (fight "LOOK")
+  (expect (said "in a storm")))

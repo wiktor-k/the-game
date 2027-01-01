@@ -200,7 +200,7 @@ fn main() {
     ctx.shades.push([0; 16]);
     for map in &maps {
         let shade = shade::shade(map, &mut ctx);
-        code += &map_code(map, &maps, &shade);
+        code += &map_code(map, &maps, &shade, &ctx.monsters);
     }
     code += &grown::code(&maps, &mut ctx);
     code += &world::start_screen(&mut ctx);

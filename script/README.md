@@ -213,7 +213,7 @@ party instead of its side. A racoon fed food heals whoever fed it:
 (on turn (attack last))
 ```
 
-A flag of its own, for once a battle:
+A flag of its own, for once a battle, kept as it turns into another:
 
 ```lisp
 (on turn
@@ -1046,7 +1046,8 @@ if `cond` holds.
 (heal)
 ```
 
-Map. Restores everyone's HP and MP.
+Map: restores everyone's HP and MP. In battle, an action, the same for the
+party, the fallen too.
 
 ## `sleep`
 
@@ -1966,11 +1967,46 @@ to share.
 
 Battle, not an action: the monster `id` in the battle, if it's there and
 standing, loses `n` HP, its number shown over it; if that fells it, it
-falls once the script's done. A weak point (`weak-point` in
+falls once the script's done. A point (`(point id)` in
 `monsters.lisp`) passes blows on to its boss so.
 
 ```lisp
 (on hurt (hurt kagemaru (* (damage) 5)))
+```
+
+## `dispel`
+
+```
+(dispel)
+```
+
+Battle, not an action. What's on the monster is gone: its Mirror, its boost.
+
+```lisp
+(offer "TALK" hana self (dispel) (say "Hana: You needn't do this, you know."))
+```
+
+## `offer`
+
+```
+(offer "WORD" who target command …)
+```
+
+Battle, not an action. From now on the party can do something in place of a
+turn's usual: on `who`'s turn, a character (or anyone's, left out), the hint
+shows `WORD`, 5 letters at most, by a left arrow. Left points at `target`:
+`party`, `self` for the monster, or a point of its, by its id, as long as that
+stands; A does it, B goes back. What follows runs then, as in `(on item …)`:
+what it says is shown, and an action is the monster's. Done, it's gone till
+it's offered again; one at a time for each of them, and one for anyone. It
+lasts as the monster turns into another. `giver` is then whoever did it.
+
+It may only say something: a hint, for the turn it takes.
+
+```lisp
+(when (and (hp-below 50) (not self:helped))
+  (set self:helped)
+  (offer "HELP" hana party (say "Hana: Akane! ...Please.") (heal)))
 ```
 
 ## `drop`
@@ -2068,6 +2104,8 @@ Battle:
 - `(alone)`: the others it fought beside have all fallen; `(alone n)`, and
   it's its nth turn like that.
 - `(hp-below n)`: under `n` in a hundred of its HP.
+- `(point id)`: its point of this kind, `(point id)` in `monsters.lisp`, still
+  stands.
 
 A test's `expect`, besides the map's (see Tests):
 
@@ -2076,7 +2114,7 @@ A test's `expect`, besides the map's (see Tests):
 - `(on-map id)`: the party's on the map `id`.
 - `(sells item)`: a shop's up, selling `item`.
 - `(full-hp)`: everyone in the party at full HP.
-- `(foes n)`: a fight's up, with `n` foes in it.
+- `(foes n)`: a fight's up, with `n` foes in it, points aside.
 - `(offers "choice")`: the question asked has a choice with that in it,
   as `answer` finds them: for guarded choices.
 - `(errand id)`, `(done id)`: this favour's in the journal, open, or done.
@@ -2190,6 +2228,8 @@ over the test does it with breakpoints, see its
 - `(sleep)`: a night's sleep where the leader stands, as in a bed.
 - `(fight win)`, `(fight lose)`: the battle that's up fought out, the party
   made much too strong for it, or too weak; then on as `interact`.
+- `(fight "TALK")`: everyone defends, kept well, till someone can do that by
+  Left, see `offer`, and it's done. What's said in a battle counts as `said`.
 - `(simon win)`, `(simon lose)`: the buttons shown by `simon` repeated, or
   the first one wrong; then on.
 - `(cards win)`, `(cards lose)`, `(cards draw)`: the game of cards that's

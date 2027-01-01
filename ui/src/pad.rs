@@ -21,7 +21,7 @@ pub const HINT_FONT: MonoFont = FONT_5X7;
 /// its button, to read on sand too.
 const UNLIT: Rgb565 = Rgb565::new(24, 48, 25);
 /// Where the outline turns a corner: half of what's usually behind it.
-const CORNER: Rgb565 = Rgb565::new(12, 24, 12);
+pub(crate) const CORNER: Rgb565 = Rgb565::new(12, 24, 12);
 
 /// The action buttons, and what each does.
 pub struct Pad<'a> {

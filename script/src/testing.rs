@@ -99,6 +99,8 @@ pub enum TestDoes {
     /// The battle that's up fought out, the party much too strong for it
     /// (success), or too weak (failure).
     Fight(bool),
+    /// Everyone in it defending till someone can do this by Left, and done.
+    TakeUp(String),
     /// The game of cards that's up over, won or lost; neither, a draw.
     Cards(Option<bool>),
     /// The game of dice that's up over, won or lost.
@@ -334,10 +336,11 @@ pub(crate) fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String
             ("wear", [item]) => TestDoes::Wear(symbol(item)?.to_owned()),
             ("wound", [hp]) => TestDoes::Wound(int(hp, 1..=999)? as u16),
             ("sleep", []) => TestDoes::Sleep,
+            ("fight", [Expr::Str(word, _)]) => TestDoes::TakeUp(word.clone()),
             ("fight", [how]) => match symbol(how)? {
                 "win" => TestDoes::Fight(true),
                 "lose" => TestDoes::Fight(false),
-                _ => return Err(usage("(fight win) or (fight lose)")),
+                _ => return Err(usage("(fight win), (fight lose) or (fight \"TALK\")")),
             },
             ("simon", [how]) if symbol(how).is_ok() => match symbol(how)? {
                 "win" => TestDoes::Simon(true),

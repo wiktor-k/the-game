@@ -299,6 +299,9 @@ impl Game {
         let center = self.npcs[first].actor.feet();
         let mut foes: heapless::Vec<(usize, u16), MAX_ENEMIES> = heapless::Vec::new();
         let _ = foes.push((first, monster));
+        // Their points take up room too.
+        let size = |monster: u16| 1 + battle::kind_of(monster).points.len();
+        let mut taken = size(monster);
         // One that's weak is on its own, and joins no one.
         let alone = self.weak(&self.npcs[first]);
         for (i, npc) in self.npcs.iter().enumerate() {
@@ -311,7 +314,9 @@ impl Game {
                 && !npc.busy()
                 && npc.actor.level == self.player.level
                 && d.x * d.x + d.y * d.y <= JOIN_DISTANCE * JOIN_DISTANCE
+                && taken + size(monster) <= MAX_ENEMIES
             {
+                taken += size(monster);
                 let _ = foes.push((i, monster));
             }
         }
@@ -617,6 +622,11 @@ impl Game {
             let mut npc = self.npcs[summon.npc].clone();
             npc.actor.pos += summon.offset * SUBPX;
             npc.actor.sprite = summon.sprite;
+            // A point, where the map has it.
+            let at = (summon.point).and_then(|(kind, _)| self.map.stand(kind));
+            if let Some(at) = at {
+                npc.actor.pos += (at - npc.actor.px()) * SUBPX;
+            }
             (npc.hidden, npc.gone, npc.beaten, npc.lurking) = (false, false, false, false);
             if self.npcs.push(npc).is_ok() {
                 battle.join(self.npcs.len() - 1, &summon, &self.npcs, &self.party);

@@ -14,13 +14,14 @@
 (on cast scan
   (think "Meow. That's how it goes, isn't it? Meow."))
 
-; Beaten or not, that's the last of it, unless the party loses.
+; Beaten or not, that's the last of it, unless the party loses; or it's given a
+; fish (gold-racoon in monsters.lisp), and is a cat again.
 (on cast steal
   (lock)
   (emote gasp)
   (say "Under the fur, there's a striped tail.")
   (fight ninth-cat gold-racoon)
-  (unless (failure)
+  (when (success)
     (set shio-ninth-cat)
     (trigger cat-out)))
 
@@ -44,3 +45,13 @@
   (cast steal)
   (fight win)
   (expect shio-ninth-cat))
+
+(test "a fish, and it's a cat again"
+  (learn steal)
+  (give fish)
+  (join hana)
+  (at ninth-cat)
+  (cast steal)
+  (expect (up fight))
+  (fight "LOOK")
+  (expect (said "wash everything")))

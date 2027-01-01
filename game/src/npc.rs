@@ -8,7 +8,7 @@ pub use garden::*;
 use script::{DANCE_TURN, Thread, Wait, turned};
 pub use script::{SIGNAL_TICKS, shown_key};
 
-pub use defs::{Aim, Idle, Num, Op};
+pub use defs::{Aim, Idle, Num, Offered, Op};
 use defs::{DiceLevel, MAX_CHOICES};
 
 use embedded_graphics::{prelude::*, primitives::Rectangle};

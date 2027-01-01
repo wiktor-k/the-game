@@ -1595,7 +1595,33 @@ fn character_list() {
     assert!(monster_err("(on interact (say \"Hi\"))").contains("expected (on turn"));
     assert!(err("(on interact (attack))").contains("is for monsters"));
     assert!(err("(on interact (skill rock))").contains("is for monsters"));
-    assert!(monster_err("(on turn (heal))").contains("monsters can't (heal"));
+    assert!(monster_err("(on turn (sleep))").contains("monsters can't (sleep"));
+    // What it offers the party to do: once, out of the way of the rest.
+    let offers = r#"(monster b "B" "B" (hp 9) (speed 1) (point c) (point d secret)
+            (on turn (offer "talk" party (dispel) (heal)) (when (point c) (attack)) (defend)))
+        (monster c "C" "C" (hp 9) (speed 1)) (monster d "D" "D" (hp 9) (speed 1))"#;
+    let b = &monsters_of(offers).unwrap()[0];
+    assert_eq!(b.points, [("c".into(), false), ("d".into(), true)]);
+    let offer = Op::Offer {
+        word: "TALK",
+        who: None,
+        at: defs::Offered::Party,
+        end: 4,
+    };
+    assert_eq!(b.script.ops[..4], [offer, Op::Dispel, Op::Heal, Op::End]);
+    let unless = Op::JumpIfPoint {
+        monster: 1,
+        value: false,
+        target: 6,
+    };
+    assert_eq!(
+        b.script.ops[4..],
+        [unless, Op::Attack(100), Op::Defend, Op::End]
+    );
+    assert!(monster_err("(point zz)").contains("no monster zz"));
+    assert!(monster_err("(on turn (offer \"TALK\" party))").contains("does nothing"));
+    assert!(monster_err("(on turn (offer \"TALK\" zz (heal)))").contains("monster zz"));
+    assert!(err("(on interact (offer \"TALK\" party (heal)))").contains("is for monsters"));
     assert!(err("(on interact (when (alone) (say \"x\")))").contains("expected a flag"));
     assert!(
         err("(on interact (join kai))").contains("unknown character kai (characters: hiro, rin)")

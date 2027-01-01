@@ -720,6 +720,9 @@ impl Npc {
                 | Op::SetSelf(_)
                 | Op::ClearSelf(_)
                 | Op::JumpIfSelf { .. }
+                | Op::JumpIfPoint { .. }
+                | Op::Dispel
+                | Op::Offer { .. }
                 | Op::Pass
                 | Op::Aim(_)
                 | Op::Become { .. }

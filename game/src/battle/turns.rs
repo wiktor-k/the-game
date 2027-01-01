@@ -36,7 +36,7 @@ impl Battle {
     pub(super) fn first(&self, wait: &[u32], party: &Party) -> Option<Fighter> {
         (0..wait.len())
             .map(|i| self.fighter(i))
-            .filter(|&f| self.alive(f, party) && !self.weak(f))
+            .filter(|&f| self.alive(f, party) && !self.point(f))
             .min_by_key(|&f| wait[Self::slot(f)])
     }
 

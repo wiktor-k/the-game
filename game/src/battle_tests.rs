@@ -6,6 +6,7 @@ mod gear;
 mod meeting;
 mod mime;
 mod monsters;
+mod points;
 mod statuses;
 mod timing;
 

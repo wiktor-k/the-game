@@ -2079,7 +2079,7 @@ fn bots_fight_sensibly() {
         let kit = Kit::of(game.party.clone());
         decide(&game, battle, 0, expert, false, &kit)
     };
-    let boss = (0..MONSTERS.len()).find(|&m| MONSTERS[m].boss && MONSTERS[m].weak_point.is_none());
+    let boss = (0..MONSTERS.len()).find(|&m| MONSTERS[m].boss && MONSTERS[m].points.is_empty());
     let other = (0..MONSTERS.len()).find(|&m| !MONSTERS[m].boss && MONSTERS[m].hp > 60);
     let (boss, other) = (boss.unwrap() as u16, other.unwrap() as u16);
     assert_eq!(choice(&[boss, other], &|_| {}), Choice::Attack(1));

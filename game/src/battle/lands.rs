@@ -31,7 +31,7 @@ impl Battle {
         self.timing.lands(true);
         for (_, part) in play.hits().filter(|&(when, _)| when == ticks) {
             sound = match played.impact {
-                Impact::Blast { .. } | Impact::Heal { .. } => {
+                Impact::Blast { .. } | Impact::Heal { .. } | Impact::Restore => {
                     let mut all = None;
                     for who in everyone.clone().filter(|&who| played.reaches(who)) {
                         let one = self.strikes(&played, who, part, party, inventory);
@@ -79,7 +79,12 @@ impl Battle {
             return sound;
         }
         let landed = match played.impact {
-            Impact::Heal { .. } | Impact::Aid | Impact::Revive | Impact::Appear | Impact::Trade => {
+            Impact::Heal { .. }
+            | Impact::Restore
+            | Impact::Aid
+            | Impact::Revive
+            | Impact::Appear
+            | Impact::Trade => {
                 let (phase, next) = self.next_fall(self.turn, party, npcs);
                 self.phase = phase;
                 return next.or(sound);
@@ -288,6 +293,14 @@ impl Battle {
                 self.mend(target, part.share(hp), party);
                 None
             }
+            // All there at once.
+            Impact::Restore => {
+                if let (Fighter::Party(m), true) = (target, part.first()) {
+                    self.cure(target);
+                    self.restore(m, party);
+                }
+                None
+            }
             Impact::Returned { spell, damage } => {
                 let part = (part.share(damage), part.last());
                 self.spell_lands(spell, who, target, part, party);
@@ -398,6 +411,25 @@ impl Battle {
                 let shown = hp.min(enemy.max_hp);
                 self.popup(self.over(target), shown, Number::Hp);
             }
+        }
+    }
+
+    /// Party member `m` has all their HP and MP again, on their feet if they'd
+    /// fallen.
+    fn restore(&mut self, m: usize, party: &mut Party) {
+        let (who, stats) = (Fighter::Party(m), &mut party[m]);
+        let (fallen, hp, mp) = (stats.hp == 0, stats.most_hp(), stats.most_mp());
+        let gains = [
+            (hp.saturating_sub(stats.hp), Number::Hp),
+            (mp.saturating_sub(stats.mp), Number::Mp),
+        ];
+        (stats.hp, stats.mp) = (stats.hp.max(hp), stats.mp.max(mp));
+        for (gain, kind) in gains.into_iter().filter(|&(gain, _)| gain > 0) {
+            self.popup(self.over(who), gain, kind);
+        }
+        // Their turns come again.
+        if fallen {
+            self.wait[Self::slot(who)] = self.delay(who, party);
         }
     }
 
@@ -571,7 +603,7 @@ impl Battle {
         }
     }
 
-    /// Monster `e` goes up in smoke, its weak points with it.
+    /// Monster `e` goes up in smoke, its points with it.
     pub(super) fn gone(&self, e: usize) -> Phase {
         let at = self.gone_with(e).fold(1 << e, |mask, w| mask | 1 << w);
         let who = Fighter::Enemy(e);
@@ -696,7 +728,7 @@ impl Battle {
                 let enemy = &mut self.enemies[e];
                 enemy.hp = enemy.hp.saturating_sub(damage);
                 (enemy.overkilled, enemy.hit) = (enemy.overkilled | overkill, damage);
-                // Any blow: its (on hurt …) at once, a weak point's passing
+                // Any blow: its (on hurt …) at once, a point's passing
                 // it on; what it'd do in answer is for its other sections.
                 if let Some(hurt) = enemy.def.hurt.filter(|_| damage > 0) {
                     let _ = self.decide(e, Some(hurt));

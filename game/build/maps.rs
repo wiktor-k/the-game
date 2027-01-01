@@ -393,7 +393,12 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
 
 /// Rust code for a map. `maps` are all maps, for warps to other maps;
 /// `shade` each level's, see [`shade::shade`].
-pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> String {
+pub fn map_code(
+    parts: &MapParts,
+    maps: &[MapParts],
+    shade: &[Vec<u16>],
+    monsters: &[script::Monster],
+) -> String {
     let fail = |msg: &str| -> ! { panic!("map {}: {msg}", parts.name) };
     let layers = |layers: &[Vec<u16>]| {
         let layers: Vec<String> = layers.iter().map(|l| format!("&{l:?}")).collect();
@@ -525,6 +530,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     announced: {},
     dark: {},
     patches: &[{}],
+    stands: &[{}],
     lit: {:?},
     torches: &[{}],
     grown: {},
@@ -568,6 +574,14 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
             .map(|((x, y, w, h), dark)| format!(
                 "Patch {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), dark: {dark} }}"
             ))
+            .collect::<Vec<_>>()
+            .join(", "),
+        // Points by the name of a monster's: the tile's corner.
+        (monsters.iter().enumerate())
+            .filter_map(|(n, m)| {
+                let &((x, y), _) = parts.points.get(&m.id)?;
+                Some(format!("({n}, Point::new({}, {}))", x / 16 * 16, y / 16 * 16))
+            })
             .collect::<Vec<_>>()
             .join(", "),
         parts.lit,
@@ -1807,6 +1821,7 @@ pub fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Resu
             TestDoes::Wound(hp) => Ok(format!("Does::Wound({hp})")),
             TestDoes::Sleep => Ok("Does::Sleep".into()),
             TestDoes::Fight(win) => Ok(format!("Does::Fight({win})")),
+            TestDoes::TakeUp(word) => Ok(format!("Does::TakeUp({word:?})")),
             TestDoes::Simon(win) => Ok(format!("Does::Simon({win})")),
             TestDoes::Cards(won) => Ok(format!("Does::Cards({won:?})")),
             TestDoes::Dice(won) => Ok(format!("Does::Dice({won})")),

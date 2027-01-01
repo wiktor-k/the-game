@@ -615,11 +615,11 @@ impl Game {
             inner: &mut waved,
             on: &grey,
         };
-        // In colour: what's secret, and a battle's weak points.
-        let weak = |i: usize| self.battle.as_ref().is_some_and(|b| b.weak_npc(i));
+        // In colour: what's secret, and a battle's secret points.
+        let point = |i: usize| self.battle.as_ref().is_some_and(|b| b.secret_npc(i));
         let secret = |actor: &Actor| {
             (self.npcs.iter().enumerate())
-                .any(|(i, npc)| (npc.def.secret || weak(i)) && core::ptr::eq(&npc.actor, actor))
+                .any(|(i, npc)| (npc.def.secret || point(i)) && core::ptr::eq(&npc.actor, actor))
         };
         let colour = |actor: &Actor| grey.set(if secret(actor) { 0 } else { grey_all });
         // Darker under clouds and in the rain.

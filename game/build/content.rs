@@ -122,12 +122,12 @@ pub fn monsters(ctx: &mut Context) -> String {
             let n = ctx.monsters.iter().position(|other| other.id == *kind);
             (n.expect("checked by the script crate"), *chance)
         });
-        let weak_point = (m.weak_point.as_ref()).map(|kind| {
-            ctx.monsters
-                .iter()
-                .position(|other| other.id == *kind)
-                .expect("checked")
-        });
+        let points: Vec<(usize, bool)> = (m.points.iter())
+            .map(|(kind, secret)| {
+                let n = ctx.monsters.iter().position(|other| other.id == *kind);
+                (n.expect("checked"), *secret)
+            })
+            .collect();
         let items: Vec<(usize, usize)> = (script.items.iter())
             .map(|(item, at)| (ctx.item_index(item), *at))
             .collect();
@@ -157,7 +157,7 @@ pub fn monsters(ctx: &mut Context) -> String {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, mp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, no_status: {}, \
-             element: {}, affinity: {:?}, inflicts: {}, timed: {}, sprite: {sprite}, flinch: {flinch}, raise: {raise}, strike: {strike_with}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, elements: {:?}, hurt: {:?}, dead: {:?} }},",
+             element: {}, affinity: {:?}, inflicts: {}, timed: {}, sprite: {sprite}, flinch: {flinch}, raise: {raise}, strike: {strike_with}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, points: &{points:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, elements: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.mp,

@@ -156,6 +156,9 @@ impl std::fmt::Display for Held {
 pub struct Flags {
     names: Vec<String>,
     held: Vec<(String, Held)>,
+    /// Monsters' own, `self:name`: numbered for all of them, as one turned
+    /// into another keeps them.
+    pub own: Vec<String>,
 }
 
 impl Flags {
