@@ -318,6 +318,7 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     }
                 }
                 Op::Join(c) => path.gains.push(Gain::Member(c)),
+                Op::LearnLimit(c) => path.gains.push(Gain::Limit(c)),
                 Op::Warp(n) | Op::WakeAt(n) => path.gains.push(Gain::Warp(n)),
                 Op::Fight { monster, .. } => path.gains.push(Gain::Fight(monster)),
                 Op::Trigger(e) => path.gains.push(Gain::Event(e)),

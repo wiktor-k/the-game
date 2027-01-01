@@ -936,6 +936,10 @@ pub enum Choice {
     Call(usize, usize),
     /// The Pan Flute up, to play this song: its notes are the bot's to press.
     Song(usize),
+    /// Their limit break, at this foe: what it takes is the bot's to press.
+    Limit(usize),
+    /// What this foe offers them to do, its so many'th offer.
+    Offer(usize, usize),
     Defend,
 }
 

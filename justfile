@@ -96,7 +96,7 @@ journeys bosses="Bear,Master,Cyclops,Kagemaru" runs="200":
 
 # Shows what a change to the data did to the whole way: run it before, change things, run it again; `just balance keep` compares with now from here on
 [group('check')]
-balance keep="" monsters="Skull,Bear,Cyclops,Kagemaru,Lizard,Yeti" runs="60":
+balance keep="" monsters="Skull,Bear,Cyclops,Kagemaru,Lizard,Yeti,Kurogane" runs="60":
     BALANCE={{justfile_directory()}}/target/balance.txt BENCH_KEEP={{keep}} BENCH_MONSTER={{monsters}} BENCH_RUNS={{runs}} \
         cargo test -q -p game --release balance -- --ignored --nocapture
 

@@ -10,13 +10,13 @@ const TIMES: u32 = 11;
 /// `foes` of `monster`: the harm, the middle one of [`TIMES`] (a rare blow
 /// that fells outright would count for thousands), and how long until their
 /// next turns, in thirds of a plain strike's, for all it takes; blows on
-/// time `timing` times in a hundred.
+/// time as often as `player` is.
 fn harm(
     party: &Party,
     m: usize,
     skill: Option<usize>,
     (monster, foes): (u16, usize),
-    timing: u32,
+    player: Player,
 ) -> (f64, u32) {
     let monsters = vec![monster; foes];
     let arena: &'static _ = crate::battle_tests::arena_of(&monsters);
@@ -48,7 +48,7 @@ fn harm(
             None => battle.try_attack(&game.party, m, 0),
         }
         // Timed as the player would.
-        let mut taps = Taps::new(seed, timing);
+        let mut taps = Taps::new(seed, player);
         while game.battle.as_ref().unwrap().playing().is_some() {
             let pressed = taps
                 .press(game.battle.as_ref().unwrap())
@@ -123,13 +123,13 @@ fn doubles() {
                         }
                         let at = (foe, foes);
                         let rate = |m: usize, s: Option<usize>| {
-                            let (harm, thirds) = harm(&party, m, s, at, player.timing);
+                            let (harm, thirds) = harm(&party, m, s, at, player);
                             harm / f64::from(thirds)
                         };
-                        let (done, thirds) = harm(&party, doer, Some(double), at, player.timing);
+                        let (done, thirds) = harm(&party, doer, Some(double), at, player);
                         both += done;
-                        let (a, first) = harm(&party, doer, Some(tech), at, player.timing);
-                        let (b, second) = harm(&party, giver, Some(spell), at, player.timing);
+                        let (a, first) = harm(&party, doer, Some(tech), at, player);
+                        let (b, second) = harm(&party, giver, Some(spell), at, player);
                         apart += done / f64::from(thirds) / ((a + b) / f64::from(first + second));
                         let alone = |m: usize| {
                             let single = |s: &usize| {

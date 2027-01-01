@@ -244,7 +244,7 @@ fn walk_on(world: &World, mut have: Have, left: impl Fn(&Rule) -> bool) -> Have 
                 Gain::Item(i) => have.got(Need::Item(i), round, Src::Rule(r)),
                 Gain::Member(c) => have.got(Need::Member(c), round, Src::Rule(r)),
                 Gain::Code(code) => have.got(Need::Code(code), round, Src::Rule(r)),
-                Gain::Gold | Gain::Duel(..) => {}
+                Gain::Gold | Gain::Limit(_) | Gain::Duel(..) => {}
                 Gain::Card(c) => {
                     have.cards.entry(c).or_insert(round);
                 }

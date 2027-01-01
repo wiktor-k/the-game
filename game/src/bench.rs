@@ -23,7 +23,8 @@
 //!   and the Cards from the start, not only once they're given; `call=0`:
 //!   never the scroll. `with=trip-scroll`: one of it from the start.
 //!   `games=10`: games of cards with everyone who plays;
-//!   `timing=50`: how many of a hundred blows are on time.
+//!   `timing=50`: how many of a hundred blows are on time. `limits=1`:
+//!   everyone knows their limit break from the start.
 //! - `BENCH_SAVE_OUT=~/.starcube/save3.bin`: the first journey's party at
 //!   the boss, as a save to load and play the fight.
 //!
@@ -50,8 +51,9 @@ use crate::card_bench;
 use crate::cards::{Card, Collection, HAND, Skill};
 use crate::fishing::bot;
 use crate::flute::SongEffect;
-use crate::items::{Boost, Effect, Gain, Party, Slot, Stat, Stats};
+use crate::items::{Boost, Effect, Gain, Input, LIMIT_FULL, Party, Slot, Stat, Stats};
 use crate::map::Map;
+use crate::npc::Op;
 use crate::save::Save;
 use crate::skills::{Duet, Kind};
 use crate::world::{Find, Found, Takes, Ware, Way};
@@ -130,6 +132,10 @@ struct Player {
     timing: u32,
     /// How often they sneak up on monsters for a first strike, the same.
     sneak: u32,
+    /// Whether everyone knows their limit break from the start; else once
+    /// it's learnt. And how many of its parts they get right, in a hundred.
+    limits: bool,
+    deft: u32,
     /// How they fight.
     tactics: Tactics,
     /// How many bites they fish for in each water met on the way, and how
@@ -170,6 +176,8 @@ impl Player {
             plays: 1,
             timing: 0,
             sneak: 10,
+            limits: false,
+            deft: 50,
             tactics: Tactics::Plain,
             bites: 0,
             slow: 30,
@@ -188,6 +196,8 @@ impl Player {
             plays: 1,
             timing: 30,
             sneak: 30,
+            limits: false,
+            deft: 75,
             tactics: Tactics::Together,
             bites: 3,
             slow: 22,
@@ -206,6 +216,8 @@ impl Player {
             plays: 3,
             timing: 70,
             sneak: 60,
+            limits: false,
+            deft: 95,
             tactics: Tactics::Clever,
             bites: 6,
             slow: 14,
@@ -220,6 +232,8 @@ impl Player {
     /// `weak=1` (weaknesses), `gear=power|slots|swap`, `call=1` or `0`
     /// (see [`Player::call`]), `games=3` (of cards, against each),
     /// `timing=50` (blows on time, in a hundred), `sneak=50` (first strikes),
+    /// `limits=1` (everyone's limit break from the start), `deft=50` (its
+    /// parts done right, in a hundred),
     /// `tactics=0` to `2`, see [`Tactics`], `bites=6` (fished for in each
     /// water), `slow=20` (ticks to see and do something), `cook=0` to `2`,
     /// see [`Kitchen`], `flute=70` (songs played right, in a hundred),
@@ -252,6 +266,8 @@ impl Player {
                 "games" => self.games = usize::from(n()),
                 "timing" => self.timing = n().into(),
                 "sneak" => self.sneak = n().into(),
+                "limits" => self.limits = n() > 0,
+                "deft" => self.deft = n().into(),
                 "bites" => self.bites = n().into(),
                 "slow" => self.slow = n().into(),
                 "flute" => self.flute = n().into(),
@@ -412,13 +428,17 @@ struct Run {
     foe: u32,
     /// What came out of the bag.
     used: [u8; ITEM_COUNT],
-    /// Monsters called.
+    /// Monsters called, limit breaks done, and offers taken up.
     called: u32,
+    limits: u32,
+    offers: u32,
 }
 
 /// What party member `m` does: finish the last foe if a strike will; heal
-/// whoever's low (a spell, else something to eat), raise the fallen, drink
-/// when out of MP; what's clever, if they are; call the strongest monster
+/// whoever's low (a limit break, a spell, else something to eat), raise the
+/// fallen; take up what a foe offers, an expert when it's good for something;
+/// their limit break, at a foe worth it; drink when out of MP; what's clever,
+/// if they are; call the strongest monster
 /// there's a spare card of, in a fight to `spend` them on; else what does
 /// the most harm for the time it takes, no spell at a mirror. A monster
 /// called does the same, but for the bag. `kit` is what they've ever had, and
@@ -480,6 +500,31 @@ fn decide(
         (0..party.len())
             .filter(move |&i| party[i].hp > 0 && share(party[i].hp, party[i].most_hp()) < below)
     };
+    // Whoever's offered something wants to know what it is; an expert knows
+    // what only tells something, and waits with what heals till it's needed.
+    let bad = hurt(HEAL_ALL_BELOW).count() > 1
+        || hurt(HEAL_BELOW).count() > 0
+        || party.iter().any(|s| s.hp == 0);
+    if let Some((e, n)) = battle.offer(party) {
+        let ops = battle.offer_ops((e, n));
+        let tells = (ops.iter()).all(|op| matches!(op, Op::Say(_) | Op::Emote(..)));
+        let heals = ops.contains(&Op::Heal);
+        if !expert || !tells && (bad || !heals) {
+            return Choice::Offer(e, n);
+        }
+    }
+    let limit = me.limit_break().filter(|_| me.at_limit());
+    if let Some(limit) = limit {
+        let sturdy = foes.iter().max_by_key(|f| (battle.foe(f.0).boss, f.1));
+        let worth = |f: &&(usize, u16, u16, bool)| {
+            battle.foe(f.0).boss || u32::from(f.1) > struck(plain, 100, f.0) * 2
+        };
+        match (limit.input, sturdy.filter(worth)) {
+            (Input::Bells, _) if bad => return Choice::Limit(weakest),
+            (Input::Mash | Input::Steps, Some(&(e, ..))) => return Choice::Limit(e),
+            _ => {}
+        }
+    }
     if player.tactics >= Tactics::Together
         && hurt(HEAL_ALL_BELOW).count() > 1
         && let Some(&s) = skills.iter().find(|&&s| crate::skills::heals_all(s))
@@ -746,21 +791,24 @@ fn decide(
     best.1
 }
 
-/// Timing blows with A, on time `often` in a hundred.
+/// Timing blows with A, on time `often` in a hundred, and the parts of limit
+/// breaks, right `deft` in a hundred.
 struct Taps {
     seed: u32,
     often: u32,
+    deft: u32,
     /// Tries so far, and which of a blow's one is on.
     tries: u32,
     at: Option<usize>,
 }
 
 impl Taps {
-    fn new(seed: u32, often: u32) -> Self {
+    fn new(seed: u32, player: Player) -> Self {
         let (tries, at) = (0, None);
         Self {
             seed,
-            often,
+            often: player.timing,
+            deft: player.deft,
             tries,
             at,
         }
@@ -772,10 +820,34 @@ impl Taps {
         let now = battle.on_time()?;
         self.tries += u32::from(self.at != battle.nth_try());
         self.at = battle.nth_try();
-        let luck = (self.seed.wrapping_add(self.tries)).wrapping_mul(0x9e37_79b9) >> 16;
         Some(Buttons {
-            a: now && luck % 100 < self.often,
+            a: now && self.luck() < self.often,
             ..Buttons::default()
+        })
+    }
+
+    /// Of a hundred, for this try.
+    fn luck(&self) -> u32 {
+        ((self.seed.wrapping_add(self.tries)).wrapping_mul(0x9e37_79b9) >> 16) % 100
+    }
+
+    /// What to press now for the limit break being done in `battle`: a wrong
+    /// arrow, or no A, for a part they don't get right.
+    fn perform(&mut self, battle: &Battle) -> Option<Buttons> {
+        let right = battle.limit_press()?;
+        if right == Buttons::default() {
+            return Some(right);
+        }
+        self.tries += 1;
+        let wrong = Buttons {
+            up: right.down,
+            down: right.up || right.left || right.right,
+            ..Buttons::default()
+        };
+        Some(if self.luck() < self.deft {
+            right
+        } else {
+            wrong
         })
     }
 
@@ -795,6 +867,9 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
     let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
     (game.party, game.inventory, game.gold) = (kit.party.clone(), kit.bag, kit.gold);
     (game.cards, game.rng) = (kit.cards.clone(), seed | 1);
+    for stats in game.party.iter_mut().filter(|_| player.limits) {
+        stats.limit = stats.limit.or(Some(0));
+    }
     // The game asks before anything else, and the fight would never begin.
     card_bench::set_free(&mut game.cards);
     for &song in &kit.songs {
@@ -812,8 +887,9 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
     // Whom they're stealing from, and what they had before.
     let mut robbing: Option<(usize, Vec<(u16, u8)>)> = None;
     let mut notes: VecDeque<Buttons> = VecDeque::new();
-    let mut taps = Taps::new(seed, player.timing);
-    let (mut turns, mut ticks, mut foe, mut called) = (0, 0, 100, 0);
+    let mut taps = Taps::new(seed, player);
+    let (mut turns, mut ticks, mut foe) = (0, 0, 100);
+    let (mut called, mut limits, mut offers) = (0, 0, 0);
     let most = u32::from(MONSTERS[usize::from(monsters[0])].hp).max(1);
     game.update(Buttons::default());
     let battle = game.battle.as_mut().expect("the fight never began");
@@ -845,7 +921,12 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
                         game.party[m].name
                     );
                 }
-                called += u32::from(matches!(choice, Choice::Call(..)));
+                match choice {
+                    Choice::Call(..) => called += 1,
+                    Choice::Limit(_) => limits += 1,
+                    Choice::Offer(..) => offers += 1,
+                    _ => {}
+                }
                 robbing = None;
                 if let Choice::Skill(skill, Fighter::Enemy(e)) = choice {
                     match SKILLS[skill].kind {
@@ -867,7 +948,7 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
             }
             // A try takes one press, for a blow of theirs or at them: on
             // time, or none.
-            None => match taps.press(battle) {
+            None => match taps.press(battle).or_else(|| taps.perform(battle)) {
                 Some(pressed) => pressed,
                 None if ticks % 2 == 0 => a,
                 None => Buttons::default(),
@@ -916,6 +997,8 @@ fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool
         foe: if won == Some(true) { 0 } else { foe },
         used,
         called,
+        limits,
+        offers,
     }
 }
 
@@ -960,6 +1043,8 @@ impl Run {
             foe: 100,
             used: [0; ITEM_COUNT],
             called: 0,
+            limits: 0,
+            offers: 0,
         }
     }
 }
@@ -1353,6 +1438,12 @@ fn take(kit: &mut Kit, find: &Find) {
                 let _ = kit.party.push(Stats::new(c));
             }
         }
+        Found::Limit(c) => {
+            let who = kit.party.iter_mut().find(|s| s.character == c);
+            if let Some(stats) = who {
+                stats.limit = Some(LIMIT_FULL);
+            }
+        }
     }
 }
 
@@ -1380,10 +1471,18 @@ fn has(kit: &Kit, skill: usize) -> bool {
     }
 }
 
-/// A night's sleep: everyone's HP and MP back.
-fn sleep(party: &mut Party) {
+/// A rest on the way: everyone's HP and MP back.
+fn rest(party: &mut Party) {
     for stats in party.iter_mut() {
         (stats.hp, stats.mp) = (stats.most_hp(), stats.most_mp());
+    }
+}
+
+/// A night's sleep: a rest, and calm again, their gauges empty.
+fn sleep(party: &mut Party) {
+    rest(party);
+    for stats in party.iter_mut() {
+        stats.limit = stats.limit.map(|_| 0);
     }
 }
 
@@ -1555,7 +1654,7 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
                 };
                 if hp(|s| s.hp) * 2 < hp(Stats::most_hp) {
                     match way.rest_near.contains(&map) {
-                        true => sleep(&mut kit.party),
+                        true => rest(&mut kit.party),
                         false => home(&mut kit, way, *now, player, mix(at) | 1),
                     }
                     saved = (at, kit.clone());
@@ -1587,7 +1686,7 @@ fn journey(way: &Way, seed: u32, player: Player) -> Journey {
         at += 1;
     }
     match way.rest_near.contains(&way.map) {
-        true => sleep(&mut kit.party),
+        true => rest(&mut kit.party),
         false => home(&mut kit, way, way.round, player, mix(at) | 1),
     }
     search(&mut kit, way, way.round);
@@ -1767,7 +1866,7 @@ fn journeys() {
 type Measure = (&'static str, fn(&[Journey]) -> u32);
 
 /// What [`balance`] shows.
-const MEASURES: [Measure; 11] = [
+const MEASURES: [Measure; 13] = [
     ("won %", |all| {
         let won = all.iter().filter(|j| j.fight.won == Some(true)).count();
         (won * 100 / all.len().max(1)) as u32
@@ -1789,6 +1888,8 @@ const MEASURES: [Measure; 11] = [
     ("gold left", |all| middle(all, |j| j.kit.gold)),
     ("cards", |all| middle(all, |j| j.kit.cards.total() as u32)),
     ("called", |all| middle(all, |j| j.fight.called)),
+    ("limit breaks", |all| middle(all, |j| j.fight.limits)),
+    ("offers taken", |all| middle(all, |j| j.fight.offers)),
     ("fish", |all| middle(all, |j| j.kit.caught)),
 ];
 
@@ -1944,6 +2045,69 @@ fn nowhere() -> Way {
         songs: Vec::new(),
         swaps: Vec::new(),
         victims: Vec::new(),
+    }
+}
+
+/// What a foe offers is taken up at once, but an expert keeps what heals
+/// till it's needed.
+#[test]
+fn bots_take_up_offers() {
+    let arena = crate::battle_tests::arena(crate::fixtures::monster("Host"));
+    let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
+    (game.party[0].max_hp, game.party[0].hp) = (999, 999);
+    let offered = |game: &Game| {
+        let battle = game.battle.as_ref()?;
+        battle.offer(&game.party).filter(|_| battle.commanding())
+    };
+    let offer = (0..5000).find_map(|tick| {
+        if let Some(battle) = game.battle.as_mut().filter(|b| b.commanding()) {
+            battle.choose(Choice::Defend);
+        }
+        let a = tick % 2 == 0;
+        game.update(Buttons {
+            a,
+            ..Buttons::default()
+        });
+        offered(&game)
+    });
+    let (e, n) = offer.expect("nothing offered");
+    let taken = |game: &Game| {
+        let battle = game.battle.as_ref().unwrap();
+        let kit = Kit::of(game.party.clone());
+        Player::ALL
+            .map(|player| decide(game, battle, 0, player, false, &kit) == Choice::Offer(e, n))
+    };
+    assert_eq!(taken(&game), [true, true, false]);
+    game.party[0].hp = 99;
+    assert_eq!(taken(&game), [true; 3]);
+}
+
+/// A limit break learnt on the way is done once its gauge is full, at a
+/// boss or for the party when it's hurt; slept on, it's empty again.
+#[test]
+fn bots_do_their_limit_breaks() {
+    let boss = (0..MONSTERS.len()).find(|&m| MONSTERS[m].boss && MONSTERS[m].points.is_empty());
+    let foe = boss.unwrap() as u16;
+    for (c, def) in assets::CHARACTERS.iter().enumerate() {
+        let Some(limit) = &def.limit else { continue };
+        let mut kit = Kit::of(std::iter::once(Stats::new(c as u16)).collect());
+        let learnt = Find {
+            round: 0,
+            map: 0,
+            takes: Takes::default(),
+            beat: None,
+            what: Found::Limit(c as u16),
+        };
+        take(&mut kit, &learnt);
+        assert!(kit.party[0].at_limit(), "{} never learnt it", def.name);
+        let mut slept = kit.party.clone();
+        sleep(&mut slept);
+        assert_eq!(slept[0].limit, Some(0));
+        // Hurt, but not beaten before their turn.
+        let stats = &mut kit.party[0];
+        (stats.max_hp, stats.hp, stats.speed) = (5000, 1900, 99);
+        let run = fight(&[foe], &mut kit, 1, Player::CASUAL, true);
+        assert!(run.limits > 0, "{} never did {}", def.name, limit.name);
     }
 }
 

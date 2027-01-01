@@ -73,6 +73,8 @@ enum Gain {
     Flag(u16),
     Item(u16),
     Member(u16),
+    /// A limit break learnt: a character's.
+    Limit(u16),
     Gold,
     Warp(u16),
     Fight(u16),

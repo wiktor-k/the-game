@@ -1496,6 +1496,14 @@ play the one with the best boost, when nobody has any: its notes are pressed
 as the player would, and right 70 and 95 times in a hundred (`flute`; 0, and
 they never play).
 
+Limit breaks they do once they've learnt them on the way: blows at a boss,
+or a foe that takes more than two of theirs, what heals when they need it.
+Simple gets 50 of a hundred parts right, casual 75, expert 95 (`deft`). With
+`limits=1` everyone knows theirs from the start, whether anything teaches them
+yet or not. Gauges last through rests on the way, and empty at home. What a foe
+offers, by Left, they take up at once, to see what it is; expert knows, and
+leaves what only tells something, and keeps what heals till it's needed.
+
 `just reach` shows what's hard to get to in practice: a table of what
 things on the maps take, spells, Scan★, or a code heard from someone, with
 how many of a hundred of each player have it in the end (`just reach Bear`:
@@ -1514,10 +1522,11 @@ BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --no
 ```
 
 `just balance` shows what a change to the data does to the whole way: for
-a monster of each stretch (Skull, Bear, Cyclops, Kagemaru, Lizard, Yeti)
-and each player, how many of a hundred win, in how many turns, with what
-HP left, how often they were beaten before, the spells, gold and cards
-they have, how many they call and the fish they caught. The first time it's kept (`target/balance.txt`); after a change to
+a monster of each stretch (Skull, Bear, Cyclops, Kagemaru, Lizard, Yeti,
+Kurogane) and each player, how many of a hundred win, in how many turns,
+with what HP left, how often they were beaten before, the spells, gold and cards
+they have, how many they call, the limit breaks they do and offers they take
+up in that fight, and the fish they caught. The first time it's kept (`target/balance.txt`); after a change to
 the data what's different is shown as `was > is`, the rest as it was, the
 same seeds playing the same. `just balance keep` compares with now from
 then on.

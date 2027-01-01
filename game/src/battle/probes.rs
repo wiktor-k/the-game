@@ -326,6 +326,22 @@ impl Battle {
         Some(self.enemies[e].offers[n].word)
     }
 
+    /// What whoever's turn it is can do by Left: which foe's, and which of
+    /// its offers.
+    #[cfg(test)]
+    pub fn offer(&self, party: &Party) -> Option<(usize, usize)> {
+        self.offered(party)
+    }
+
+    /// What taking up foe `e`'s offer `n` runs.
+    #[cfg(test)]
+    pub fn offer_ops(&self, (e, n): (usize, usize)) -> &[Op] {
+        let offer = &self.enemies[e].offers[n];
+        let ops = &offer.ops[usize::from(offer.start)..];
+        let end = ops.iter().position(|op| *op == Op::End);
+        &ops[..end.unwrap_or(ops.len())]
+    }
+
     #[cfg(test)]
     pub fn enemy_name(&self, i: usize) -> &str {
         self.enemies[i].def.name
@@ -417,6 +433,8 @@ impl Battle {
                 Phase::Call(skill)
             }
             Choice::Song(_) => Phase::Flute,
+            Choice::Limit(foe) => Phase::LimitTarget(foe),
+            Choice::Offer(e, n) => Phase::Offer(e, n),
             Choice::Defend => Phase::Confirm(Sure::Defend),
         };
     }

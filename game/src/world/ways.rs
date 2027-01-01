@@ -125,6 +125,8 @@ pub(crate) enum Found {
     Gold(u32),
     /// Someone joins.
     Member(u16),
+    /// Someone learns their limit break.
+    Limit(u16),
 }
 
 /// What's got before `round`, each from whoever gives it or the chest it's
@@ -175,6 +177,7 @@ fn finds(world: &World, have: &Have, round: usize, takes: impl Fn(usize) -> Take
                 }
                 Gain::Item(i) if !path.takes && !sold.contains(&i) => Found::Item(i),
                 Gain::Card(c) => Found::Card(c),
+                Gain::Limit(c) => Found::Limit(c),
                 _ => continue,
             };
             let n = nth.entry(find.what).or_default();
