@@ -25,15 +25,20 @@ agreed.
     each other by being one thing.
   - For new stories at first. An old one's moved only when it's worked on,
     its steps saying which flag each was, so that older saves come along.
-- **The Fishing Log**, looks agreed (2027-01-01): a page for each water, what's
-  been caught swimming about in it, a silhouette for what hasn't; for each how
-  many, and the biggest. A key item, from the fisher along with the rod, in
-  the bag as the Cards are. To agree:
+- **The Fishing Log**, the look of a water agreed (2027-01-01). A key item,
+  from the fisher along with the rod, in the bag as the Cards are. First the
+  waters, in the order they were fished, how many of what bites there has been
+  caught beside each; one picked, its page: what's been caught swimming about,
+  a silhouette for what hasn't, for each how many, and the biggest. To agree:
+  - Waters, not maps, as Hinoki's river and pond have different fish: a new
+    property of `fishing` rectangles, `water`, its name. Those of the same
+    name are one, as the harbour's seven are. Five now: Hinoki River, Hinoki
+    Pond, Harbour, Beach, Sea Cave. In the save, each by its name's hash.
   - A size for each catch, by chance, from its kind's `(size from to)` in
     `items.lisp`, bigger with the bait for big ones. In the save, for each
     kind: how many, and the biggest.
-  - More kinds, there are four: two rare ones for each of the three waters,
-    the pack's fish in other colours, eaten and cooked with as a fish is.
+  - More kinds, there are four: one rare fish of its own for each water, the
+    pack's fish in other colours, eaten and cooked with as a fish is.
   - Something from the fisher for a page that's full.
 - **The cookbook.** Akane's gran gives it. What's been cooked once anywhere
   is in it, before she gives it too ("you can add the ones you know
@@ -49,14 +54,16 @@ agreed.
   stronger, for a turn. By kinds, not by pairs, so there's no long list to
   keep: food and food, a dish of both; a scroll and a scroll, the double of
   them; food and a scroll, its boost for everyone.
-- **Somewhere to train.** Ponta does as others do, so he can do the bosses:
-  asked, he's any the party has beaten, `(fight Ponta cyclops)` as they look,
-  a spar, nothing lost by losing. Nobody's brought back to life, and no flag's
-  touched. Then a ring, in the Low Tide, where monsters fight for the fun of
-  it: rounds one after another without a rest, harder each time, and a choice
-  after each, stop with the winnings or go on. Someone sends the party there:
-  the master, "You need somebody new to hit." What they win: Scales, or things
-  not sold.
+- **Somewhere to train**, a ring in the Low Tide, liked (2027-01-01); how, to
+  agree. Down a hatch in its floor, a cave with a sandbank, water all round:
+  the party jumps in, and the crowd watches from the water and the banks. Five
+  foes one after another, harder each time, no rest between, what's in the
+  bag allowed. A lamp lights for each one felled. After each, "Stay in?": out
+  with the Scales in the pot, or on, for about twice as many. Felled, the
+  pot's gone, nothing else. All five, and Ponta's the sixth, as any boss the
+  party has beaten, `(fight Ponta cyclops)`. The master sends them there:
+  "You need somebody new to hit." New: a property for those who stay to watch
+  a battle, as all but the fighters are hidden in one.
 - **Skipping scenes.** B held, a ring closes round it, as long as
   (a second) it's held; then the scene goes on at eight times the speed, its
   texts by themselves, the screen dark but for a ">>", till it's over or
