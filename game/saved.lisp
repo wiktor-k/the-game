@@ -432,6 +432,7 @@
 (flag 389 song:weasel)
 (flag 390 hako-free "Hako, the mimic of the Low Tide, is cured and off; his tune brings him.")
 (flag 391 hako-cured "A fright has cured Hako of his hiccups.")
+(flag 392 met-gong "Gong has told them how his ring goes.")
 
 ; Items.
 (item 0 onigiri)

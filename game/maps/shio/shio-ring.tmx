@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="18" height="16" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="37">
+ <properties>
+  <property name="music" value="18 - Aquatic"/>
+  <property name="name" value="The Ring"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="../tilesets/nature.tsx"/>
+ <tileset firstgid="1077" source="../tilesets/relief.tsx"/>
+ <tileset firstgid="1317" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1427" source="../tilesets/water.tsx"/>
+ <tileset firstgid="1903" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="1904" source="../tilesets/harbour.tsx"/>
+ <layer id="1" name="ground" width="18" height="16">
+  <data encoding="csv">
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,111,111,111,111,115,111,111,111,114,111,111,111,111,111,111,111,1367,
+1367,111,111,111,111,111,111,111,114,111,111,111,111,114,114,111,111,1367,
+1367,111,111,111,1427,1428,1428,1428,1428,1428,1428,1428,1428,1429,111,111,111,1367,
+1367,113,111,111,1455,1460,1484,1484,1484,1484,1484,1484,1461,1457,111,111,111,1367,
+1367,111,114,111,1455,1457,111,111,114,111,111,111,1455,1457,111,113,111,1367,
+1367,111,111,111,1455,1457,111,111,111,111,111,111,1455,1457,111,111,113,1367,
+1367,111,111,111,1455,1457,111,114,111,111,111,111,1455,1457,115,111,111,1367,
+1367,111,111,111,1455,1457,111,111,111,111,114,111,1455,1457,111,111,111,1367,
+1367,111,111,113,1455,1488,1428,1428,1428,1428,1428,1428,1489,1457,111,111,111,1367,
+1367,111,111,111,1483,1484,1484,1484,1484,1484,1484,1484,1484,1485,111,111,111,1367,
+1367,111,111,111,111,111,111,111,111,111,111,113,111,111,111,111,111,1367,
+1367,111,111,112,111,111,111,111,111,111,111,114,111,115,111,111,111,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367
+</data>
+ </layer>
+ <layer id="2" name="walls" width="18" height="16">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,1181,1182,1182,1182,1182,1182,1182,1182,1182,1182,1182,1182,1182,1182,1182,1183,0,
+0,1221,1222,1222,1222,1222,1222,1222,1222,1222,1222,1222,1222,1222,1222,1222,1223,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="3" name="objects" width="18" height="16">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,1912,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,1923,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,902,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,902,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="collision" width="18" height="16" opacity="0.5">
+  <data encoding="csv">
+1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,
+1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,
+1903,1903,1903,0,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,
+1903,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1903,
+1903,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1903,
+1903,0,0,0,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,0,0,0,1903,
+1903,0,0,0,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,0,0,0,1903,
+1903,0,0,0,1903,1903,0,0,0,0,0,0,1903,1903,0,0,0,1903,
+1903,0,0,0,1903,1903,0,0,0,0,0,0,1903,1903,0,0,0,1903,
+1903,0,0,0,1903,1903,0,0,0,0,0,0,1903,1903,0,0,0,1903,
+1903,0,0,0,1903,1903,0,0,0,0,0,0,1903,1903,0,0,0,1903,
+1903,0,0,0,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,0,0,0,1903,
+1903,0,0,0,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,0,0,0,1903,
+1903,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1903,
+1903,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1903,
+1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903,1903
+</data>
+ </layer>
+ <objectgroup id="5" name="markers">
+  <object id="1" name="entrance" x="56" y="62">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to the Low Tide" x="48" y="32" width="16" height="16">
+   <properties>
+    <property name="map" value="shio-club"/>
+    <property name="to" value="ring"/>
+   </properties>
+  </object>
+  <object id="3" name="corner" x="152" y="158">
+   <properties>
+    <property name="facing" value="left"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="gap" x="64" y="144" width="32" height="32">
+  </object>
+ </objectgroup>
+ <objectgroup id="6" name="npcs">
+  <object id="5" name="Gong" x="136" y="126">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="gong.lisp"/>
+    <property name="sprite" value="Panda"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="6" name="first" x="112" y="158">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="ring-foe.lisp"/>
+    <property name="sprite" value="Lizard"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="7" name="second" x="112" y="158">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="ring-foe.lisp"/>
+    <property name="sprite" value="Mollusc"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="8" name="third" x="112" y="158">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="ring-foe.lisp"/>
+    <property name="sprite" value="GreenOctopus"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="9" name="fourth" x="112" y="158">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="ring-foe.lisp"/>
+    <property name="sprite" value="Flam2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="10" name="fifth" x="112" y="158">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="ring-foe.lisp"/>
+    <property name="sprite" value="Grey Trex"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="11" name="lamp 1 out" x="96" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternGreen"/>
+    <property name="unless" value="here:lamp-1"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="12" name="lamp 1" x="96" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternRed"/>
+    <property name="when" value="here:lamp-1"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="13" name="lamp 2 out" x="116" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternGreen"/>
+    <property name="unless" value="here:lamp-2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="14" name="lamp 2" x="116" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternRed"/>
+    <property name="when" value="here:lamp-2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="15" name="lamp 3 out" x="136" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternGreen"/>
+    <property name="unless" value="here:lamp-3"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="16" name="lamp 3" x="136" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternRed"/>
+    <property name="when" value="here:lamp-3"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="17" name="lamp 4 out" x="156" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternGreen"/>
+    <property name="unless" value="here:lamp-4"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="18" name="lamp 4" x="156" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternRed"/>
+    <property name="when" value="here:lamp-4"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="19" name="lamp 5 out" x="176" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternGreen"/>
+    <property name="unless" value="here:lamp-5"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="20" name="lamp 5" x="176" y="107">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="sprite" value="LanternRed"/>
+    <property name="when" value="here:lamp-5"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="21" name="crowd" x="88" y="102">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="RedOctopus"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="22" name="crowd" x="88" y="134">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="KappaGreen"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="23" name="crowd" x="120" y="184">
+   <properties>
+    <property name="facing" value="up"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Slime"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="24" name="crowd" x="152" y="186">
+   <properties>
+    <property name="facing" value="up"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Fish"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="25" name="crowd" x="200" y="118">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="RedOctopus"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="26" name="crowd" x="202" y="150">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Mollusc"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="27" name="crowd" x="200" y="176">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Slime2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="28" name="crowd" x="88" y="74">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Larva"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="29" name="crowd" x="130" y="76">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Skull"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="30" name="crowd" x="170" y="76">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Mushroom"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="31" name="crowd" x="204" y="78">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Mouse"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="32" name="crowd" x="232" y="130">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Snake3"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="33" name="crowd" x="232" y="160">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Owl"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="34" name="crowd" x="104" y="216">
+   <properties>
+    <property name="facing" value="up"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Axolot"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="35" name="crowd" x="150" y="218">
+   <properties>
+    <property name="facing" value="up"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="Racoon"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="36" name="crowd" x="180" y="216">
+   <properties>
+    <property name="facing" value="up"/>
+    <property name="script" type="file" value="ring-crowd.lisp"/>
+    <property name="sprite" value="KappaRed"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>

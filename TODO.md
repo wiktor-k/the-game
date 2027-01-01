@@ -42,17 +42,9 @@ agreed.
   stronger, for a turn. By kinds, not by pairs, so there's no long list to
   keep: food and food, a dish of both; a scroll and a scroll, the double of
   them; food and a scroll, its boost for everyone.
-- **Somewhere to train**, a ring under the Low Tide, liked (2027-01-01). A
-  room of its own, its way in secret, to be found by Scan★, by the ring of
-  stones on the floor. A sandbank, water all round: the party jumps in, and the
-  crowd watches from the water and the banks, grey as it fights. The player
-  says how many Scales to bet, and each round won pays as many; felled, the
-  bet's gone, and nothing else. A lamp lights for each round, five of them,
-  harder each time, no rest between, and "Stay in?" after each. No boss for
-  now. To agree: one of the party against one monster, or all of them; how the
-  bet's said, `(pick-amount scale "Your bet?")`, the shop's window for how
-  many, and `(picked-amount)` in `take` and `give`; who keeps the ring. The
-  master sends them there: "You need somebody new to hit."
+- **Gong's ring** (`gong.lisp`), under the Low Tide, what's left: the master
+  could send them there, "You need somebody new to hit."; a boss, not for
+  now; more of him in `cast.lisp`.
 - **Skipping scenes.** B held, a ring closes round it, as long as
   (a second) it's held; then the scene goes on at eight times the speed, its
   texts by themselves, the screen dark but for a ">>", till it's over or

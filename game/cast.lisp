@@ -228,6 +228,19 @@
   (never "Says that he was lonely in the cave.")
   (lines "Pop! That's my tune." "Mind your fingers." "I was heavier yesterday."))
 
+; A panda, keeping a ring under the Low Tide.
+(cast Gong "Gong"
+  (grew-up "?")
+  (wants "A gong. Till then he does it himself.")
+  (likes "Short fights. Bamboo.")
+  (hates "Biting.")
+  (bad-at "Counting past five.")
+  (hides "?")
+  (changes "?")
+  (talks "A word or two at a time, loud, as if he were one.")
+  (never "Takes a side.")
+  (lines "Out!" "Five! There's no six."))
+
 (cast MIKSEN "MIXEN"
   (grew-up "?")
   (wants "To defeat the KING OF THE SLIMES.")

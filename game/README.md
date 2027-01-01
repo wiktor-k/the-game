@@ -408,6 +408,14 @@ view. Whoever isn't in it stays where they are, in grey (`Gray`), and nobody
 steps to where they stand, if there's other room; things (`Sprite::prop`) keep
 their colours.
 
+A script's `(fight npc monster one)` is for one of the party alone
+(`single.rs`): a box where a text's would be has them side by side with their
+HP and MP (`Who`), those fallen not to be picked. Till it's over, whoever's
+picked is all the party there is, where the leader stood, and the others are
+kept apart (`Aside`), stepping well back to look on in grey: so turns, blows,
+AP and items are that one's. Gong's ring under the Low Tide
+(`maps/shio/gong.lisp`) is five of those in a row, for a bet in Scales.
+
 Overkill, as in Final Fantasy X: a blow that fells a monster and does at
 least its max HP shows a small orange "OVERKILL" over the number. Its AP
 count double, as does the HP it took towards mastering the skill that did
