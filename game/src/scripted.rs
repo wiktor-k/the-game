@@ -710,6 +710,7 @@ impl Play {
                     let busy = game.flute.is_some()
                         || game.stealing.is_some()
                         || game.listing.is_some()
+                        || game.who.is_some()
                         || game.menu.is_some()
                         || game.battle.is_some()
                         || game.duel.is_some()
@@ -982,6 +983,19 @@ impl Play {
             .is_some_and(|d| d.choosing(width))
         {
             self.read_on()?;
+        }
+        if let Some(who) = self.game.who {
+            let to = (self.game.party.iter())
+                .position(|stats| stats.name.contains(choice))
+                .ok_or_else(|| format!("no {choice:?} to fight"))?;
+            for _ in 0..who.at().abs_diff(to) {
+                self.tap(buttons(|b| match to > who.at() {
+                    true => b.right = true,
+                    false => b.left = true,
+                }));
+            }
+            self.tap(button(A));
+            return self.read_on();
         }
         let d = self.game.dialogue.as_ref().ok_or("nothing asked")?;
         let to = (d.choices().iter())

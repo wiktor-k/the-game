@@ -61,11 +61,13 @@ pub(crate) fn roll(rng: &mut u32) -> u32 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fight {
     None,
-    /// Waiting for it to start and end; losing a `deadly` one is the end.
+    /// Waiting for it to start and end; losing a `deadly` one is the end;
+    /// `one` of the party is picked for it first.
     Asking {
         npc: &'static str,
         monster: u16,
         deadly: bool,
+        one: bool,
     },
     /// A game of cards, waiting for it to start and end.
     Cards {

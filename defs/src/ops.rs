@@ -440,11 +440,13 @@ pub enum Op {
     /// Takes one of the item picked by the last `Use`.
     TakePicked,
     /// A battle against the NPC with this name on the map, as this monster;
-    /// losing it isn't the end of the game, unless it's `deadly`.
+    /// losing it isn't the end of the game, unless it's `deadly`; with
+    /// `one`, for one of the party alone, whom the player picks.
     Fight {
         npc: &'static str,
         monster: u16,
         deadly: bool,
+        one: bool,
     },
     /// A game of cards against `who`, with a hand from `deck` (cards) and
     /// as well as `skill` (0 to 3) allows: from the first, growing with

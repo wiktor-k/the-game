@@ -190,6 +190,18 @@ pub(super) fn draw_health<D: DrawTarget<Color = Rgb565>>(
     draw_bar(d, at, (hp, hp, max), health_colors(hp, hp, max))
 }
 
+/// Someone's HP and MP, a bar under the other, centred on `at`, their top.
+pub(crate) fn draw_bars<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    stats: &Stats,
+) -> Result<(), D::Error> {
+    draw_health(d, at, stats.hp, stats.most_hp())?;
+    let below = at + Point::new(0, BAR.height as i32 - 1);
+    let mp = (stats.mp, stats.mp, stats.most_mp());
+    draw_bar(d, below, mp, (MP, COMING_MP))
+}
+
 /// Where there's nothing in a bar that's a rainbow.
 const DARK: Rgb565 = Rgb565::new(11, 22, 11);
 

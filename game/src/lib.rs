@@ -66,6 +66,7 @@ mod scene;
 mod scripted;
 #[cfg(test)]
 mod shots;
+mod single;
 mod skills;
 mod stealing;
 mod sweep;
@@ -439,6 +440,9 @@ pub struct Game {
     slots: Option<Slots>,
     /// A script waits for the save screen to close.
     saving: bool,
+    /// The box that asks who fights, and who doesn't, while one does.
+    who: Option<single::Who>,
+    aside: single::Aside,
     /// A list over the map a script opened, to pick from.
     listing: Option<listing::Listing>,
     /// Play time, in ticks.
@@ -660,6 +664,8 @@ impl Game {
             to_store: None,
             slots: None,
             saving: false,
+            who: None,
+            aside: single::Aside::default(),
             listing: None,
             play_ticks: 0,
             sleep: None,

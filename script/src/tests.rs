@@ -2594,20 +2594,21 @@ fn lines_of_commands() {
 
 /// A scene's commands: running, a pose of the NPC's own, the camera on
 /// someone and back, a ride on them, music and the map's own again, an
-/// event for the others, a fight to the death.
+/// event for the others, a fight to the death, and one for one of them alone.
 #[test]
 fn scene_commands() {
     let src = "(on start (run left 3) (stance down) (stance stand) (camera girl) \
                    (camera party) (ride girl) (ride girl steered) (ride off) (music \"28 - Tension\") (music) (trigger chase) \
-                   (fight villain slime deadly) (fight villain slime))";
+                   (fight villain slime deadly) (fight villain slime) (fight villain slime one))";
     let ops = compile(src, &mut Flags::default(), defs()).unwrap().ops;
-    let fight = |deadly| Op::Fight {
+    let fight = |deadly, one| Op::Fight {
         npc: "villain",
         monster: 0,
         deadly,
+        one,
     };
     assert_eq!(
-        ops[..13],
+        ops[..14],
         [
             Op::Run(Dir::Left, 3),
             Op::Stance(Some(Pose::Down)),
@@ -2620,8 +2621,9 @@ fn scene_commands() {
             Op::Music(Some(0)),
             Op::Music(None),
             Op::Trigger("chase"),
-            fight(true),
-            fight(false),
+            fight(true, false),
+            fight(false, false),
+            fight(false, true),
         ]
     );
     // The party stood for a scene.

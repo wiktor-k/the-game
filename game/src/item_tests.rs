@@ -451,6 +451,7 @@ fn a_mimic_is_a_chest_till_its_opened() {
             npc: "chest",
             monster,
             deadly: true,
+            one: false,
         },
         Op::End,
     ]);

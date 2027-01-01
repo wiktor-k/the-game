@@ -1006,6 +1006,7 @@ impl Npc {
                     npc,
                     monster,
                     deadly,
+                    one,
                 } => {
                     if world.dialogue.is_some() || *world.fight != Fight::None {
                         thread.pc -= 1;
@@ -1015,6 +1016,7 @@ impl Npc {
                         npc,
                         monster,
                         deadly,
+                        one,
                     };
                     thread.wait = Wait::Fight;
                 }

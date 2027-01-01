@@ -264,8 +264,12 @@ impl Game {
                 return shown.draw(d);
             }
         };
+        // Whoever fights, or sits it out.
+        let Some(member) = self.everyone().nth(m) else {
+            return Ok(());
+        };
         // A monster called: as itself, fidgeting.
-        if let Some(kind) = self.party[m].monster() {
+        if let Some(kind) = member.monster() {
             shown.sprite = kind.sprite;
             shown.walk = self.tick / 2 + 1;
             look_like(&mut shown, &look, kind);
@@ -275,17 +279,17 @@ impl Game {
             for offset in look.trail.into_iter().flatten() {
                 let mut ghost = shown;
                 ghost.pos = actor.pos + offset * actor::SUBPX;
-                Self::draw_member(d, &ghost, look.pose, &self.party[m])?;
+                Self::draw_member(d, &ghost, look.pose, member)?;
             }
         }
         // A dish's boost, or a status, blinks a ring around them.
         if let Some(color) = battle.ring(Fighter::Party(m)) {
             let area = shown.bounds_at(shown.px()).offset(1);
             scaled::ring(d, area, color, None, |mask| {
-                Self::draw_member(mask, &shown, look.pose, &self.party[m])
+                Self::draw_member(mask, &shown, look.pose, member)
             })?;
         }
-        Self::draw_member(d, &shown, look.pose, &self.party[m])
+        Self::draw_member(d, &shown, look.pose, member)
     }
 
     /// Party member `member` in battle, as `shown`, in `pose`.
@@ -609,12 +613,14 @@ impl Game {
                 .any(|(i, npc)| (npc.def.secret || point(i)) && core::ptr::eq(&npc.actor, actor))
         };
         // Grey: who only looks on in a battle; props are as they were.
+        let fights = |fighter: Option<Fighter>| match fighter {
+            Some(Fighter::Party(i)) => i < self.party.len(),
+            fighter => fighter.is_some(),
+        };
         let colour = |actor: &Actor, fighter: Option<Fighter>| {
             grey.set(match () {
                 _ if secret(actor) => 0,
-                _ if self.battle.is_some() && fighter.is_none() && !actor.sprite.prop() => {
-                    GRAY_FULL
-                }
+                _ if self.battle.is_some() && !fights(fighter) && !actor.sprite.prop() => GRAY_FULL,
                 _ => grey_all,
             })
         };
@@ -947,6 +953,10 @@ impl Game {
                 &self.cards,
                 self.inventory[assets::SCALE],
             )?;
+        }
+        if let Some(who) = self.who {
+            screen.inner().light = 8;
+            who.draw(&mut screen, self.dialogue_top(), &self.party)?;
         }
         if let Some(listing) = &self.listing {
             screen.inner().light = 8;

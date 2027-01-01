@@ -114,6 +114,11 @@ impl Game {
             self.update_giving(pressed);
             return;
         }
+        // Who fights, the same.
+        if self.who.is_some() {
+            self.update_who(pressed);
+            return;
+        }
         // A list to pick from, the same.
         if self.listing.is_some() {
             self.update_listing(pressed);

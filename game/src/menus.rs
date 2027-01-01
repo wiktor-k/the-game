@@ -262,6 +262,21 @@ impl Game {
         }
     }
 
+    /// The fight a script picks, with the NPC it names, if it's there.
+    pub(crate) fn start_fight(&mut self) {
+        let Fight::Asking { npc, monster, .. } = self.fight else {
+            return;
+        };
+        let there = |n: &npc::Npc| n.def.name == npc && n.present();
+        match self.npcs.iter().position(there) {
+            Some(i) => self.start_battle(i, monster),
+            None => {
+                self.bring_back();
+                self.fight = Fight::Fought(None);
+            }
+        }
+    }
+
     /// The list a script opened, till it's closed, or they're off to what
     /// was picked.
     pub(crate) fn update_listing(&mut self, pressed: Buttons) {
@@ -434,17 +449,12 @@ impl Game {
             }
             return;
         }
-        // A script picks a fight: with the NPC it names, if it's there.
-        if let Fight::Asking { npc, monster, .. } = self.fight
+        // A script picks a fight, for one of the party maybe.
+        if let Fight::Asking { one, .. } = self.fight
             && self.battle.is_none()
         {
-            match self
-                .npcs
-                .iter()
-                .position(|n| n.def.name == npc && n.present())
-            {
-                Some(i) => self.start_battle(i, monster),
-                None => self.fight = Fight::Fought(None),
+            if !(one && self.ask_who()) {
+                self.start_fight();
             }
             return;
         }

@@ -25,6 +25,8 @@ const FIRST_STRIKE: u32 = 16;
 /// How far the party spreads out for a battle: to the side, and back.
 pub(crate) const SPREAD: i32 = 24;
 pub(crate) const BACK: i32 = 6;
+/// How far back those step who only look on as one of them fights.
+const ASIDE: i32 = 32;
 /// How far the camera may move to show a battle, in steps of two pixels,
 /// and a monster walk to be seen, in steps of four.
 const CAMERA_REACH: i32 = 24;
@@ -152,8 +154,9 @@ impl Game {
 
     /// Spreads the party out to fight monsters at `foe`, like in Chrono
     /// Trigger: everyone after the player steps out to a side and a little
-    /// back, where there's room and not in the way of `avoid`. Returns where
-    /// everyone stood. Clear of those looking on, `others`, if it can be.
+    /// back, where there's room and not in the way of `avoid`; or well back,
+    /// with only the first to fight. Returns where everyone stood. Clear of
+    /// those looking on, `others`, if it can be.
     fn spread_out(
         &mut self,
         foe: Point,
@@ -164,15 +167,20 @@ impl Game {
             .chain(&self.followers)
             .map(Actor::px)
             .collect();
+        let (from, back) = match self.aside.is_empty() {
+            true => (from, BACK),
+            false => (self.aside.stood.clone(), ASIDE),
+        };
         let forward = Dir::towards(self.player.feet(), foe).delta();
         let side = Point::new(-forward.y, forward.x);
         let mut taken: heapless::Vec<Rectangle, { MAX_PARTY + MAX_ENEMIES }> =
             avoid.iter().copied().collect();
-        let _ = taken.push(Rectangle::new(from[0], SPRITE));
+        let here = self.player.px();
+        let _ = taken.push(Rectangle::new(here, SPRITE));
         for i in 0..self.followers.len() {
             // Right, then left.
             let sign = if i % 2 == 0 { 1 } else { -1 };
-            let want = from[0] + side * (sign * SPREAD) - forward * BACK;
+            let want = here + side * (sign * SPREAD) - forward * back;
             let start = from[i + 1];
             let follower = &self.followers[i];
             let fits = |at: &Point| {
@@ -702,6 +710,7 @@ impl Game {
     fn end_battle(&mut self, outcome: Outcome, events: &[&'static str], gone: &[usize]) {
         self.battle = None;
         self.shift_to = Point::zero();
+        self.bring_back();
         // A script's fight: whoever it was stays, and losing isn't
         // the end, unless it's deadly.
         let scripted = matches!(self.fight, Fight::Asking { deadly: false, .. });

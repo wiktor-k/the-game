@@ -24,6 +24,7 @@ mod timing;
 mod turns;
 
 pub use draw::windows;
+pub(crate) use gauges::draw_bars;
 use mime::Did;
 use spoils::overkill_bonus;
 #[cfg(test)]

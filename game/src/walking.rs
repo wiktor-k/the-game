@@ -245,7 +245,7 @@ impl Game {
         // gathered on the leader, with the next map.
         let members = match self.map.played_as().is_some() {
             true => 0,
-            false => self.party.len().saturating_sub(1),
+            false => self.everyone().count().saturating_sub(1),
         };
         self.followers.truncate(members);
         // Staged for a scene till the player walks.
@@ -263,8 +263,10 @@ impl Game {
                 .copied()
                 .unwrap_or(here);
             let step = self.staged.get(i).copied().unwrap_or(step);
-            let character = usize::from(self.party[i + 1].character);
-            let sprite = Sprite::Character(assets::CHARACTERS[character].sprite);
+            let Some(character) = self.everyone().nth(i + 1).map(|s| s.character) else {
+                break;
+            };
+            let sprite = Sprite::Character(assets::CHARACTERS[usize::from(character)].sprite);
             if i >= self.followers.len() {
                 // Out of the NPC that had them join, if one did.
                 let _ = self.followers.push(Actor {

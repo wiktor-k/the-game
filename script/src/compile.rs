@@ -1453,22 +1453,29 @@ impl<'a> Compiler<'a> {
             "forge" => self.forge(args, line)?,
             "pick-item" | "take-items" => self.pick(head, args, line)?,
             "fight" => {
-                arity(2..=3)?;
+                arity(2..=4)?;
                 let id = symbol(&args[1])?;
                 let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
                     return Err(format!("line {}: unknown monster {id}", args[1].pos()));
                 };
-                let deadly = match args.get(2).map(symbol).transpose()? {
-                    None => false,
-                    Some("deadly") => true,
-                    Some(_) => {
-                        return Err(format!("line {line}: expected (fight npc monster deadly)"));
+                let (mut deadly, mut one) = (false, false);
+                for arg in &args[2..] {
+                    match symbol(arg)? {
+                        "deadly" => deadly = true,
+                        "one" => one = true,
+                        _ => {
+                            return Err(format!(
+                                "line {line}: expected (fight npc monster deadly) or \
+                                 (fight npc monster one)"
+                            ));
+                        }
                     }
-                };
+                }
                 self.ops.push(Op::Fight {
                     npc: keep(symbol(&args[0])?),
                     monster: monster as u16,
                     deadly,
+                    one,
                 });
             }
             "cards" => self.cards(args, line)?,

@@ -1601,12 +1601,19 @@ like a warp object; the script ends there.
 
 ```
 (fight npc monster)
+(fight npc monster deadly)
+(fight npc monster one)
 ```
 
 Map. A battle against the NPC named `npc` on the map, as `monster` from
 `monsters.lisp`; waits until it's over, then `(success)` and `(failure)` say how
-it went. Losing it isn't game over, unless it's `(fight npc monster
-deadly)`.
+it went. Losing it isn't game over, unless it's `deadly`.
+
+With `one`, for one of the party alone: the player picks who, if there's more
+than one; B picks nobody, and it's neither won nor lost. Whoever it is fights
+from where the leader stood, the others step back and look on, and only the one
+who fought gets AP. After it, they stand where they stood in it: `(lead …)`
+takes the leader somewhere.
 
 ```lisp
 (fight monk master)
