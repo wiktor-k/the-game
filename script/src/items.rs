@@ -174,6 +174,10 @@ pub struct Recipe {
     pub gold: u16,
 }
 
+/// The flag a dish sets once it's been cooked, this before its id: it's in the
+/// cookbook.
+pub const COOKED: &str = "cooked:";
+
 /// Whom gear is for, if not for everyone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Only {

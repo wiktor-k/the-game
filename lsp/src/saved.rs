@@ -299,7 +299,10 @@ fn unused(root: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Findin
     let rows: Vec<&String> = flags.iter().filter(|flag| flag.contains('{')).collect();
     let lists = files.iter().map(|(_, src)| src);
     let items: BTreeSet<String> = lists.flat_map(|src| items(src)).map(|(_, id)| id).collect();
-    let songs = crate::data(root, open).songs;
+    let crate::complete::Data {
+        songs, items: all, ..
+    } = crate::data(root, open);
+    let cooked = |id: &str| all.iter().any(|i| i.id == id && !i.cooked.is_empty());
     let used = |entry: &Entry| {
         let name = &entry.name;
         // The map and object after `chest:` and such.
@@ -316,6 +319,7 @@ fn unused(root: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Findin
                     || rows.iter().any(|row| in_row(row, name))
                     || (name.strip_prefix(script::SONG_FLAG))
                         .is_some_and(|song| songs.iter().any(|s| s.id == song))
+                    || name.strip_prefix(script::COOKED).is_some_and(cooked)
                     || (name.strip_prefix("visited:"))
                         .map(|map| format!("{map}.tmx"))
                         .is_some_and(|map| files.iter().any(|(p, _)| p.ends_with(&map)))

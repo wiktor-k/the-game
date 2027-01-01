@@ -43,8 +43,15 @@
   (pick fish)
   (expect (said "Sushi"))
   (expect (and (has sushi) (not (has fish)) (not (has onigiri))))
-  ; In the cookbook for when they have it.
+  ; In the cookbook for when they have it; and nothing more to say of it.
   (expect cooked:sushi)
+  (give shrimp onigiri)
+  (interact)
+  (answer "{cook}")
+  (pick shrimp)
+  (pick onigiri)
+  (expect (has sushi 2))
+  (expect (not (said "quick as a fish")))
   (give egg octopus)
   (interact)
   (answer "{cook}")

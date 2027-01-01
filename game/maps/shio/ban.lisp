@@ -12,14 +12,13 @@
   (ask "What'll it be?"
     ("{noodles}" (shop (off here:ban-off) noodles onigiri))
     ("{extras}"
-      (pick-item "Noodles and what?"
-        ((noodles kelp) (take noodles) (take kelp) (give kelp-soba) (set cooked:kelp-soba)
-          (say "Kelp soba. Eat it slowly. Your head will thank you."))
-        ((noodles curry-spice) (take noodles) (take curry-spice) (give curry-udon) (set cooked:curry-udon)
+      (cook "Noodles and what?"
+        (kelp-soba (say "Kelp soba. Eat it slowly. Your head will thank you."))
+        (curry-udon
           (say "Curry udon! A pot for the lot of you." "Share it in a fight, and see how fast you all get up."))
-        ((noodles raw-meat) (take noodles) (take raw-meat) (give ramen) (set cooked:ramen)
+        (ramen
           (say "Ramen. Six hours, that broth. You're welcome." "After a bowl of that, nothing knocks you over."))
-        ((noodles gold-turnip) (take noodles) (take gold-turnip) (give gold-ramen) (set cooked:gold-ramen)
+        (gold-ramen
           (say "Gold? In my broth? ...Give it here."
                "I've cooked since I could reach the pot, and never one like this. It'll stay with you."))
         (else (say "Noodles, and one thing. Kiku's got things. That's the whole secret."))))

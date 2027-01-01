@@ -117,6 +117,69 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// Cooking, `(cook "Title?" sushi (ramen commands…) … (else commands…))`:
+    /// these dishes, each of two things from the bag, as items.lisp's `(cooked
+    /// …)` say; the commands are for the first time it's made, from when on
+    /// it's in the cookbook. As `(pick-item "Title?" ((noodles raw-meat) (take
+    /// noodles) (take raw-meat) (give ramen) (unless cooked:ramen (set
+    /// cooked:ramen) commands…)) …)`, with any other arms as they are.
+    pub(super) fn cook(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        let sym = |s: &str| Expr::Symbol(s.to_owned(), line);
+        let list = |v| Expr::List(v, line);
+        let dish = |id: &Expr| {
+            let id = symbol(id).ok()?;
+            let item = self.items.iter().find(|item| item.id == id)?;
+            (!item.cooked.is_empty()).then_some(item)
+        };
+        let (title, args) = match args.split_first() {
+            Some((title @ Expr::Str(..), rest)) => (title.clone(), rest),
+            _ => (Expr::Str("Cook with what?".into(), line), args),
+        };
+        let mut pick = vec![sym("pick-item"), title];
+        let mut dishes = 0;
+        for arg in args {
+            let (made, first) = match arg {
+                Expr::List(parts, _) => match parts.split_first() {
+                    Some((head, body)) => (dish(head), body),
+                    None => (None, &[][..]),
+                },
+                _ => match dish(arg) {
+                    None => return Err(format!("line {}: {arg} isn't (cooked …)", arg.pos())),
+                    made => (made, &[][..]),
+                },
+            };
+            let Some(made) = made else {
+                // `(when cond (sushi …))` would be for a sushi picked.
+                if let Some(Expr::List(parts, at)) = first.last()
+                    && parts.first().is_some_and(|head| dish(head).is_some())
+                {
+                    return Err(format!("line {at}: a dish can't be guarded"));
+                }
+                pick.push(arg.clone());
+                continue;
+            };
+            dishes += 1;
+            let does = |does: &str, id: &str| list(vec![sym(does), sym(id)]);
+            let flag = format!("{COOKED}{}", made.id);
+            let mut learnt = vec![sym("unless"), sym(&flag), does("set", &flag)];
+            learnt.extend(first.iter().cloned());
+            for (a, b) in &made.cooked {
+                pick.push(list(vec![
+                    list(vec![sym(a), sym(b)]),
+                    does("take", a),
+                    does("take", b),
+                    does("give", &made.id),
+                    list(learnt.clone()),
+                ]));
+            }
+        }
+        if dishes == 0 {
+            return Err(format!("line {line}: (cook …) needs a dish"));
+        }
+        self.stmt(&list(pick))?;
+        Ok(())
+    }
+
     /// The forge, `(forge commands… (else commands…))`: one of the weapons
     /// that are forged picked, the commands run, then it's given and what
     /// it's made from taken, all at once, so walking away meanwhile costs

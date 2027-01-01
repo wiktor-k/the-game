@@ -567,7 +567,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 .map(|(a, b)| (ctx.item_index(a), ctx.item_index(b)))
                 .collect();
             // The cookbook asks: someone has to cook it.
-            let flag = format!("cooked:{}", item.id);
+            let flag = format!("{}{}", script::COOKED, item.id);
             let place = format!("items.lisp: {}", item.id);
             ctx.uses.add(&flag, script::Does::Asks, place);
             let flag = ctx.flags.id(&flag);

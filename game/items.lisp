@@ -94,9 +94,9 @@
 ;   picture, many blades.
 ; - (not-food): for what heals but isn't eaten, a scroll: no `food` to
 ;   scripts (pick-item, party.lisp's favorites).
-; - (cooked (item item) …): for a dish, what it's made of by the cookbook, two
-;   things, each pair another way. It's in the book once the flag cooked:id is
-;   set, by whoever cooks it with them (village/mom.lisp).
+; - (cooked (item item) …): for a dish, what it's made of, two things, each
+;   pair another way: by who cooks it, (cook …) in script/README.md, and from
+;   then on by the cookbook.
 ; - (size from to): for what's caught, how long one is, in cm, by chance: the
 ;   longer, the bigger its shadow and the harder it fights; the Fishing Log
 ;   has the longest. Whatever a water's `catches` has needs one.

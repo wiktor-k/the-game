@@ -18,7 +18,7 @@ pub use self::habits::{UNREAD, UNSET, backs_out, tidy};
 use self::{deeds::DEEDS, habits::Doubt};
 use crate::{
     cards::{Card, each_row},
-    items::{Item, UNKNOWN},
+    items::{COOKED, Item, UNKNOWN},
     monsters::Monster,
     names::{Defs, EMOTES, fill, is_const, names, picture, script_consts},
     ops::{CAST_EVENT, Errand, Flags, HERE, Held, Line, Name, SPOT, Script, TOMORROW, Warning},
@@ -1479,10 +1479,11 @@ impl<'a> Compiler<'a> {
             "refine" => self.refine(args, line)?,
             "identify" => self.identify(args, line)?,
             "forge" => self.forge(args, line)?,
-            "cook" => match args {
-                [Expr::Symbol(book, _)] if book == "book" => self.ops.push(Op::Cookbook),
-                _ => return Err(format!("line {line}: expected (cook book)")),
-            },
+            "cook" => self.cook(args, line)?,
+            "cook-book" => {
+                arity(0..=0)?;
+                self.ops.push(Op::Cookbook);
+            }
             "pick-item" | "take-items" => self.pick(head, args, line)?,
             "fight" => {
                 arity(2..=4)?;

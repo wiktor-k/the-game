@@ -51,10 +51,10 @@ is for a scroll that does nothing else. `(lesson n)` after `teaches`: a
 monster can be taught it too, for n of the scroll (see Call, in Skills).
 
 A dish has `(cooked (item item) …)`: the two things it's made of, each pair
-another way. Who cooks it with the player, in their script, sets its flag,
+another way. Whoever cooks it with the player, `(cook …)`, sets its flag,
 `cooked:` and its name; those set are what's in the cookbook (`npc::Dishes`),
 the item `cookbook`, a list as a shop's (`Menu::book`). At a fire or a stove
-(`maps/pot.lisp`), `(cook book)`, as many of one are made at once as there's
+(`maps/pot.lisp`), `(cook-book)`, as many of one are made at once as there's
 food for, of whichever pair there's most of (`Dish::best`); opened from the bag
 it's only to read.
 

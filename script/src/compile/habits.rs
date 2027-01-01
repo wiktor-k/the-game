@@ -52,6 +52,7 @@ const PAUSES: &[&str] = &[
     "identify",
     "forge",
     "cook",
+    "cook-book",
     "cards",
     "dice",
     "fight",

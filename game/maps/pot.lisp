@@ -2,7 +2,7 @@
 ; before, with Mom (mom.lisp) or Ban (shio/ban.lisp).
 (on interact "cook"
   (if (has cookbook)
-    (cook book)
+    (cook-book)
     (say "Cook what? A cookbook would help.")))
 
 (test "by the book, what's in it"

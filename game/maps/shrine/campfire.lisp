@@ -10,5 +10,5 @@
       (wait 60)
       (fade in))
     (when (has cookbook)
-      ("Cook" (cook book)))
+      ("Cook" (cook-book)))
     ("No")))

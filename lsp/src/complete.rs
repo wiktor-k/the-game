@@ -512,10 +512,11 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
     found
 }
 
-/// Whether the game sets `flag` itself, or it's a monster's own, or a map
-/// object's property.
+/// Whether the game sets `flag` itself, or a `(cook …)` does, or it's a
+/// monster's own, or a map object's property.
 pub fn engine_flag(flag: &str) -> bool {
-    script::kept(flag) || ["self:", "prop:"].iter().any(|p| flag.starts_with(p))
+    let prefixes = ["self:", "prop:", script::COOKED];
+    script::kept(flag) || prefixes.iter().any(|p| flag.starts_with(p))
 }
 
 /// A flag a script names.

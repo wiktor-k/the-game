@@ -2777,28 +2777,66 @@ fn unknown_gear() {
     assert!(err("(on interact (identify))").contains("give-unknown"));
 }
 
-/// A dish is made of two other things, and two things make one dish; a fire
-/// has the cookbook up.
+/// A dish is made of two other things, and two things make one dish.
 #[test]
 fn cooked() {
-    let food =
-        |id: &str, more: &str| format!(r#"(item {id} "{id}" "x.png" (heal 1) "Food." {more})"#);
-    let list = |soup: &str| {
-        let all = food("rice", "") + &food("fish", "") + &food("egg", "");
-        items(&(all + &food("soup", soup)))
-    };
-    let soup = list("(cooked (rice fish) (rice egg))").unwrap().pop();
-    let pairs = soup.unwrap().cooked;
-    assert_eq!(pairs.len(), 2);
-    assert_eq!(pairs[1], ("rice".to_owned(), "egg".to_owned()));
-    let wrong = |soup: &str| list(soup).unwrap_err();
+    let wrong = |soup: &str| cooking(soup).unwrap_err();
     assert!(wrong("(cooked (rice beans))").contains("isn't another item"));
     assert!(wrong("(cooked (rice soup))").contains("isn't another item"));
     assert!(wrong("(cooked (rice fish) (fish rice))").contains("a dish already"));
     assert!(wrong("(cooked rice fish)").contains("expected (item"));
-    let fire = compile("(on interact (cook book))", &mut Flags::default(), defs());
-    assert_eq!(fire.unwrap().ops, [Op::Cookbook, Op::End]);
-    assert!(err("(on interact (cook))").contains("expected (cook book)"));
+    let soup = cooking("(cooked (rice fish) (rice egg))").unwrap();
+    let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    let soup = soup.iter().find(|item| item.id == "soup").unwrap();
+    assert_eq!(soup.cooked, [pair("rice", "fish"), pair("rice", "egg")]);
+}
+
+/// Rice, fish and eggs, a soup with `soup` to it, and bread of two of them.
+fn cooking(soup: &str) -> Result<Vec<Item>, String> {
+    let food =
+        |id: &str, more: &str| format!(r#"(item {id} "{id}" "x.png" (heal 1) "Food." {more})"#);
+    let all = ["rice", "fish", "egg"].map(|id| food(id, "")).concat();
+    items(&(all + &food("soup", soup) + &food("bread", "(cooked (fish egg))")))
+}
+
+/// Cooking is a `pick-item` with what makes each dish named, what's said of
+/// one only the first time; anything else in it is as it is there.
+#[test]
+fn cook() {
+    let food = cooking("(cooked (rice fish) (rice egg))").unwrap();
+    let compiled = |src: &str| {
+        let defs = Defs {
+            items: &food,
+            ..Defs::default()
+        };
+        compile(src, &mut Flags::default(), defs).map(|script| script.ops)
+    };
+    let ops = |src: &str| compiled(src).unwrap();
+    let pair = |other: &str, first: &str| {
+        let give = format!("(take rice) (take {other}) (give soup)");
+        let first = format!("(unless cooked:soup (set cooked:soup) {first})");
+        format!("((rice {other}) {give} {first})")
+    };
+    let pick = |title: &str, first: &str, more: &str| {
+        let pairs = pair("fish", first) + &pair("egg", first);
+        format!(r#"(on interact (pick-item "{title}" {pairs} {more}))"#)
+    };
+    assert_eq!(
+        ops("(on interact (cook soup))"),
+        ops(&pick("Cook with what?", "", ""))
+    );
+    let (said, other) = (r#"(say "Hot!")"#, r#"(else (say "No?"))"#);
+    assert_eq!(
+        ops(&format!(
+            r#"(on interact (cook "What?" (soup {said}) {other}))"#
+        )),
+        ops(&pick("What?", said, other))
+    );
+    let wrong = |src: &str| compiled(src).unwrap_err();
+    assert!(wrong("(on interact (cook fish))").contains("fish isn't (cooked"));
+    assert!(wrong(r#"(on interact (cook "What?"))"#).contains("needs a dish"));
+    assert!(wrong("(on interact (cook bread (when got (soup))))").contains("can't be guarded"));
+    assert_eq!(ops("(on interact (cook-book))"), [Op::Cookbook, Op::End]);
 }
 
 /// A forge: what's forged from other weapons, at its price or for free;

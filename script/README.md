@@ -1097,7 +1097,39 @@ if `cond` holds.
 ## `cook`
 
 ```
-(cook book)
+(cook "Title?" dish (dish command …) … (item command …) … (else …))
+```
+
+Map. Someone who cooks these dishes: two things are picked from the bag, by
+"Title?", "Cook with what?" if it has none, and taken, and the dish they make
+given, by its `(cooked …)` in items.lisp. A dish's commands, what there's to
+say of it, are for the first time anyone makes it with the player; from then on
+it's in the cookbook. The rest is as in `pick-item`: items that go with
+nothing, and `(else …)` if nothing is picked.
+
+```lisp
+(cook "Cook with what?"
+  mochi
+  (sushi (say "Quick as a fish!"))
+  (worms (say "Not in my kitchen!")))
+```
+
+It's the same as a `pick-item` with each dish's pairs in it, as many as it has:
+
+```lisp
+((onigiri fish)
+  (take onigiri)
+  (take fish)
+  (give sushi)
+  (unless cooked:sushi
+    (set cooked:sushi)
+    (say "Quick as a fish!")))
+```
+
+## `cook-book`
+
+```
+(cook-book)
 ```
 
 Map. At a fire, a stove: the cookbook opens, with the dishes in it, what
@@ -1105,19 +1137,11 @@ there's food for in white, and as many of one are made at once as there's food
 for; the script goes on once it's closed. Used from the bag, the item
 `cookbook`, it's only to read.
 
-A dish with `(cooked …)` in items.lisp is in the book while the flag `cooked:`
-with its name is set: by whoever makes it for the player, or tells them how.
+A dish is in it while the flag `cooked:` with its name is set: `cook` does, or
+whoever tells them how, `(set cooked:hot-pot)`.
 
 ```lisp
-(when (has cookbook) (cook book))
-```
-
-Someone who cooks:
-
-```lisp
-(pick-item "Cook with what?"
-  ((onigiri fish) (take onigiri) (take fish) (give sushi) (set cooked:sushi)
-    (say "Sushi!")))
+(when (has cookbook) (cook-book))
 ```
 
 ## `heal`
