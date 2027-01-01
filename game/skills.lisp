@@ -144,9 +144,11 @@
 ;   several, it lets by. For monsters, called ones too.
 ; (forage id "Name" (mp n) "About.")
 ; - something that grows or lies about here, one of the map's `forage`, or
-;   of consts.lisp's forage-anywhere: in the bag, once a battle. A foe eats
-;   it, one of its side hurt, and then it's food if there's any, or has it
-;   on it till it's beaten, as what it stole. For monsters, called ones too.
+;   of consts.lisp's forage-anywhere, once a battle. Whoever of the party
+;   can do with all of it has it there and then, worst off first, food for
+;   all too; or else it's for the bag, as bait and spices are. A foe eats it,
+;   one of its side hurt, and then it's food if there's any, or has it on it
+;   till it's beaten, as what it stole. For monsters, called ones too.
 ;
 ; (spread id "Name" (of spell) (all) (power n) (mp n) "About.")
 ; - a spell listed before it, reaching more, as one mastered beside it does,

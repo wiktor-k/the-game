@@ -468,53 +468,7 @@ impl Battle {
                     (self.phase, sound) = (phase, sfx);
                 } else if let (true, Fighter::Party(who)) = (pressed.a, who) {
                     self.items = None;
-                    let (before, had, mp) = (party[who].hp, inventory[item], party[who].mp);
-                    let message = party[who].use_item(inventory, item);
-                    let healed = party[who].hp - before;
-                    let restored = party[who].mp - mp;
-                    if restored > 0 {
-                        self.popup(self.over(Fighter::Party(who)), restored, Number::Mp);
-                    }
-                    // A golden dish: what it raised, for good.
-                    let grown = match ITEMS[item].effect {
-                        Effect::Grow(growth, n) if inventory[item] < had => Some((growth, n)),
-                        _ => None,
-                    };
-                    if let Some((growth, n)) = grown {
-                        let name = party[who].name;
-                        self.say(format_args!("{name}: {} +{n}!", growth.label()));
-                    }
-                    // Back on their feet: their turns come again.
-                    if before == 0 && healed > 0 {
-                        let fighter = Fighter::Party(who);
-                        self.wait[Self::slot(fighter)] = self.delay(fighter, party);
-                    }
-                    // A dish boosts even at full HP, then eaten all the same.
-                    let boost = ITEMS[item].boost.filter(|_| party[who].hp > 0);
-                    if let Some(boost) = boost {
-                        if healed == 0 {
-                            inventory[item] -= 1;
-                        }
-                        self.give_boost(Fighter::Party(who), boost, false);
-                        self.say(format_args!("{}: {}!", party[who].name, boost.name()));
-                    }
-                    if party[who].loves(item) && (healed > 0 || boost.is_some()) {
-                        self.hearts[who] = BUBBLE_TICKS;
-                    }
-                    if healed > 0 || restored > 0 || boost.is_some() || grown.is_some() {
-                        // What it gives, even past their max.
-                        if let Some(heal) = party[who].heal_of(item) {
-                            self.popup(self.over(Fighter::Party(who)), heal, Number::Hp);
-                        }
-                        let anim = match before {
-                            0 => ANIM_REVIVE,
-                            _ => ANIM_HEAL,
-                        };
-                        sound = self.help(anim, self.turn, 1 << who, Impact::Aid);
-                    } else {
-                        self.message = message;
-                        sound = Some(Sfx::Denied);
-                    }
+                    sound = self.use_on_one(item, who, party, inventory);
                 }
             }
             Phase::Gather(ticks) if ticks < GATHER_TICKS => self.phase = Phase::Gather(ticks + 1),
@@ -690,6 +644,64 @@ impl Battle {
                 None
             }
             None => None,
+        }
+    }
+
+    /// Party member `who` has `item`, food or a potion, and the sound of it:
+    /// what it does shown, or that it does nothing.
+    pub(super) fn use_on_one(
+        &mut self,
+        item: usize,
+        who: usize,
+        party: &mut Party,
+        inventory: &mut [u8],
+    ) -> Option<Sfx> {
+        let (before, had, mp) = (party[who].hp, inventory[item], party[who].mp);
+        let message = party[who].use_item(inventory, item);
+        let healed = party[who].hp - before;
+        let restored = party[who].mp - mp;
+        if restored > 0 {
+            self.popup(self.over(Fighter::Party(who)), restored, Number::Mp);
+        }
+        // A golden dish: what it raised, for good.
+        let grown = match ITEMS[item].effect {
+            Effect::Grow(growth, n) if inventory[item] < had => Some((growth, n)),
+            _ => None,
+        };
+        if let Some((growth, n)) = grown {
+            let name = party[who].name;
+            self.say(format_args!("{name}: {} +{n}!", growth.label()));
+        }
+        // Back on their feet: their turns come again.
+        if before == 0 && healed > 0 {
+            let fighter = Fighter::Party(who);
+            self.wait[Self::slot(fighter)] = self.delay(fighter, party);
+        }
+        // A dish boosts even at full HP, then eaten all the same.
+        let boost = ITEMS[item].boost.filter(|_| party[who].hp > 0);
+        if let Some(boost) = boost {
+            if healed == 0 {
+                inventory[item] -= 1;
+            }
+            self.give_boost(Fighter::Party(who), boost, false);
+            self.say(format_args!("{}: {}!", party[who].name, boost.name()));
+        }
+        if party[who].loves(item) && (healed > 0 || boost.is_some()) {
+            self.hearts[who] = BUBBLE_TICKS;
+        }
+        if healed > 0 || restored > 0 || boost.is_some() || grown.is_some() {
+            // What it gives, even past their max.
+            if let Some(heal) = party[who].heal_of(item) {
+                self.popup(self.over(Fighter::Party(who)), heal, Number::Hp);
+            }
+            let anim = match before {
+                0 => ANIM_REVIVE,
+                _ => ANIM_HEAL,
+            };
+            self.help(anim, self.turn, 1 << who, Impact::Aid)
+        } else {
+            self.message = message;
+            Some(Sfx::Denied)
         }
     }
 

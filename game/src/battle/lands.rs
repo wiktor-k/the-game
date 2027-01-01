@@ -91,6 +91,11 @@ impl Battle {
             }
             Impact::Card(card) => return self.does(who, card, party),
             Impact::Forage(item) => {
+                if let Fighter::Party(_) = who
+                    && let Some(had) = self.has_it(item, party)
+                {
+                    return Some(had);
+                }
                 let (phase, next) = match who {
                     Fighter::Enemy(e) if self.eats(item) => {
                         self.do_deed(e, (Deed::Eat(item), None), None, party, npcs)
@@ -296,7 +301,7 @@ impl Battle {
                 }
                 Some(Sfx::Slash)
             }
-            Impact::Forage(item) => part.first().then(|| self.found(who, item, inventory)),
+            Impact::Forage(item) => (part.first()).then(|| self.found(who, item, party, inventory)),
             Impact::Heal { hp, cures } => {
                 if cures {
                     self.cure(target);

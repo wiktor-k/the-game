@@ -780,8 +780,11 @@ several, it lets by.
 
 Forage, `(forage id "Name" (mp n) "About.")`, is for monsters too, called
 ones and foes: something that grows or lies about there, by the map's
-`forage` list. One called brings it to the bag, once a battle. A foe eats it,
-if one of its side's hurt, and then it finds something to eat if there's any
+`forage` list. One called finds it once a battle, and it's had at once if
+nothing of it goes to waste (`Battle::needs`): by the worst off of those short
+of as much HP or MP as it gives, of half their HP if it gives all, or by
+someone fallen it brings back; or else it's in the bag. A foe eats it, if one
+of its side's hurt, and then it finds something to eat if there's any
 on the list; else it has it on it, as what it stole, for whoever beats it, and
 looks no more.
 
