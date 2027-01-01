@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="6" nextobjectid="17">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="6" nextobjectid="18">
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="kurogane mine"/>
@@ -245,6 +245,13 @@
   <object id="14" name="chest" x="408" y="334">
    <properties>
     <property name="chest" value="ginseng"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="17" name="mimic" x="456" y="334">
+   <properties>
+    <property name="chest" value="wall-scroll"/>
+    <property name="monster" value="mimic"/>
    </properties>
    <point/>
   </object>

@@ -225,7 +225,7 @@ map. The way in, `entrance`, is for you to join to another map.
 - A map property `grown`, a bool, has its floor grown anew each time it's
   entered (`game/src/grown.rs`), a cave like those painted here:
   corridors, shafts and side rooms, ledges up ladders, bridges over the
-  corridors. All of it can be walked to, and as a rule the way on only up
+  corridors, pools where those are high enough to go round. All of it can be walked to, and as a rule the way on only up
   a ladder. What's painted is never seen but in Tiled, and a plain room
   will do; it's for the floor's size, 30 to 48 tiles by 22 to 48, a
   corridor for every ten rows, and for what's on the map, which goes to

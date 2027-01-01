@@ -47,12 +47,13 @@ pub fn code(maps: &[MapParts], ctx: &mut Context) -> String {
     let bridge = [12, 13, 14].map(|y| tiles("water", &[(0, y), (2, y)]));
     let pebbles = tiles("relief-detail", &[(0, 3), (0, 5)]);
     let stump = tiles("nature", &[(15, 9)])[0];
+    let pool = [0, 1, 2].map(|y| tiles("pool", &[(0, y), (1, y), (2, y)]));
     let shade: Vec<u16> = (0..8).map(|casts| ctx.shade(shape(casts))).collect();
     format!(
         "/// Tiles of the biggest map that's grown.\npub const GROWN_CELLS: usize = {cells};\n\
          pub static MINE: Look = Look {{ floor: {floor:?}, rock: {rock}, wall: {wall:?}, \
          ledge: {ledge:?}, corners: {corners:?}, notch: {notch:?}, ladder: {ladder:?}, \
-         bridge: {bridge:?}, pebbles: {pebbles:?}, stump: {stump}, shade: {shade:?} }};\n"
+         bridge: {bridge:?}, pebbles: {pebbles:?}, stump: {stump}, pool: {pool:?}, shade: {shade:?} }};\n"
     )
 }
 

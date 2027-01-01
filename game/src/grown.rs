@@ -30,6 +30,10 @@ const UNDER_BRIDGE: u8 = 3;
 /// How often a floor whose end is reached without a ladder is thrown away
 /// before one is taken.
 const HOPED: u32 = 60;
+/// How high a corridor is where there's a pool in it, a tile to walk all
+/// round, and how wide one is at least and at most.
+const POOL: u8 = 4;
+const POOL_WIDE: [usize; 2] = [3, 5];
 /// Columns from one torch to the next.
 const TORCHES: usize = 6;
 
@@ -64,6 +68,9 @@ pub struct Look {
     pub bridge: [[u16; 2]; 3],
     pub pebbles: [u16; 2],
     pub stump: u16,
+    /// A pool's far edge, the rest and its near edge: its left side, the
+    /// middle and its right side. Clear round it.
+    pub pool: [[u16; 3]; 3],
     /// The shade on the floor by what casts it: what's above it 1, left of
     /// it 2, and above left 4.
     pub shade: [u16; 8],
@@ -544,6 +551,7 @@ impl Floor {
                 let _ = floor.zones.push(Zone { area, level });
             }
         }
+        floor.put_pools(plan, [start, end], rng);
         floor.put_stumps(plan, rng);
         floor.find_nooks(plan, [start, end], rng);
         floor
@@ -604,10 +612,55 @@ impl Floor {
                     .iter()
                     .any(|&beside| tall[beside] < tall[x] && tall[2 * x - beside] == tall[x]);
                 let closed = (x - 1..=x + 1).all(|x| !plan.has(x, y + 1, FLOOR));
-                if tall[x] > 2 && corner && closed && !plan.has(x, y, BRIDGE) && below(rng, 2) == 0
-                {
+                // Nor in the way round a pool.
+                let pool = |x| {
+                    MINE.pool
+                        .as_flattened()
+                        .contains(&self.layers[2][plan.cell(x, y - 1)])
+                };
+                let free = !plan.has(x, y, BRIDGE) && !(x - 1..=x + 1).any(pool);
+                if tall[x] > 2 && corner && closed && free && below(rng, 2) == 0 {
                     let cell = plan.cell(x, y);
                     self.layers[2][cell] = MINE.stump;
+                    self.collision[0][cell] = 1;
+                }
+            }
+        }
+    }
+
+    /// Pools in the highest corridors, away from where one comes in and goes
+    /// on, with a way round each, so nothing's cut off.
+    fn put_pools(&mut self, plan: &Plan, ends: [(usize, usize); 2], rng: &mut u32) {
+        for corridor in 0..plan.corridors() {
+            let tall = &plan.tall[corridor];
+            let taken = |x: usize| {
+                let shaft = (corridor + 1 < plan.corridors()) && plan.shafts[corridor + 1][x];
+                let end = (ends.iter()).any(|&(e, c)| c == corridor && e.abs_diff(x) < 3);
+                tall[x] < POOL || shaft || end
+            };
+            let mut x = 1;
+            while x < plan.width {
+                let wide = (x..plan.width).take_while(|&x| !taken(x)).count();
+                let from = x + 1;
+                x += wide + 1;
+                let [narrow, widest] = POOL_WIDE;
+                if wide < narrow + 2 {
+                    continue;
+                }
+                let to = from + (narrow + below(rng, widest - narrow + 1)).min(wide - 2);
+                let least = tall[from - 1..=to]
+                    .iter()
+                    .min()
+                    .map_or(0, |&t| usize::from(t));
+                let (high, low) = (top(corridor) + 1, top(corridor) + least - 1);
+                for (x, y) in (high..low).flat_map(|y| (from..to).map(move |x| (x, y))) {
+                    let side = |at: usize, first: usize, end: usize| match at {
+                        _ if at == first => 0,
+                        _ if at + 1 == end => 2,
+                        _ => 1,
+                    };
+                    let cell = plan.cell(x, y);
+                    self.layers[2][cell] = MINE.pool[side(y, high, low)][side(x, from, to)];
                     self.collision[0][cell] = 1;
                 }
             }

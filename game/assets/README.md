@@ -74,6 +74,8 @@ Drawn or changed for this game, in the pack's style:
   `GoldRamen.png`: the pack's `Noodle.png` recoloured, with toppings drawn.
 - `Actor/Monster/Mimic`: drawn, out of the pack's red chest
   (`Items/Treasure/BigTreasureChest.png`).
+- `Backgrounds/Tilesets/TilesetPool.png`: the pack's cave pool, from its
+  `TilesetWater.png`, without the ground round it.
 - `Backgrounds/Tilesets/TilesetKurogane.png`: drawn, a pair of sandals, a
   bar across a door, a window, and bellows, both ways.
 - `Actor/Boss/KuroganeCold` and `KuroganeHot`: the pack's

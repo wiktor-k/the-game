@@ -42,10 +42,12 @@ pub struct Pad<'a> {
 }
 
 /// How often a ring spreads, how long it does, in ticks, and how far, past
-/// the button's edge, in the game's pixels.
-const RIPPLE_EVERY: u32 = 50;
-const RIPPLE: u32 = 34;
-const RIPPLE_FAR: u32 = 6;
+/// the button's edge, in the game's pixels; and its colour, the button's too
+/// as it sets off.
+const RIPPLE_EVERY: u32 = 54;
+const RIPPLE: u32 = 30;
+const RIPPLE_FAR: u32 = 7;
+const RIPPLE_COLOR: Rgb565 = Rgb565::new(31, 60, 8);
 
 impl Default for Pad<'_> {
     fn default() -> Self {
@@ -82,7 +84,8 @@ impl Pad<'_> {
             (7, 0, a, [2, 5, 7, 5, 5]),
             (0, 7, b, [6, 5, 6, 5, 6]),
         ];
-        // Under the buttons and their words: white, edged in black.
+        let ringed = (self.ripples).and_then(|n| buttons.get(n).map(|&(dx, dy, ..)| (dx, dy)));
+        // Under the buttons and their words, edged in black.
         let t = CLOCK.load(Ordering::Relaxed) % RIPPLE_EVERY;
         if let Some(&(dx, dy, Some(_), _)) = self.ripples.and_then(|n| buttons.get(n))
             && t < RIPPLE
@@ -91,8 +94,8 @@ impl Pad<'_> {
             let wide = 7 * scale + 2 * RIPPLE_FAR * scale * t / RIPPLE;
             let centre = (middle + Point::new(dx, dy)) * scale as i32;
             // Thinner the further it's got.
-            let thick = (scale * (RIPPLE - t) / RIPPLE).max(1);
-            for (out, thick, color) in [(1, thick + 2, Rgb565::BLACK), (0, thick, WHITE)] {
+            let thick = (2 * scale * (RIPPLE - t) / RIPPLE).max(1);
+            for (out, thick, color) in [(1, thick + 2, Rgb565::BLACK), (0, thick, RIPPLE_COLOR)] {
                 let across = wide + 2 * out;
                 let corner = centre - Point::new_equal(across as i32 / 2 - scale as i32 / 2);
                 let ring = PrimitiveStyleBuilder::new()
@@ -130,6 +133,8 @@ impl Pad<'_> {
             };
             let (color, said) = match self.grey && dx < 0 {
                 true => (GREY, UNLIT),
+                // Lit up as a ring sets off.
+                false if ringed == Some((dx, dy)) && t < RIPPLE / 2 => (RIPPLE_COLOR, RIPPLE_COLOR),
                 false => (WHITE, WHITE),
             };
             let button = button.into_styled(PrimitiveStyle::with_fill(color));

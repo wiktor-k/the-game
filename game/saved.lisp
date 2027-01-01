@@ -418,6 +418,8 @@
 (flag 375 chest:cabin-sea:6)
 (flag 376 lock-seen)
 (flag 377 ship+)
+(flag 378 chest:mine-2:17)
+(flag 379 chest:mine-3:17)
 
 ; Items.
 (item 0 onigiri)
