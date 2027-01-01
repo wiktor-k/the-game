@@ -210,6 +210,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                     | "drain"
                     | "recall"
                     | "cover"
+                    | "forage"
                     | "card"
                     | "call"
             )
@@ -281,7 +282,15 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         // weapon's own.
         let own = matches!(
             head,
-            "spell" | "tech" | "charge" | "stance" | "drain" | "recall" | "mime" | "cover"
+            "spell"
+                | "tech"
+                | "charge"
+                | "stance"
+                | "drain"
+                | "recall"
+                | "mime"
+                | "cover"
+                | "forage"
         );
         let learns = |arg: &Expr| matches!(form(arg), Ok(("learn", ..)));
         if own && !args.iter().any(learns) {
@@ -302,6 +311,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  (drain id \"Name\" (hit n) (mp n) \"About.\"); \
                  (recall id \"Name\" (of spell) (mp n) \"About.\"); \
                  (cover id \"Name\" (mp n) \"About.\"); \
+                 (forage id \"Name\" (mp n) \"About.\"); \
                  (mime id \"Name\" (of anyone) (mp n) \"About.\"), or (of allies); \
                  (scan id \"Name\" (mp n) (learn n) \"About.\"); \
                  (card id \"Name\" (mp n) (learn n) \"About.\"); \
@@ -392,7 +402,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
             (
-                head @ ("steal" | "card" | "call" | "scan" | "cover"),
+                head @ ("steal" | "card" | "call" | "scan" | "cover" | "forage"),
                 [id, name, mp, learn, about],
             ) => {
                 let ("mp", [mp], _) = form(mp)? else {
@@ -404,6 +414,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                         "card" => Kind::Card,
                         "call" => Kind::Call,
                         "cover" => Kind::Cover,
+                        "forage" => Kind::Forage,
                         _ => Kind::Scan,
                     },
                     int(mp, 0..=99)? as u16,

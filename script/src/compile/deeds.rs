@@ -35,6 +35,7 @@ pub(crate) fn for_monsters(kind: Kind, all: &[Skill]) -> bool {
             | Kind::Recall { .. }
             | Kind::Mime { .. }
             | Kind::Cover
+            | Kind::Forage
             | Kind::Scan
     )
 }
@@ -90,7 +91,7 @@ impl Compiler<'_> {
                 if !for_monsters(self.skills[n].kind, self.skills) {
                     return Err(format!(
                         "line {}: a monster can't use {id}, only spells, techniques, charges, \
-                         stances, Steal, Drain, recalls, Mime, Cover, Scan and doubles that heal",
+                         stances, Steal, Drain, recalls, Mime, Cover, Forage, Scan and doubles that heal",
                         args[0].pos()
                     ));
                 }

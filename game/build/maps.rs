@@ -53,6 +53,8 @@ pub struct MapParts {
     /// What lies in the water, `catch` points: where, what as code, the
     /// flag set once it's caught, and what's said then, as code.
     pub lying: Vec<(i32, i32, String, u16, String)>,
+    /// What grows or lies about, for Forage, as code.
+    pub forage: String,
     /// Named point objects: position and facing, if given.
     pub points: HashMap<String, ((i32, i32), Option<String>)>,
     /// Named polylines, for `(spark …)`: their points.
@@ -221,6 +223,15 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             Some(&tiled::PropertyValue::IntValue(percent @ 0..=100)) => (percent * 255 / 100) as u8,
             None => 255,
             _ => fail("music-volume must be an int, 0 to 100"),
+        },
+        // What's found anywhere, where the map says nothing.
+        forage: match map.properties.get("forage") {
+            Some(tiled::PropertyValue::StringValue(list)) => {
+                forage(list, ctx).unwrap_or_else(|e| fail(&format!("forage: {e}")))
+            }
+            None => forage(ctx.text("forage-anywhere"), ctx)
+                .unwrap_or_else(|e| panic!("consts.lisp: forage-anywhere: {e}")),
+            _ => fail("forage must be a string, like \"apple 60, egg 30\""),
         },
         exit: match map.properties.get("exit") {
             Some(tiled::PropertyValue::StringValue(exit)) => match exit.split_once(' ') {
@@ -509,6 +520,7 @@ pub fn map_code(
     zones: &[{}],
     fishing: &[{}],
     lying: &[{}],
+    forage: {},
     ambients: &[{}],
     flowing: &[{}],
     plates: &[{}],
@@ -550,6 +562,7 @@ pub fn map_code(
         zones.join(", "),
         fishing.join(", "),
         lying.join(", "),
+        parts.forage,
         ambients.join(", "),
         flowing.join(", "),
         plates.join(", "),
@@ -1382,7 +1395,28 @@ pub fn convert_catches(object: &tiled::Object, ctx: &Context) -> Result<String, 
     let Some(tiled::PropertyValue::StringValue(list)) = object.properties.get("catches") else {
         return Err("needs catches, e.g. \"fish 50, shrimp 30\"".into());
     };
-    let mut catches = Vec::new();
+    let (catches, items) = weighted(list, ctx)?;
+    // Without the Cards, cards aren't caught.
+    if items == 0 {
+        return Err("catches need an item, not just cards".into());
+    }
+    Ok(catches)
+}
+
+/// What grows or lies about on a map, e.g. "apple 60, egg 30": items and how
+/// often, out of their sum; as code.
+fn forage(list: &str, ctx: &Context) -> Result<String, String> {
+    let (found, items) = weighted(list, ctx)?;
+    match items == list.split(',').count() {
+        true => Ok(found),
+        false => Err("only items, no cards".into()),
+    }
+}
+
+/// Items or cards and how often, out of their sum, "fish 50, shrimp 30", as
+/// code; and how many of them are items.
+fn weighted(list: &str, ctx: &Context) -> Result<(String, usize), String> {
+    let mut all = Vec::new();
     let mut items = 0;
     for entry in list.split(',') {
         let words: Vec<&str> = entry.split_whitespace().collect();
@@ -1402,13 +1436,9 @@ pub fn convert_catches(object: &tiled::Object, ctx: &Context) -> Result<String, 
         } else {
             return Err(format!("unknown item or card {id}"));
         };
-        catches.push(format!("({gain}, {weight})"));
+        all.push(format!("({gain}, {weight})"));
     }
-    // Without the Cards, cards aren't caught.
-    if items == 0 {
-        return Err("catches need an item, not just cards".into());
-    }
-    Ok(format!("&[{}]", catches.join(", ")))
+    Ok((format!("&[{}]", all.join(", ")), items))
 }
 
 /// A chest: an object with a `chest` property naming the item in it, an

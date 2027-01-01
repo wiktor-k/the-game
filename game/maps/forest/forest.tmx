@@ -2,6 +2,7 @@
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="116">
  <properties>
   <property name="clouds" type="int" value="2"/>
+  <property name="forage" value="apple 44, egg 24, ginseng 16, spring-water 12, honey 4"/>
   <property name="leaves" type="int" value="6"/>
   <property name="music" value="37 - Dark Forest"/>
   <property name="name" value="Hinoki Forest"/>

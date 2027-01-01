@@ -38,7 +38,7 @@ pub fn start_screen(ctx: &mut Context) -> String {
         "/// The start screen's map: nothing on it but its script, `{START_SCRIPT}`'s.\n\
          pub static TITLE: MapData = MapData {{ width: 1, height: 1, \
          levels: &[Level {{ layers: &[&[0]], collision: &[0], ground: 0, shade: &[] }}], above: &[], clear: 0, zones: &[], \
-         fishing: &[], lying: &[], ambients: &[], flowing: &[], plates: &[], hints: &[], ice: &[], gaps: &[], mirrors: &[], warps: &[], npcs: &[{}], birds: &[], \
+         fishing: &[], lying: &[], forage: &[], ambients: &[], flowing: &[], plates: &[], hints: &[], ice: &[], gaps: &[], mirrors: &[], warps: &[], npcs: &[{}], birds: &[], \
          leaves: 0, clouds: 0, rain: false, snow: false, far: false, overworld: false, played_as: None, faded: false, announced: false, dark: 0, patches: &[], stands: &[], lit: None, torches: &[], grown: false, music: None, music_volume: 255, \
          exit: None, id: \"\", name: \"\" }};",
         hidden_npc(":start", &start, ctx)

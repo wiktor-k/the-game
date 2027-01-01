@@ -76,7 +76,8 @@ pub struct Pond {
 /// One of `catches` by how often, the weight with it; a card only with
 /// the Cards to keep it in (`case`).
 pub(super) fn pick(catches: &[(Gain, u8)], case: bool, rng: &mut u32) -> Option<(Gain, u8)> {
-    let choice = items::pick(catches, case, rng)?;
+    let can = |gain| case || !matches!(gain, Gain::Card(_));
+    let choice = items::pick(catches, can, rng)?;
     catches.iter().copied().find(|&(gain, _)| gain == choice)
 }
 

@@ -64,6 +64,9 @@ pub enum Kind {
     /// Defending till their next turn, and stepping in when one of the
     /// others is struck at, taking it for them: Cover. Nobody learns it.
     Cover,
+    /// Something that grows or lies about on the map: Forage. Nobody learns
+    /// it.
+    Forage,
     /// Card skill `of` mastered, beside it: a card redeemed for its two
     /// items (Card★). Never learnt: there once `of` is mastered.
     Redeem { of: usize },

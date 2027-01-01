@@ -13,12 +13,13 @@ pub enum Did {
 
 impl Did {
     /// What `skill` is to be copied as, if it can: not what takes a card,
-    /// or two of them.
+    /// or two of them, or is done once a battle.
     fn skill(skill: usize) -> Option<Self> {
         let copied = !matches!(
             SKILLS[skill].kind,
             Kind::Double { .. }
                 | Kind::Card
+                | Kind::Forage
                 | Kind::Redeem { .. }
                 | Kind::Call
                 | Kind::Wake { .. }

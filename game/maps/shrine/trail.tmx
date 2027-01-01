@@ -3,6 +3,7 @@
  <properties>
   <property name="announced" type="bool" value="true"/>
   <property name="exit" value="overworld trail"/>
+  <property name="forage" value="ginseng 60, spring-water 25, hot-pot 15"/>
   <property name="music" value="9 - Quiet"/>
   <property name="name" value="Pilgrims' Way"/>
   <property name="snow" type="bool" value="true"/>

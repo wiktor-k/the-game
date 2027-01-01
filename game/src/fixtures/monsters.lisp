@@ -97,3 +97,6 @@
     (when self:moved (say "Sorry.") (pass))
     (unless (point test-brazier) (say "So cold.") (pass))
     (attack)))
+; Looks for something every turn, or hits hardly at all.
+(monster test-forager "Forager" "Racoon" (hp 200) (mp 99) (attack 1) (defense 0) (speed 30) (ap 5) (gold 5)
+  (on turn (skill forage)))

@@ -510,6 +510,7 @@ impl Battle {
 
     /// Whether monster `e` using `skill` now would do anything: healing with
     /// one of its side hurt, a recall with one fallen, Cover with one to cover,
+    /// Forage with something to look for,
     /// Haste with one not hasted, a Mirror without one; a double with another who does the other half of it, too; the
     /// rest always.
     pub(super) fn helps(&self, e: usize, skill: usize) -> bool {
@@ -519,6 +520,7 @@ impl Battle {
             Kind::Mirror(_) => self.enemies[e].mirror == 0,
             Kind::Recall { .. } => self.fallen_others(e) != 0,
             Kind::Cover => self.targets().any(|o| o != e),
+            Kind::Forage => self.forages(e),
             Kind::Double { .. } => self.hurt().next().is_some() && self.pair(e, skill).is_some(),
             _ => true,
         }
@@ -618,6 +620,12 @@ impl Battle {
             Kind::Cover => {
                 self.cover(who);
                 return self.stage(anim, who, who, Impact::Aid);
+            }
+            Kind::Forage => {
+                return match self.find(who) {
+                    Some(item) => self.stage(anim, who, who, Impact::Forage(item)),
+                    None => (self.after_act(), None),
+                };
             }
             Kind::Stance(answer) => {
                 self.brace(who, skill, answer);

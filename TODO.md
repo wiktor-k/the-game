@@ -45,16 +45,6 @@ agreed.
 - **Scaring off monsters.** An item whose script is `(scare)`: all on the map
   run as weak ones do (`Game::weak`), but bosses, till it's left, as a lantern
   lasts. No clock to watch.
-- **Forage**, agreed (2027-01-01): a monster's own, when it's called, which
-  nobody in the party can learn and no scroll teaches. A turn, once a battle:
-  something that grows or lies about on this map, by the map's `forage`, a
-  list with weights as waters have `catches`; nothing where there's none. As
-  the card's used up by calling, there's nothing to gain by staying. To agree:
-  - Who `(knows forage)`: the Racoon, the Bear, the Mouse and the Octopus.
-  - Where: the forest, apple, honey, ginseng; the caves, worms, spring water,
-    rarely ore; the trail, ginseng, a hot pot someone left; the mine, ore, a
-    grub skewer; the grotto, the sea cave and the passage, kelp, shrimp,
-    rarely a pearl ring.
 - **Mix**, not sure of it yet: two things from the bag into something
   stronger, for a turn. By kinds, not by pairs, so there's no long list to
   keep: food and food, a dish of both; a scroll and a scroll, the double of

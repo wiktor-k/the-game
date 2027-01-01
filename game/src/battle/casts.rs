@@ -124,6 +124,11 @@ impl Battle {
                 self.cover(target);
                 self.help(anim, target, 1 << m, Impact::Aid)
             }
+            (Kind::Forage, Fighter::Party(m)) => {
+                self.foraged = true;
+                let item = self.find(target)?;
+                self.help(anim, target, 1 << m, Impact::Forage(item))
+            }
             // Those called along, all their HP back; their turns come again.
             (Kind::Recall { .. }, Fighter::Party(_)) => {
                 let risen = fallen(party);

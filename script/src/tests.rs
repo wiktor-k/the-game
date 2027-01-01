@@ -1148,6 +1148,8 @@ fn monsters_skills() {
     assert!(err("(knows bite)").contains("no skill bite"));
     let cover = &skills(r#"(cover c "C" (mp 8) "C.")"#).unwrap()[0];
     assert_eq!((cover.kind, cover.mp, cover.learn), (Kind::Cover, 8, 0));
+    let forage = &skills(r#"(forage f "F" (mp 2) "F.")"#).unwrap()[0];
+    assert_eq!((forage.kind, forage.mp, forage.learn), (Kind::Forage, 2, 0));
     for (who, allies) in [("anyone", false), ("allies", true)] {
         let mime = &skills(&format!(r#"(mime m "M" (of {who}) (mp 0) "M.")"#)).unwrap()[0];
         assert_eq!((mime.kind, mime.learn), (Kind::Mime { allies }, 0));

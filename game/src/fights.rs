@@ -429,6 +429,7 @@ impl Game {
         battle.panel_top = panel_top;
         battle.sparring = matches!(self.fight, Fight::Asking { .. });
         battle.cards = self.inventory[assets::CARD_CASE] > 0;
+        battle.forage = self.map.forage();
         let learnt = |s: &flute::SongDef| self.flags[usize::from(s.flag)];
         battle.flute = self.inventory[assets::PAN_FLUTE] > 0 && assets::SONGS.iter().any(learnt);
         // A boss brings its own music; it starts with the turns shown.

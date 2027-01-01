@@ -9,6 +9,7 @@ mod call;
 mod casts;
 mod draw;
 mod foes;
+mod forage;
 mod gauges;
 mod lands;
 mod limit;
@@ -707,6 +708,9 @@ enum Impact {
     /// All HP and MP for each it's at, the fallen too, what status they have
     /// gone.
     Restore,
+    /// An item found lying about, in the bag at once; a monster may eat it
+    /// next, see `forage.rs`.
+    Forage(usize),
     /// Nothing more: what it does is done, its animation showing it, a
     /// dish eaten, a Mirror, a boost.
     Aid,
@@ -1123,6 +1127,10 @@ pub struct Battle {
     /// Whether the party has the Pan Flute and a song learnt: then it's
     /// first among the items.
     pub flute: bool,
+    /// What's to be found here, the map's, and whether one of the party's
+    /// has been out for it.
+    pub forage: &'static [(Gain, u8)],
+    foraged: bool,
     /// The party sneaked up on the first monster: a strike at it, before
     /// the first turn, out of turn; until it's over, no turns shown.
     pub first_strike: Option<Strike>,
@@ -1231,6 +1239,8 @@ impl Battle {
             sparring: false,
             cards: false,
             flute: false,
+            forage: &[],
+            foraged: false,
             first_strike: None,
             music: None,
             items: None,
@@ -1438,12 +1448,13 @@ impl Battle {
 
     /// Whether `skill` can be used here, the MP aside: Card only with the
     /// Cards, to keep a card in; Call, one card at a time; a recall with
-    /// someone fallen; Mime with something done; and Second Wind till it's used up.
+    /// someone fallen; Forage once a battle; Mime with something done; and Second Wind till it's used up.
     pub(crate) fn allows(&self, skill: usize, party: &Party) -> bool {
         match SKILLS[skill].kind {
             Kind::Card | Kind::Redeem { .. } => self.cards,
             Kind::Call | Kind::Wake { .. } => self.cards && self.away.is_empty(),
             Kind::Recall { .. } => fallen(party) != 0,
+            Kind::Forage => !self.foraged && !self.forage.is_empty(),
             Kind::Mime { .. } => match self.mimed(self.turn, skill) {
                 Some(Did::Skill(skill)) => self.allows(skill, party),
                 what => what.is_some(),

@@ -34,6 +34,7 @@ examples: [`README.md`](README.md).
 | `announced` | bool | The name comes up as the party arrives |
 | `exit` | string | `"map point"`, where an escape item leads out |
 | `init` | string | Script commands run `on start`, before any NPC's |
+| `forage` | string | What Forage finds, `apple 44, egg 24`; default `consts.lisp`'s `forage-anywhere` |
 | `leaves`, `clouds` | int | Falling leaves (0–8), cloud shadows (0–4) |
 | `rain` | bool | Rain, on rainy days |
 | `snow` | bool | Always snow, hard on those days |

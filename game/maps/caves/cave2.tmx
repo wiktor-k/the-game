@@ -3,6 +3,7 @@
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="village cave-door"/>
+  <property name="forage" value="worms 40, spring-water 45, ore 15"/>
   <property name="music" value="2 - The Cave"/>
   <property name="name" value="Mine B2"/>
  </properties>

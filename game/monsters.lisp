@@ -103,7 +103,7 @@
 ; to a hurt one of its side,
 ; itself too, Haste to one not hasted, a friend first, a Mirror on itself;
 ; fire-call brings the fallen others back, Cover stands in for the others when
-; they're struck, mime does again what was done last; with nobody to help,
+; they're struck, Forage finds something to eat or have on it, mime does again what was done last; with nobody to help,
 ; nothing done, or not the MP, the script goes on, and what (say …) said just
 ; before isn't shown. Those it uses
 ; here are the ones it knows when its card calls it, with those of (knows …).
@@ -227,6 +227,7 @@
   (on dead
     (drop question-seed 1) (drop spider-card 5) (drop fury-scroll 6) (drop spring-water 10) (drop yakitori 15) (drop apple 40)))
 ; Racoons carry more gold than they should, and sometimes run off with it.
+; Now and then one finds something, and has it on it till it's beaten.
 ; Fed an apple or a cookie, a racoon shares: it heals whoever fed it.
 (monster racoon "Racoon" "Racoon" (hp 34) (mp 12) (attack 10) (defense 5) (speed 10) (ap 10) (gold 12)
   (about "Fond of apples and cookies.")
@@ -234,7 +235,7 @@
   (rare gold-racoon 5)
   (on item apple (say "The racoon nibbles it and shares a bite!") (skill heal giver))
   (on item cookie (say "The racoon nibbles it and shares a bite!") (skill heal giver))
-  (on turn (when (chance 8) (flee)) (when (chance 12) (skill steal)))
+  (on turn (when (chance 8) (flee)) (when (chance 12) (skill steal)) (when (chance 6) (skill forage)))
   (steal dash-scroll 15) (steal trip-scroll 35) (steal honey 50)
   (on dead (drop question-seed 1) (drop racoon-card 5) (drop dash-scroll 6) (drop cookie 15) (drop apple 40)))
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (mp 16) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
@@ -249,7 +250,7 @@
   (on dead (drop gold-racoon-card 20) (drop petal-scroll 30) (drop question-seed 40)))
 ; The bear: back every day. Beaten, it leaves meat; given honey, it stops
 ; fighting and, on the map, plays cards for its own (its NPC's card-game).
-; Hurt, it may eat a fish. Now and then it rears up, and slams down the
+; Hurt, it may find itself something to eat. Now and then it rears up, and slams down the
 ; turn after, unless a rock or a hard blow topples it.
 (monster bear "Bear" "Bear" (hp 260) (mp 20) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)
   (about "Wants honey above all.")
@@ -258,7 +259,7 @@
   (on item honey (end-battle) (trigger card-game))
   (on turn
     (when (= (turn) 4) (offer "LOOK" hana self (say "Hana: It keeps sniffing at your bag.")))
-    (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
+    (when (and (hp-below 40) (chance 30)) (skill forage))
     (when (chance 35) (emote alarm) (say "The bear rears up!") (skill slam))
     (attack))
   (steal wall-scroll 35) (steal honey 60)
@@ -268,6 +269,7 @@
 ; hurts it twice.
 (monster octopus "Octopus" "GreenOctopus" (hp 110) (mp 18) (attack 21) (defense 7) (speed 10) (ap 65) (gold 35)
   (about "Eight arms, and ink that clouds the mind.")
+  (knows forage)
   (anim arms) (anim sap ink)
   (routine (wander 2) (wait 60) (one-of (dance 160) (doze 200) (wait 80)) (wander 2))
   (immune rock)
@@ -339,6 +341,7 @@
 ; mice go for anyone.
 (monster mouse "Mouse" "Mouse" (hp 16) (mp 6) (attack 7) (defense 2) (speed 18) (ap 4) (gold 2)
   (about "Small, and quick to run.")
+  (knows forage)
   (anim tackle)
   (sight 2)
   (routine (wander 3) (wait 10) (wander 3) (wait 10) (wander 3) (eat 60))

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="18" height="10" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="18">
  <properties>
+  <property name="forage" value="onigiri 70, old-cheese 30"/>
   <property name="music" value="31 - Sunny"/>
   <property name="name" value="Warehouses"/>
  </properties>

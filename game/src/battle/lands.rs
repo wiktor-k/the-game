@@ -90,6 +90,16 @@ impl Battle {
                 return next.or(sound);
             }
             Impact::Card(card) => return self.does(who, card, party),
+            Impact::Forage(item) => {
+                let (phase, next) = match who {
+                    Fighter::Enemy(e) if self.eats(item) => {
+                        self.do_deed(e, (Deed::Eat(item), None), None, party, npcs)
+                    }
+                    _ => self.next_fall(self.turn, party, npcs),
+                };
+                self.phase = phase;
+                return next.or(sound);
+            }
             // What it left behind, in the bag right away.
             Impact::Vanish => {
                 let got = self.collect(inventory, cards).then_some(Sfx::Item);
@@ -286,6 +296,7 @@ impl Battle {
                 }
                 Some(Sfx::Slash)
             }
+            Impact::Forage(item) => part.first().then(|| self.found(who, item, inventory)),
             Impact::Heal { hp, cures } => {
                 if cures {
                     self.cure(target);

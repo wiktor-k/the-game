@@ -240,6 +240,7 @@ pub fn casts(
                         | Kind::Recall { .. }
                         | Kind::Mime { .. }
                         | Kind::Cover
+                        | Kind::Forage
                         | Kind::Redeem { .. }
                 ),
             };

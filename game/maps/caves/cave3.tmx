@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="23" height="21" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="15">
  <properties>
+  <property name="forage" value="spring-water 50, ginseng 30, ore 20"/>
   <property name="name" value="Mine B3"/>
   <property name="music" value="24 - Final Area"/>
   <property name="exit" value="village cave-door"/>

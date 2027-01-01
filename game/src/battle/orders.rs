@@ -269,7 +269,7 @@ impl Battle {
             } => {
                 // Some are for nobody else.
                 let who = match SKILLS[skill].kind {
-                    Kind::Stance(_) | Kind::Recall { .. } | Kind::Cover => before,
+                    Kind::Stance(_) | Kind::Recall { .. } | Kind::Cover | Kind::Forage => before,
                     _ => ui::step(before, pressed, party.len()),
                 };
                 if who != before {

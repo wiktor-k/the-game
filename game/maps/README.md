@@ -378,6 +378,11 @@ a spot where a bird pecks the ground; scared off, it flies to another of
 the map's bird spots. A map property `leaves`, an int up to 8, has that
 many leaves drift down through the view.
 
+`forage`, a string, says what grows or lies about there, for Forage
+(`skills.lisp`): items and how often, out of their sum, as `catches` does
+for a water, `apple 44, egg 24, honey 4`. Without it, it's `consts.lisp`'s
+`forage-anywhere`. Something to eat in it gives a hurt foe something to find.
+
 `clouds`, an int up to 4, has that many clouds' shadows drift slowly
 across the map, darkening everything under them (`FX/Particle/Clouds.png`,
 its edge lighter than its middle); `rain`, a bool, has it rain there on

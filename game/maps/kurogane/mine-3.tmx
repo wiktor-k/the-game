@@ -3,6 +3,7 @@
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="kurogane mine"/>
+  <property name="forage" value="grub-skewer 50, bog-water 25, ore 25"/>
   <property name="grown" type="bool" value="true"/>
   <property name="music" value="2 - The Cave"/>
   <property name="name" value="Iron Mine B3"/>

@@ -10,6 +10,10 @@
 (const battle-music "17 - Fight")
 (const card-music "27 - Chill")
 
+; What grows or lies about, for Forage, on maps with no `forage` of their own:
+; items, and how often, out of their sum.
+(const forage-anywhere "apple 60, cookie 25, spring-water 15")
+
 ; Chests, and what's kept in things. A card stays in them till there are
 ; the Cards to keep it in.
 (const chest-empty "It's empty.")

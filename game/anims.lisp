@@ -163,6 +163,9 @@
 (anim call (pose cheer) (sound revive) (effect ring) (wait 24) (sound door) (effect smoke) (wait 8) (hit) (wait))
 (anim fire-call (pose cheer) (sound revive) (effect ring) (wait 24) (sound fire) (effect fire) (wait 12) (hit) (wait))
 
+; Nosing about here and there, and up with it.
+(anim forage (pose cheer) (effect spores 3) (wait 24) (pose cheer) (effect spores 3) (wait 24) (hit) (wait 50))
+
 (anim charge (sound revive) (effect ring 5) (wait 24))
 ; Limit breaks: their gauge full, or theirs begun; and a part each time it's
 ; done right, a fist, a step's cut, a bell.

@@ -180,6 +180,7 @@ impl Battle {
         match played.impact {
             Impact::Heal { .. }
             | Impact::Aid
+            | Impact::Forage(_)
             | Impact::Trade
             | Impact::Card(_)
             | Impact::Reflect { .. } => return,

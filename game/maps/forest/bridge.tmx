@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="13" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="16">
  <properties>
+  <property name="forage" value="apple 44, egg 24, ginseng 16, spring-water 12, honey 4"/>
   <property name="music" value="37 - Dark Forest"/>
   <property name="name" value="Hinoki Bridge"/>
  </properties>

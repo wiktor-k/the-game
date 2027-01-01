@@ -219,6 +219,7 @@ impl Battle {
             (Kind::Double { .. }, _) if !allowed => write!(text, "It's blowing already"),
             (Kind::Recall { .. }, _) if !allowed => write!(text, "Nobody has fallen"),
             (Kind::Mime { .. }, _) if !allowed => write!(text, "Nothing to copy"),
+            (Kind::Forage, _) if !allowed => write!(text, "Nothing more here"),
             _ if !allowed => write!(text, "Needs the Cards"),
             (_, Some((mine, p, theirs))) if !affordable && stats.affords(mine) => {
                 write!(text, "{} lacks {}", party[p].name, theirs.unit())

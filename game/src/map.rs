@@ -7,6 +7,7 @@ use crate::{
     assets::{self, Hint, Level, Lying, MapData, Warp, Water},
     flow::{Glints, WATER},
     grown::Floor,
+    items::Gain,
     mirror::GLASS,
     scaled::{SHADOW_LIGHT, Shade, dim},
 };
@@ -124,6 +125,11 @@ impl Map {
     /// What lies in its waters, caught once.
     pub fn lying(&self) -> &'static [Lying] {
         self.data.lying
+    }
+
+    /// What grows or lies about, for Forage.
+    pub fn forage(&self) -> &'static [(Gain, u8)] {
+        self.data.forage
     }
 
     /// The water to fish in at `at`, if any and not frozen over.

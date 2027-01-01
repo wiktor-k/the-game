@@ -209,6 +209,12 @@ impl Battle {
         self.release(Fighter::Party(member), party);
     }
 
+    /// What monster `e` has on it, stolen or found.
+    #[cfg(test)]
+    pub fn on_it(&self, e: usize) -> &[u16] {
+        &self.enemies[e].stolen
+    }
+
     /// Marks monster `i` as felled by an overkill.
     #[cfg(test)]
     pub fn set_overkilled(&mut self, i: usize) {

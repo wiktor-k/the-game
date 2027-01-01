@@ -374,6 +374,7 @@ impl Skill {
             Kind::Drain(_) => "claw",
             Kind::Call | Kind::Wake { .. } | Kind::Recall { .. } => "call",
             Kind::Cover => "charge",
+            Kind::Forage => "forage",
             Kind::Heal(_) => "heal",
             Kind::Mirror(_) => "mirror",
             Kind::Boost(_) => "boost",

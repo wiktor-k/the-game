@@ -3,6 +3,7 @@
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="shiohama grotto"/>
+  <property name="forage" value="kelp 56, shrimp 40, pearl-ring 4"/>
   <property name="music" value="18 - Aquatic"/>
   <property name="name" value="A Walled Cave"/>
  </properties>

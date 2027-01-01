@@ -2,6 +2,7 @@
 
 mod casting;
 mod charges;
+mod forage;
 mod gear;
 mod limits;
 mod meeting;

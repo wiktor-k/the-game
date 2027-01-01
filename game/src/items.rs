@@ -333,10 +333,9 @@ impl ItemDef {
     }
 }
 
-/// One of `choices` by how often, out of their sum; a card only with the
-/// Cards to keep it in (`case`).
-pub fn pick(choices: &[(Gain, u8)], case: bool, rng: &mut u32) -> Option<Gain> {
-    let can = |&&(gain, _): &&(Gain, u8)| case || !matches!(gain, Gain::Card(_));
+/// One of `choices` that `fits`, by how often, out of their sum.
+pub fn pick(choices: &[(Gain, u8)], fits: impl Fn(Gain) -> bool, rng: &mut u32) -> Option<Gain> {
+    let can = |&&(gain, _): &&(Gain, u8)| fits(gain);
     let total: u32 = choices.iter().filter(can).map(|&(_, w)| u32::from(w)).sum();
     let mut pick = crate::npc::roll(rng) % total.max(1);
     for &(gain, weight) in choices.iter().filter(can) {

@@ -69,6 +69,9 @@ pub struct MapData {
     pub fishing: &'static [Water],
     /// What lies in it, caught once.
     pub lying: &'static [Lying],
+    /// What grows or lies about, for Forage, and how often, out of their
+    /// sum: items only.
+    pub forage: &'static [(Gain, u8)],
     /// Where water flows, a river say, and which way: Ice doesn't freeze
     /// it, glints and now and then a leaf drift along it.
     pub flowing: &'static [(Rectangle, Dir)],

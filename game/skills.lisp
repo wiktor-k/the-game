@@ -142,6 +142,11 @@
 ; - defends till the next turn, and steps in between when one of the
 ;   others is struck at, taking it for them; spells, and what reaches
 ;   several, it lets by. For monsters, called ones too.
+; (forage id "Name" (mp n) "About.")
+; - something that grows or lies about here, one of the map's `forage`, or
+;   of consts.lisp's forage-anywhere: in the bag, once a battle. A foe eats
+;   it, one of its side hurt, and then it's food if there's any, or has it
+;   on it till it's beaten, as what it stole. For monsters, called ones too.
 ;
 ; (spread id "Name" (of spell) (all) (power n) (mp n) "About.")
 ; - a spell listed before it, reaching more, as one mastered beside it does,
@@ -304,6 +309,8 @@
   "Calls its own again, out of the fire.")
 (cover cover "Cover" (mp 3) (rank 2)
   "Takes the blows meant for the others.")
+(forage forage "Forage" (mp 2)
+  "Finds something that grows or lies about.")
 
 ; Weapons' own, burned into them (items.lisp): there while they're held, and
 ; cheap, as the weapon does half of it; what's no harder than a plain attack,

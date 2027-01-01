@@ -778,6 +778,13 @@ side who's struck at (`Battle::step_in`), taking the blow: an Attack, a
 charge's, a bite, a technique at one of them. Spells, and what reaches
 several, it lets by.
 
+Forage, `(forage id "Name" (mp n) "About.")`, is for monsters too, called
+ones and foes: something that grows or lies about there, by the map's
+`forage` list. One called brings it to the bag, once a battle. A foe eats it,
+if one of its side's hurt, and then it finds something to eat if there's any
+on the list; else it has it on it, as what it stole, for whoever beats it, and
+looks no more.
+
 A charge, `(charge id "Name" (hit n) (broken what …) (mp n) (learn n)
 "About.")` (`Battle::held`, `Battle::release`), is a blow held back: chosen
 and paid for, whoever does it is ringed in yellow, and on their next turn, as

@@ -443,6 +443,7 @@ impl Stats {
                 | Kind::Recall { .. }
                 | Kind::Mime { .. }
                 | Kind::Cover
+                | Kind::Forage
                 | Kind::Scan
                 | Kind::Card
                 | Kind::Redeem { .. }
@@ -795,6 +796,7 @@ impl Stats {
             | Kind::Recall { .. }
             | Kind::Mime { .. }
             | Kind::Cover
+            | Kind::Forage
             | Kind::Boost(_) => 100,
             Kind::Mirror(turns) => turns.into(),
         };
@@ -900,7 +902,12 @@ pub fn on_party(skill: usize) -> bool {
         || at_all(skill)
         || matches!(
             SKILLS[skill].kind,
-            Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_) | Kind::Recall { .. } | Kind::Cover
+            Kind::Mirror(_)
+                | Kind::Boost(_)
+                | Kind::Stance(_)
+                | Kind::Recall { .. }
+                | Kind::Cover
+                | Kind::Forage
         )
 }
 
