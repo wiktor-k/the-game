@@ -50,7 +50,7 @@ fn defs() -> Defs<'static> {
                 .into_boxed_slice(),
         ),
         dir: None,
-        props: &[],
+        object: None,
     };
     let slime = r#"(monster slime "Slime" "Slime" (hp 5) (speed 3))"#;
     let monsters = monsters(slime, &mut Flags::default(), defs).unwrap();
@@ -768,8 +768,75 @@ fn names_that_hold_something() {
     assert!(
         wrong("(on interact (set here:on) (set here:on 5))").contains("is set or not elsewhere")
     );
-    assert!(wrong("(on interact (set bid 5))").contains("only a here: name"));
+    assert!(wrong("(on interact (set bid 5))").contains("only a here: or self: name"));
     assert!(wrong("(on interact (set here:bid ham))").contains("expected"));
+}
+
+/// An object's own, `self:name`, each object its own: set or not, a number
+/// or an item, and asked whether it holds anything; so may be a `here:` name
+/// that holds something. On no map, nobody has any.
+#[test]
+fn names_of_an_object() {
+    let on = |id: &str| Object {
+        id: id.to_string(),
+        ..Object::default()
+    };
+    let (one, other) = (on("village:45"), on("village:46"));
+    let mut flags = Flags::default();
+    let mut ops = |src: &str, object| {
+        let defs = Defs { object, ..defs() };
+        compile(src, &mut flags, defs).map(|script| script.ops)
+    };
+    let src =
+        "(on interact (when self:met (clear self:met) (end)) (set self:met) (set self:day (day)))";
+    let met = |held: u16, day: u16| {
+        vec![
+            Op::JumpIfCompare {
+                left: Num::Held(held),
+                cmp: Cmp::Gt,
+                right: Num::Int(0),
+                value: false,
+                target: 3,
+            },
+            Op::Hold(held, Num::Int(0)),
+            Op::End,
+            Op::Hold(held, Num::Int(1)),
+            Op::Hold(day, Num::Day),
+            Op::End,
+        ]
+    };
+    assert_eq!(ops(src, Some(&one)).unwrap(), met(0, 1));
+    assert_eq!(ops(src, Some(&other)).unwrap(), met(2, 3));
+    let once = ops(r#"(on interact (once self:met (say "Hi.")))"#, Some(&one)).unwrap();
+    assert!(once.contains(&Op::Hold(0, Num::Int(1))), "{once:?}");
+    // One that holds an item, whatever asks about it first.
+    let item =
+        "(on interact (when self:lot (give (self:lot 2)) (clear self:lot)) (set self:lot key))";
+    let held = ops(item, Some(&one)).unwrap();
+    assert!(
+        held.contains(&Op::GiveThing(Thing::Held(4), Num::Int(2))),
+        "{held:?}"
+    );
+    assert!(
+        ops(
+            "(on interact (when here:lot (describe here:lot)) (set here:lot key))",
+            None
+        )
+        .is_ok()
+    );
+    let wrong = ops("(on interact (set self:lot))", Some(&one)).unwrap_err();
+    assert!(
+        wrong.contains("holds an item, it isn't set or not"),
+        "{wrong}"
+    );
+    let wrong = ops("(on interact (tomorrow self:met))", Some(&one)).unwrap_err();
+    assert!(wrong.contains("it isn't set or not"), "{wrong}");
+    let wrong = ops("(on interact (set self:met))", None).unwrap_err();
+    assert!(
+        wrong.contains("only an object on a map has its own"),
+        "{wrong}"
+    );
+    assert!(err("(on interact (wait (day 3)))").contains("expected"));
 }
 
 /// Someone else's to do, up to its end, then the script goes on; nothing in
@@ -1333,7 +1400,7 @@ fn monster_flags_turns_and_reactions() {
     assert!(
         compile("(on interact (set self:x))")
             .unwrap_err()
-            .contains("monster's own")
+            .contains("only an object")
     );
     assert!(compile("(on interact (when (= (turn) 1) (end)))").is_err());
     assert!(compile("(on interact (pass))").is_err());
@@ -1937,8 +2004,12 @@ fn props_are_words() {
         ("line".to_string(), "\"Hi from {town}\"".to_string()),
         ("both".to_string(), "(set a)".to_string()),
     ];
+    let object = Object {
+        props: props.to_vec(),
+        ..Object::default()
+    };
     let defs = Defs {
-        props: &props,
+        object: Some(&object),
         ..defs()
     };
     let src = "(on interact (set prop:own) (when prop:other (say prop:line)) (wait prop:n))";
@@ -3121,8 +3192,12 @@ fn warns_of_hiding_at_start() {
     ] {
         assert_eq!(warnings(fine), Vec::<String>::new(), "{fine}");
     }
+    let object = Object {
+        props: vec![("unless".to_string(), "shut".to_string())],
+        ..Object::default()
+    };
     let defs = Defs {
-        props: &[("unless".to_string(), "shut".to_string())],
+        object: Some(&object),
         ..defs()
     };
     let start = "(on start (when open (hide)))";

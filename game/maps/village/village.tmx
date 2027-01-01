@@ -525,31 +525,43 @@
    </properties>
    <point/>
   </object>
-  <object id="45" name="plot" gid="1275" x="128" y="80" width="16" height="16">
+  <object id="45" name="plot" x="128" y="64" width="16" height="16">
    <properties>
-    <property name="plot" value="cabbage"/>
-    <property name="then" value="(if ben-cabbage (say &quot;Ben: Another one? Hmph... Eat your greens, then.&quot;) (do (set ben-cabbage) (say &quot;Ben: Hey! That's my cabbage!&quot; &quot;Ben: ...Well, a growing kid needs vegetables. Keep it, and plant something in its place.&quot;)))"/>
+    <property name="script" type="file" value="../garden.lisp"/>
+    <property name="self:bens" type="bool" value="true"/>
+    <property name="self:crop" value="cabbage"/>
+    <property name="self:many" type="int" value="1"/>
+    <property name="weeds" type="int" value="3"/>
    </properties>
   </object>
   <object id="46" name="plot" gid="1298" x="144" y="80" width="16" height="16">
    <properties>
-    <property name="plot" value="bush"/>
+    <property name="script" type="file" value="../garden.lisp"/>
+    <property name="self:bush" type="bool" value="true"/>
+    <property name="weeds" type="int" value="3"/>
    </properties>
   </object>
-  <object id="47" name="plot" gid="1275" x="160" y="80" width="16" height="16">
+  <object id="47" name="plot" x="160" y="64" width="16" height="16">
    <properties>
-    <property name="plot" value="cabbage"/>
-    <property name="then" value="(if ben-cabbage (say &quot;Ben: Another one? Hmph... Eat your greens, then.&quot;) (do (set ben-cabbage) (say &quot;Ben: Hey! That's my cabbage!&quot; &quot;Ben: ...Well, a growing kid needs vegetables. Keep it, and plant something in its place.&quot;)))"/>
+    <property name="script" type="file" value="../garden.lisp"/>
+    <property name="self:bens" type="bool" value="true"/>
+    <property name="self:crop" value="cabbage"/>
+    <property name="self:many" type="int" value="1"/>
+    <property name="weeds" type="int" value="3"/>
    </properties>
   </object>
   <object id="48" name="plot" gid="1298" x="176" y="80" width="16" height="16">
    <properties>
-    <property name="plot" value="bush"/>
+    <property name="script" type="file" value="../garden.lisp"/>
+    <property name="self:bush" type="bool" value="true"/>
+    <property name="weeds" type="int" value="3"/>
    </properties>
   </object>
   <object id="49" name="plot" x="192" y="64" width="16" height="16">
    <properties>
-    <property name="plot" value=""/>
+    <property name="script" type="file" value="../garden.lisp"/>
+    <property name="self:day" type="int" value="1"/>
+    <property name="weeds" type="int" value="3"/>
    </properties>
   </object>
   <object id="19" name="Ben" x="168" y="94">

@@ -21,8 +21,6 @@ agreed.
   - `(set kurogane night)`; as conditions, `(kurogane night)`, just there,
     and `(>= kurogane night)`, there or past it. A step that isn't one is an
     error, and the editor knows them.
-  - A garden square's the same: `empty`, `turnip`, `carrot`…, shut out of
-    each other by being one thing.
   - For new stories at first. An old one's moved only when it's worked on,
     its steps saying which flag each was, so that older saves come along.
 - **The Fishing Log**, what's left of it: something from Hakaru for a page
@@ -117,7 +115,7 @@ agreed.
   `battle.rs`.
 - Still in the code, to be data if there's a reason: which status each
   element leaves (`battle/statuses.rs`), how long statuses and boosts last, the
-  Pan Flute's grading (`melody.rs`), what burns or breaks a garden bush.
+  Pan Flute's grading (`melody.rs`).
 
 ## Available, not used yet
 

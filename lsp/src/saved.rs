@@ -305,11 +305,17 @@ fn unused(root: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Findin
     let cooked = |id: &str| all.iter().any(|i| i.id == id && !i.cooked.is_empty());
     let used = |entry: &Entry| {
         let name = &entry.name;
-        // The map and object after `chest:` and such.
-        let mut parts = name.split(':').skip(1);
+        // The map and object after `chest:` and such, or an object's own.
+        let mut parts = name.split(':').skip(usize::from(entry.kind == Kind::Flag));
         let object = parts.next().zip(parts.next());
         let object = object.map(|(map, id)| (format!("{map}.tmx"), format!("<object id=\"{id}\"")));
+        let there = object.is_some_and(|(map, id)| {
+            files
+                .iter()
+                .any(|(p, src)| p.ends_with(&map) && src.contains(&id))
+        });
         match entry.kind {
+            Kind::Own => there,
             Kind::Item => {
                 items.contains(name.strip_prefix(script::UNKNOWN).unwrap_or(name.as_str()))
             }
@@ -323,11 +329,7 @@ fn unused(root: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Findin
                     || (name.strip_prefix("visited:"))
                         .map(|map| format!("{map}.tmx"))
                         .is_some_and(|map| files.iter().any(|(p, _)| p.ends_with(&map)))
-                    || object.is_some_and(|(map, id)| {
-                        files
-                            .iter()
-                            .any(|(p, src)| p.ends_with(&map) && src.contains(&id))
-                    })
+                    || there
             }
         }
     };

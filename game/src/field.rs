@@ -272,11 +272,20 @@ impl Game {
         }
     }
 
+    /// What's known of how things stand, for what scripts would do.
+    fn known(&self) -> npc::Known<'_> {
+        npc::Known {
+            flags: &self.flags,
+            held: &self.held,
+            nights: self.nights,
+        }
+    }
+
     /// The spells Y would have to choose from here, and what for: those
     /// someone ahead asks for first thing, or for water, or around.
     pub(crate) fn casting_ahead(&self) -> Option<Pick> {
         let (spells, scrolls, at) = match self.y_does()? {
-            YDoes::Npc(npc) => match *self.npcs[npc].first_op(npc::CAST_EVENT, &self.flags)? {
+            YDoes::Npc(npc) => match *self.npcs[npc].first_op(npc::CAST_EVENT, &self.known())? {
                 npc::Op::AskCast {
                     spells, scrolls, ..
                 } => (spells, scrolls, CastAt::Npc(npc)),
@@ -341,7 +350,7 @@ impl Game {
                 npc.present()
                     && npc.actor.level == p.level
                     && npc.actor.hitbox().offset(4).contains(at)
-                    && npc.takes(&self.flags, |s| castable(s, i), flute)
+                    && npc.takes(&self.known(), |s| castable(s, i), flute)
             })
         });
         if let Some(npc) = target {
@@ -407,7 +416,7 @@ impl Game {
         }
         let events = npc.def.events.iter().map(|&(event, _)| event);
         let mut songs: heapless::Vec<_, 8> = events
-            .filter(|event| npc.first_op(event, &self.flags).is_some())
+            .filter(|event| npc.first_op(event, &self.known()).is_some())
             .filter_map(flute::passage)
             .collect();
         if songs.is_empty() || self.tick % PEEK_SONG.1 >= PEEK_SONG.0 {
@@ -436,7 +445,7 @@ impl Game {
         let caster = |m: &Stats| m.knows(spell) && m.mp >= m.cost(spell, None);
         (scroll || self.party.iter().any(caster))
             && match self.y_does() {
-                Some(YDoes::Npc(npc)) => self.npcs[npc].takes(&self.flags, |s| s == spell, false),
+                Some(YDoes::Npc(npc)) => self.npcs[npc].takes(&self.known(), |s| s == spell, false),
                 Some(YDoes::Water(_)) => one(assets::ICE_SPELLS),
                 Some(YDoes::Around { reveal, light }) => {
                     reveal && one(assets::REVEAL_SPELLS) || light && one(assets::LIGHT_SPELLS)
@@ -486,7 +495,7 @@ impl Game {
             let empty = def.opened.is_none()
                 && (def.chest).is_some_and(|open| self.flags[usize::from(open)]);
             let word = match def.plot {
-                Some(plot) => plot.a(&self.flags),
+                Some(plot) => plot.looks(&self.held, npc::today(self.nights)).1,
                 None if empty => "CHECK",
                 None => def.a,
             };

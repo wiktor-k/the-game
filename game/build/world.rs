@@ -87,7 +87,7 @@ pub fn item_scripts(ctx: &mut Context) -> String {
             monsters: &ctx.monsters,
             consts: &ctx.consts,
             dir: None,
-            props: &[],
+            object: None,
         };
         let script = script::item_script(item, &mut ctx.flags, defs);
         let script = script.unwrap_or_else(|e| panic!("items.lisp: {}: {e}", item.id));
@@ -225,18 +225,10 @@ pub fn lines(ctx: &Context, maps: &[MapParts]) -> String {
 
 /// Every garden square.
 pub fn plots(ctx: &Context) -> String {
-    let mut code = String::new();
-    for (n, plot) in ctx.plots.iter().enumerate() {
-        writeln!(code, "static PLOT_{n}: Plot = {plot};").unwrap();
-    }
-    let plots: Vec<String> = (0..ctx.plots.len()).map(|n| format!("&PLOT_{n}")).collect();
-    writeln!(
-        code,
-        "/// Every garden square, to ripen overnight.\npub static PLOTS: &[&Plot] = &[{}];",
-        plots.join(", ")
-    )
-    .unwrap();
-    code
+    let plots = ctx.plots.iter().enumerate();
+    plots
+        .map(|(n, plot)| format!("static PLOT_{n}: Plot = {plot};\n"))
+        .collect()
 }
 
 /// Tests in scripts; one naming a map its NPC isn't on would never be
@@ -303,17 +295,45 @@ pub fn flags(ctx: &mut Context) -> String {
         ctx.flags.names()
     )
     .unwrap();
-    // Names that hold a number or an item; one at least, for tests.
-    let held = ctx.flags.all_held().len().max(1);
-    writeln!(
-        code,
-        "/// How many `here:` names hold something, a number or an item.\npub const HELD_COUNT: usize = {held};"
-    )
-    .unwrap();
+    code += &held(ctx);
     code
 }
 
-/// The numbers flags and items have in saves, by `saved.lisp`. One that's
+/// The names that hold a number or an item, by their number: what each holds
+/// at first, which are for a stay on a map, and which objects keep.
+fn held(ctx: &Context) -> String {
+    let names: Vec<&str> = ctx.flags.all_held().collect();
+    let mut starts: Vec<u32> = (names.iter())
+        .map(|&name| ctx.starts.get(name).copied().unwrap_or(0))
+        .collect();
+    // One at least, for tests.
+    starts.resize(names.len().max(1), 0);
+    let (own, here): (Vec<_>, Vec<_>) = (0u16..)
+        .zip(&names)
+        .partition(|(_, name)| name.starts_with(script::SELF));
+    let here: Vec<u16> = here.into_iter().map(|(n, _)| n).collect();
+    let own = own.into_iter().map(|(n, name)| {
+        let item = ctx.flags.holds(name) == Some(script::Held::Item);
+        format!("Own {{ held: {n}, item: {item} }}")
+    });
+    let own: Vec<String> = own.collect();
+    format!(
+        "/// How many names hold something, a number or an item.\n\
+         pub const HELD_COUNT: usize = {};\n\
+         /// What each holds at first.\n\
+         pub static HELD_START: [u32; HELD_COUNT] = {starts:?};\n\
+         /// The `here:` ones, holding nothing again when a map is entered.\n\
+         pub static HELD_HERE: &[u16] = &{here:?};\n\
+         /// Objects' own, `self:`, which are saved.\n\
+         pub const OWN_COUNT: usize = {};\n\
+         pub static OWN: [Own; OWN_COUNT] = [{}];\n",
+        starts.len(),
+        own.len(),
+        own.join(", "),
+    )
+}
+
+/// The numbers flags, items and objects' own names have in saves, by `saved.lisp`. One that's
 /// not there yet works all the same, but isn't saved; one that was removed
 /// isn't to be used again. `here:` flags are never saved.
 pub fn numbers(ctx: &Context) -> String {
@@ -321,9 +341,16 @@ pub fn numbers(ctx: &Context) -> String {
     let list: Vec<Entry> = data(SAVED, script::saved::saved);
     let flags: Vec<&str> = ctx.flags.names().iter().map(String::as_str).collect();
     let items: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
-    let mut code = String::new();
+    let own = ctx.flags.all_held();
+    let own: Vec<&str> = own.filter_map(|n| n.strip_prefix(script::SELF)).collect();
+    let mut code =
+        format!("/// Without the `self:`.\npub static OWN_IDS: [&str; OWN_COUNT] = {own:?};\n");
     let mut unlisted = Vec::new();
-    for (kind, names, all) in [(Kind::Flag, flags, "FLAG"), (Kind::Item, items, "ITEM")] {
+    for (kind, names, all) in [
+        (Kind::Flag, flags, "FLAG"),
+        (Kind::Item, items, "ITEM"),
+        (Kind::Own, own, "OWN"),
+    ] {
         let removed =
             |name: &str| (list.iter()).find(|e| e.removed && e.kind == kind && e.name == name);
         if let Some(entry) = names.iter().find_map(|name| removed(name)) {
@@ -356,9 +383,9 @@ pub fn numbers(ctx: &Context) -> String {
     }
     writeln!(
         code,
-        "/// Flags and items `{SAVED}` doesn't have yet.\n\
-         #[cfg(test)]\npub static UNLISTED: [&[&str]; 2] = [&{:?}, &{:?}];",
-        unlisted[0], unlisted[1]
+        "/// Flags, items and objects' own `{SAVED}` doesn't have yet.\n\
+         #[cfg(test)]\npub static UNLISTED: [&[&str]; 3] = [&{:?}, &{:?}, &{:?}];",
+        unlisted[0], unlisted[1], unlisted[2]
     )
     .unwrap();
     code

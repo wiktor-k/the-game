@@ -223,7 +223,9 @@ fn walk_on(world: &World, mut have: Have, left: impl Fn(&Rule) -> bool) -> Have 
                 Trigger::Cast => reached(2),
                 Trigger::Event(e) if played(e) => have.plays(e) && reached(4),
                 // All the monsters there: whoever gets there can beat them.
-                Trigger::Event(defs::CLEARED | defs::VISIT) => reached_maps.contains(&rule.map),
+                Trigger::Event(defs::CLEARED | defs::VISIT | defs::RAIN) => {
+                    reached_maps.contains(&rule.map)
+                }
                 Trigger::Event(e) => have.events.contains_key(&(rule.map, e)),
             };
             if triggered && !left(rule) && rule.path.needs.iter().all(|&n| have.has(n)) {
@@ -272,8 +274,7 @@ fn walk_on(world: &World, mut have: Have, left: impl Fn(&Rule) -> bool) -> Have 
             }
         }
         // What the game itself does: rain some days, nights turning
-        // `tomorrow:x` into `x` and growing what's planted (or weeds),
-        // fish biting where there's water, a rod and bait.
+        // `tomorrow:x` into `x`, fish biting where there's water, a rod and bait.
         have.got(Need::Flag(assets::RAINING), round, Src::Engine);
         let names: Vec<(u16, &str)> = (have.flags.keys())
             .filter_map(|&f| flag(f).strip_prefix("tomorrow:").map(|name| (f, name)))
@@ -286,14 +287,6 @@ fn walk_on(world: &World, mut have: Have, left: impl Fn(&Rule) -> bool) -> Have 
         for &m in &reached_maps {
             for &(_, flag) in assets::MAPS[m].plates {
                 have.got(Need::Flag(flag), round, Src::Plate(m));
-            }
-            for def in assets::MAPS[m].npcs {
-                if let Some(plot) = def.plot {
-                    have.got(Need::Flag(plot.weeds), round, Src::Engine);
-                    if plot.seeds.iter().any(|(f, _)| have.flags.contains_key(f)) {
-                        have.got(Need::Flag(plot.ripe), round, Src::Engine);
-                    }
-                }
             }
             let fishing = [assets::FISHING_ROD, assets::BAIT]
                 .iter()

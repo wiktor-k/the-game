@@ -7,6 +7,7 @@ use crate::{
     cards::Card,
     items::Item,
     monsters::Monster,
+    ops::SELF,
     party::Character,
     read::{Expr, Pos, ascii, form, read, string, symbol},
     skills::Skill,
@@ -149,8 +150,28 @@ pub struct Defs<'a> {
     pub consts: &'a [(String, String)],
     /// Where `(include "file")` finds files.
     pub dir: Option<&'a std::path::Path>,
-    /// The object's properties, by name, for `prop:name`.
-    pub props: &'a [(String, String)],
+    /// The object on a map it's the script of, if it's one's.
+    pub object: Option<&'a Object>,
+}
+
+/// An object on a map, to its script.
+#[derive(Debug, Default, Clone)]
+pub struct Object {
+    /// Its map and number, `village:45`, for its `self:name`s; empty for any
+    /// of those using a file, in an editor.
+    pub id: String,
+    /// Its properties, as text, for `prop:name`.
+    pub props: Vec<(String, String)>,
+}
+
+impl Object {
+    /// What `self:name` is among all the game's: `self:village:45:name`.
+    pub fn own(&self, name: &str) -> String {
+        match self.id.as_str() {
+            "" => format!("{SELF}{name}"),
+            id => format!("{SELF}{id}:{name}"),
+        }
+    }
 }
 
 /// Names written into text as `{id}`, from `(const id "text")` forms.

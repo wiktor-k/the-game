@@ -24,13 +24,37 @@ pub(super) fn arrival(world: &World, map: usize, to: Point) -> Option<usize> {
     })
 }
 
-/// How many are given or taken, of those known: of what's only worked out
-/// as it's played, one.
-fn at_least(n: crate::npc::Num) -> usize {
+/// How many are given or taken, of those known with this one `picked`: of
+/// what's only worked out as it's played, one.
+fn at_least(n: Num, picked: Option<u16>) -> usize {
     match n {
-        crate::npc::Num::Int(n) => n as usize,
+        Num::Int(n) => n as usize,
+        Num::Of(Property::Yield, thing, default) => {
+            let item = which(thing, picked).map(|item| &assets::ITEMS[usize::from(item)]);
+            item.and_then(|item| item.yields)
+                .map_or(default as usize, usize::from)
+        }
         _ => 1,
     }
+}
+
+/// How many of what the name `held` holds the script of these `ops` gives
+/// later, with this one `picked` now.
+fn many_of(held: u16, ops: &[Op], picked: Option<u16>) -> usize {
+    let many = ops.iter().find_map(|op| match *op {
+        Op::GiveThing(Thing::Held(name), Num::Held(many)) if name == held => Some(many),
+        _ => None,
+    });
+    let set = ops.iter().find_map(|op| match *op {
+        Op::Hold(name, n) if Some(name) == many => Some(at_least(n, picked)),
+        _ => None,
+    });
+    set.unwrap_or(1)
+}
+
+/// Whether the name `held` is an object's own, kept.
+fn own(held: u16) -> bool {
+    assets::OWN.iter().any(|own| own.held == held)
 }
 
 /// The item `thing` is with this one `picked`, if that says; not what a name
@@ -334,15 +358,31 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 }
                 Op::Give(item, n) => {
                     path.gains
-                        .extend(std::iter::repeat_n(Gain::Item(item), at_least(n)));
+                        .extend(std::iter::repeat_n(Gain::Item(item), at_least(n, picked)));
+                }
+                // Kept there for later, like what's sown.
+                Op::HoldItem(name, thing) if own(name) => {
+                    let kept = which(thing, picked).into_iter().cycle();
+                    let kept = kept.take(many_of(name, ops, picked));
+                    path.gains.extend(kept.map(Gain::Item));
+                    path.later = true;
                 }
                 // Held out, by name, and given somewhere later.
                 Op::HoldItem(_, thing) => path.gains.extend(which(thing, picked).map(Gain::Item)),
-                // Gained as it was held.
-                Op::GiveThing(Thing::Held(_), _) => {}
+                // Gained as it was held, but for what's there from the start.
+                Op::GiveThing(Thing::Held(name), n) => {
+                    let start = |name| assets::HELD_START[usize::from(name)];
+                    let many = match n {
+                        Num::Held(many) => start(many) as usize,
+                        n => at_least(n, picked),
+                    };
+                    let item = start(name).checked_sub(1).map(|i| Gain::Item(i as u16));
+                    path.gains.extend(item.iter().cycle().take(many).cloned());
+                }
                 Op::GiveThing(thing, n) => {
                     let given = which(thing, picked).into_iter().cycle();
-                    path.gains.extend(given.take(at_least(n)).map(Gain::Item));
+                    path.gains
+                        .extend(given.take(at_least(n, picked)).map(Gain::Item));
                 }
                 Op::GiveCard(card, _) => path.gains.push(Gain::Card(card)),
                 Op::Cards { who, rules, .. } => {
@@ -385,12 +425,17 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 }
                 Op::Take(item, n) => {
                     path.takes = true;
-                    path.taken.extend(std::iter::repeat_n(item, at_least(n)));
+                    path.taken
+                        .extend(std::iter::repeat_n(item, at_least(n, picked)));
                 }
                 Op::TakeThing(thing, n) => {
                     path.takes = true;
-                    path.taken
-                        .extend(which(thing, picked).into_iter().cycle().take(at_least(n)));
+                    path.taken.extend(
+                        which(thing, picked)
+                            .into_iter()
+                            .cycle()
+                            .take(at_least(n, picked)),
+                    );
                 }
                 Op::TakeGold(_) => path.takes = true,
                 Op::LiftCurse => path.lifts = true,
@@ -559,7 +604,17 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 | Op::JumpIfQuiet { target, .. }
                 | Op::JumpIfFull { target, .. }
                 | Op::JumpIfCursed { target, .. }
-                | Op::JumpIfCompare { target, .. } => jump(target, None, picked),
+                | Op::JumpIfCompare { target, .. } => {
+                    jump(target, None, picked);
+                    if let Op::JumpIfCompare {
+                        left: Num::Held(name),
+                        ..
+                    } = ops[pc]
+                    {
+                        path.asked.extend(Some(name).filter(|&name| own(name)));
+                    }
+                }
+                Op::Hold(name, _) => path.changes |= path.asked.contains(&name),
                 Op::JumpIfChance {
                     percent,
                     value,

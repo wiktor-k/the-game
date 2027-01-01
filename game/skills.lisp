@@ -50,8 +50,7 @@
 ;
 ; (map what), optional, in a spell: what it does cast on the map where
 ;   nobody takes one: (map freeze), the water ahead to ice; (map light),
-;   light round the party on a dark map; (map ripen), what's planted in a
-;   garden square ripe at once. Its scroll does the same.
+;   light round the party on a dark map. Its scroll does the same.
 ;
 ; (anim name), optional, in a spell, a technique, a double, Steal or Card:
 ;   how it plays out in battle, one of anims.lisp's; unless given, by its
@@ -200,7 +199,7 @@
 (spell rock "Rock" (rock 45) (mp 5) (learn 160) (master 4000 (power 150))
   "Drops a boulder on a foe.")
 ; Care: leaf magic. Its id stays heal, for saves.
-(spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (map ripen) (cures)
+(spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (cures)
   "Heals someone, and what ails them.")
 ; The Lotus Wand's.
 (spread tend "Tend" (of heal) (all) (power 50) (mp 3)

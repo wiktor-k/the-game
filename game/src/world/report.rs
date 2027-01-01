@@ -400,6 +400,7 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
         // It closes itself: hiding, setting what it needed unset (or
         // what takes its NPC away), giving what it needed not had.
         let closes = path.hides
+            || path.changes
             || [def.unless, def.away, def.chest]
                 .iter()
                 .flatten()

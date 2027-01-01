@@ -12,8 +12,6 @@ pub enum OnMapSpell {
     Freeze,
     /// Lights a dark map round the party.
     Light,
-    /// Has what's planted in a garden square ripe at once.
-    Ripen,
 }
 
 /// A skill learnt from a scroll in a weapon's slot.
@@ -162,10 +160,9 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                     map = Some(match symbol(what)? {
                         "freeze" => OnMapSpell::Freeze,
                         "light" => OnMapSpell::Light,
-                        "ripen" => OnMapSpell::Ripen,
                         _ => {
                             return Err(format!(
-                                "line {line}: expected (map freeze), (map light) or (map ripen)"
+                                "line {line}: expected (map freeze) or (map light)"
                             ));
                         }
                     })

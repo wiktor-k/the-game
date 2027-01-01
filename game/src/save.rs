@@ -16,8 +16,9 @@ use crate::{
     actor::Dir,
     assets::{
         CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, ERRANDS, FLAG_COUNT, FLAG_NUMBERS,
-        FLAG_NUMBERS_END, GOLD, ITEM_COUNT, ITEM_IDS, ITEM_NUMBERS, ITEM_NUMBERS_END, ITEMS, MAPS,
-        SCRIPT_WARP_NAMES, SKILL_COUNT, SKILL_IDS, SPOT_NAMES, Sfx, WATERS,
+        FLAG_NUMBERS_END, GOLD, HELD_COUNT, HELD_START, ITEM_COUNT, ITEM_IDS, ITEM_NUMBERS,
+        ITEM_NUMBERS_END, ITEMS, MAPS, OWN, OWN_NUMBERS, OWN_NUMBERS_END, SCRIPT_WARP_NAMES,
+        SKILL_COUNT, SKILL_IDS, SPOT_NAMES, Sfx, WATERS,
     },
     cards::{Card, Collection, HAND},
     duel::{Taken, Wins},
@@ -89,6 +90,8 @@ pub struct Save {
     /// What's been caught in each water.
     pub log: Log,
     pub spots: Spots,
+    /// What names hold: saved of these are objects' own.
+    pub held: Held,
 }
 
 /// The kinds of card a save lists, in its order; none for one that's gone
@@ -107,6 +110,17 @@ pub fn latest(saves: &[Option<Save>; SLOTS]) -> Option<usize> {
 
 /// The place each `spot:` name holds, in `SCRIPT_WARPS`, if any.
 pub type Spots = [Option<u16>; SPOT_NAMES.len()];
+
+/// Which flags were set in a save, by their numbers, those gone since too.
+type Had = [bool; FLAG_NUMBERS_END];
+
+/// Those there are now, set as they were.
+fn flags_now(had: &Had) -> [bool; FLAG_COUNT] {
+    FLAG_NUMBERS.map(|n| n.is_some_and(|n| had[usize::from(n)]))
+}
+
+/// What each name holds, see [`defs::Num::Held`].
+pub type Held = [u32; HELD_COUNT];
 
 /// Maps gone from the game, and the one a save made there goes on in.
 const GONE: &[(&str, &str)] = &[
@@ -169,6 +183,15 @@ impl Writer {
             self.put(&[bits]);
         }
     }
+    /// A number, mostly a small one: seven bits to a byte, the lowest first,
+    /// the eighth set but for the last.
+    fn small(&mut self, mut n: u32) {
+        while n > 0x7f {
+            self.put(&[n as u8 | 0x80]);
+            n >>= 7;
+        }
+        self.put(&[n as u8]);
+    }
     /// A scroll in a slot, its AP and what it's gained; or none.
     fn socketed(&mut self, slot: Option<Socketed>) {
         match slot {
@@ -209,6 +232,25 @@ impl Writer {
             self.put(&s.affinity.map(|a| a as u8));
         }
     }
+    /// What objects keep of `all` names hold: how many, then each at its
+    /// number, an item by its own.
+    fn kept(&mut self, all: &Held) {
+        let mut kept = [0; OWN_NUMBERS_END];
+        for (own, number) in OWN.iter().zip(OWN_NUMBERS) {
+            let held = all[usize::from(own.held)];
+            let held = match (own.item, (held as usize).checked_sub(1)) {
+                (true, Some(item)) => ITEM_NUMBERS[item].map_or(0, |n| u32::from(n) + 1),
+                _ => held,
+            };
+            if let Some(number) = number {
+                kept[usize::from(number)] = held;
+            }
+        }
+        self.put(&(OWN_NUMBERS_END as u16).to_le_bytes());
+        for held in kept {
+            self.small(held);
+        }
+    }
     /// The bytes, their length and checksum in place.
     fn seal(mut self) -> heapless::Vec<u8, SAVE_SIZE> {
         let len = (self.0.len() + 4) as u16;
@@ -236,6 +278,44 @@ impl Reader<'_> {
     fn u32(&mut self) -> Option<u32> {
         self.take().map(u32::from_le_bytes)
     }
+    /// See [`Writer::small`].
+    fn small(&mut self) -> Option<u32> {
+        let mut n = 0;
+        for byte in 0..5 {
+            let bits = self.u8()?;
+            n |= u32::from(bits & 0x7f) << (7 * byte);
+            if bits < 0x80 {
+                return Some(n);
+            }
+        }
+        None
+    }
+    /// See [`Writer::kept`]: into `all`; those a save doesn't have hold what
+    /// they do at first.
+    fn kept(&mut self, all: &mut Held) -> Option<()> {
+        let mut kept = [None; OWN_NUMBERS_END];
+        for n in 0..usize::from(self.u16()?) {
+            let held = self.small()?;
+            if let Some(kept) = kept.get_mut(n) {
+                *kept = Some(held);
+            }
+        }
+        for (own, number) in OWN.iter().zip(OWN_NUMBERS) {
+            let Some(now) = number.and_then(|n| kept[usize::from(n)]) else {
+                continue;
+            };
+            let item = |&n: &Option<u16>| n.is_some_and(|n| u32::from(n) + 1 == now);
+            all[usize::from(own.held)] = match own.item {
+                true => ITEM_NUMBERS
+                    .iter()
+                    .position(item)
+                    .map_or(0, |i| i as u32 + 1),
+                false => now,
+            };
+        }
+        Some(())
+    }
+
     /// See [`Writer::socketed`].
     fn socketed(&mut self) -> Option<Option<Socketed>> {
         let (scroll, ap, gained) = (self.u32()?, self.u16()?, self.u8()?);
@@ -322,6 +402,11 @@ impl Reader<'_> {
             let byte = number.and_then(|n| bytes.get(usize::from(n / 8)));
             byte.is_some_and(|byte| byte >> (number.unwrap_or(0) % 8) & 1 > 0)
         }))
+    }
+
+    /// The flags that were set, by their numbers.
+    fn numbered_flags(&mut self) -> Option<Had> {
+        self.bits(&core::array::from_fn(|n| Some(n as u16)))
     }
 
     /// How many bytes, then those.
@@ -527,6 +612,7 @@ impl Save {
             w.name(spot);
             w.name(SCRIPT_WARP_NAMES[usize::from(place)]);
         }
+        w.kept(&self.held);
         w.seal()
     }
 
@@ -556,8 +642,9 @@ impl Save {
         let (ticks, map, feet, level, dir, gold) = r.place()?;
         let (flags, (inventory, listed)) = match named {
             true => (r.named_flags()?, r.named_bag()?),
-            false => (r.bits(&FLAG_NUMBERS)?, (r.bag()?, Listed::new())),
+            false => (r.numbered_flags()?, (r.bag()?, Listed::new())),
         };
+        let (had, flags) = (flags, flags_now(&flags));
         let (mut party, mut bench) = (r.party()?, r.party()?);
         let (mut cards, taken, kinds) = r.cards()?;
         let mut hand = heapless::Vec::new();
@@ -632,6 +719,10 @@ impl Save {
                 spots[spot] = place.map(|place| place as u16);
             }
         }
+        let mut held = HELD_START;
+        if r.kept(&mut held).is_none() {
+            old::garden(&had, nights, &mut held);
+        }
         Some(Self {
             ticks,
             map,
@@ -655,6 +746,7 @@ impl Save {
             robbed,
             log,
             spots,
+            held,
         })
     }
 }
@@ -1013,6 +1105,7 @@ pub(super) mod tests {
                     .collect(),
             },
             spots: [Some(1); SPOT_NAMES.len()],
+            held: HELD_START,
             dice_level: 2,
             nights: 300,
             ticks: 12345,
@@ -1223,6 +1316,28 @@ pub(super) mod tests {
         assert_eq!((back.flags, back.inventory), (save.flags, save.inventory));
     }
 
+    /// What names hold, each of an object's own something else.
+    pub(super) fn kept() -> Held {
+        let mut held = HELD_START;
+        for (n, own) in OWN.iter().enumerate() {
+            held[usize::from(own.held)] = if own.item { 1 } else { 99 * n as u32 };
+        }
+        held
+    }
+
+    /// What objects keep comes back, big numbers too; not what's held only
+    /// on the map.
+    #[test]
+    fn what_objects_keep() {
+        let mut save = save();
+        save.held = kept();
+        for &here in crate::assets::HELD_HERE {
+            save.held[usize::from(here)] = 7;
+        }
+        let back = Save::decode(&save.encode()).unwrap();
+        assert_eq!(back.held, kept());
+    }
+
     /// Everything saved has a number, and keeps the one it had in the last
     /// commit: saves would mean something else by it.
     #[test]
@@ -1268,7 +1383,7 @@ pub(super) mod tests {
     fn fix() {
         use script::saved::{Kind, add};
         let mut list = std::fs::read_to_string("saved.lisp").unwrap();
-        for (kind, names) in [Kind::Flag, Kind::Item]
+        for (kind, names) in [Kind::Flag, Kind::Item, Kind::Own]
             .into_iter()
             .zip(crate::assets::UNLISTED)
         {

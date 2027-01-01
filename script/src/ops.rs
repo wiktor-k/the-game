@@ -134,7 +134,7 @@ impl std::fmt::Display for Warning {
     }
 }
 
-/// What a `here:` name holds, one that's more than set or not.
+/// What a name holds, one that's more than set or not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Held {
     Number,
@@ -234,6 +234,12 @@ pub const TOMORROW: &str = "tomorrow:";
 /// A flag starting with this is cleared when a map is entered: it lasts
 /// only while the player stays on the map, like ice that thaws.
 pub const HERE: &str = "here:";
+
+/// A name starting with this is an object's own, saved: a number, an item,
+/// or 1 for set; each object using the same script has one of its own. Among
+/// the game's they have the object in them, `self:village:45:crop`. In a
+/// monster's script it's a flag of the monster's, for a fight.
+pub const SELF: &str = "self:";
 
 /// A name starting with this holds a place, wherever the party is, and it's
 /// saved: `(set spot:pier kurogane pier)`.

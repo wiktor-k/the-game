@@ -1,6 +1,7 @@
-//! `saved.lisp`: the number each flag and item has in saves, for good. A
-//! save has a bit for each flag and a byte for each item, by number, so a
-//! number is never another's, not even once what had it is gone.
+//! `saved.lisp`: the number each flag, item and name of an object's own has
+//! in saves, for good. A save has a bit for each flag and a byte for each
+//! item, by number, so a number is never another's, not even once what had it
+//! is gone.
 
 use std::fmt;
 
@@ -11,6 +12,9 @@ use crate::read::{Expr, ascii, form, int, read, string, symbol};
 pub enum Kind {
     Flag,
     Item,
+    /// What an object keeps, `self:crop`, by its map and number:
+    /// `village:45:crop`.
+    Own,
 }
 
 impl Kind {
@@ -18,6 +22,7 @@ impl Kind {
         match name {
             "flag" => Some(Kind::Flag),
             "item" => Some(Kind::Item),
+            "self" => Some(Kind::Own),
             _ => None,
         }
     }
@@ -29,6 +34,7 @@ impl fmt::Display for Kind {
         f.write_str(match self {
             Kind::Flag => "flag",
             Kind::Item => "item",
+            Kind::Own => "self",
         })
     }
 }
@@ -56,6 +62,7 @@ const MOST: i64 = 9999;
 /// ```text
 /// (flag 17 bear-beaten "Won against the Bear.")
 /// (item 96 katana)
+/// (self 0 village:45:crop)
 /// (removed flag 12 bear-met)
 /// ```
 pub fn saved(src: &str) -> Result<Vec<Entry>, String> {
@@ -65,7 +72,7 @@ pub fn saved(src: &str) -> Result<Vec<Entry>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (flag number name \"About it.\"), (item number name), \
-                 or either after removed, as in (removed flag number name)"
+                 (self number map:object:name), or any after removed, as in (removed flag number name)"
             )
         };
         let (removed, kind, args) = match (head, args) {
@@ -213,7 +220,7 @@ mod tests {
         assert!(err("(flag 9 met-frog)").contains("there twice"));
         assert!(err("(item 1 egg \"Laid.\")").contains("expected"));
         assert!(err("(monster 1 snake)").contains("expected"));
-        assert!(saved("(flag 0 apple) (item 0 apple)").is_ok());
+        assert!(saved("(flag 0 apple) (item 0 apple) (self 0 apple)").is_ok());
     }
 
     /// New ones go after the last of their kind, numbered on past those

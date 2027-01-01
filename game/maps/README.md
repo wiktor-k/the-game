@@ -274,7 +274,9 @@ Properties:
   each their own way and share `(include "chicken.lisp")` for talking.
   `prop:name` in it is the object's property `name`, so objects can share
   a script and differ in their properties: the ores share `ore.lisp`,
-  each setting its own `unless` flag. See [`script/README.md`](../../script/README.md).
+  each setting its own `unless` flag. And `self:name` is the object's own,
+  kept in saves; a property of that name is what it holds at first, a
+  string (an item), an int or a bool. See [`script/README.md`](../../script/README.md).
 - `monster`: a monster from `game/monsters.lisp`, met in battle when
   touched; a `sprite` gives it other looks, a `script` makes it wander,
   like any NPC.
@@ -399,8 +401,8 @@ the Sun Song clears it). Rain falls and splashes
 and hard, on the wind, while `raining` is set: what a rain song brings
 there, and the Sun Song ends. The leader's steps leave prints there
 (`prints.rs`), on ground of the pack's snow colours, that fill up again.
-Where it rains, fish bite twice as soon, and what's planted ripens in a
-while (see Garden plots).
+Where it rains, fish bite twice as soon, and what's planted ripens at once
+(see Garden plots).
 The world is drawn through `weather::Shaded`, which does the darkening.
 
 `init`, a string of script commands, is the map's own script, run as it's
@@ -464,15 +466,19 @@ high.
 
 ## Garden plots
 
-A `plot` object is a garden square. Its `plot` property says what's on it
-at first, shown by the object's tile: an item to pick (e.g. `cabbage`),
-`bush` (burnt or smashed away by casting Fire or Rock), or
-nothing (`""`, a 16×16 rectangle instead of a tile object). An optional
-`then` runs once that's gone. On the bare soil, any `(seed …)` item can
-be planted; after a night's sleep it's ripe, showing the crop's icon, and
-gives the crop; rained on for ten seconds while the player's there
-(`RAIN_RIPENS`), it's ripe too. Casting Care (`CARE` in the build) at a
-growing plot ripens it at once. Bare soil left for three nights (`WEEDS_NIGHTS`) grows
-weeds, pulled out with A. Flags `plot:<map>:<object id>…` remember it all. Bare
-plots are drawn as a hole, what grows in them sunk a third into it
-(`Backgrounds/Garden`).
+A garden square is a 16×16 rectangle with the script
+[`garden.lisp`](garden.lisp) and `weeds`, an int: how many days it's bare
+till there are some. Any item that's a `seed` can be sown there; it's ripe
+the next day, in the rain, or by Care, and gives what it `(grows …)`. All of
+that's the script's; the game only draws the square (`npc/garden.rs`) by
+what the script keeps there: bare, a hole; sown, a sprout; ripe, the crop's
+icon, sunk a third into it; or weeds. And it says so beside A: SOW, PICK,
+WEED or LOOK. What's there at first is up to its properties:
+
+- `self:crop`, an item, and `self:many`, how many: something ripe already.
+  With `self:bens`, a bool, it's Ben's own, and he says something.
+- `self:bush`, a bool: a tile object, in the way till Fire or Rock is cast
+  at it; its tile shows it.
+- `self:day`, an int, 1: bare from the first day.
+
+Bare plots are drawn from `Backgrounds/Garden`.

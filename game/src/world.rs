@@ -28,7 +28,7 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 use std::{format, vec};
 
-use defs::{Loot, Pockets, Thing};
+use defs::{Loot, Num, Pockets, Property, Thing};
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::Rectangle;
 
@@ -102,6 +102,12 @@ struct Path {
     takes: bool,
     /// The items it takes, one by one.
     taken: Vec<u16>,
+    /// The names of its own it asked about; and whether it then had one hold
+    /// something else, so it can't run like this again.
+    asked: BTreeSet<u16>,
+    changes: bool,
+    /// What it gives is left there till later, as what's sown is.
+    later: bool,
     /// Whether it lifts a curse from what the party wears.
     lifts: bool,
     /// How often luck lets it come this way, `(chance n)` after another, in

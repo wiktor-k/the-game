@@ -86,19 +86,20 @@ pub fn commands() -> Vec<(String, String)> {
     for section in ["on", "flag"] {
         found.push((section.to_owned(), String::new()));
     }
-    let conditions = README.split("\n## Conditions").nth(1).unwrap_or("");
-    let conditions = conditions.split("\n## ").next().unwrap_or("");
-    for line in conditions.lines().filter(|l| l.starts_with("- ")) {
-        for form in line.split("`(").skip(1) {
-            let name: String = form
-                .chars()
-                .take_while(|c| !c.is_whitespace() && *c != ')' && *c != '`')
-                .collect();
-            if !name.is_empty() && !found.iter().any(|(n, _)| *n == name) {
-                found.push((
-                    name,
-                    format!("## Conditions\n\n{}", line.trim_start_matches("- ")),
-                ));
+    for title in ["Conditions", "Numbers", "Items"] {
+        let listed = README.split(&format!("\n## {title}\n")).nth(1);
+        let listed = listed.and_then(|rest| rest.split("\n## ").next());
+        // A line that's indented goes on with the one before.
+        let listed = listed.unwrap_or("").replace("\n  ", " ");
+        for line in listed.lines().filter_map(|line| line.strip_prefix("- ")) {
+            for form in line.split("`(").skip(1) {
+                let name: String = form
+                    .chars()
+                    .take_while(|c| !c.is_whitespace() && *c != ')' && *c != '`')
+                    .collect();
+                if !name.is_empty() && !found.iter().any(|(n, _)| *n == name) {
+                    found.push((name, format!("## {title}\n\n{line}")));
+                }
             }
         }
     }
@@ -1169,6 +1170,7 @@ mod tests {
         let names: Vec<String> = commands().into_iter().map(|(n, _)| n).collect();
         for name in [
             "say", "give", "take", "fight", "music", "snatch", "if", "has", "in-party", "can-cast",
+            "get", "kind", "picked", "day",
         ] {
             assert!(names.contains(&name.to_owned()), "{name}");
         }

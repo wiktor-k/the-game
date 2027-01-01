@@ -99,9 +99,9 @@ fn day(name: &str) -> &str {
 }
 
 /// Whether the game sets `flag` by itself, and minds it: rainy days',
-/// chests', catches', the garden's, places been to.
+/// chests', catches', places been to.
 pub fn kept(flag: &str) -> bool {
-    let prefixes = ["chest:", "catch:", "plot:", "visited:"];
+    let prefixes = ["chest:", "catch:", "visited:"];
     flag == "raining" || prefixes.iter().any(|p| flag.starts_with(p))
 }
 

@@ -291,7 +291,7 @@ impl Compiler<'_> {
         }
         let property = if head == "when" { "unless" } else { "when" };
         // There already, for another flag.
-        if self.props.iter().any(|(name, _)| name == property) {
+        if self.props().iter().any(|(name, _)| name == property) {
             return;
         }
         let what = format!(

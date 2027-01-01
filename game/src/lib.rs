@@ -250,7 +250,9 @@ pub struct Game {
     flags: [bool; assets::FLAG_COUNT],
     /// What `here:` names hold, see [`npc::Num::Held`]; none on entering a
     /// map.
-    held: [u32; assets::HELD_COUNT],
+    held: save::Held,
+    /// It was raining here already, see [`Game::update_rain`].
+    wet: bool,
     /// The places `spot:` names hold, see [`save::Spots`].
     spots: save::Spots,
     /// How many of each item the player has.
@@ -589,7 +591,8 @@ impl Game {
             prints: prints::Prints::default(),
             map,
             flags: [false; assets::FLAG_COUNT],
-            held: [0; assets::HELD_COUNT],
+            held: assets::HELD_START,
+            wet: false,
             spots: [None; assets::SPOT_NAMES.len()],
             inventory: [0; assets::ITEM_COUNT],
             unseen: unseen::Unseen::default(),
@@ -768,6 +771,7 @@ impl Game {
     }
 
     fn update_npcs(&mut self) {
+        self.update_rain();
         let case = self.inventory[assets::CARD_CASE] > 0;
         self.pond.swim(&self.map, case, self.fishing.is_some());
         self.hide_by_flags();
@@ -811,7 +815,6 @@ impl Game {
         let had = self.bubble.map(|(who, number, _)| (who, number));
         let mut bubble = had;
         let flute = self.flute_useful();
-        let raining = self.raining_here();
         let locked = self.npcs.iter().any(Npc::locks);
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
@@ -878,7 +881,6 @@ impl Game {
                 news: &mut news,
                 learner: &mut learner,
                 flute,
-                raining,
                 locked,
                 player: &self.player,
                 actors: &actors,

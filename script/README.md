@@ -83,8 +83,15 @@ and in the file
   (when prop:other-dry (set here:door-open)))
 ```
 
-It's written in at build time, so unlike `here:` and `self:` it's no flag
+It's written in at build time, so unlike `here:` and `self:` it's no name
 of its own.
+
+`self:name` in a map object's script is the object's own: set or not, a
+number or an item (see `set`), saved, and each object using the script has
+one of its own. It may hold something from the start, by a property of that
+name in Tiled: a string, an item; an int; or a bool, set or not. So the
+garden's squares share `garden.lisp`, and the ones with Ben's cabbages have
+`self:crop`, `cabbage`. Saves have them by the object's id.
 
 Flags are global, created on first use, and saved. One starting with
 `here:` lasts only while the player stays on the map; one starting with
@@ -108,7 +115,7 @@ the build task (Ctrl+Shift+B) shows script errors in their file.
 ## Map scripts
 
 An NPC's script is its `script` property in Tiled: the script itself,
-or, as a file property, a file relative to the map. A chest's or plot's `then` and a map's
+or, as a file property, a file relative to the map. A chest's `then` and a map's
 `init` are commands without sections.
 
 Sections:
@@ -130,6 +137,9 @@ Sections:
   monster on the map is beaten, those in ambush too, not those a `when`
   keeps away. They're back another day: set a flag for what's to stay,
   `(on event cleared (set vault-open) (sound door) (hide))`.
+- `(on event rain …)`: this one too, of everyone on the map, as it starts
+  to rain there, by itself or by a song, or as the party comes in while it
+  rains.
 - `(on event visit …)`: the game triggers this one too, of whoever a song
   brings, `(map (visit map who))` in `songs.lisp`: `who` of that map, beside
   the leader wherever the party is, in a puff of smoke. Once it's over
@@ -496,6 +506,7 @@ Map. A chest's lid opens until the talk ends, or till `close`. In a mimic's
 (set here:name n)
 (set here:name item)
 (clear here:name)
+(set self:name)
 (set spot:name map point)
 ```
 
@@ -518,10 +529,12 @@ written.
 ```
 
 On the map, a `here:` name may hold something instead, till the player
-leaves the map: a number (see Numbers), 0 to begin with, and used as one
+leaves the map, and an object's own, `self:name`, for good: a number (see Numbers), 0 to begin with, and used as one
 from then on; or an item, for wherever one is taken (see Items), none to
-begin with, and none once it's `clear`ed. A name holds one kind of thing,
-and is no flag, in every script; the build checks.
+begin with, and none once it's `clear`ed. Asked about as a flag is, `(when
+here:lot …)`, it's whether it holds anything, a number but 0 or an item;
+`(set self:met)` has it hold 1. A name holds one kind of thing, and is no
+flag, in every script; the build checks.
 
 A `spot:` name holds a place, a point on a map, for `warp`: on every map, and
 in saves, till it's set again. Map.
@@ -2204,7 +2217,8 @@ For `if`, `when`, `unless`, and guards in `ask` and `pick-item`.
 Both:
 
 - `flag`, or `(flag name)`: the flag is set; in battle, one of the
-  monster's own, `self:name`.
+  monster's own, `self:name`. A name that may hold something, `here:lot` or
+  `self:crop`, does.
 - `(not cond)`, `(and cond …)`, `(or cond …)`.
 - `(chance n)`: `n` in a hundred.
 - `(< a b)`, `(<= a b)`, `(> a b)`, `(>= a b)`, `(= a b)`: compare
@@ -2277,7 +2291,8 @@ Where a number is compared or given:
 - `(dice-level)`: the level whoever plays `dice` plays at now, 0 the
   first. Map.
 - `(count item)`: how many are in the bag. Map.
-- `here:name`: what it holds, see `set`. Map.
+- `here:name`, `self:name`: what it holds, see `set`. Map.
+- `(day)`: which day it is, from 1; a night's sleep makes it the next. Map.
 - `(get item property default)`: what `items.lisp` says of it, `price` or
   `yield`; where it says nothing, `default`, 0 if left out. See Items. Map.
 - `(grade)`: how well the last song on the Pan Flute was played, 0 to 4,
@@ -2300,21 +2315,21 @@ Where an item is taken, given or held (`take`, `give`, `set`, `describe`,
 `get`), it may be one only known as the script runs. Map.
 
 - `apple`: this one.
-- `here:name`: the one the name holds, see `set`.
+- `here:name`, `self:name`: the one the name holds, see `set`.
 - `(picked)`: the one the last `pick-item` got.
 - `(get item grows default)`: what grows of it, a seed, `(grows …)` in
   `items.lisp`; `default`, or none, where that says nothing.
 
-In `has` and `pick-item`, `(kind what)` is every item of a kind: what it
-says after its icon in `items.lisp` (`key`, `scroll`, `seed`, `weapon`, `armor`
-or `accessory`), or its `(kind …)`, like `(kind food)`.
+- `(kind what)`: in `has` and `pick-item`, any item of that kind: what it
+  says after its icon in `items.lisp` (`key`, `scroll`, `seed`, `weapon`,
+  `armor` or `accessory`), or its own `(kind …)`, like `(kind food)`.
 
 ```lisp
 (unless (has (kind seed)) (say "You could grow something here.") (end))
 (pick-item "What to plant?" (kind seed))
 (take (picked))
-(set here:crop (get (picked) grows))
-(set here:many (get (picked) yield 1))
+(set self:crop (get (picked) grows))
+(set self:many (get (picked) yield 1))
 ```
 
 ## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `exit`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`, `pick`, `wear`, `wound`, `sleep`, `fight`
@@ -2331,7 +2346,7 @@ in turn; a step that fails fails the test, its file, line and step
 named. A script on several maps is tested on the first, unless the test
 starts with `(map id)`, one of its maps (another fails the build: it'd
 never be played). A map's own tests, of its ways and of what has no
-script of its own (a chest, a plot), go in `id.test.lisp` beside it,
+script of its own (a chest), go in `id.test.lisp` beside it,
 `village.test.lisp`: they start at its `entrance` point. None of it is in
 the game. `just script-test file [name]` runs only a file's tests, or the
 one named. `just play file [name] [line]` opens the simulator where the

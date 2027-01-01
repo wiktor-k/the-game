@@ -38,6 +38,15 @@
   (think "My Dew Ring's locked away beside the dresser at home. Up, down, A, like hoeing. Safe from the cabbages.")
   (hint code up down a))
 
+; One of his own was picked, see garden.lisp.
+(on event bens-cabbage
+  (if ben-cabbage
+    (say "Ben: Another one? Hmph... Eat your greens, then.")
+    (do
+      (set ben-cabbage)
+      (say "Ben: Hey! That's my cabbage!"
+           "Ben: ...Well, a growing kid needs vegetables. Keep it, and plant something in its place."))))
+
 ; Rain, on his cabbages.
 (on song raining
   (face player)

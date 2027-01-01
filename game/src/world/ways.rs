@@ -260,16 +260,13 @@ fn given(path: &Path) -> Vec<u16> {
 }
 
 /// The flag a night makes something of that `rule` leaves till then: of
-/// `(tomorrow x)`, `x`; a garden square's, of what's sown there.
+/// `(tomorrow x)`, `x`.
 fn overnight(rule: &Rule) -> Option<u16> {
-    let plot = assets::MAPS[rule.map].npcs[rule.npc].plot;
     rule.path.gains.iter().find_map(|gain| {
         let Gain::Flag(f) = *gain else { return None };
-        if let Some(name) = flag(f).strip_prefix("tomorrow:") {
-            let there = assets::FLAG_NAMES.iter().position(|&n| n == name);
-            return there.map(|f| f as u16);
-        }
-        plot?.seeds.iter().any(|&(seed, _)| seed == f).then_some(f)
+        let name = flag(f).strip_prefix("tomorrow:")?;
+        let there = assets::FLAG_NAMES.iter().position(|&n| n == name);
+        there.map(|f| f as u16)
     })
 }
 
@@ -324,6 +321,7 @@ fn swaps(world: &World, have: &Have, round: usize) -> Vec<Swap> {
         if gives.is_empty() {
             continue;
         }
+        let overnight = tomorrow.is_some() || path.later;
         let mut takes = path.taken.clone();
         takes.sort_unstable();
         gives.sort_unstable();
@@ -337,8 +335,8 @@ fn swaps(world: &World, have: &Have, round: usize) -> Vec<Swap> {
                 .luck
                 .iter()
                 .fold(100, |odds, &n| odds * u32::from(n) / 100),
-            once: tomorrow.is_none() && !path.sealed.iter().all(again),
-            overnight: tomorrow.is_some(),
+            once: !overnight && !path.sealed.iter().all(again),
+            overnight,
             lifts: path.lifts,
         };
         let known = found

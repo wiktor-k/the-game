@@ -23,8 +23,8 @@ pub const MAP: &[&str] = &[
     "init",
 ];
 
-/// An NPC's, a thing's with a script, a monster's; and what its script reads
-/// as `prop:name`.
+/// An NPC's, a thing's with a script, a monster's, a garden square's; and
+/// what its script reads as `prop:name`, and its own names, `self:name`.
 pub const NPC: &[&str] = &[
     "sprite",
     "animal",
@@ -50,6 +50,7 @@ pub const NPC: &[&str] = &[
     "reflection",
     "twinkle",
     "glows",
+    "weeds",
 ];
 
 /// A chest's, or a thing's with something in it.
@@ -57,9 +58,6 @@ pub const CHEST: &[&str] = &[
     "chest", "contains", "count", "say", "then", "code", "open", "tall", "level", "when", "unless",
     "away", "secret", "monster", "twinkle",
 ];
-
-/// A garden square's.
-pub const PLOT: &[&str] = &["plot", "then", "when", "unless", "away", "secret"];
 
 /// A sign's.
 pub const SIGN: &[&str] = &["sign", "when", "unless", "away", "secret"];

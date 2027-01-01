@@ -302,17 +302,16 @@ pub(crate) fn alone_with(npc: NpcDef) -> Game {
     game
 }
 
-/// Rained on for a while, what's planted ripens; dry, it waits for the
-/// night.
+/// As rain starts on a map, or the party comes while it rains, everyone
+/// there is told, once; not where it doesn't rain.
 #[test]
-fn rain_ripens_what_is_planted() {
+fn rain_is_told() {
     use crate::tests::press;
-    let plot = assets::PLOTS[0];
-    let ripe = |rain: bool| {
+    let on = |rain: bool| {
         let map: &'static MapData = Box::leak(Box::new(MapData {
             npcs: Box::leak(Box::new([NpcDef {
-                plot: Some(plot),
-                ops: &[Op::End],
+                ops: &[Op::GiveGold(Num::Int(5)), Op::End],
+                events: &[(defs::RAIN, 0)],
                 start: None,
                 talk: None,
                 ..NPC_MAP.npcs[0]
@@ -321,19 +320,22 @@ fn rain_ripens_what_is_planted() {
             ..NPC_MAP
         }));
         let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
-        game.flags[usize::from(assets::RAINING)] = true;
-        // Whatever was there cleared, and a seed planted.
-        if let Some((_, gone)) = plot.start {
-            game.flags[usize::from(gone)] = true;
-        }
-        game.flags[usize::from(plot.seeds[0].0)] = true;
-        press(&mut game, NONE, u32::from(npc::RAIN_RIPENS) - 2);
-        let early = game.flags[usize::from(plot.ripe)];
-        press(&mut game, NONE, 4);
-        (early, game.flags[usize::from(plot.ripe)])
+        game.gold = 0;
+        game
     };
-    assert_eq!(ripe(true), (false, true), "rained on");
-    assert_eq!(ripe(false), (false, false), "dry");
+    let after = |game: &mut Game, raining: bool| {
+        game.flags[usize::from(assets::RAINING)] = raining;
+        press(game, NONE, 20);
+        game.gold
+    };
+    let (mut wet, mut dry) = (on(true), on(false));
+    assert_eq!(after(&mut wet, false), 0);
+    assert_eq!(after(&mut wet, true), 5, "it starts");
+    assert_eq!(after(&mut wet, false), 5);
+    assert_eq!(after(&mut wet, true), 10, "and again");
+    assert_eq!(after(&mut dry, true), 0);
+    let mut there = on(true);
+    assert_eq!(after(&mut there, true), 5, "it rains as they come");
 }
 
 /// A song is heard by those within `SONG_REACH` of the player: their

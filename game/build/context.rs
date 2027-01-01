@@ -47,8 +47,11 @@ pub struct Context {
     pub done: Vec<(String, String)>,
     /// The waters to fish in, by name, numbered as in `WATERS`.
     pub waters: Vec<Named>,
-    /// Garden squares, `Plot` expressions, see `PLOTS`.
+    /// Garden squares, `Plot` expressions.
     pub plots: Vec<String>,
+    /// What objects' own names hold at first, by the name, as the map says:
+    /// `self:crop`, for an item one more than its index.
+    pub starts: std::collections::BTreeMap<String, u32>,
     /// NPCs' `away` flags, see `AWAY`.
     pub away: Vec<u16>,
     /// Partly solid collision tiles, see `SHAPES`.
@@ -123,10 +126,10 @@ pub struct Pending {
     /// Where it's written, for errors and failures.
     pub file: String,
     /// The NPC, or none for a map's own; its script's directory and its
-    /// properties.
+    /// object.
     pub me: Option<String>,
     pub dir: PathBuf,
-    pub props: Vec<(String, String)>,
+    pub object: Option<script::Object>,
 }
 
 /// The gear a script, a map or a monster gives unknown, by id, or once did,
@@ -197,7 +200,7 @@ impl Context {
             monsters: &[],
             consts: &ctx.consts,
             dir: None,
-            props: &[],
+            object: None,
         };
         ctx.monsters = data("monsters.lisp", |src| {
             script::monsters(src, &mut ctx.flags, defs)
@@ -312,16 +315,15 @@ impl Context {
     /// Compiles a script against the items, characters and sounds.
     /// `(include "file")` finds files in `dir`.
     pub fn compile(&mut self, src: &str, dir: Option<&Path>) -> Result<script::Script, String> {
-        self.compile_with(src, dir, &[])
+        self.compile_with(src, dir, None)
     }
 
-    /// [`Context::compile`] for an object with these properties, for
-    /// `prop:name`.
+    /// [`Context::compile`] for an object on a map.
     pub fn compile_with(
         &mut self,
         src: &str,
         dir: Option<&Path>,
-        props: &[(String, String)],
+        object: Option<&script::Object>,
     ) -> Result<script::Script, String> {
         let defs = script::Defs {
             items: &self.items,
@@ -333,7 +335,7 @@ impl Context {
             monsters: &self.monsters,
             consts: &self.consts,
             dir,
-            props,
+            object,
         };
         script::compile(src, &mut self.flags, defs)
     }
@@ -396,7 +398,7 @@ impl Context {
         &mut self,
         test: &script::Test,
         dir: &Path,
-        props: &[(String, String)],
+        object: Option<&script::Object>,
     ) -> Result<script::Script, String> {
         let defs = script::Defs {
             items: &self.items,
@@ -408,7 +410,7 @@ impl Context {
             monsters: &self.monsters,
             consts: &self.consts,
             dir: Some(dir),
-            props,
+            object,
         };
         test.compile(&mut self.flags, defs)
     }

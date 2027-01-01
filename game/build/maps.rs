@@ -379,7 +379,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
                 file: file.clone(),
                 me: None,
                 dir: dir.to_owned(),
-                props: Vec::new(),
+                object: None,
             });
         }
     }
@@ -798,7 +798,7 @@ pub fn add_layer(
                 }
                 if !mimic
                     && [
-                        "sprite", "animal", "monster", "script", "flat", "frozen", "push",
+                        "sprite", "animal", "monster", "script", "flat", "frozen", "push", "weeds",
                     ]
                     .iter()
                     .any(has)
@@ -828,11 +828,6 @@ pub fn add_layer(
                     let chest = convert_chest(&object, level, &parts.name, ctx)
                         .map_err(|e| format!("chest \"{}\": {e}", object.name))?;
                     parts.npcs.push(chest);
-                } else if object.properties.contains_key("plot") {
-                    only(props::PLOT)?;
-                    let plot = convert_plot(&object, level, &parts.name, ctx)
-                        .map_err(|e| format!("plot \"{}\": {e}", object.name))?;
-                    parts.npcs.push(plot);
                 } else if let Some(tiled::PropertyValue::StringValue(name)) =
                     object.properties.get("bird")
                 {
@@ -1186,7 +1181,7 @@ pub fn convert_npc(
         _ => return Err("facing must be a string".into()),
     };
     // Its properties, as text, for prop:name in the script.
-    let props: Vec<(String, String)> = (props.iter())
+    let texts: Vec<(String, String)> = (props.iter())
         .filter_map(|(name, value)| {
             let text = match value {
                 StringValue(s) | FileValue(s) => s.clone(),
@@ -1196,6 +1191,11 @@ pub fn convert_npc(
             Some((name.clone(), text))
         })
         .collect();
+    let me = script::Object {
+        id: format!("{}:{}", ctx.map, object.id()),
+        props: texts,
+    };
+    let starts = starts(object, &me, ctx)?;
     // A file of its own includes what's beside it, wherever its map is.
     let dir = file.as_deref().and_then(Path::parent).unwrap_or(dir);
     // Errors in a file of its own name it, for editors to find.
@@ -1204,9 +1204,9 @@ pub fn convert_npc(
         None => e,
     };
     let mut script = ctx
-        .compile_with(&source, Some(dir), &props)
+        .compile_with(&source, Some(dir), Some(&me))
         .map_err(named)?;
-    props::check(&object.properties, props::NPC, &script.props)?;
+    props::check(props, props::NPC, &[&script.props[..], &starts].concat())?;
     // Where it's written, for what's found in it.
     let here = match &file {
         Some(path) => path.display().to_string(),
@@ -1237,7 +1237,7 @@ pub fn convert_npc(
                 file,
                 me: Some(object.name.clone()),
                 dir: dir.to_owned(),
-                props: props.clone(),
+                object: Some(me.clone()),
             });
         }
     }
@@ -1261,6 +1261,11 @@ pub fn convert_npc(
         None => None,
         _ => return Err("reflection must be a string: how it looks in water and mirrors".into()),
     };
+    let plot = plot(object, &me, ctx)?;
+    let sprite = match plot {
+        Some(_) if object.get_tile().is_none() => "Sprite::Soil(None)".into(),
+        _ => sprite,
+    };
     npc_def(
         object,
         ctx,
@@ -1271,7 +1276,7 @@ pub fn convert_npc(
             ..Looks::default()
         },
         None,
-        None,
+        plot,
         monster,
         feet,
         level,
@@ -1649,152 +1654,66 @@ pub fn convert_chest(
     )
 }
 
-/// A garden square: a tile object or a 16×16 rectangle with a `plot`
-/// property saying what's on it at first: "" for nothing (a rectangle), an
-/// item to pick, or "bush" to burn or smash with a scroll; both tile objects
-/// showing it. And an optional `then`, commands for once it's gone. Seeds
-/// planted there are ripe after a night's sleep; left bare for
-/// `WEEDS_NIGHTS` nights, it grows weeds, pulled out by hand.
-pub fn convert_plot(
+/// What the names of the object `me` hold at first, by its properties:
+/// `self:crop`, an item, a number, or a bool, set or not. Its properties'
+/// names.
+fn starts(
     object: &tiled::Object,
-    level: u8,
-    map: &str,
+    me: &script::Object,
     ctx: &mut Context,
-) -> Result<String, String> {
-    use tiled::PropertyValue::StringValue;
-    let props = &object.properties;
-    let Some(StringValue(start)) = props.get("plot") else {
-        return Err("plot must be a string: \"\", an item or \"bush\"".into());
-    };
-    let then = match props.get("then") {
-        Some(StringValue(commands)) => commands.as_str(),
-        None => "",
-        _ => return Err("then must be script commands".into()),
-    };
-    let (x, y) = (object.x as i32, object.y as i32);
-    let (tile, feet) = match (object.get_tile(), &object.shape) {
-        (Some(tile), _) if !start.is_empty() => {
-            let n = ctx.atlas.add(
-                tile.get_tileset(),
-                tile.id(),
-                Turn::from(&*tile),
-                &mut ctx.images,
-            );
-            (Some(n), (x + 8, y - 2))
-        }
-        (None, tiled::ObjectShape::Rect { width, height })
-            if start.is_empty() && *width == 16.0 && *height == 16.0 =>
-        {
-            (None, (x + 8, y + 14))
-        }
-        _ => return Err("an empty plot is a 16×16 rectangle, others tile objects".into()),
-    };
-
-    let flag = format!("plot:{map}:{}", object.id());
-    let ripe = format!("{flag}:ripe");
-    let weeds = format!("{flag}:weeds");
-    let seeds: Vec<(String, String, String, u8)> = ctx
-        .items
-        .iter()
-        .filter_map(|item| match &item.effect {
-            script::Effect::Seed => Some((
-                item.id.clone(),
-                format!("{flag}:{}", item.id),
-                item.grows.clone().unwrap_or_default(),
-                item.yields.unwrap_or(1),
-            )),
-            _ => None,
-        })
-        .collect();
-    let mut harvest = String::new();
-    let mut growing = Vec::new();
-    let mut have = Vec::new();
-    let mut plant = String::new();
-    for (seed, planted, crop, n) in &seeds {
-        harvest += &format!("(when {planted} (clear {planted}) (give ({crop} {n})))");
-        growing.push(planted.clone());
-        have.push(format!("(has {seed})"));
-        plant += &format!("({seed} (take {seed} 1) (set {planted}) (say \"{{soil-planted}}\"))");
-    }
-    // Care, cast or its scroll, ripens it at once, asked for after "Something's
-    // growing", or with Y; and any other spell with `(map ripen)`.
-    let (ripeners, _) = ctx.map_spells(script::OnMapSpell::Ripen);
-    let ripeners = ripeners.iter().map(|&n| &ctx.skills[n].id);
-    let (mut can, mut arms) = (String::new(), String::new());
-    for spell in ripeners {
-        can += &format!("(can-cast {spell}) ");
-        arms += &format!("({spell} (set {ripe}) (say \"{{soil-ripened}}\")) ");
-    }
-    let care = format!("(when (or {can}) (take-spell))");
-    let care_ask = format!(
-        "(when (and (not {ripe}) (or {})) (take-spell {arms} (else)))",
-        growing.join(" "),
-    );
-    let empty = format!(
-        "(if {weeds} (do (clear {weeds}) (say \"{{soil-weeds}}\")) \
-         (if {ripe} (do {harvest} (clear {ripe})) \
-         (if (or {}) (do (say \"{{soil-growing}}\") {care}) \
-         (if (or {}) (pick-item \"{{soil-ask}}\" {plant} (else)) (say \"{{soil}}\")))))",
-        growing.join(" "),
-        have.join(" "),
-    );
-    let source = match start.as_str() {
-        "" => format!("(on interact {empty}) (on cast {care_ask})"),
-        "bush" => format!(
-            "(on interact (if {flag} {empty} (do \
-             (say \"{{bush}}\") \
-             (take-spell)))) \
-             (on cast (if {flag} {care_ask} \
-             (take-spell (fire (set {flag}) (say \"{{bush-burns}}\") {then}) \
-             (rock (set {flag}) (say \"{{bush-smashed}}\") {then}) \
-             (else))))"
-        ),
-        item => {
-            if !ctx.items.iter().any(|i| i.id == item) {
-                return Err(format!("unknown item {item}"));
+) -> Result<Vec<String>, String> {
+    use tiled::PropertyValue::{BoolValue, IntValue, StringValue};
+    let mut names = Vec::new();
+    // In the same order each time.
+    let props: std::collections::BTreeMap<_, _> = object.properties.iter().collect();
+    for (name, value) in props {
+        let Some(own) = name.strip_prefix(script::SELF) else {
+            continue;
+        };
+        let (what, start) = match value {
+            BoolValue(set) => (script::Held::Number, u32::from(*set)),
+            IntValue(n) if *n >= 0 => (script::Held::Number, *n as u32),
+            StringValue(id) if let Some(n) = ctx.items.iter().position(|i| i.id == *id) => {
+                (script::Held::Item, n as u32 + 1)
             }
-            format!(
-                "(on interact (if {flag} {empty} (do (set {flag}) (give {item}) {then}))) \
-                 (on cast (when {flag} {care_ask}))"
-            )
-        }
+            _ => return Err(format!("{name} must be an item, a number or a bool")),
+        };
+        let full = me.own(own);
+        ctx.flags.held(&full, what)?;
+        let place = format!("{}.tmx, object {}", ctx.map, object.id());
+        ctx.uses.add(name, Does::Sets, place);
+        ctx.starts.insert(full, start);
+        names.push(name.clone());
+    }
+    Ok(names)
+}
+
+/// A garden square, drawn by what its script keeps there, names of its own,
+/// see `Plot`: a 16×16 rectangle, or a tile object showing what's in the way
+/// at first, with the property `weeds`, how many days it's bare till they
+/// come. Its number.
+fn plot(
+    object: &tiled::Object,
+    me: &script::Object,
+    ctx: &mut Context,
+) -> Result<Option<usize>, String> {
+    let weeds = match object.properties.get("weeds") {
+        Some(&tiled::PropertyValue::IntValue(n)) if (1..=99).contains(&n) => n,
+        None => return Ok(None),
+        _ => return Err("weeds must be an int, 1 to 99: after how many bare days".into()),
     };
-    let script = ctx.compile(&source, None)?;
-    let here = format!("{}.tmx, a plot", ctx.map);
-    ctx.note(&here, &script);
-    let start = tile.map(|tile| (tile, ctx.flags.id(&flag)));
-    let seeds: Vec<String> = seeds
-        .iter()
-        .map(|(_, planted, crop, _)| {
-            let icon = format!("ICON_{}", crop.to_uppercase().replace('-', "_"));
-            format!("({}, &{icon})", ctx.flags.id(planted))
-        })
-        .collect();
-    let idle = [1, 2].map(|bit| ctx.flags.id(&format!("{flag}:idle{bit}")));
+    let square = matches!(object.shape, tiled::ObjectShape::Rect { width, height }
+        if (width, height) == (16.0, 16.0));
+    if !square {
+        return Err("weeds is for a garden square, a 16×16 rectangle or a tile object".into());
+    }
+    let crop = ctx.flags.held(&me.own("crop"), script::Held::Item)?;
+    let day = ctx.flags.held(&me.own("day"), script::Held::Number)?;
+    let bush = ctx.flags.held(&me.own("bush"), script::Held::Number)?;
     ctx.plots.push(format!(
-        "Plot {{ start: {start:?}, seeds: &[{}], ripe: {}, weeds: {}, idle: {idle:?} }}",
-        seeds.join(", "),
-        ctx.flags.id(&ripe),
-        ctx.flags.id(&weeds),
+        "Plot {{ bush: {bush}, crop: {crop}, day: {day}, weeds: {weeds} }}"
     ));
-    let plot = ctx.plots.len() - 1;
-    let sprite = match tile {
-        Some(n) => format!("Sprite::Tile({n})"),
-        None => "Sprite::Soil(None)".into(),
-    };
-    npc_def(
-        object,
-        ctx,
-        &sprite,
-        Looks::default(),
-        None,
-        Some(plot),
-        None,
-        feet,
-        level,
-        "Down",
-        &script,
-    )
+    Ok(Some(ctx.plots.len() - 1))
 }
 
 /// Whether a point is a small dot that glints, something to find there.
@@ -1858,7 +1777,7 @@ pub fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Resu
     use script::{Place, TestDoes};
     let Pending { test, file, .. } = pending;
     let script = ctx
-        .compile_test(test, &pending.dir, &pending.props)
+        .compile_test(test, &pending.dir, pending.object.as_ref())
         .map_err(|e| format!("{file}: {e}"))?;
     ctx.uses.note(file, &script);
     let place = |place: &Place| match place {

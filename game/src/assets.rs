@@ -20,7 +20,7 @@ use crate::{
         Spell, Stat,
     },
     journal::ErrandDef,
-    npc::{NpcDef, Op, Plot},
+    npc::{NpcDef, Op, Own, Plot},
     skills::SkillDef,
 };
 

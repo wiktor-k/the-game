@@ -20,8 +20,10 @@ use crate::{
     cards::{Card, each_row},
     items::{COOKED, Item, UNKNOWN},
     monsters::Monster,
-    names::{Defs, EMOTES, fill, is_const, names, picture, script_consts},
-    ops::{CAST_EVENT, Errand, Flags, HERE, Held, Line, Name, SPOT, Script, TOMORROW, Warning},
+    names::{Defs, EMOTES, Object, fill, is_const, names, picture, script_consts},
+    ops::{
+        CAST_EVENT, Errand, Flags, HERE, Held, Line, Name, SELF, SPOT, Script, TOMORROW, Warning,
+    },
     party::Character,
     read::{Expr, Pos, ascii, dir, form, int, pictured, read, string, symbol, wrapped},
     skills::Skill,
@@ -38,6 +40,12 @@ fn kind(expr: &Expr) -> Option<(&str, Pos)> {
         Ok(("kind", [Expr::Symbol(kind, pos)], _)) => Some((kind, *pos)),
         _ => None,
     }
+}
+
+/// Whether a name may hold something, in an NPC's script: till the party
+/// leaves the map, or an object's own.
+fn may_hold(name: &str) -> bool {
+    name.starts_with(HERE) || name.starts_with(SELF)
 }
 
 /// Most things one `(give …)` gives.
@@ -57,7 +65,7 @@ pub fn item_script(item: &Item, flags: &mut Flags, defs: Defs) -> Result<Option<
         return Ok(None);
     };
     let mut script = compile_with(flags, defs, false, |c, script| {
-        let section = c.named(section)?;
+        let section = c.named(&c.owned(section)?)?;
         c.section(script, &section)
     })?;
     let own = format!("(take {}", item.id);
@@ -96,7 +104,7 @@ fn compile_with(
         characters: defs.characters,
         consts: defs.consts,
         names: Vec::new(),
-        props: defs.props,
+        object: defs.object,
         sounds: defs.sounds,
         songs: defs.songs,
         monsters: defs.monsters,
@@ -141,10 +149,10 @@ fn compile_with(
     if let Some(unset) = script.warnings.iter().find(unset) {
         return Err(unset.to_string());
     }
-    script.uses = c.uses;
-    let names = c.props.iter().map(|(name, _)| name);
+    let names = c.props().iter().map(|(name, _)| name);
     let read = |name: &&String| c.sources.contains(&format!("prop:{name}"));
     script.props = names.filter(read).cloned().collect();
+    script.uses = c.uses;
     // Jump targets are label numbers until here.
     script.ops = c.ops;
     for target in script.ops.iter_mut().filter_map(Op::target) {
@@ -196,8 +204,8 @@ struct Compiler<'a> {
     /// The names for `{id}` in the file being compiled, its own
     /// `(const …)` first, see [`names`].
     names: Vec<(String, String)>,
-    /// The object's properties, for `prop:name`.
-    props: &'a [(String, String)],
+    /// The object it's for, with its `prop:name`s and `self:name`s.
+    object: Option<&'a Object>,
     sounds: &'a [String],
     songs: &'a [Song],
     monsters: &'a [Monster],
@@ -521,6 +529,8 @@ impl<'a> Compiler<'a> {
         depth: usize,
     ) -> Result<(), String> {
         let forms = each_row(&read(src)?, self.cards)?;
+        let forms = forms.iter().map(|form| self.owned(form));
+        let forms = forms.collect::<Result<Vec<_>, _>>()?;
         forms.iter().try_for_each(|form| self.items_held(form))?;
         self.sources += src;
         let including = core::mem::replace(&mut self.source, src.to_owned());
@@ -592,6 +602,30 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// The object's properties.
+    fn props(&self) -> &'a [(String, String)] {
+        self.object.map_or(&[], |object| &object.props)
+    }
+
+    /// `expr` with each `self:name` the object's own, `self:village:45:name`.
+    fn owned(&self, expr: &Expr) -> Result<Expr, String> {
+        Ok(match expr {
+            Expr::Symbol(word, at) if let Some(name) = word.strip_prefix(SELF) => {
+                let Some(object) = self.object else {
+                    return Err(format!(
+                        "line {at}: {word}: only an object on a map has its own"
+                    ));
+                };
+                Expr::Symbol(object.own(name), *at)
+            }
+            Expr::List(list, at) => {
+                let list = list.iter().map(|e| self.owned(e));
+                Expr::List(list.collect::<Result<_, _>>()?, *at)
+            }
+            _ => expr.clone(),
+        })
+    }
+
     /// Notes the names in `expr` that hold an item: `(clear …)` doesn't say,
     /// and may come first.
     fn items_held(&mut self, expr: &Expr) -> Result<(), String> {
@@ -599,7 +633,7 @@ impl<'a> Compiler<'a> {
             return Ok(());
         };
         if let [Expr::Symbol(head, _), Expr::Symbol(name, at), rest @ ..] = list.as_slice()
-            && name.starts_with(HERE)
+            && may_hold(name)
         {
             let item = match (head.as_str(), rest) {
                 ("set", [value]) => self.says_item(value),
@@ -617,7 +651,7 @@ impl<'a> Compiler<'a> {
             for arg in given {
                 if let Expr::List(pair, _) = arg
                     && let [Expr::Symbol(name, at), _] = pair.as_slice()
-                    && name.starts_with(HERE)
+                    && may_hold(name)
                 {
                     self.held(name, Held::Item, *at)?;
                 }
@@ -626,11 +660,11 @@ impl<'a> Compiler<'a> {
         list.iter().try_for_each(|e| self.items_held(e))
     }
 
-    /// The number of the `here:` name `name`, at `at`, holding `what`.
+    /// The number of the name `name`, at `at`, holding `what`.
     fn held(&mut self, name: &str, what: Held, at: Pos) -> Result<u16, String> {
-        if !name.starts_with(HERE) || self.monster {
+        if !may_hold(name) || self.monster {
             return Err(format!(
-                "line {at}: {name}: only a here: name of an NPC's script holds {what}"
+                "line {at}: {name}: only a here: or self: name of an NPC's script holds {what}"
             ));
         }
         let held = self.flags.held(name, what);
@@ -652,20 +686,35 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// Notes what's done with the flag or name `name` at `at`.
+    /// Notes what's done with the flag or name `name` at `at`: an object's
+    /// own by what it's called in the script, which others use too.
     fn used(&mut self, name: &str, at: Pos, does: Does) {
+        let own = self.object.and_then(|me| name.strip_prefix(&me.own("")));
         self.uses.push(Use {
-            name: name.to_owned(),
+            name: own.map_or(name.to_owned(), |own| format!("{SELF}{own}")),
             does,
             file: String::new(),
             at,
         });
     }
 
-    /// The `here:` name `expr` is, if it's one, holding an item, asked about.
+    /// The name `expr` is, if it holds something, whatever that is: all of an
+    /// object's own do.
+    fn holding(&mut self, expr: &Expr) -> Result<Option<u16>, String> {
+        let Expr::Symbol(name, at) = expr else {
+            return Ok(None);
+        };
+        let own = name.starts_with(SELF).then_some(Held::Number);
+        match self.flags.holds(name).or(own) {
+            Some(what) if !self.monster => self.held(name, what, *at).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    /// The name `expr` is, if it's one holding an item, asked about.
     fn item_held(&mut self, expr: &Expr) -> Result<Option<u16>, String> {
         match expr {
-            Expr::Symbol(name, at) if name.starts_with(HERE) => {
+            Expr::Symbol(name, at) if may_hold(name) => {
                 self.used(name, *at, Does::Asks);
                 self.held(name, Held::Item, *at).map(Some)
             }
@@ -855,11 +904,11 @@ impl<'a> Compiler<'a> {
     fn named(&self, expr: &Expr) -> Result<Expr, String> {
         Ok(match expr {
             Expr::Symbol(word, line) if let Some(prop) = word.strip_prefix("prop:") => {
-                let Some((_, value)) = self.props.iter().find(|(name, _)| name == prop) else {
+                let Some((_, value)) = self.props().iter().find(|(name, _)| name == prop) else {
                     return Err(format!("line {line}: {word}: no property {prop} on it"));
                 };
                 match read(value)?.as_slice() {
-                    [Expr::Symbol(s, _)] => Expr::Symbol(s.clone(), *line),
+                    [Expr::Symbol(s, _)] => self.owned(&Expr::Symbol(s.clone(), *line))?,
                     [Expr::Int(n, _)] => Expr::Int(*n, *line),
                     [Expr::Str(s, _)] => self.named(&Expr::Str(s.clone(), *line))?,
                     _ => {
@@ -1186,6 +1235,10 @@ impl<'a> Compiler<'a> {
             }
             "tomorrow" => {
                 arity(1..=1)?;
+                // Says why it can't be one that holds something.
+                if self.holding(&args[0])?.is_some() {
+                    self.flag(&args[0])?;
+                }
                 let name = format!("{TOMORROW}{}", symbol(&args[0])?);
                 self.used(&name, args[0].pos(), Does::Sets);
                 self.ops.push(Op::Set(self.flags.id(&name)));
@@ -1217,14 +1270,6 @@ impl<'a> Compiler<'a> {
                 };
                 self.ops.push(op);
             }
-            "clear"
-                if let [Expr::Symbol(name, at)] = args
-                    && self.flags.holds(name) == Some(Held::Item) =>
-            {
-                self.used(name, *at, Does::Names);
-                let name = self.held(name, Held::Item, *at)?;
-                self.ops.push(Op::Hold(name, Num::Int(0)));
-            }
             "describe" if !self.monster => {
                 arity(1..=1)?;
                 let op = match self.item_held(&args[0])? {
@@ -1238,20 +1283,8 @@ impl<'a> Compiler<'a> {
             }
             "set" | "clear" => {
                 arity(1..=1)?;
-                let set = head == "set";
-                let flag = self.flag(&args[0])?;
-                if let (Flag::Own(own), true) = (&flag, set) {
-                    self.own_flag(&args[0], *own, true);
-                } else if let Flag::Global(_) = flag {
-                    let does = if set { Does::Sets } else { Does::Names };
-                    self.used(symbol(&args[0])?, args[0].pos(), does);
-                }
-                self.ops.push(match flag {
-                    Flag::Global(flag) if set => Op::Set(flag),
-                    Flag::Global(flag) => Op::Clear(flag),
-                    Flag::Own(flag) if set => Op::SetSelf(flag),
-                    Flag::Own(flag) => Op::ClearSelf(flag),
-                });
+                let op = self.turned(&args[0], head == "set")?;
+                self.ops.push(op);
             }
             "give-money" | "take-money" => {
                 arity(1..=1)?;
@@ -1809,11 +1842,8 @@ impl<'a> Compiler<'a> {
                 arity(2..=usize::MAX)?;
                 let end = self.label();
                 self.cond(&args[0], true, end)?;
-                let Flag::Global(flag) = self.flag(&args[0])? else {
-                    return Err(format!("line {line}: expected (once flag commands…)"));
-                };
-                self.used(symbol(&args[0])?, args[0].pos(), Does::Sets);
-                self.ops.push(Op::Set(flag));
+                let set = self.turned(&args[0], true)?;
+                self.ops.push(set);
                 let locked = self.locked;
                 self.lock(false);
                 self.commands(&args[1..])?;
@@ -1994,12 +2024,8 @@ impl<'a> Compiler<'a> {
         let (taught, end) = (self.label(), self.label());
         if let Some(flag) = lesson {
             self.cond(flag, true, taught)?;
-            let name = flag;
-            let Flag::Global(flag) = self.flag(name)? else {
-                return Err(format!("line {line}: expected (lesson flag)"));
-            };
-            self.used(symbol(name)?, name.pos(), Does::Sets);
-            self.ops.extend([Op::Set(flag), game(true), Op::Jump(end)]);
+            let set = self.turned(flag, true)?;
+            self.ops.extend([set, game(true), Op::Jump(end)]);
         }
         self.place(taught);
         self.ops.push(game(false));
@@ -2167,6 +2193,31 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// What sets the flag or name `expr`, or clears it: one that holds
+    /// something holds 1 then, or nothing.
+    fn turned(&mut self, expr: &Expr, set: bool) -> Result<Op, String> {
+        let (name, at) = (symbol(expr)?, expr.pos());
+        let does = if set { Does::Sets } else { Does::Names };
+        if (!set || name.starts_with(SELF) && self.flags.holds(name) != Some(Held::Item))
+            && let Some(held) = self.holding(expr)?
+        {
+            self.used(name, at, does);
+            return Ok(Op::Hold(held, Num::Int(set.into())));
+        }
+        let flag = self.flag(expr)?;
+        match flag {
+            Flag::Own(own) if set => self.own_flag(expr, own, true),
+            Flag::Own(_) => {}
+            Flag::Global(_) => self.used(name, at, does),
+        }
+        Ok(match flag {
+            Flag::Global(flag) if set => Op::Set(flag),
+            Flag::Global(flag) => Op::Clear(flag),
+            Flag::Own(flag) if set => Op::SetSelf(flag),
+            Flag::Own(flag) => Op::ClearSelf(flag),
+        })
+    }
+
     /// The flag `expr` names: a global one, or in a monster's script, one
     /// of its own, `self:name`, and only that, as battles don't see the
     /// others.
@@ -2185,9 +2236,7 @@ impl<'a> Compiler<'a> {
         }
         match (name.strip_prefix("self:"), self.monster) {
             (None, false) => Ok(Flag::Global(self.flags.id(name))),
-            (Some(_), false) => Err(format!(
-                "line {line}: {name}: self: flags are a monster's own"
-            )),
+            (Some(_), false) => Err(format!("line {line}: {name} holds something, it's no flag")),
             (None, true) => Err(format!(
                 "line {line}: {name}: a monster's flags are its own, self:{name}"
             )),
@@ -2217,7 +2266,7 @@ impl<'a> Compiler<'a> {
     fn num(&mut self, expr: &Expr) -> Result<Num, String> {
         match expr {
             Expr::Int(..) => return Ok(Num::Int(int(expr, 0..=i64::from(u32::MAX))? as u32)),
-            Expr::Symbol(name, at) if name.starts_with(HERE) => {
+            Expr::Symbol(name, at) if may_hold(name) => {
                 self.used(name, *at, Does::Asks);
                 return Ok(Num::Held(self.held(name, Held::Number, *at)?));
             }
@@ -2233,6 +2282,7 @@ impl<'a> Compiler<'a> {
         };
         match form(expr)? {
             ("turn", [], _) if self.monster => Ok(Num::Turn),
+            ("day", [], _) if !self.monster => Ok(Num::Day),
             ("damage", [], _) if self.monster => Ok(Num::Damage),
             ("damage", [], line) => Err(format!("line {line}: (damage) is a monster's")),
             (
@@ -2305,7 +2355,19 @@ impl<'a> Compiler<'a> {
     }
 
     fn cond(&mut self, cond: &Expr, when: bool, target: u16) -> Result<(), String> {
-        if let Expr::Symbol(..) = cond {
+        if let Expr::Symbol(name, at) = cond {
+            // Whether it holds anything.
+            if let Some(held) = self.holding(cond)? {
+                self.used(name, *at, Does::Asks);
+                self.ops.push(Op::JumpIfCompare {
+                    left: Num::Held(held),
+                    cmp: Cmp::Gt,
+                    right: Num::Int(0),
+                    value: when,
+                    target,
+                });
+                return Ok(());
+            }
             let flag = self.flag(cond)?;
             match flag {
                 Flag::Own(own) => self.own_flag(cond, own, false),

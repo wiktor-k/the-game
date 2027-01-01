@@ -3,7 +3,7 @@
 //! now, but for flags and items, which it names by hashes.
 
 use super::*;
-use crate::assets::SCALE;
+use crate::assets::{OWN_IDS, SCALE};
 
 /// What these saves say after "TG".
 pub const FIRST: u8 = 1;
@@ -106,15 +106,15 @@ fn by_name(then: &str, h: u32, numbers: &[Option<u16>]) -> Option<usize> {
 }
 
 impl Reader<'_> {
-    /// The flags that are set.
-    pub fn named_flags(&mut self) -> Option<[bool; FLAG_COUNT]> {
-        let mut flags = [false; FLAG_COUNT];
+    /// The flags that are set, by the numbers they have got since.
+    pub fn named_flags(&mut self) -> Option<Had> {
+        let mut flags = [false; FLAG_NUMBERS_END];
         for _ in 0..self.u16()? {
             let name = self.u32()?;
             let new = RENAMED.iter().find(|(old, _)| hash(old.as_bytes()) == name);
             let name = new.map_or(name, |(_, new)| hash(new.as_bytes()));
-            if let Some(f) = by_name(FLAGS, name, &FLAG_NUMBERS) {
-                flags[f] = true;
+            if let Some(n) = find(FLAGS.split_whitespace(), name) {
+                flags[n] = true;
             }
         }
         Some(flags)
@@ -212,7 +212,7 @@ impl Reader<'_> {
 /// A save of the first version, after the length.
 pub fn read(r: &mut Reader) -> Option<Save> {
     let (ticks, map, feet, level, dir, gold) = r.place()?;
-    let (flags, (mut inventory, _)) = (r.named_flags()?, r.named_bag()?);
+    let (had, (mut inventory, _)) = (r.named_flags()?, r.named_bag()?);
     let mut party = r.old_party()?;
     // From here on, saves older still end somewhere.
     let order = r.u32().unwrap_or(0);
@@ -264,7 +264,10 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         }
     }
     let journal = r.journal().unwrap_or_default();
+    let mut held = HELD_START;
+    garden(&had, 0, &mut held);
     Some(Save {
+        held,
         journal,
         nights: 0,
         ticks,
@@ -273,7 +276,7 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         level,
         dir,
         gold,
-        flags,
+        flags: flags_now(&had),
         inventory,
         cards,
         hand,
@@ -288,6 +291,70 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         log: Log::default(),
         spots: [None; SPOT_NAMES.len()],
     })
+}
+
+/// The squares of the garden in the village, by their objects' numbers, and
+/// the first of the flags each had till they kept what's there themselves:
+/// whether what was there at first is gone, but for the last, bare from the
+/// start; each seed's, sown there; two bits for how many nights it was bare;
+/// whether it's ripe; and has weeds.
+const SQUARES: [(&str, usize); 5] = [("45", 61), ("46", 70), ("47", 79), ("48", 88), ("49", 96)];
+
+/// Has the garden's squares hold what the flags a save `had` said of them,
+/// `nights` slept by then.
+pub fn garden(had: &Had, nights: u16, held: &mut Held) {
+    let today = crate::npc::today(nights);
+    for (square, first) in SQUARES {
+        let [
+            gone,
+            cabbage,
+            carrot,
+            idle1,
+            idle2,
+            question,
+            ripe,
+            turnip,
+            weeds,
+        ] = core::array::from_fn(|n| had[first + n]);
+        // As it was at first, still.
+        if !gone && square != "49" {
+            continue;
+        }
+        let sown = [
+            (cabbage, "cabbage-seeds"),
+            (carrot, "carrot-seeds"),
+            (question, "question-seed"),
+            (turnip, "turnip-seeds"),
+        ];
+        let seed = sown.iter().find(|(sown, _)| *sown);
+        let seed = seed.and_then(|(_, id)| ITEM_IDS.iter().position(|i| i == id));
+        let crop = seed.and_then(|seed| ITEMS[seed].grows);
+        let many = seed.map_or(0, |seed| ITEMS[seed].yields.unwrap_or(1));
+        let bare = match weeds {
+            true => 3,
+            false => u32::from(idle1) + 2 * u32::from(idle2),
+        };
+        let day = match crop {
+            Some(_) if ripe => 0,
+            Some(_) => today,
+            None => today.saturating_sub(bare),
+        };
+        for (name, now) in [
+            ("bush", 0),
+            ("bens", 0),
+            ("crop", crop.map_or(0, |crop| u32::from(crop) + 1)),
+            ("many", many.into()),
+            ("day", day),
+        ] {
+            let own = OWN_IDS.iter().position(|own| {
+                let own = own.strip_prefix("village:");
+                own.and_then(|own| own.split_once(':')) == Some((square, name))
+            });
+            if let Some(own) = own {
+                held[usize::from(OWN[own].held)] = now;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -407,7 +474,7 @@ mod tests {
     /// the one playing dice is, that no cards rest, no monsters were taught,
     /// nobody was stolen from and no limit breaks were learnt, a byte each at
     /// the end, nor how many nights were slept, two, and that nothing was
-    /// caught and no places are held, one each.
+    /// caught and no places are held, one each, nor what objects keep.
     fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let now = save.encode();
         let mut w = Writer(heapless::Vec::new());
@@ -417,12 +484,15 @@ mod tests {
         w.named(save);
         let numbered = 2 + FLAG_NUMBERS_END.div_ceil(8) + 2 + ITEM_NUMBERS_END;
         let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
-        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + 4;
+        let mut kept = Writer(heapless::Vec::new());
+        kept.kept(&save.held);
+        let kept = kept.0.len();
+        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 4;
         let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
         w.put(&now[start + numbered..now.len() - after - marks]);
         let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
         w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
-        w.put(&now[now.len() - after..now.len() - 9 - 4]);
+        w.put(&now[now.len() - after..now.len() - 9 - kept - 4]);
         w.seal()
     }
 
@@ -442,6 +512,49 @@ mod tests {
         assert_ne!(old, save.encode());
         let back = Save::decode(&old).expect("didn't load");
         assert_eq!(back.encode(), save.encode());
+    }
+
+    /// Saved before the garden's squares kept what's there themselves, they
+    /// hold what their flags said, by the day it was.
+    #[test]
+    fn the_garden_is_as_it_was() {
+        let mut save = save();
+        (save.nights, save.held) = (6, HELD_START);
+        let was = |set: &[usize]| {
+            let now = save.encode();
+            let mut kept = Writer(heapless::Vec::new());
+            kept.kept(&save.held);
+            let mut w = Writer(heapless::Vec::new());
+            w.put(&now[..now.len() - 4 - kept.0.len()]);
+            // The flags' bits are after where the party stands.
+            let flags = 5 + 4 + 4 + 4 + 2 * 2 + 2 + 4 + 2;
+            for n in set {
+                w.0[flags + n / 8] |= 1 << (n % 8);
+            }
+            Save::decode(&w.seal()).expect("didn't load").held
+        };
+        let of = |held: &Held, square: &str| {
+            ["crop", "many", "day", "bush", "bens"].map(|name| {
+                let id = format!("village:{square}:{name}");
+                let own = OWN_IDS.iter().position(|own| *own == id).unwrap();
+                held[usize::from(OWN[own].held)]
+            })
+        };
+        let item = |id| ITEM_IDS.iter().position(|&i| i == id).unwrap() as u32 + 1;
+        let start = |square| of(&HELD_START, square);
+        // Nothing touched; the last one, bare from the start, counted nights.
+        let held = was(&[]);
+        assert_eq!(of(&held, "45"), start("45"));
+        assert_eq!(of(&held, "46"), start("46"));
+        assert_eq!(of(&held, "49"), [0, 0, 7, 0, 0]);
+        // Turnips ripe where the cabbage was, carrots growing for the bush,
+        // two bare nights, weeds, and a seed in the last.
+        let held = was(&[61, 67, 68, 70, 72, 79, 83, 88, 96, 101]);
+        assert_eq!(of(&held, "45"), [item("turnip"), 2, 0, 0, 0]);
+        assert_eq!(of(&held, "46"), [item("carrot"), 2, 7, 0, 0]);
+        assert_eq!(of(&held, "47"), [0, 0, 5, 0, 0]);
+        assert_eq!(of(&held, "48"), [0, 0, 4, 0, 0]);
+        assert_eq!(of(&held, "49"), [item("gold-turnip"), 1, 7, 0, 0]);
     }
 
     /// A flag saved under its older name is the one it's now.

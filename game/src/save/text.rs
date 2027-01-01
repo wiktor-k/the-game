@@ -31,6 +31,8 @@
 //! (robbed "village:Ben" 2 0 3)
 //! (caught "Hinoki Pond" fish 12 42 new)
 //! (spot pier kurogane pier)
+//! (self village:45:crop cabbage)
+//! (self village:45:day 12)
 //! (member rin
 //!   (hp 71 90)
 //!   (weapon katana)
@@ -55,7 +57,7 @@ use script::{ARROWS, Expr};
 
 use super::*;
 use crate::{
-    assets::{FLAG_NAMES, MapData},
+    assets::{FLAG_NAMES, MapData, OWN_IDS},
     items::Effect,
     npc::{NpcDef, Op},
 };
@@ -283,6 +285,16 @@ pub fn text(save: &Save) -> String {
             ));
         }
     }
+    // What objects keep that isn't as at first.
+    for (own, name) in OWN.iter().zip(OWN_IDS) {
+        let n = usize::from(own.held);
+        let held = save.held[n];
+        match (held as usize).checked_sub(1) {
+            _ if held == HELD_START[n] => {}
+            Some(item) if own.item => line(format!("(self {name} {})", ITEM_IDS[item])),
+            _ => line(format!("(self {name} {held})")),
+        }
+    }
     for (head, party) in [("member", &save.party), ("away", &save.bench)] {
         for stats in party {
             line(format!("\n{}", member_text(head, stats)));
@@ -486,6 +498,7 @@ pub fn save(src: &str) -> Read<Save> {
         robbed: Robbed::new(),
         log: Log::default(),
         spots: [None; SPOT_NAMES.len()],
+        held: HELD_START,
     };
     let errands: Vec<&str> = ERRANDS.iter().map(|e| e.id).collect();
     let maps: Vec<&str> = MAPS.iter().map(|m| m.id).collect();
@@ -534,6 +547,13 @@ pub fn save(src: &str) -> Read<Save> {
                 let place = SCRIPT_WARP_NAMES.iter().position(|&n| n == name);
                 let place = place.map_or_else(|| wrong(map, format!("no place {name}")), Ok);
                 save.spots[spot] = Some(place? as u16);
+            }
+            ("self", [name, held]) => {
+                let own = &OWN[one_of(name, "object's own", &OWN_IDS)?];
+                save.held[usize::from(own.held)] = match held {
+                    Expr::Symbol(..) if own.item => one_of(held, "item", &ITEM_IDS)? as u32 + 1,
+                    _ => number(held)?,
+                };
             }
             ("at", [map, x, y, level, dir]) => {
                 save.map = one_of(map, "map", &maps)?;
@@ -694,7 +714,8 @@ fn pack() {
 /// Everything in a save is in its text, and comes back from it.
 #[test]
 fn a_save_comes_back_from_its_text() {
-    let was = super::tests::save();
+    let mut was = super::tests::save();
+    was.held = super::tests::kept();
     let text = text(&was);
     let back = save(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
     assert_eq!(back.encode(), was.encode());

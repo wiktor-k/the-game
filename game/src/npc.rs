@@ -497,8 +497,6 @@ pub struct World<'a> {
     /// Whether the Pan Flute would do something here, offered when a spell
     /// is asked for too.
     pub flute: bool,
-    /// Whether it's raining here: what's planted ripens in a while.
-    pub raining: bool,
     /// Whether a scene keeps the party where they are, see [`Op::Lock`].
     pub locked: bool,
     /// Where whoever just joined the party comes from, see [`Op::Join`].
@@ -531,6 +529,39 @@ pub struct World<'a> {
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
+}
+
+/// Which day it is after so many `nights`, from 1, for `(day)`.
+pub fn today(nights: u16) -> u32 {
+    u32::from(nights) + 1
+}
+
+/// A name an object keeps, `self:`, see [`crate::assets::OWN`].
+pub struct Own {
+    /// Its number, see [`Num::Held`].
+    pub held: u16,
+    /// It holds an item, not a number.
+    pub item: bool,
+}
+
+/// What's known of how things stand without running a script.
+pub struct Known<'a> {
+    pub flags: &'a [bool],
+    /// What names hold.
+    pub held: &'a [u32],
+    pub nights: u16,
+}
+
+impl Known<'_> {
+    /// What `n` is, if that's known.
+    fn num(&self, n: Num) -> Option<u32> {
+        match n {
+            Num::Int(n) => Some(n),
+            Num::Day => Some(today(self.nights)),
+            Num::Held(name) => self.held.get(usize::from(name)).copied(),
+            _ => None,
+        }
+    }
 }
 
 impl World<'_> {
@@ -574,6 +605,7 @@ impl World<'_> {
         let leaf = |n: Num| match n {
             Num::Int(n) => n,
             Num::Money => *self.gold,
+            Num::Day => today(self.nights),
             Num::Grade => u32::from(self.grade),
             Num::Offered => *self.offered,
             Num::DiceLevel => self.dice_level.into(),
@@ -670,8 +702,6 @@ pub struct Npc {
     pub stuck: bool,
     /// Where it started, see [`Op::Wander`].
     home: Point,
-    /// A plot: ticks of rain on what's planted in it, see [`RAIN_RIPENS`].
-    wet: u16,
 }
 
 impl Npc {
@@ -700,7 +730,6 @@ impl Npc {
             burnt: None,
             won: None,
             stuck: false,
-            wet: 0,
         }
     }
 
@@ -784,13 +813,13 @@ impl Npc {
     }
 
     /// Whether Y at it would do something: it has an `(on cast …)`
-    /// section that, its flag checks gone through as the `flags` stand,
+    /// section that, its checks gone through as far as they're `known`,
     /// does something before it ends (a plot with nothing growing doesn't);
     /// one asking for a spell has an `(on cast else …)`, or one of its
     /// spells is `castable`, or the `flute` is of use. Other checks count
     /// as doing something.
-    pub fn takes(&self, flags: &[bool], castable: impl Fn(usize) -> bool, flute: bool) -> bool {
-        match self.first_op(CAST_EVENT, flags) {
+    pub fn takes(&self, known: &Known, castable: impl Fn(usize) -> bool, flute: bool) -> bool {
+        match self.first_op(CAST_EVENT, known) {
             Some(Op::AskCast {
                 spells, otherwise, ..
             }) => {
@@ -801,9 +830,9 @@ impl Npc {
         }
     }
 
-    /// The first thing its `(on event name …)` section does, its flag checks
-    /// gone through as the `flags` stand; none if it ends before.
-    pub fn first_op(&self, event: &str, flags: &[bool]) -> Option<&'static Op> {
+    /// The first thing its `(on event name …)` section does, its checks gone
+    /// through as far as they're `known`; none if it ends before.
+    pub fn first_op(&self, event: &str, known: &Known) -> Option<&'static Op> {
         let &(_, start) = self.def.events.iter().find(|&&(e, _)| e == event)?;
         let mut at = usize::from(start);
         // Each op once at most: a jump back would go round for ever.
@@ -813,8 +842,21 @@ impl Npc {
                     flag,
                     value,
                     target,
-                } if flags.get(usize::from(flag)) == Some(&value) => at = usize::from(target),
-                Op::JumpIf { .. } => at += 1,
+                } => match known.flags.get(usize::from(flag)) == Some(&value) {
+                    true => at = usize::from(target),
+                    false => at += 1,
+                },
+                op @ &Op::JumpIfCompare {
+                    left,
+                    cmp,
+                    right,
+                    value,
+                    target,
+                } => match (known.num(left), known.num(right)) {
+                    (Some(a), Some(b)) if cmp.holds(a, b) == value => at = usize::from(target),
+                    (Some(_), Some(_)) => at += 1,
+                    _ => return Some(op),
+                },
                 &Op::Jump(target) => at = usize::from(target),
                 Op::End => return None,
                 op => return Some(op),
@@ -935,15 +977,8 @@ impl Npc {
             };
         }
         if let Some(plot) = self.def.plot {
-            // Rained on, what's planted ripens in a while.
-            match world.raining && plot.growing(world.flags) {
-                true => self.wet += 1,
-                false => self.wet = 0,
-            }
-            if self.wet >= RAIN_RIPENS {
-                world.flags[usize::from(plot.ripe)] = true;
-            }
-            self.actor.sprite = plot.sprite(world.flags);
+            let (looks, _) = plot.looks(world.held, today(world.nights));
+            self.actor.sprite = looks.unwrap_or(self.def.sprite);
         }
     }
 

@@ -77,9 +77,6 @@ impl Game {
         }
         if t == IN_BED + FADE {
             self.play(Sfx::Rest);
-            for plot in assets::PLOTS {
-                plot.grow(&mut self.flags);
-            }
             // Some days it rains.
             let raining = npc::roll(&mut self.rng).is_multiple_of(RAINY_DAYS);
             self.flags[usize::from(assets::RAINING)] = raining;
@@ -173,6 +170,17 @@ impl Game {
         self.map.rain() && self.flags[usize::from(assets::RAINING)]
     }
 
+    /// As rain starts here, by itself or by a song, or the party comes to
+    /// where it's raining: tells everyone, `(on event rain …)`.
+    pub(crate) fn update_rain(&mut self) {
+        let raining = self.raining_here();
+        if !core::mem::replace(&mut self.wet, raining) && raining {
+            for npc in self.npcs.iter_mut() {
+                npc.trigger(defs::RAIN);
+            }
+        }
+    }
+
     /// Moves the player through `warp` to another map.
     pub(crate) fn enter(&mut self, warp: &Warp) {
         self.arrive(Map::new(assets::MAPS[usize::from(warp.map)]), warp);
@@ -186,7 +194,10 @@ impl Game {
         for &flag in assets::HERE {
             self.flags[usize::from(flag)] = false;
         }
-        self.held.fill(0);
+        for &name in assets::HELD_HERE {
+            self.held[usize::from(name)] = 0;
+        }
+        self.wet = false;
         self.leave_ride();
         let beaten = self.leave_for(&map);
         self.map = map;

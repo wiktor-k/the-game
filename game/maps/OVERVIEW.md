@@ -85,7 +85,7 @@ An object's properties decide what it is, checked in this order:
 |---|---|
 | `sprite`, `animal`, `monster`, `script`, `flat` or `frozen` | NPC (see below) |
 | `chest` or `contains` | Chest, or a tile that holds an item (`count`, `say`, `open`); a chest with `monster` is a mimic |
-| `plot` | Garden square |
+| `weeds` | An NPC drawn as a garden square, by what its script keeps |
 | `bird` | Bird pecking there, flies off when approached |
 | `sign` | Text read on interact |
 | `map` + `to` (rectangle) | Warp to point `to` in map `map` |

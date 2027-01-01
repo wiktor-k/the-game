@@ -1339,8 +1339,9 @@ for each flag and a byte for each item, how many; the rest is named by
 hashes of its name. Either way it still loads after `items.lisp`, the
 scripts or the maps change (whatever is gone is left out).
 
-`saved.lisp` gives each flag and item its number, for good, and says what a
-flag means. What it doesn't have yet works, but isn't saved, with a warning
+`saved.lisp` gives each flag and item its number, for good, and each name an
+object keeps, `self:crop` (at the save's end, a byte or more each), and says
+what a flag means. What it doesn't have yet works, but isn't saved, with a warning
 as the game's built; `just check` fails till `just fix` has added it, with
 the next number free. A number never changes or goes: a new name for a flag
 is written there too, and one that's gone stays as `(removed …)`, not to be

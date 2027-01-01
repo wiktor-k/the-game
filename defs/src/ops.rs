@@ -10,6 +10,11 @@ use crate::{Boost, Pose};
 pub const CLEARED: &str = "cleared";
 /// The event of someone a song brings, `(map (visit map who))`.
 pub const VISIT: &str = "visit";
+/// The event of everyone on a map as rain starts there, or the party comes
+/// while it rains: `(on event rain …)`.
+pub const RAIN: &str = "rain";
+/// The events the game triggers itself.
+pub const BY_GAME: [&str; 3] = [CLEARED, VISIT, RAIN];
 
 /// A script's command, one of a list that jumps go about in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -560,6 +565,8 @@ pub enum Op {
 pub enum Num {
     Int(u32),
     Money,
+    /// Which day it is, from 1: the nights slept and one.
+    Day,
     /// How well the last song on the Pan Flute was played, see
     /// [`crate::melody::Grade::points`].
     Grade,
@@ -568,7 +575,7 @@ pub enum Num {
     /// The level whoever plays dice plays at, from 0, see [`Op::Dice`].
     DiceLevel,
     Count(u16),
-    /// What a `here:` name holds: a number, 0 to begin with; an item's is
+    /// What a name holds: a number, 0 to begin with; an item's is
     /// one more than its place in the list, 0 for none.
     Held(u16),
     /// What `items.lisp` has of an item, or this for one without, or none.

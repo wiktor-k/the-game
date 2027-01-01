@@ -1497,7 +1497,7 @@ fn check(
         monsters: &[],
         consts: &consts,
         dir: path.parent(),
-        props: &[],
+        object: None,
     };
     let monsters =
         script::monsters(&text("monsters.lisp"), &mut flags, defs).map_err(at("monsters.lisp"))?;
@@ -1532,13 +1532,16 @@ fn check(
             })
             .collect());
     }
-    // Its prop:names from a map object that uses it.
-    let props = complete::props_for(root, path);
+    // For any object that uses it, its prop:names one's.
+    let object = script::Object {
+        id: String::new(),
+        props: complete::props_for(root, path),
+    };
     // Included in another, it may say what's in that one's consts.
     let mut named = own_consts(&script_files(root, path, src, &open));
     named.extend(consts.iter().cloned());
     defs.consts = &named;
-    defs.props = &props;
+    defs.object = Some(&object);
     let script = script::compile(src, &mut flags, defs)?;
     // Its tests, as far as they can be checked off the map; a test file at
     // the bottom of a script, as in that script, its `(const …)` named.

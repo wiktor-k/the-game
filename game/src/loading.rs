@@ -111,6 +111,7 @@ impl Game {
             robbed: self.robbed.clone(),
             log: self.log.clone(),
             spots: self.spots,
+            held: self.held,
             order: save::latest(&self.saves)
                 .and_then(|i| self.saves[i].as_ref())
                 .map_or(0, |latest| latest.order + 1),
@@ -159,7 +160,7 @@ impl Game {
             self.nights = save.nights;
             self.robbed = save.robbed;
             self.log = save.log;
-            self.spots = save.spots;
+            (self.spots, self.held) = (save.spots, save.held);
             self.journal = save.journal;
             // No news what was there when it was saved.
             self.unseen = save.unseen;
