@@ -1,7 +1,7 @@
 //! The Fishing Log (the `fishing-log` item): what's been caught in each
 //! water, how many and the biggest. It's kept from the first catch on,
 //! whoever has the Log or not. Opened from the bag: the waters, and one's
-//! page, what's been caught there swimming about, the rest only shades.
+//! page, a picture of it: what's been caught there, the rest only shades.
 
 use core::fmt::Write;
 
@@ -107,7 +107,7 @@ impl Log {
     }
 }
 
-/// Where the kinds swim on a water's page, their icons' top left from the
+/// Where the kinds are on a water's page, their icons' top left from the
 /// water's. As many as there can be.
 pub const SPOTS: [Point; 6] = [
     Point::new(44, 8),
@@ -148,7 +148,7 @@ pub struct Page {
     cursor: usize,
     /// On its page: the kind with the cursor.
     kind: Option<usize>,
-    /// Ticks since it opened, for what swims.
+    /// Ticks since it opened, for the stars by what's new.
     tick: u32,
 }
 
@@ -289,16 +289,15 @@ impl Page {
             let at = surface + Point::new(0, n as i32 * BAND);
             let band = Rectangle::new(at, Size::new(width as u32, BAND as u32));
             d.fill_solid(&band, color)?;
-            // Light on it, drifting, slower down below.
+            // Light on it.
             let glint = Rgb565::new(color.r() + 3, color.g() + 6, color.b() + 2);
-            let drift = (self.tick / (6 + 3 * n as u32) % 18) as i32;
-            for x in (drift - 18 + 7 * n as i32..width).step_by(18) {
+            for x in (7 * n as i32 % 18 - 18..width).step_by(18) {
                 let glints = Rectangle::new(at + Point::new(x, 2), Size::new(6, 1));
                 d.fill_solid(&glints.intersection(&band), glint)?;
             }
         }
         for (n, (&item, spot)) in def.kinds.iter().zip(SPOTS).enumerate() {
-            let at = surface + spot + swims(self.tick, n as u32);
+            let at = surface + spot;
             let icon = ITEMS[usize::from(item)].icon;
             match self.log.of(water, item) {
                 Some(_) => icon.draw_all(d, at)?,
@@ -324,16 +323,6 @@ impl Page {
         let _ = write!(size, "{} cm", had.biggest);
         ui::text_right(d, &size, Point::new(left + width - 2, under), YELLOW)
     }
-}
-
-/// How far from its spot the `n`th kind is at `tick`: to and fro, and a
-/// little up and down, no two alike.
-fn swims(tick: u32, n: u32) -> Point {
-    let sway = |ticks: u32, reach: u32| {
-        let t = (tick / ticks + n * 5) % (4 * reach);
-        (if t < 2 * reach { t } else { 4 * reach - t }) as i32 - reach as i32
-    };
-    Point::new(sway(9 + n, 4), sway(23 + 2 * n, 1))
 }
 
 /// Draws all in one colour: what hasn't been caught.

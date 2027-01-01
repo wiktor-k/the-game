@@ -1171,7 +1171,7 @@ each water, by its rectangles' `water`, and each kind, how many, and the
 biggest. The waters are in the order something was first caught there,
 those with nothing left to find last, in grey; a star's by one till its
 page has been up since something new was caught there, and by the Log in
-the bag when it was. A page has each of the water's kinds swimming, as a
+the bag when it was. A page has each of the water's kinds in it, as a
 shade till it's caught; where no weather comes, darker.
 
 ## Liar's dice
