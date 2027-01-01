@@ -25,12 +25,16 @@ agreed.
     each other by being one thing.
   - For new stories at first. An old one's moved only when it's worked on,
     its steps saying which flag each was, so that older saves come along.
-- **The fishing collection.** Two ways it could look, mocked up: a grid as
-  the Cards', or a page for each water, what's been caught swimming about in
-  it. Either way a silhouette for what hasn't, and how many, and the biggest,
-  for what has. Opened from a key item, the Fishing Log, from the fisher along
-  with the rod, as the Cards are. Fish need sizes, by chance, bigger with a
-  bait for big ones, and there should be more kinds: there are four now.
+- **The Fishing Log**, looks agreed (2027-01-01): a page for each water, what's
+  been caught swimming about in it, a silhouette for what hasn't; for each how
+  many, and the biggest. A key item, from the fisher along with the rod, in
+  the bag as the Cards are. To agree:
+  - A size for each catch, by chance, from its kind's `(size from to)` in
+    `items.lisp`, bigger with the bait for big ones. In the save, for each
+    kind: how many, and the biggest.
+  - More kinds, there are four: two rare ones for each of the three waters,
+    the pack's fish in other colours, eaten and cooked with as a fish is.
+  - Something from the fisher for a page that's full.
 - **The cookbook.** Akane's gran gives it. What's been cooked once anywhere
   is in it, before she gives it too ("you can add the ones you know
   already"). At a fire, a list of them, as the shop's: white what there's
@@ -41,13 +45,28 @@ agreed.
 - **Scaring off monsters.** An item whose script is `(scare)`: all on the map
   run as weak ones do (`Game::weak`), but bosses, till it's left, as a lantern
   lasts. No clock to watch.
-- **Forage**: in battle, something that grows or lies about on this map, by
-  the map's own list, `forage`, as waters have `catches`. Once a battle, and
-  a turn, so there's nothing to gain by staying.
-- **Mix**: two things from the bag into something stronger, for a turn. By
-  kinds, not by pairs, so there's no long list to keep: food and food, a
-  dish of both; a scroll and a scroll, the double of them; food and a
-  scroll, its boost for everyone.
+- **Forage**, agreed (2027-01-01): a monster's own, when it's called, which
+  nobody in the party can learn and no scroll teaches. A turn, once a battle:
+  something that grows or lies about on this map, by the map's `forage`, a
+  list with weights as waters have `catches`; nothing where there's none. As
+  the card's used up by calling, there's nothing to gain by staying. To agree:
+  - Who `(knows forage)`: the Racoon, the Bear, the Mouse and the Octopus.
+  - Where: the forest, apple, honey, ginseng; the caves, worms, spring water,
+    rarely ore; the trail, ginseng, a hot pot someone left; the mine, ore, a
+    grub skewer; the grotto, the sea cave and the passage, kelp, shrimp,
+    rarely a pearl ring.
+- **Mix**, not sure of it yet: two things from the bag into something
+  stronger, for a turn. By kinds, not by pairs, so there's no long list to
+  keep: food and food, a dish of both; a scroll and a scroll, the double of
+  them; food and a scroll, its boost for everyone.
+- **Somewhere to train.** Ponta does as others do, so he can do the bosses:
+  asked, he's any the party has beaten, `(fight Ponta cyclops)` as they look,
+  a spar, nothing lost by losing. Nobody's brought back to life, and no flag's
+  touched. Then a ring, in the Low Tide, where monsters fight for the fun of
+  it: rounds one after another without a rest, harder each time, and a choice
+  after each, stop with the winnings or go on. Someone sends the party there:
+  the master, "You need somebody new to hit." What they win: Scales, or things
+  not sold.
 - **Skipping scenes.** B held, a ring closes round it, as long as
   (a second) it's held; then the scene goes on at eight times the speed, its
   texts by themselves, the screen dark but for a ">>", till it's over or
