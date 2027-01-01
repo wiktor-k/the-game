@@ -954,7 +954,7 @@ impl Battle {
             drain: false,
             weapon,
             element,
-            sure: self.first_strike == Some(Strike::Caught),
+            sure: false,
         };
         let anim = Self::strike_anim(&party[member]);
         self.stage(anim, who, at, strike)

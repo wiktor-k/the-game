@@ -649,7 +649,7 @@ fn weak_monsters_run_off() {
         "never ran"
     );
     let battle = game.battle.as_ref().expect("never caught");
-    assert_eq!(battle.first_strike, Some(battle::Strike::Caught));
+    assert_eq!(battle.first_strike, Some(battle::Strike::Attack));
     for _ in 0..600 {
         game.update(Buttons::default());
     }
@@ -687,14 +687,15 @@ fn weak_monsters_run_off() {
     }
 }
 
-/// A weak one is no help to another: it isn't in the fight.
+/// A weak one joins the fight of another near it, as any does.
 #[test]
-fn a_weak_one_joins_nobody() {
+fn a_weak_one_joins_too() {
     let mut game = Game::with_map(
         Map::new(arena_of(&[monster("Cyclops"), monster("Slime")])),
         Point::new(46, 46),
     );
     game.party[0].attack = 100;
+    assert!(game.weak(&game.npcs[1]));
     game.update(Buttons::default());
-    assert_eq!(game.battle.as_ref().unwrap().foes().count(), 1);
+    assert_eq!(game.battle.as_ref().unwrap().foes().count(), 2);
 }

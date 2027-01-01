@@ -1789,12 +1789,7 @@ fn blasts(item: Option<usize>) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Strike {
     Attack,
-    /// The same at one too weak to stand it, caught running away: it lands.
-    Caught,
-    Skill {
-        member: usize,
-        skill: usize,
-    },
+    Skill { member: usize, skill: usize },
 }
 
 /// Whether a plain attack of `attacker`'s fells monster `foe` in one blow,

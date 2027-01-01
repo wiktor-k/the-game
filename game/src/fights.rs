@@ -323,14 +323,10 @@ impl Game {
         // Their points take up room too.
         let size = |monster: u16| 1 + battle::kind_of(monster).points.len();
         let mut taken = size(monster);
-        // One that's weak is on its own, and joins no one.
-        let alone = self.weak(&self.npcs[first]);
         for (i, npc) in self.npcs.iter().enumerate() {
             let d = npc.actor.feet() - center;
             if let Some(monster) = npc.monster
                 && i != first
-                && !alone
-                && !self.weak(npc)
                 && !npc.hidden
                 && !npc.busy()
                 && npc.actor.level == self.player.level

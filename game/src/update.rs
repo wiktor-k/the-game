@@ -284,7 +284,7 @@ impl Game {
             self.scare();
             if let Some((npc, monster)) = self.monster_near() {
                 match self.weak(&self.npcs[npc]) {
-                    true => self.strike_first(npc, monster, Strike::Caught),
+                    true => self.strike_first(npc, monster, Strike::Attack),
                     false => self.start_battle(npc, monster),
                 }
             }

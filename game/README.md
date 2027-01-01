@@ -535,9 +535,8 @@ A monster the leader's plain attack is sure to fell in one blow
 (`battle::fells`, `Game::weak`) doesn't attack: it sees the party from two
 tiles off at least, and is off with an alarm bubble, a little slower than
 they run, as long as they're near (`Game::scare`, `Npc::run_off`). Touched,
-it falls on the spot, as from a first strike that lands for sure
-(`Strike::Caught`), alone; nor does it join another's battle. A and Y from a
-tile off are as with any. Not so a boss, one in ambush or in a chest, one
+it's struck first, as with A from a tile off; in a battle it's as any other.
+Not so a boss, one in ambush or in a chest, one
 with a `defeated` flag, nor one that's `brave` in Tiled.
 
 A monster may come with points, up to three (`(point id)` in
