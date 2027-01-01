@@ -225,8 +225,11 @@ impl Battle {
         sound
     }
 
-    /// A blow of it at the monsters in `at`.
+    /// A blow of it at the monsters in `at`; none, if they've all fallen.
     fn limit_blow(&mut self, doing: &Doing, at: u8, party: &mut Party) -> Option<Sfx> {
+        if at == 0 {
+            return None;
+        }
         let who = Fighter::Party(doing.member);
         for e in (0..self.enemies.len()).filter(|e| at & 1 << e != 0) {
             let damage = self.tech_damage(doing.member, e, doing.def.power, party);

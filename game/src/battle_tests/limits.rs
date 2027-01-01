@@ -158,6 +158,18 @@ fn a_cut_for_each_step() {
     assert!(battle(&game).enemy_hp(1) < others, "no last cut");
 }
 
+/// The last foe may fall before all of it's done: the fight's won.
+#[test]
+fn the_rest_is_at_nobody() {
+    for who in [Input::Mash, Input::Steps] {
+        let mut game = three(who);
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 1);
+        done(&mut game, |right| right);
+        fight_until(&mut game, &[A], |game| game.battle.is_none());
+        assert!(game.slots.is_none(), "{who:?} lost");
+    }
+}
+
 /// Bells: HP and MP for everyone standing at each in time, none for mashing;
 /// all of them, the fallen up and Regen for everyone.
 #[test]
