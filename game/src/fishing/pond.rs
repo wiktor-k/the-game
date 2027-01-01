@@ -11,18 +11,14 @@ pub(super) const NOTICES: (u32, u32) = (50, 25);
 /// Fish at most in a water, and one for so many square pixels of it.
 pub(super) const PER_WATER: usize = 4;
 pub(super) const FISH_AREA: u32 = 800;
-/// A catch rarer than this (of the water's weights) is a big fish.
-pub(super) const BIG_BELOW: u8 = 20;
 /// Ticks before a fish caught is replaced.
 pub(super) const RESPAWN: u16 = 600;
 /// How fast fish swim, sub-pixels a tick: about, small and big; coming to
 /// the float, faster; fleeing.
 pub(super) const SWIM: (i32, i32) = (12, 7);
 pub(super) const FLEE: i32 = 38;
-/// How light the water is in a fish's shadow, in eighths; how big a
-/// shadow is at most, pixels.
+/// How light the water is in a fish's shadow, in eighths.
 pub const SHADOW_LIGHT: u8 = 6;
-pub(super) const SHADOW: u32 = 10;
 /// The hook catches on something lying in the water within this many
 /// pixels of the float, this many ticks after it lands.
 pub(super) const SNAG: i32 = 6;
@@ -45,7 +41,8 @@ pub(super) struct Fish {
     pub(super) water: u8,
     /// What it is, caught.
     pub(super) catch: Gain,
-    pub(super) big: bool,
+    /// How long it is, in cm.
+    pub(super) size: u8,
     pub(super) state: Swim,
     /// Which way it faces: left, as its icon, or mirrored.
     pub(super) left: bool,
@@ -71,14 +68,6 @@ pub struct Pond {
     pub(super) coming: heapless::Vec<(u8, u16), MAX_FISH>,
     /// Their own dice, so they don't change the game's.
     pub(super) rng: u32,
-}
-
-/// One of `catches` by how often, the weight with it; a card only with
-/// the Cards to keep it in (`case`).
-pub(super) fn pick(catches: &[(Gain, u8)], case: bool, rng: &mut u32) -> Option<(Gain, u8)> {
-    let can = |gain| case || !matches!(gain, Gain::Card(_));
-    let choice = items::pick(catches, can, rng)?;
-    catches.iter().copied().find(|&(gain, _)| gain == choice)
 }
 
 /// A point in `water` that's water, away from what lies `still` there, in
@@ -124,7 +113,7 @@ impl Pond {
                     wait: 0,
                     water: w as u8,
                     catch: lying.catch,
-                    big: false,
+                    size: 0,
                     state: Swim::About,
                     left: true,
                     lying: Some(lying),
@@ -146,7 +135,9 @@ impl Pond {
         let Some(water) = map.waters().get(w) else {
             return;
         };
-        let Some((catch, weight)) = pick(water.catches, case, &mut self.rng) else {
+        // A card only with the Cards to keep it in.
+        let can = |gain| case || !matches!(gain, Gain::Card(_));
+        let Some(catch) = items::pick(water.catches, can, &mut self.rng) else {
             return;
         };
         let still = self.still();
@@ -162,7 +153,7 @@ impl Pond {
             wait: (roll(&mut self.rng) % 60) as u16,
             water: w as u8,
             catch,
-            big: weight < BIG_BELOW,
+            size: length::length(catch, &mut self.rng),
             state: Swim::About,
             left: true,
             lying: None,
@@ -183,7 +174,7 @@ impl Pond {
         let still = self.still();
         let rng = &mut self.rng;
         for fish in &mut self.fish {
-            let speed = if fish.big { SWIM.1 } else { SWIM.0 };
+            let speed = if fish.big() { SWIM.1 } else { SWIM.0 };
             if !fishing && matches!(fish.state, Swim::Coming | Swim::AtFloat | Swim::Hooked) {
                 fish.state = Swim::About;
             }
@@ -246,16 +237,17 @@ impl Pond {
         self.coming.clear();
     }
 
-    /// A fish at `at` (in pixels) in water `water`, what it is, for tests.
+    /// A fish at `at` (in pixels) in water `water`, what it is and how
+    /// long, for tests.
     #[cfg(test)]
-    pub fn put(&mut self, at: Point, water: u8, catch: Gain, big: bool) {
+    pub fn put(&mut self, at: Point, water: u8, catch: Gain, size: u8) {
         let _ = self.fish.push(Fish {
             at: at * SUB,
             to: at * SUB,
             wait: u16::MAX,
             water,
             catch,
-            big,
+            size,
             state: Swim::About,
             left: true,
             lying: None,
@@ -277,7 +269,8 @@ impl Pond {
                 Gain::Item(item) => assets::ITEMS[item].icon,
                 Gain::Card(_) | Gain::Cards => &assets::CARD_ICON,
             };
-            let (size, shape) = icon.shape(Size::new(SHADOW, SHADOW), !fish.left);
+            let most = Size::new_equal(length::shadow(fish));
+            let (size, shape) = icon.shape(most, !fish.left);
             let at = fish.at / SUB - size / 2;
             (at, size, shape)
         })
@@ -285,6 +278,11 @@ impl Pond {
 }
 
 impl Fish {
+    /// Whether it's a big one, see [`length::BIG`].
+    pub(super) fn big(&self) -> bool {
+        self.size >= length::BIG
+    }
+
     /// A step toward where it's going, `speed` sub-pixels at most, turned
     /// that way; whether it's there.
     pub(super) fn step(&mut self, speed: i32) -> bool {

@@ -1035,7 +1035,7 @@ fn fish_notice_sooner_in_the_rain() {
                 game.pond.clear();
                 let (_, float) = cast_for(&mut game, 0);
                 game.pond
-                    .put(float + Point::new(4, 0), 0, Gain::Item(0), false);
+                    .put(float + Point::new(4, 0), 0, Gain::Item(0), 20);
                 (0..1000)
                     .position(|_| {
                         game.update(NONE);
@@ -1236,7 +1236,7 @@ fn reeling_in_a_fish() {
         game.pond.clear();
         let (_, float) = cast_for(game, 30);
         game.pond
-            .put(float + Point::new(2, 0), 0, Gain::Item(0), true);
+            .put(float + Point::new(2, 0), 0, Gain::Item(0), 60);
         wait_for_a_bite(game);
         game.update(A);
         for _ in 0..3000 {
@@ -1292,9 +1292,9 @@ fn fishing_with_bait_in_the_rod() {
     let (_, float) = cast_for(&mut game, 30);
     assert!(game.fishing.is_some(), "no fishing with the rod worn");
     game.pond
-        .put(float + Point::new(3, 0), 0, Gain::Item(0), false);
+        .put(float + Point::new(3, 0), 0, Gain::Item(0), 20);
     game.pond
-        .put(float + Point::new(-20, 0), 0, Gain::Item(1), true);
+        .put(float + Point::new(-20, 0), 0, Gain::Item(1), 60);
     wait_for_a_bite(&mut game);
     let at: Vec<Point> = game.pond.fish().map(|(at, _)| at).collect();
     assert_eq!(
@@ -1319,7 +1319,7 @@ fn far_fish_dont_come() {
     game.pond.clear();
     let (_, float) = cast_for(&mut game, 0);
     game.pond
-        .put(float + Point::new(60, 0), 0, Gain::Item(0), true);
+        .put(float + Point::new(60, 0), 0, Gain::Item(0), 60);
     crate::tests::press(&mut game, NONE, 1000);
     assert!(game.fishing.as_ref().is_some_and(|f| !f.noticed()));
 }

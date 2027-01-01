@@ -60,7 +60,7 @@ pub(crate) fn fish(bank: &Bank, bites: u32, slow: u32, case: bool, seed: u32) ->
             break;
         };
         let late = slow / 2 + roll(&mut rng) % (slow + 1);
-        cast(&map, &mut pond, spot, (hold, late), case, &mut fished);
+        cast(&map, &mut pond, spot, (hold, late, late), case, &mut fished);
     }
     fished
 }
@@ -82,13 +82,13 @@ fn aim(map: &Map, pond: &Pond, (feet, dir): (Point, Dir)) -> Option<(i32, u32)> 
 }
 
 /// One cast from `spot`, A held for so many ticks, till the line's in
-/// again, everything seen `late` ticks after: what bit and what's caught
-/// is noted in `fished`.
-fn cast(
+/// again, a bite seen so `late` and how the fish fights so `late`, in ticks:
+/// what bit and what's caught is noted in `fished`.
+pub(super) fn cast(
     map: &Map,
     pond: &mut Pond,
     (feet, dir): (Point, Dir),
-    (hold, late): (u32, u32),
+    (hold, late, slow): (u32, u32, u32),
     case: bool,
     fished: &mut Fished,
 ) {
@@ -96,11 +96,14 @@ fn cast(
         return;
     };
     // Whether a fish was biting, and fine to reel in, so long ago.
-    let mut seen: VecDeque<(bool, bool)> = (0..late).map(|_| (false, false)).collect();
+    let ago = |ticks: u32| (0..ticks).map(|_| false).collect::<VecDeque<bool>>();
+    let (mut bites, mut calms) = (ago(late), ago(slow));
     let mut alone = 0;
     for tick in 0..LONGEST {
-        seen.push_back((fishing.biting(), fishing.calm()));
-        let (bit, calm) = seen.pop_front().unwrap_or_default();
+        bites.push_back(fishing.biting());
+        calms.push_back(fishing.calm());
+        let bit = bites.pop_front().unwrap_or_default();
+        let calm = calms.pop_front().unwrap_or_default();
         alone = if fishing.waiting() && !fishing.noticed() {
             alone + 1
         } else {

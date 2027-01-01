@@ -9,18 +9,22 @@
 //! let go, it empties, and a thrashing fish runs with the line. Full, the
 //! line snaps; brought in near the bank, it's caught. B before a bite
 //! reels in, the bait kept. A bait for big fish only brings big ones,
-//! from farther. A shadow is the shape of what it is. Things lying in the
-//! water (a map's `catch` points) don't swim: the float landing on one,
-//! the hook catches on it, no bait taken, and it comes in without a
-//! fight, once. Fish keep away from them.
+//! from farther. A shadow is the shape of what it is, and the bigger the
+//! longer it is; the longer, the harder it fights (`length.rs`). Things
+//! lying in the water (a map's `catch` points) don't swim: the float
+//! landing on one, the hook catches on it, no bait taken, and it comes in
+//! without a fight, once. Fish keep away from them.
 
 #[cfg(test)]
 pub(crate) mod bot;
 mod draw;
+mod length;
 pub mod log;
 mod pond;
 
 pub use pond::*;
+
+use length::Fight;
 
 use embedded_graphics::{
     pixelcolor::Rgb565,
@@ -42,7 +46,8 @@ use crate::{
 const SUB: i32 = 64;
 /// Out from where the line goes out, in pixels: the nearest and the
 /// farthest a cast lands (where there's water), how far past the nearest
-/// water a fish is landed, and how far out a running fish is gone.
+/// water a fish is landed, and how far out a running fish is gone, at least:
+/// see [`Fishing::gone`].
 const NEAREST: i32 = 8;
 const FARTHEST: i32 = 44;
 const LAND: i32 = 6;
@@ -61,45 +66,11 @@ const TELL: u16 = 16;
 const RUN_SPEED: i32 = 22;
 const RUN: i32 = 4;
 const RUN_PAST: i32 = 10;
+/// How much farther than that it has to get to be gone.
+const ROOM: i32 = 12;
 /// The line's strain when it snaps, and how fast it eases when let go.
 const FULL: u16 = 1000;
 const EASE: u16 = 16;
-/// How a fish fights: how fast it's reeled in and runs, sub-pixels a
-/// tick; ticks calm and thrashing, at least and at most; and how much the
-/// line strains a tick reeling it in, calm and thrashing (of [`FULL`]).
-struct Fight {
-    reel: i32,
-    run: i32,
-    calm: (u16, u16),
-    thrash: (u16, u16),
-    tug: u16,
-    pull: u16,
-}
-const SMALL: Fight = Fight {
-    reel: 8,
-    run: 6,
-    calm: (70, 130),
-    thrash: (30, 45),
-    tug: 3,
-    pull: 18,
-};
-const BIG: Fight = Fight {
-    reel: 6,
-    run: 5,
-    calm: (60, 110),
-    thrash: (40, 60),
-    tug: 4,
-    pull: 24,
-};
-/// Something lying in the water: heavy, but it doesn't fight.
-const STILL: Fight = Fight {
-    reel: 8,
-    run: 0,
-    calm: (u16::MAX, u16::MAX),
-    thrash: (1, 2),
-    tug: 2,
-    pull: 0,
-};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mood {
@@ -131,7 +102,7 @@ enum Phase {
     Fighting {
         fish: usize,
         what: Gain,
-        fight: &'static Fight,
+        fight: Fight,
         mood: Mood,
         left: u16,
         strain: u16,
@@ -242,6 +213,12 @@ impl Fishing {
             .unwrap_or(self.near)
     }
 
+    /// How far out a running fish is gone: from well back from the water,
+    /// farther than it runs off at first all the same.
+    fn gone(&self) -> i32 {
+        GONE.max(self.near + LAND + RUN_PAST + ROOM)
+    }
+
     /// Where the float is, in pixels on the map.
     fn float(&self) -> Point {
         self.from + self.dir.delta() * (self.out / SUB)
@@ -350,7 +327,7 @@ impl Fishing {
             None => {
                 let big_bait = self.big_bait;
                 let near = |f: &&Fish| {
-                    let reach = match (f.big, big_bait) {
+                    let reach = match (f.big(), big_bait) {
                         (false, _) => NOTICE.0,
                         (true, false) => NOTICE.1,
                         (true, true) => NOTICE.2,
@@ -359,7 +336,7 @@ impl Fishing {
                     f.state == Swim::About
                         && f.lying.is_none()
                         && Some(usize::from(f.water)) == here
-                        && (f.big || !big_bait)
+                        && (f.big() || !big_bait)
                         && d.x.abs().max(d.y.abs()) <= reach
                 };
                 let chance = if eager { NOTICES.1 } else { NOTICES.0 };
@@ -420,10 +397,10 @@ impl Fishing {
     fn hook(&mut self, pond: &mut Pond, i: usize) -> Step {
         let fish = &mut pond.fish[i];
         fish.state = Swim::Hooked;
-        let (fight, run) = match (fish.lying, fish.big) {
-            (Some(_), _) => (&STILL, 0),
-            (None, big) => (
-                if big { &BIG } else { &SMALL },
+        let (fight, run) = match fish.lying {
+            Some(_) => (Fight::STILL, 0),
+            None => (
+                Fight::of(fish.size),
                 (self.out + RUN * SUB).max((self.near + LAND + RUN_PAST) * SUB),
             ),
         };
@@ -496,22 +473,21 @@ impl Fishing {
             pond.flee(map, fish);
             return Step::Snapped;
         }
-        if self.out >= GONE * SUB {
+        if self.out >= self.gone() * SUB {
             pond.flee(map, fish);
             return Step::GotAway;
         }
         if run == 0 && self.out <= (self.near + LAND) * SUB {
-            let Fish { lying, water, .. } = pond.fish[fish];
+            let Fish {
+                lying, water, size, ..
+            } = pond.fish[fish];
             pond.caught(fish);
             self.phase = Phase::Caught { what, left: HOLD };
             return Step::Caught(Catch {
                 what,
                 lying,
                 water: (map.waters().get(usize::from(water))).map_or(0, |w| w.water),
-                size: match what {
-                    Gain::Item(item) => log::size(item, self.big_bait, &mut pond.rng),
-                    Gain::Card(_) | Gain::Cards => 0,
-                },
+                size,
             });
         }
         self.phase = Phase::Fighting {
@@ -603,7 +579,7 @@ mod tests {
     fn shadows_are_what_is_caught() {
         let mut pond = Pond::default();
         let cup = Gain::Item(crate::tests::item_index("silver-cup"));
-        pond.put(Point::new(40, 40), 0, cup, false);
+        pond.put(Point::new(40, 40), 0, cup, 45);
         let (at, size, left) = pond.shadows().next().unwrap();
         // Drawn 9 by 11 in its icon.
         assert_eq!((at, size), (Point::new(36, 35), Size::new(8, 10)));

@@ -44,16 +44,6 @@ pub struct Log {
     pub catches: heapless::Vec<Catches, MOST>,
 }
 
-/// How big an `item` caught is, in cm: between what its kind may be, seldom
-/// near either end. On bait for `big` ones, the bigger of two goes.
-pub(super) fn size(item: usize, big: bool, rng: &mut u32) -> u8 {
-    let (from, to) = ITEMS[item].size.unwrap_or_default();
-    let span = u32::from(to.saturating_sub(from)) + 1;
-    let mut go = || (roll(rng) % span + roll(rng) % span) / 2;
-    let size = go().max(if big { go() } else { 0 });
-    from + size as u8
-}
-
 impl Log {
     /// An `item` so big caught in `water`: whether it's the first there.
     pub fn caught(&mut self, water: u8, item: u16, size: u8) -> bool {
@@ -371,7 +361,6 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shade<'_, D> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::ITEM_COUNT;
 
     /// Everything caught in `water`, `but` so many of its kinds.
     fn fish_out(log: &mut Log, water: usize, but: usize) {
@@ -402,21 +391,6 @@ mod tests {
         assert!(log.caught(0, 5, 2), "another water's");
         let had = log.of(1, 5).unwrap();
         assert_eq!((had.count, had.biggest), (3, 31));
-    }
-
-    /// As big as its kind is; on bait for big ones, bigger on the whole.
-    #[test]
-    fn sizes() {
-        let item = (0..ITEM_COUNT).find(|&i| ITEMS[i].size.is_some()).unwrap();
-        let (from, to) = ITEMS[item].size.unwrap();
-        let all = |big: bool| {
-            let mut rng = 7;
-            let sizes = (0..500).map(|_| size(item, big, &mut rng));
-            let sizes: std::vec::Vec<u8> = sizes.collect();
-            assert!(sizes.iter().all(|size| (from..=to).contains(size)));
-            sizes.iter().map(|&size| u32::from(size)).sum::<u32>()
-        };
-        assert!(all(true) > all(false));
     }
 
     /// The waters in the order they were first fished, those with nothing

@@ -1111,11 +1111,13 @@ lifted up to `JUMP_HEIGHT` pixels by how far across they are
 Fish swim in a map's `fishing` rectangles (`fishing.rs`, `Pond`): one
 for every `FISH_AREA` square pixels of a rectangle, at most `PER_WATER`,
 each one of its `catches` by weight (cards only with the `card-case`),
-big if rarer than `BIG_BELOW`. Their shadows are the water drawn again,
-darker, through the outline of what each is (its icon's, `Sheet::shape`,
-cropped and shrunk to fit in `SHADOW`, mirrored swimming right; `Shade`,
-as people's shadows), under ice hidden. They swim about on their own
-dice, so the game's don't change; one caught comes back after `RESPAWN`.
+and as long as chance has it, between its kind's `(size from to)` in cm,
+two dice, so seldom near either end (`fishing/length.rs`). Their shadows
+are the water drawn again, darker, through the outline of what each is
+(its icon's, `Sheet::shape`, cropped and shrunk to fit, the longer the
+fish the less, mirrored swimming right; `Shade`, as people's shadows),
+under ice hidden. They swim about on their own dice, so the game's don't
+change; one caught comes back after `RESPAWN`.
 
 A map's `catch` points lie in its waters (`Lying`), shadows that don't
 move, each caught once (a flag, `catch:{map}:{object id}`, remembers it):
@@ -1134,12 +1136,13 @@ where there's water. The bait is what's in the slot of a rod worn, else
 `BAIT` (worms, in `game/build.rs`), from the bag, the one in the slot
 staying there; with none of it in the bag, `no-bait` is said instead, or
 for the slot's, `no-slotted-bait` (`consts.lisp`). `(bait big)`, the
-Shrimp, brings only big fish, from farther (`NOTICE`). A fish within
-`NOTICE` pixels of the float may notice it (one tick in `NOTICES`, twice
-as often in the rain), comes over, nibbles 0 to 2 times (the float dips;
-A then scares it off) and bites: a "!", a splash, and the bait's taken.
-A within `BITE` ticks hooks it, else it gets away. B, or A with nothing
-at the float, reels in before a bite, the bait kept.
+Shrimp, brings only fish of 40 cm and up (`BIG`), from farther
+(`NOTICE`). A fish within `NOTICE` pixels of the float may notice it
+(one tick in `NOTICES`, twice as often in the rain), comes over, nibbles
+0 to 2 times (the float dips; A then scares it off) and bites: a "!", a
+splash, and the bait's taken. A within `BITE` ticks hooks it, else it
+gets away. B, or A with nothing at the float, reels in before a bite,
+the bait kept.
 
 Hooked, it runs off with some line first, then the fight: A held reels
 in, straining the line, the bar under the leader filling, a little while
@@ -1147,19 +1150,22 @@ the fish is calm, fast while it thrashes; let go, it eases and a
 thrashing fish runs with the line. Before thrashing it winds up (`TELL`:
 the float dips, the rings widen); the line goes yellow past half, red
 past three quarters, slack and bowed while let go. Full (`FULL`), the
-line snaps; out past `GONE`, it's gone; brought in to `LAND` pixels past
-the nearest water, it's caught, held up in the item pose. Small and big
-fish fight as `SMALL` and `BIG` say.
+line snaps; out past `GONE`, or farther yet from well back from the
+water (`Fishing::gone`), it's gone; brought in to `LAND` pixels past the
+nearest water, it's caught, held up in the item pose. How one fights
+goes by its length (`Fight::of`): the longer, the slower it's reeled in,
+the more the line strains and the longer it thrashes. A test has a bot
+land any length seeing what it does a third of a second late, and none
+of the longest at twice that.
 
-What's caught swimming is kept in the Fishing Log (`fishing/log.rs`), with or
-without the item, `fishing-log`, that opens it from the bag: for each water, by
-its rectangles' `water`, and each kind, how many, and the biggest. How big one
-is goes by its kind's `(size from to)`, two dice, so seldom near either end;
-with `(bait big)`, the bigger of two. The waters are in the order something was
-first caught there, those with nothing left to find last, in grey; a star's by
-one till its page has been up since something new was caught there, and by the
-Log in the bag when it was. A page has each of the water's kinds swimming, as
-a shade till it's caught; where no weather comes, darker.
+What's caught swimming is kept in the Fishing Log (`fishing/log.rs`),
+with or without the item, `fishing-log`, that opens it from the bag: for
+each water, by its rectangles' `water`, and each kind, how many, and the
+biggest. The waters are in the order something was first caught there,
+those with nothing left to find last, in grey; a star's by one till its
+page has been up since something new was caught there, and by the Log in
+the bag when it was. A page has each of the water's kinds swimming, as a
+shade till it's caught; where no weather comes, darker.
 
 ## Liar's dice
 

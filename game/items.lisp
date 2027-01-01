@@ -94,10 +94,11 @@
 ;   picture, many blades.
 ; - (not-food): for what heals but isn't eaten, a scroll: no `food` to
 ;   scripts (pick-item, party.lisp's favorites).
-; - (size from to): for what's caught, how big one is, in cm, by chance: for
-;   the Fishing Log. Whatever a water's `catches` has needs one.
-; - (bait): fishing bait, in a rod's slot; (bait big), only big fish go
-;   for it, from farther.
+; - (size from to): for what's caught, how long one is, in cm, by chance: the
+;   longer, the bigger its shadow and the harder it fights; the Fishing Log
+;   has the longest. Whatever a water's `catches` has needs one.
+; - (bait): fishing bait, in a rod's slot; (bait big), only fish of 40 cm
+;   and up go for it, from farther.
 
 ; The bag shows them in this order: the Cards on top, as they're looked at
 ; most.
