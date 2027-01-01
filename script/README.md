@@ -594,7 +594,8 @@ flute, NPCs within `SONG_REACH` run their `(on song id …)`.
 
 Map. `give` gives one of each item or card named, or `n` of one named
 with its count, up to 8 at once: the items first, then the cards. The
-last item is held up. `take`'s `n` is optional, 1 by default. `(take
+last item is held up. `take`'s `n` is optional, 1 by default. Either `n` may
+be worked out, `(take scale (offered-amount))`, see Numbers. `(take
 picked)` takes one of what the last `pick-item` got. A card is given only
 if the player has the Cards (`card-case`), so the Cards and cards can
 come together. `(give here:name)` gives one of the item the name holds, see
@@ -758,8 +759,8 @@ Map. Asks for an amount of money, in the text's box: from `least` to
 `most`, or to what there is, `usual` to begin with, any of them a number to
 work out (see Numbers). Left and right change it by `step`, or without one
 by `least`; up and down by five times that; it's always so many of them
-from `least`. A picks it, `(offered-money)` then; it takes nothing by
-itself. B runs what's after `else`, `(offered-money)` being 0, and the
+from `least`. A picks it, `(offered-amount)` then; it takes nothing by
+itself. B runs what's after `else`, `(offered-amount)` being 0, and the
 script goes on after; without one it ends, as walking away from `ask` does.
 The buttons are in the box's corner, B with what it does, the `else`'s
 word, 5 letters at most, or NO. With less than `least` it isn't asked, the
@@ -770,13 +771,32 @@ script ends and it traps: ask `(money)` first.
   (say "Come back with money.")
   (do
     (ask-money "How much?" 10 50 100)
-    (take-money (offered-money))
+    (take-money (offered-amount))
     (say "Thank you kindly!")))
 ```
 
 ```lisp
 (ask-money "Your bid?" (+ here:bid 5) (+ here:bid 5) (money)
   (step 5) (else "pass" (set here:out)))
+```
+
+## `ask-item`
+
+```
+(ask-item item "text" least usual most)
+(ask-item item "text" least usual most (step n) (else "word" …))
+```
+
+Map. Asks for so many of an item, the same way as `ask-money`, with its icon
+and how many there are in the bag: no more than that can be picked. It takes
+nothing by itself: `(offered-amount)` is how many were picked. With less than
+`least` in the bag it isn't asked, the script ends and it traps: ask
+`(has item)` first. To have the player pick which item, see `pick-item`.
+
+```lisp
+(when (has scale)
+  (ask-item scale "Your bet?" 1 3 10)
+  (take scale (offered-amount)))
 ```
 
 ## `simon`
@@ -2177,7 +2197,8 @@ Where a number is compared or given:
 
 - `5`: a whole number.
 - `(money)`: the money there is. Map.
-- `(offered-money)`: what was picked last, as `(ask-money …)` asked. Map.
+- `(offered-amount)`: what was picked last, as `(ask-money …)` or
+  `(ask-item …)` asked. Map.
 - `(dice-level)`: the level whoever plays `dice` plays at now, 0 the
   first. Map.
 - `(count item)`: how many are in the bag. Map.
@@ -2244,8 +2265,8 @@ over the test does it with breakpoints, see its
 - `(answer "choice")`: the choice with that in it, then on as `interact`.
 - `(enter (up down a))`: these buttons on the keypad up, then on as
   `interact`.
-- `(offer 70)`: this much picked, as `(ask-money …)` asks, then on as
-  `interact`; it fails if it can't be.
+- `(offer 70)`: this much picked, as `(ask-money …)` or `(ask-item …)` asks,
+  then on as `interact`; it fails if it can't be.
 - `(shot name)`: a picture of the screen, `name.png`, for `just shots`
   (in `target/shots`), a second and a half on, for what moves in or
   spells itself out; else nothing.

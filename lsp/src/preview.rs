@@ -22,14 +22,14 @@ const SIDE: u32 = 240;
 const SCALE: u32 = 2;
 /// The gap between two boxes, in the screen's pixels.
 const GAP: usize = 8;
-/// What amounts of money only known as the game's played are shown as: the
+/// What amounts only known as the game's played are shown as: the
 /// least, the usual, the most and the step.
 const MADE_UP: [u32; 4] = [50, 100, 500, 10];
 
 /// The text `at` bytes into `src`, a script of the game in `root`, as the
 /// game shows it, in Markdown: all its boxes, one under another; a question
-/// with its choices, a code half entered, at random, or the usual amount of
-/// money. `own` are the script's consts.
+/// with its choices, a code half entered, at random, or the usual amount
+/// of money or an item. `own` are the script's consts.
 pub fn preview(
     src: &str,
     at: usize,
@@ -55,7 +55,7 @@ pub fn preview(
     let whole = Whole::of(&form);
     let shown = Shown::of(&form, pos, &whole)?;
     let made_up = match shown.made_up {
-        true => "\n\n*The amounts are made up: they depend on the game.*",
+        true => "\n\n*Some amounts are made up: they depend on the game.*",
         false => "",
     };
     let image = BASE64_STANDARD.encode(shown.image(data, root)?);
@@ -97,9 +97,18 @@ fn shown_by(forms: &[Expr], pos: Pos) -> Option<&Expr> {
         return None;
     }
     let list = *lists.first()?;
-    if head(list)
-        .is_some_and(|head| ["say", "think", "page", "ask", "ask-money", "code"].contains(&head))
-    {
+    if head(list).is_some_and(|head| {
+        [
+            "say",
+            "think",
+            "page",
+            "ask",
+            "ask-money",
+            "ask-item",
+            "code",
+        ]
+        .contains(&head)
+    }) {
         return Some(list);
     }
     // A choice, maybe behind a guard, or what B does.
@@ -109,7 +118,7 @@ fn shown_by(forms: &[Expr], pos: Pos) -> Option<&Expr> {
     }
     let asks = |list: &&&Expr| !matches!(head(list), Some("when" | "unless"));
     let asked = lists[1..].iter().find(asks)?;
-    matches!(head(asked), Some("ask" | "ask-money")).then_some(*asked)
+    matches!(head(asked), Some("ask" | "ask-money" | "ask-item")).then_some(*asked)
 }
 
 /// The command a list starts with.
@@ -156,7 +165,7 @@ fn choices(arms: &[Expr]) -> Vec<(&str, Pos)> {
 }
 
 /// What's put together from a command's texts: a page's lines, and what B
-/// does when money's asked for, in capitals.
+/// does when an amount's asked for, in capitals.
 struct Whole {
     page: String,
     back: String,
@@ -183,6 +192,8 @@ struct Shown<'a> {
     made_up: bool,
     /// All its text, for the pictures in it.
     texts: Vec<&'a str>,
+    /// The item it asks for so many of, and how many there are of it.
+    item: Option<(&'a str, u32)>,
 }
 
 impl<'a> Shown<'a> {
@@ -192,9 +203,15 @@ impl<'a> Shown<'a> {
         let Expr::List(list, _) = form else {
             return None;
         };
-        let args = &list[1..];
+        // The item it's about goes first.
+        let (of, args) = match &list[1..] {
+            [Expr::Symbol(item, _), args @ ..] if head(form) == Some("ask-item") => {
+                (Some(item.as_str()), args)
+            }
+            args => (None, args),
+        };
         let first = text(args.first()?)?;
-        let mut made_up = false;
+        let (mut made_up, mut item) = (false, None);
         let mut texts = vec![first];
         let dialogue = match head(form)? {
             command @ ("say" | "think") => {
@@ -234,7 +251,7 @@ impl<'a> Shown<'a> {
                 }
                 asked
             }
-            "ask-money" => {
+            "ask-money" | "ask-item" => {
                 let mut amount = |expr: Option<&Expr>, n: usize| match expr {
                     Some(Expr::Int(n, _)) => u32::try_from(*n).unwrap_or(1).max(1),
                     _ => {
@@ -246,6 +263,10 @@ impl<'a> Shown<'a> {
                 let usual = amount(args.get(2), 1).max(least);
                 let most = amount(args.get(3), 2).max(usual);
                 let step = given(form, "step").map_or(least, |step| amount(Some(step), 3));
+                // As many as may be asked for.
+                if let Some(of) = of {
+                    (item, made_up) = (Some((of, most)), true);
+                }
                 Dialogue::offer(first, None, (least, usual, most, step), &whole.back)
             }
             _ => return None,
@@ -254,6 +275,7 @@ impl<'a> Shown<'a> {
             dialogue,
             made_up,
             texts,
+            item,
         })
     }
 
@@ -268,17 +290,26 @@ impl<'a> Shown<'a> {
         };
         let keys = KEY_ICONS.map(|(_, path)| bytes(read(Path::new(path)).ok()));
         let coin = bytes(read(Path::new(GOLD)).ok());
+        let asked = self.item.and_then(|(id, have)| {
+            let item = data.items.iter().position(|item| item.id == id)?;
+            Some((item, have))
+        });
+        if let Some((item, have)) = asked {
+            self.dialogue = self.dialogue.of(item, have);
+        }
         let pictured = self.texts.iter().flat_map(|text| text.chars());
-        let icons = pictured.filter_map(|c| match Picture::of(c)? {
-            Picture::Item(n) => {
-                let item = data.items.get(n)?;
-                let mut icon = read(&Path::new(ITEM_ICONS).join(&item.icon)).ok()?;
-                if let Some(tint) = item.tint {
-                    icon = pictures::tinted(&icon, tint, true);
-                }
-                Some((n, bytes(pictures::trimmed(&icon))))
-            }
+        let pictured = pictured.filter_map(|c| match Picture::of(c)? {
+            Picture::Item(n) => Some(n),
             Picture::Button(_) => None,
+        });
+        let pictured = pictured.chain(asked.map(|(item, _)| item));
+        let icons = pictured.filter_map(|n| {
+            let item = data.items.get(n)?;
+            let mut icon = read(&Path::new(ITEM_ICONS).join(&item.icon)).ok()?;
+            if let Some(tint) = item.tint {
+                icon = pictures::tinted(&icon, tint, true);
+            }
+            Some((n, bytes(pictures::trimmed(&icon))))
         });
         let icons: BTreeMap<usize, (u32, Vec<u8>)> = icons.collect();
         let keys = keys.each_ref().map(sheet);
@@ -446,6 +477,19 @@ mod tests {
         assert_eq!(offered(known), Some((Some(50), false)));
         let played = r#"(ask-money "Your |bid?" here:bid (+ here:bid 5) (money) (step 5))"#;
         assert_eq!(offered(played), Some((Some(MADE_UP[1]), true)));
+    }
+
+    /// So many of an item are asked for the same way, and how many there are
+    /// is made up: as many as can be picked.
+    #[test]
+    fn an_item_is_the_usual_amount() {
+        let src = r#"(ask-item apple "Your |bet?" 1 3 10 (else "pass"))"#;
+        let asked = shown(src, |shown| shown.dialogue.offering_now());
+        assert_eq!(asked, Some(Some(3)));
+        let of = |src: &str| shown(src, |shown| shown.item.map(|(id, n)| (id.to_owned(), n)));
+        assert_eq!(of(src), Some(Some(("apple".to_owned(), 10))));
+        assert_eq!(of(r#"(ask-money "How |much?" 10 50 100)"#), Some(None));
+        assert_eq!(height(src), height(r#"(ask-money "Your |bet?" 1 3 10)"#));
     }
 
     /// Half of a code's keys are in, the rest still to come.

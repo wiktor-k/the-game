@@ -131,10 +131,10 @@
           (else "pass" (set here:out))))
       (unless here:out
         ; Two steps at once, and White's afraid to be left with it.
-        (when (and (not here:white-out) (>= (offered-money) (+ here:bid (* 2 here:step))))
+        (when (and (not here:white-out) (>= (offered-amount) (+ here:bid (* 2 here:step))))
           (set here:white-out)
           (say "White: Ahem. Ahem."))
-        (set here:bid (offered-money))
+        (set here:bid (offered-amount))
         (set here:top 4)
         (set here:raised)
         (bubble here:bid party)

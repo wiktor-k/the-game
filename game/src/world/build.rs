@@ -24,6 +24,15 @@ pub(super) fn arrival(world: &World, map: usize, to: Point) -> Option<usize> {
     })
 }
 
+/// How many are given or taken, of those known: of what's only worked out
+/// as it's played, one.
+fn at_least(n: crate::npc::Num) -> usize {
+    match n {
+        crate::npc::Num::Int(n) => n as usize,
+        _ => 1,
+    }
+}
+
 /// Every place a map is entered: warps into it, scripts' (where a game
 /// begins too).
 pub(super) fn entries(map: usize) -> Vec<Point> {
@@ -303,7 +312,7 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 }
                 Op::Give(item, n) => {
                     path.gains
-                        .extend(std::iter::repeat_n(Gain::Item(item), n.into()));
+                        .extend(std::iter::repeat_n(Gain::Item(item), at_least(n)));
                 }
                 // Held out, by name, and given somewhere later.
                 Op::HoldItem(_, item) => path.gains.push(Gain::Item(item)),
@@ -344,7 +353,7 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 }
                 Op::Take(item, n) => {
                     path.takes = true;
-                    path.taken.extend(std::iter::repeat_n(item, n.into()));
+                    path.taken.extend(std::iter::repeat_n(item, at_least(n)));
                 }
                 Op::TakePicked => {
                     path.takes = true;
@@ -480,7 +489,7 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     }
                     break;
                 }
-                Op::AskMoney { otherwise, .. } => {
+                Op::AskAmount { otherwise, .. } => {
                     jump(otherwise.unwrap_or(STOP), None, picked);
                     jump(pc as u16 + 1, None, picked);
                     break;

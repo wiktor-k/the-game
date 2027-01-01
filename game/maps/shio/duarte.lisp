@@ -18,7 +18,7 @@
         (say "I only hear a few coins in there.")
         (end))
       (ask-money "How much?" 10 50 100)
-      (take-money (offered-money))
+      (take-money (offered-amount))
       (tomorrow duarte-bet)
       (set here:duarte-bet))
     ("No" (end)))
@@ -31,7 +31,7 @@
     (level (bluff 30) (trust 25) (call 40) (sweat 30)))
   (if (success)
     (if here:duarte-bet
-      (do (give-money (* 2 (offered-money))) (say "All there. Count it. I would."))
+      (do (give-money (* 2 (offered-amount))) (say "All there. Count it. I would."))
       (say "Hm! Again. This time I'll listen."))
     (if here:duarte-bet
       (say "The sea takes, the cup takes. Tomorrow?")

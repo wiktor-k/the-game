@@ -35,14 +35,14 @@ pub enum Op {
     Hold(u16, Num),
     HoldItem(u16, u16),
     /// Item and count.
-    Give(u16, u8),
+    Give(u16, Num),
     /// The item a `here:` name holds.
     GiveHeld(u16),
     /// What's written of it in `items.lisp`, said.
     Describe(u16),
-    Take(u16, u8),
+    Take(u16, Num),
     /// A card and how many; only taken in with the Cards (`card-case`).
-    GiveCard(u16, u8),
+    GiveCard(u16, Num),
     /// Jump to `target` if the flag equals `value`.
     JumpIf {
         flag: u16,
@@ -206,10 +206,10 @@ pub enum Op {
     /// target of the `Key` right after it that's entered, or goes on past
     /// them.
     Code(&'static str, u8),
-    /// Asks for an amount of money; [`Num::Offered`] is what's picked.
-    /// Backed out of, it's none, and the script goes on at `otherwise`, or
-    /// ends without.
-    AskMoney {
+    /// Asks for an amount, of money or an item; [`Num::Offered`] is what's
+    /// picked. Backed out of, it's none, and the script goes on at
+    /// `otherwise`, or ends without.
+    AskAmount {
         text: &'static str,
         amounts: &'static Amounts,
         otherwise: Option<u16>,
@@ -549,7 +549,7 @@ pub enum Num {
     /// How well the last song on the Pan Flute was played, see
     /// [`crate::melody::Grade::points`].
     Grade,
-    /// The money picked last, see [`Op::AskMoney`].
+    /// The amount picked last, see [`Op::AskAmount`].
     Offered,
     /// The level whoever plays dice plays at, from 0, see [`Op::Dice`].
     DiceLevel,
@@ -603,7 +603,7 @@ impl Op {
             Op::Ask(_, otherwise)
             | Op::Use { otherwise, .. }
             | Op::AskCast { otherwise, .. }
-            | Op::AskMoney { otherwise, .. }
+            | Op::AskAmount { otherwise, .. }
             | Op::Forge { otherwise, .. } => otherwise.as_mut(),
             _ => None,
         }
@@ -645,12 +645,14 @@ pub enum Loot {
     Gold(u16),
 }
 
-/// The money [`Op::AskMoney`] asks for: at least and at most so much, or
-/// what there is, `usual` to begin with, going up and down by `step`, or by
+/// What [`Op::AskAmount`] asks for: at least and at most so much, or what
+/// there is, `usual` to begin with, going up and down by `step`, or by
 /// the least; and what B does, in a word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
 pub struct Amounts {
+    /// Of this item, or of money.
+    pub item: Option<u16>,
     pub least: Num,
     pub usual: Num,
     pub most: Num,

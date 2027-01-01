@@ -425,7 +425,7 @@ pub struct World<'a> {
     pub lead: &'a mut Option<&'static Warp>,
     /// How well the last song on the Pan Flute was played.
     pub grade: u8,
-    /// The money picked last, see [`Op::AskMoney`].
+    /// The amount picked last, see [`Op::AskAmount`].
     pub offered: &'a mut u32,
     /// The level whoever plays dice plays at.
     pub dice_level: u8,
@@ -482,6 +482,9 @@ pub struct World<'a> {
 impl World<'_> {
     /// Puts `count` of `item` in the bag, held up to be seen.
     fn give(&mut self, item: usize, count: u8) {
+        if count == 0 {
+            return;
+        }
         if !items::add(self.inventory, item, count) {
             let told = "give: no room for all of it, the rest is lost";
             let _ = self.traps.push(told);
@@ -492,6 +495,11 @@ impl World<'_> {
     /// The item `name` holds, if any.
     fn item_held(&self, name: u16) -> Option<usize> {
         (self.held[usize::from(name)] as usize).checked_sub(1)
+    }
+
+    /// What `n` comes to, as many of an item or a card as there can be.
+    fn how_many(&mut self, n: Num) -> u8 {
+        self.num(n).try_into().unwrap_or(u8::MAX)
     }
 
     /// What `n` comes to; a trap and 0 for a division by 0.

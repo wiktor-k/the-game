@@ -414,6 +414,25 @@ impl<'a> Compiler<'a> {
         Ok((item, count as u8))
     }
 
+    /// How many of something are given or taken: one if it's left out.
+    fn how_many(&mut self, count: Option<&Expr>) -> Result<Num, String> {
+        match count {
+            None => Ok(Num::Int(1)),
+            Some(n @ Expr::Int(..)) => Ok(Num::Int(int(n, 1..=99)? as u32)),
+            Some(n) => self.num(n),
+        }
+    }
+
+    /// An item and how many of it are given or taken, no more than the bag
+    /// holds.
+    fn some_of(&mut self, id: &Expr, count: Option<&Expr>) -> Result<(u16, Num), String> {
+        let (count, item) = (self.how_many(count)?, self.item(id)?);
+        if let Num::Int(n) = count {
+            self.fits(item, n as u8, id.pos())?;
+        }
+        Ok((item, count))
+    }
+
     /// That the bag holds `count` of `item`.
     fn fits(&self, item: u16, count: u8, at: Pos) -> Result<(), String> {
         let def = &self.items[usize::from(item)];
@@ -1153,16 +1172,13 @@ impl<'a> Compiler<'a> {
                         continue;
                     }
                     let (id, count) = match arg {
-                        Expr::List(pair, _) if let [id, n] = pair.as_slice() => {
-                            (id, int(n, 1..=99)? as u8)
-                        }
-                        _ => (arg, 1),
+                        Expr::List(pair, _) if let [id, n] = pair.as_slice() => (id, Some(n)),
+                        _ => (arg, None),
                     };
                     match self.card(id) {
-                        Some(card) => cards.push(Op::GiveCard(card, count)),
+                        Some(card) => cards.push(Op::GiveCard(card, self.how_many(count)?)),
                         None => {
-                            let item = self.item(id)?;
-                            self.fits(item, count, id.pos())?;
+                            let (item, count) = self.some_of(id, count)?;
                             items.push(Op::Give(item, count));
                         }
                     }
@@ -1184,7 +1200,7 @@ impl<'a> Compiler<'a> {
                     }
                     let unknown = Expr::Symbol(format!("{UNKNOWN}{id}"), arg.pos());
                     let unknown = self.item(&unknown)?;
-                    self.ops.push(Op::Give(unknown, 1));
+                    self.ops.push(Op::Give(unknown, Num::Int(1)));
                 }
             }
             "snatch" => {
@@ -1193,7 +1209,7 @@ impl<'a> Compiler<'a> {
             }
             "take" => {
                 arity(1..=2)?;
-                let (item, count) = self.item_count(args)?;
+                let (item, count) = self.some_of(&args[0], args.get(1))?;
                 self.ops.push(Op::Take(item, count));
             }
             // Someone else on the map does it; it's a script of its own to
@@ -1579,7 +1595,7 @@ impl<'a> Compiler<'a> {
                     "line {line}: (hint …) goes right after the text that tells it"
                 ));
             }
-            "ask-money" => self.ask_money(args, line)?,
+            "ask-money" | "ask-item" => self.ask_amount(head == "ask-item", args, line)?,
             "do" => {
                 self.run(args)?;
             }
@@ -2024,7 +2040,7 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// A number: `5`, `here:bid`, `(money)`, `(offered-money)`,
+    /// A number: `5`, `here:bid`, `(money)`, `(offered-amount)`,
     /// `(dice-level)`, `(count item)`, `(price item)`, or `+`, `-`, `*` or `/` of two or more of
     /// them, from the left: `(- (money) 5)`. In a monster's script, `(turn)`
     /// and no money or items.
@@ -2050,13 +2066,13 @@ impl<'a> Compiler<'a> {
             ("damage", [], _) if self.monster => Ok(Num::Damage),
             ("damage", [], line) => Err(format!("line {line}: (damage) is a monster's")),
             (
-                head @ ("money" | "offered-money" | "dice-level" | "count" | "grade" | "price"),
+                head @ ("money" | "offered-amount" | "dice-level" | "count" | "grade" | "price"),
                 _,
                 line,
             ) if self.monster => Err(format!("line {line}: battles don't see ({head} …)")),
             ("turn", [], line) => Err(format!("line {line}: (turn) is a monster's")),
             ("money", [], _) => Ok(Num::Money),
-            ("offered-money", [], _) => Ok(Num::Offered),
+            ("offered-amount", [], _) => Ok(Num::Offered),
             ("dice-level", [], _) => Ok(Num::DiceLevel),
             ("grade", [], _) => Ok(Num::Grade),
             ("count", [item], _) => Ok(Num::Count(self.item(item)?)),
@@ -2081,7 +2097,7 @@ impl<'a> Compiler<'a> {
             }
             (_, _, line) => Err(format!(
                 "line {line}: expected a number, a here: name holding one, (money), \
-                 (offered-money), (dice-level), (count item), (price item), (grade), or \
+                 (offered-amount), (dice-level), (count item), (price item), (grade), or \
                  (+ a b), (- a b), (* a b), (/ a b) or (% a b)"
             )),
         }

@@ -87,7 +87,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
     Some(match (head, n) {
         (
             "take" | "has" | "worn" | "picked" | "drop" | "steal" | "use" | "count" | "price"
-            | "describe",
+            | "describe" | "ask-item",
             0,
         )
         | ("give" | "give-unknown", _)

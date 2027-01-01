@@ -2,7 +2,7 @@
 //! open, and walking away closes it. A question shows its choices below its
 //! text, in the same box, once that's shown; then the joystick picks one.
 //! For a code, a row of keys in it fills with the buttons pressed; for money,
-//! the joystick changes an amount.
+//! or so many of an item, the joystick changes an amount.
 
 use core::fmt::Write;
 
@@ -15,7 +15,7 @@ use embedded_graphics::{
 use defs::{BOX_LINES, MAX_CHOICES, MAX_CODE, PAGE_COLUMNS, PAGE_LINES, highlighted, lines, pages};
 
 use crate::{
-    Buttons, CHAR, Look, WHITE, YELLOW, arrow, arrow_in, cursor, draw_line, left_arrow, pad,
+    Buttons, CHAR, GREY, Look, WHITE, YELLOW, arrow, arrow_in, cursor, draw_line, left_arrow, pad,
     scaled::Scaled, text, window,
 };
 
@@ -45,14 +45,14 @@ pub struct Dialogue<'a> {
     /// Ticks until the last choice, the one that backs out, is picked
     /// after B; 0 when B wasn't pressed.
     cancelling: u8,
-    /// B picks none of the choices instead, or no money.
+    /// B picks none of the choices instead, or an amount of 0.
     closes: bool,
     /// For a code: how long it is, the buttons pressed so far, and ticks
     /// since the last.
     code: Option<usize>,
     entered: heapless::Vec<u8, MAX_CODE>,
     entered_ticks: u8,
-    /// For money: the amount being picked.
+    /// For money, or an item: the amount being picked.
     offer: Option<Offer<'a>>,
     /// A thought read by Scan, `(think …)`: in a bubble, not a box.
     thought: bool,
@@ -61,7 +61,7 @@ pub struct Dialogue<'a> {
     rows: usize,
 }
 
-/// An amount of money being picked, so many steps from the least.
+/// An amount being picked, so many steps from the least.
 #[derive(Clone, Copy)]
 struct Offer<'a> {
     least: u32,
@@ -72,6 +72,8 @@ struct Offer<'a> {
     back: &'a str,
     /// A was pressed: that much.
     done: bool,
+    /// Of this item, and how many there are; of money without.
+    item: Option<(usize, u32)>,
 }
 
 /// A thought bubble's paper and ink.
@@ -152,7 +154,7 @@ impl<'a> Dialogue<'a> {
     }
 
     /// The same question, B picking none of its choices: its answer is their
-    /// number then; asked for money, that's 0.
+    /// number then; asked for an amount, that's 0.
     pub fn or_none(self) -> Self {
         Self {
             closes: true,
@@ -180,7 +182,7 @@ impl<'a> Dialogue<'a> {
     ) -> Self {
         let stepped = |n: u32| n - (n - least) % step;
         let most = stepped(most);
-        // The money's line, and one more for the buttons, unless they've
+        // The amount's line, and one more for the buttons, unless they've
         // room beside it.
         let asked = lines(text, PAGE_COLUMNS).count();
         let rows = asked + 1 + usize::from(asked > 1);
@@ -192,10 +194,19 @@ impl<'a> Dialogue<'a> {
                 now: stepped(usual.clamp(least, most)),
                 back,
                 done: false,
+                item: None,
             }),
             rows: rows.max(BOX_LINES),
             ..Self::new(text, speaker)
         }
+    }
+
+    /// The same for an item instead of money; there are `have` of it.
+    pub fn of(mut self, item: usize, have: u32) -> Self {
+        if let Some(offer) = &mut self.offer {
+            offer.item = Some((item, have));
+        }
+        self
     }
 
     /// Whether it's a thought, in a bubble.
@@ -241,12 +252,12 @@ impl<'a> Dialogue<'a> {
         &self.entered
     }
 
-    /// The money picked, once it is.
+    /// The amount picked, once it is.
     pub fn offered(&self) -> Option<u32> {
         self.offer.filter(|offer| offer.done).map(|offer| offer.now)
     }
 
-    /// The money it's at, not picked yet.
+    /// The amount it's at, not picked yet.
     pub fn offering_now(&self) -> Option<u32> {
         self.offer.map(|offer| offer.now)
     }
@@ -280,7 +291,8 @@ impl<'a> Dialogue<'a> {
         self.choice
     }
 
-    /// Whether there's something to answer it: a choice, a code or money.
+    /// Whether there's something to answer it: a choice, a code or an
+    /// amount.
     fn asks(&self) -> bool {
         !self.choices.is_empty() || self.code.is_some() || self.offer.is_some()
     }
@@ -302,7 +314,7 @@ impl<'a> Dialogue<'a> {
         self.code.is_some_and(|length| self.entered.len() < length) && self.all_shown(width)
     }
 
-    /// Whether an amount of money's up, waiting for the player.
+    /// Whether an amount's up, waiting for the player.
     pub fn offering(&self, width: u32) -> bool {
         self.offer.is_some_and(|offer| !offer.done) && self.all_shown(width)
     }
@@ -313,12 +325,12 @@ impl<'a> Dialogue<'a> {
         self.choosing(width) || self.offering(width) || self.code.is_some()
     }
 
-    /// What B does while an amount of money's up, in a word.
+    /// What B does while an amount's up, in a word.
     pub fn back(&self, width: u32) -> Option<&'a str> {
         self.offer.filter(|_| self.offering(width)).map(|o| o.back)
     }
 
-    /// Changes the money offered: left and right by a step, up and down by
+    /// Changes the amount: left and right by a step, up and down by
     /// five; returns whether it did.
     pub fn move_offer(&mut self, pressed: Buttons) -> bool {
         let Some(offer) = &mut self.offer else {
@@ -383,14 +395,14 @@ impl<'a> Dialogue<'a> {
             false
         } else {
             // A question stays until its NPC takes the answer, the code or
-            // the money.
+            // the amount.
             !self.asks()
         }
     }
 
     /// Handles a press of B: like A, but on a question it moves the cursor
     /// to the last choice, which backs out, and picks it a moment later, or
-    /// picks none if it may; asked for money, it offers 0 if it may, or
+    /// picks none if it may; asked for an amount, it's 0 if it may, or
     /// closes it. Returns `true` when the text is done.
     pub fn cancel(&mut self, width: u32) -> bool {
         if self.offering(width) {
@@ -486,7 +498,7 @@ impl<'a> Dialogue<'a> {
         if self.choosing(size.width) {
             self.draw_choices(screen, origin, look)?;
         } else if let Some(offer) = self.offer.filter(|_| self.all_shown(size.width)) {
-            offer.draw(screen, Point::new(area.center().x, origin.y), look)?;
+            offer.draw(screen, &area, origin.y, look)?;
             // What A and B do, in the corner.
             if self.offering(size.width) {
                 pad::draw_answers(screen, &area, offer.back)?;
@@ -552,23 +564,35 @@ impl<'a> Dialogue<'a> {
 }
 
 impl Offer<'_> {
-    /// The money, a coin before it, its top's middle at `at`, between arrows
-    /// for as long as there's less or more.
+    /// The amount at `y` in the box `area`, a coin or the item before it,
+    /// between arrows for as long as there's less or more; under it, how many
+    /// of the item there are.
     fn draw<D: DrawTarget<Color = Rgb565>>(
         self,
         d: &mut D,
-        at: Point,
+        area: &Rectangle,
+        y: i32,
         look: &Look,
     ) -> Result<(), D::Error> {
-        let mut amount = heapless::String::<8>::new();
+        let at = Point::new(area.center().x, y);
+        let mut amount = heapless::String::<12>::new();
+        if let Some((_, have)) = self.item {
+            let _ = write!(amount, "Have {have}");
+            let under = Point::new(area.top_left.x + PADDING as i32, y + CHAR.height as i32);
+            text(d, &amount, under, GREY)?;
+            amount.clear();
+        }
         let _ = write!(amount, "{}", self.now);
-        let coin = look.coin;
+        let item = self.item.and_then(|(item, _)| (look.item)(item));
+        let coin = item.unwrap_or(look.coin);
         let size = coin.size();
         let char = CHAR.width as i32;
         let room = size.width as i32 + 2;
         let left = at.x - (room + amount.len() as i32 * char) / 2;
         let middle = at.y + CHAR.height as i32 / 2 - 1;
-        coin.draw_all(d, Point::new(left, middle + 1 - size.height as i32 / 2))?;
+        // A tall one down from the question's line.
+        let top = (middle + 1 - size.height as i32 / 2).max(y);
+        coin.draw_all(d, Point::new(left, top))?;
         text(d, &amount, Point::new(left + room, at.y), WHITE)?;
         // As far apart as the most there can be needs.
         let reach = room / 2 + 2 * char + 3;

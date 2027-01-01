@@ -10,7 +10,7 @@ use crate::{
     npc::{NpcDef, Op},
     pastimes::SONG_REACH,
 };
-use defs::{Amounts, Num};
+use defs::{Amounts, Calc, Num};
 
 static OPEN: [u8; 64] = [0; 64];
 
@@ -437,9 +437,10 @@ fn b_closes_a_question() {
         Op::End,
     ];
     let money: &[Op] = &[
-        Op::AskMoney {
+        Op::AskAmount {
             text: "Well?",
             amounts: &Amounts {
+                item: None,
                 least: Num::Int(10),
                 usual: Num::Int(50),
                 most: Num::Int(100),
@@ -475,6 +476,57 @@ fn b_closes_a_question() {
         assert!(game.dialogue.is_none(), "still up");
         assert_eq!((game.flags[0], game.flags[1]), (picked, !picked));
     }
+}
+
+/// So many of an item are asked for, no more than there are; those picked
+/// can be taken, and more given, worked out. With too few it isn't asked.
+#[test]
+fn an_item_is_asked_for() {
+    use crate::fixtures::{drawn, leak};
+    use crate::tests::{press, tap};
+    let asker = NpcDef {
+        ops: &[
+            Op::AskAmount {
+                text: "How many?",
+                amounts: &Amounts {
+                    item: Some(0),
+                    least: Num::Int(2),
+                    usual: Num::Int(3),
+                    most: Num::Int(10),
+                    step: Some(Num::Int(1)),
+                    back: "NO",
+                },
+                otherwise: None,
+            },
+            Op::Take(0, Num::Offered),
+            Op::Give(1, Num::Calc(Calc::Mul, &Num::Int(2), &Num::Offered)),
+            Op::Give(2, Num::Int(0)),
+            Op::End,
+        ],
+        feet: Point::new(24, 30),
+        ..NPC_MAP.npcs[0]
+    };
+    let map = leak(MapData {
+        npcs: leak([asker]),
+        ..drawn(&[&["#####", "#...#", "#...#", "#####"]])
+    });
+    let asked = |have: u8| {
+        let mut game = Game::with_map(Map::new(map), Point::new(24, 38));
+        (game.player.dir, game.inventory[0]) = (Dir::Up, have);
+        tap(&mut game, A);
+        press(&mut game, NONE, 60);
+        game
+    };
+    let mut game = asked(5);
+    // Up by five at once: as many as there are.
+    tap(&mut game, Buttons { up: true, ..NONE });
+    let up = game.dialogue.as_ref().and_then(|d| d.offering_now());
+    assert_eq!(up, Some(5));
+    tap(&mut game, Buttons { left: true, ..NONE });
+    tap(&mut game, A);
+    press(&mut game, NONE, 3);
+    assert_eq!(game.inventory[..3], [1, 8, 0]);
+    assert!(asked(1).dialogue.is_none(), "too few");
 }
 
 /// The number of the tests' only place, on tile (5, 1), facing up.
@@ -1003,9 +1055,9 @@ fn waking_in_the_nearest_bed() {
 fn cards_come_in_the_cards() {
     use crate::tests::tap;
     static OPS: [Op; 4] = [
-        Op::Give(assets::CARD_CASE as u16, 1),
-        Op::GiveCard(0, 1),
-        Op::GiveCard(1, 2),
+        Op::Give(assets::CARD_CASE as u16, Num::Int(1)),
+        Op::GiveCard(0, Num::Int(1)),
+        Op::GiveCard(1, Num::Int(2)),
         Op::End,
     ];
     let mut game = talking(&OPS);

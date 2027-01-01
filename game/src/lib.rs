@@ -279,7 +279,8 @@ pub struct Game {
     /// How well the last song on the Pan Flute was played, see
     /// [`melody::Grade::points`].
     grade: u8,
-    /// The money picked last, as a script's `(ask-money …)` asked.
+    /// The amount picked last, as a script's `(ask-money …)` or
+    /// `(ask-item …)` asked.
     offered: u32,
     /// Those who left the party, to come back as they were.
     bench: Party,

@@ -71,8 +71,8 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   element, by the card new and at its last level. Over what's said, asked,
   thought or on a page: a picture of it as the game shows it, all its boxes
   one under another, with the names, icons and highlights in it; a question
-  with its choices, the arrow on the one hovered; money at the usual amount
-  (made up if it's only known as the game's played); a code half entered, at
+  with its choices, the arrow on the one hovered; money or an item at the usual
+  amount (made up if it's only known as the game's played); a code half entered, at
   random. Editors that show no pictures in hovers show nothing for it. Not
   for what monsters say in battle. Then the form from `cast.lisp` of
   whoever says it, by the name

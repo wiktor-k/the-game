@@ -654,8 +654,10 @@ fn scan_star_peeks() {
     let unknown = (0..assets::ITEM_COUNT).find(|&i| items::known(i) != i);
     let unknown = unknown.unwrap();
     let data = arena(monster("Slime"));
-    let give: &'static [npc::Op] =
-        Box::leak(Box::new([npc::Op::Give(unknown as u16, 1), npc::Op::End]));
+    let give: &'static [npc::Op] = Box::leak(Box::new([
+        npc::Op::Give(unknown as u16, npc::Num::Int(1)),
+        npc::Op::End,
+    ]));
     let base = NpcDef {
         monster: None,
         ops: give,

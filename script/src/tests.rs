@@ -119,11 +119,11 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
                 None
             }
             Op::Give(item, n) => {
-                state.items[*item as usize] += n;
+                state.items[*item as usize] += num(n, state) as u8;
                 None
             }
             Op::Take(item, n) => {
-                state.items[*item as usize] -= n;
+                state.items[*item as usize] -= num(n, state) as u8;
                 None
             }
             Op::JumpIf {
@@ -335,7 +335,7 @@ fn an_item_has_a_script() {
     assert!(script.talk.is_some() && script.warnings.is_empty());
     assert!(matches!(
         script.ops[..],
-        [Op::Take(0, 1), Op::Give(0, 2), Op::End]
+        [Op::Take(0, Num::Int(1)), Op::Give(0, Num::Int(2)), Op::End]
     ));
 }
 
@@ -575,6 +575,12 @@ fn args_are_what_the_compiler_takes() {
     let cases = [
         ((Some("give"), 0, None), Arg::Item, "(give {})", "potion"),
         ((Some("take"), 0, None), Arg::Item, "(take {})", "potion"),
+        (
+            (Some("ask-item"), 0, None),
+            Arg::Item,
+            "(ask-item {} \"?\" 1 2 3)",
+            "potion",
+        ),
         (
             (Some("describe"), 0, None),
             Arg::Item,
@@ -2271,7 +2277,11 @@ fn cards_and_giving_them() {
     .unwrap();
     assert_eq!(
         &script.ops[..3],
-        &[Op::Give(0, 1), Op::GiveCard(1, 1), Op::GiveCard(0, 2)]
+        &[
+            Op::Give(0, Num::Int(1)),
+            Op::GiveCard(1, Num::Int(1)),
+            Op::GiveCard(0, Num::Int(2))
+        ]
     );
     let slime =
         monsters_of(r#"(monster s "S" "Slime" (hp 5) (speed 3) (on dead (drop slime-card 5)))"#);
@@ -2711,7 +2721,11 @@ fn refining_bad_gear() {
             .any(|op| matches!(op, Op::Use { items, title: Some(t), .. }
             if *items == [bad] && *t == "Refine what?"))
     );
-    for op in [Op::Take(bad, 1), Op::Give(fury, 1), Op::Give(leak, 1)] {
+    for op in [
+        Op::Take(bad, Num::Int(1)),
+        Op::Give(fury, Num::Int(1)),
+        Op::Give(leak, Num::Int(1)),
+    ] {
         assert!(ops.contains(&op), "{op:?} in {ops:?}");
     }
 }
@@ -2744,9 +2758,9 @@ fn unknown_gear() {
     let defs = Defs { items, ..defs() };
     let ops = |src: &str| compile(src, &mut Flags::default(), defs).map(|script| script.ops);
     let given = ops("(on interact (give-unknown fang))").unwrap();
-    assert_eq!(given, [Op::Give(unknown, 1), Op::End]);
+    assert_eq!(given, [Op::Give(unknown, Num::Int(1)), Op::End]);
     let named = ops("(on interact (identify) (say \"There.\"))").unwrap();
-    for op in [Op::Take(unknown, 1), Op::Give(real, 1)] {
+    for op in [Op::Take(unknown, Num::Int(1)), Op::Give(real, Num::Int(1))] {
         assert!(named.contains(&op), "{op:?} in {named:?}");
     }
     let e = ops("(on interact (give-unknown potion))").unwrap_err();
@@ -3057,7 +3071,7 @@ fn once() {
             Op::Set(0),
             Op::Lock,
             Op::Say("Here."),
-            Op::Give(0, 1),
+            Op::Give(0, Num::Int(1)),
             Op::Unlock,
             Op::Say("Bye."),
             Op::End
@@ -3488,14 +3502,15 @@ fn playing_dice() {
 #[test]
 fn asking_for_money() {
     let script = compile(
-        r#"(on interact (ask-money "How much?" 10 50 100) (take-money (offered-money)))"#,
+        r#"(on interact (ask-money "How much?" 10 50 100) (take-money (offered-amount)))"#,
         &mut Flags::default(),
         defs(),
     )
     .unwrap();
-    let asked = Op::AskMoney {
+    let asked = Op::AskAmount {
         text: "How much?",
         amounts: &Amounts {
+            item: None,
             least: Num::Int(10),
             usual: Num::Int(50),
             most: Num::Int(100),
@@ -3509,7 +3524,7 @@ fn asking_for_money() {
     let src = r#"(on interact (ask-money "Your bid?" (+ here:bid 5) here:bid (money)
         (step 5) (else "pass" (hide))))"#;
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    let Op::AskMoney { amounts, .. } = script.ops[0] else {
+    let Op::AskAmount { amounts, .. } = script.ops[0] else {
         panic!("{:?}", script.ops);
     };
     assert_eq!(amounts.usual, Num::Held(0));
@@ -3519,7 +3534,7 @@ fn asking_for_money() {
     // B's, past what's done with it.
     let src = r#"(on interact (ask-money "How much?" 10 50 100 (else (say "Pity."))) (end))"#;
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    let Op::AskMoney {
+    let Op::AskAmount {
         otherwise: Some(none),
         ..
     } = script.ops[0]
@@ -3532,6 +3547,26 @@ fn asking_for_money() {
     assert!(err(r#"(on interact (ask-money "How much?" 10 100))"#).contains("least usual most"));
     assert!(err(r#"(on interact (ask-money "How much?" 50 10 100))"#).contains("1..=10"));
     assert!(err(r#"(on interact (ask-money "How much?" 10 200 100))"#).contains("1..=100"));
+}
+
+/// An item's asked for like money, no more than the bag holds of it; how
+/// many were picked is a number, to take or give, worked out too.
+#[test]
+fn asking_for_items() {
+    let src = r#"(on interact (ask-item potion "Your bet?" 1 2 10)
+        (take potion (offered-amount)) (give (potion (* 2 (offered-amount)))))"#;
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    assert!(script.warnings.is_empty(), "{:?}", script.warnings);
+    let Op::AskAmount { amounts, .. } = script.ops[0] else {
+        panic!("{:?}", script.ops);
+    };
+    assert_eq!((amounts.item, amounts.most), (Some(0), Num::Int(10)));
+    let twice = Num::Calc(Calc::Mul, &Num::Int(2), &Num::Offered);
+    assert_eq!(script.ops[1], Op::Take(0, Num::Offered));
+    assert_eq!(script.ops[2], Op::Give(0, twice));
+    assert!(err(r#"(on interact (ask-item potion "?" 1 2 100))"#).contains("1..=99"));
+    assert!(err(r#"(on interact (ask-item nothing "?" 1 2 3))"#).contains("nothing"));
+    assert!(err(r#"(on interact (ask-item potion 1 2 3))"#).contains("ask-item item"));
 }
 
 /// A scroll that heals is no food, and has to say so; nothing else does

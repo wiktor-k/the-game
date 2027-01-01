@@ -72,7 +72,7 @@ pub enum TestDoes {
     Tune(Vec<u8>),
     /// These buttons pressed on the keypad up, a code.
     Enter(Vec<u8>),
-    /// This much money picked, as `(ask-money …)` asks.
+    /// This much picked, as `(ask-money …)` or `(ask-item …)` asks.
     Offer(u32),
     /// A picture of the screen so named saved, when they're asked for.
     Shot(String),

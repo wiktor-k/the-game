@@ -422,8 +422,8 @@ impl<'a> Compiler<'a> {
         for (((a, b), body), run) in pairs.into_iter().zip(runs) {
             self.place(run);
             if take {
-                self.ops.push(Op::Take(a, 1));
-                self.ops.push(Op::Take(b, 1));
+                self.ops.push(Op::Take(a, Num::Int(1)));
+                self.ops.push(Op::Take(b, Num::Int(1)));
             }
             self.run(body)?;
             self.ops.push(Op::Jump(end));
@@ -499,23 +499,37 @@ impl<'a> Compiler<'a> {
     }
 
     /// `(ask-money "Question?" least usual most (step n) (else "word"
-    /// commands…))`, the last two maybe.
-    pub(super) fn ask_money(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
-        let (amounts, otherwise) = split_else(args);
+    /// commands…))`, the last two maybe; `(ask-item item "Question?" …)` the
+    /// same, `of_item`.
+    pub(super) fn ask_amount(
+        &mut self,
+        of_item: bool,
+        args: &[Expr],
+        line: Pos,
+    ) -> Result<(), String> {
+        let (args, otherwise) = split_else(args);
+        let (item, amounts) = match args.split_first() {
+            Some((item, rest)) if of_item => (Some(self.item(item)?), rest),
+            _ => (None, args),
+        };
         let (amounts, step) = match amounts.split_last() {
             Some((last, rest)) if let Ok(("step", [step], _)) = form(last) => (rest, Some(step)),
             _ => (amounts, None),
         };
         let [text, least, usual, most] = amounts else {
+            let what = if of_item { "item item" } else { "money" };
             return Err(format!(
-                "line {line}: expected (ask-money \"text\" least usual most)"
+                "line {line}: expected (ask-{what} \"text\" least usual most)"
             ));
         };
         let prompt = self.boxed(text)?;
-        // Under it, the money and the buttons.
+        // Under it, the amount and the buttons.
         self.box_full(prompt, 2, line);
         // Those written out are checked now.
-        let mut up_to = 9999;
+        let mut up_to = match item {
+            Some(item) => self.items[usize::from(item)].most.into(),
+            None => 9999,
+        };
         let mut amount = |c: &mut Self, expr: &Expr| match expr {
             Expr::Int(..) => {
                 up_to = int(expr, 1..=up_to)?;
@@ -535,9 +549,10 @@ impl<'a> Compiler<'a> {
             _ => ("NO".into(), otherwise),
         };
         let none = otherwise.map(|_| self.label());
-        self.ops.push(Op::AskMoney {
+        self.ops.push(Op::AskAmount {
             text: prompt,
             amounts: &keep_all([Amounts {
+                item,
                 least,
                 usual,
                 most,

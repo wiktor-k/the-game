@@ -5,7 +5,7 @@ use crate::{
     assets::{ITEM_COUNT, ITEMS, Level, MapData},
     fixtures::{BARE, drawn, game_on, on},
     items::{Bad, Effect, Slot, Stat, known},
-    npc::{NpcDef, Op},
+    npc::{NpcDef, Num, Op},
     tests::item_index,
 };
 
@@ -34,7 +34,7 @@ static CHEST_MAP: MapData = MapData {
                 target: 5,
             },
             Op::Set(0),
-            Op::Give(0, 2),
+            Op::Give(0, Num::Int(2)),
             Op::Say("Got it!"),
             Op::End,
             Op::Say("It's empty."),
@@ -55,7 +55,7 @@ static CARD_GIVER: MapData = MapData {
         chest: None,
         opened: None,
         plot: None,
-        ops: &[Op::GiveCard(0, 2), Op::End],
+        ops: &[Op::GiveCard(0, Num::Int(2)), Op::End],
         ..CHEST_MAP.npcs[0]
     }],
     ..CHEST_MAP
@@ -600,7 +600,7 @@ static DOOR_MAP: MapData = MapData {
                 otherwise: None,
                 pairs: &[],
             },
-            Op::Take(KEY as u16, 1),
+            Op::Take(KEY as u16, Num::Int(1)),
             Op::Hide,
             Op::End,
         ],

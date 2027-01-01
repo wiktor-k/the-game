@@ -63,7 +63,7 @@ pub(super) enum Wait {
     Say,
     /// Until our question is answered; the `Ask` op's index.
     Ask(u16),
-    /// Until an amount of money's picked.
+    /// Until an amount's picked.
     Money(u16),
     /// Until a code's entered; the `Code` op's index.
     Code(u16),
@@ -334,7 +334,7 @@ impl Npc {
                         return Waits::Still;
                     };
                     (*world.offered, *world.dialogue) = (offered, None);
-                    if let Op::AskMoney {
+                    if let Op::AskAmount {
                         otherwise: Some(target),
                         ..
                     } = thread.def.ops[usize::from(at)]
@@ -533,15 +533,19 @@ impl Npc {
                         let _ = world.traps.push("give: nothing held");
                     }
                 },
-                Op::Give(item, count) => world.give(item.into(), count),
+                Op::Give(item, count) => {
+                    let count = world.how_many(count);
+                    world.give(item.into(), count);
+                }
                 Op::GiveCard(card, count) if world.inventory[CARD_CASE] > 0 => {
-                    for _ in 0..count {
+                    for _ in 0..world.how_many(count) {
                         let new = crate::cards::Card::new(usize::from(card), world.rng);
                         world.cards.add(new);
                     }
                 }
                 Op::GiveCard(..) => {}
                 Op::Take(item, count) => {
+                    let count = world.how_many(count);
                     let n = &mut world.inventory[usize::from(item)];
                     *n = n.saturating_sub(count);
                 }
@@ -826,7 +830,7 @@ impl Npc {
                     *world.dialogue = Some(Dialogue::code(text, Some(me), length.into()));
                     thread.wait = Wait::Code(thread.pc - 1);
                 }
-                Op::AskMoney {
+                Op::AskAmount {
                     text,
                     amounts,
                     otherwise,
@@ -837,15 +841,22 @@ impl Npc {
                     }
                     let least = world.num(amounts.least).max(1);
                     let usual = world.num(amounts.usual);
-                    let most = world.num(amounts.most).min(*world.gold);
+                    let have = match amounts.item {
+                        Some(item) => world.inventory[usize::from(item)].into(),
+                        None => *world.gold,
+                    };
+                    let most = world.num(amounts.most).min(have);
                     let step = amounts.step.map_or(least, |n| world.num(n)).max(1);
                     if most < least {
-                        let _ = world.traps.push("ask-money: there isn't as much");
+                        let _ = world.traps.push("ask-money, ask-item: there isn't as much");
                         thread.wait = Wait::Done;
                         break;
                     }
                     let asked = (least, usual, most, step);
-                    let offer = Dialogue::offer(text, Some(me), asked, amounts.back);
+                    let mut offer = Dialogue::offer(text, Some(me), asked, amounts.back);
+                    if let Some(item) = amounts.item {
+                        offer = offer.of(item.into(), have);
+                    }
                     *world.dialogue = Some(match otherwise {
                         Some(_) => offer.or_none(),
                         None => offer,

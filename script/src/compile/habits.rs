@@ -39,6 +39,7 @@ const PAUSES: &[&str] = &[
     "ask",
     "code",
     "ask-money",
+    "ask-item",
     "simon",
     "pick-item",
     "take-spell",
@@ -554,12 +555,13 @@ impl Compiler<'_> {
                     item == *taken
                 }
                 Op::Use { items, .. } => items.contains(taken),
+                // It's never more than there is.
+                Op::AskAmount { amounts, .. } => amounts.item == Some(*taken),
                 _ => false,
             }),
-            // It's never more than there is.
             Doubt::Gold => any(&|op| match op {
                 Op::JumpIfCompare { left, right, .. } => asks_gold(left) || asks_gold(right),
-                Op::AskMoney { .. } => true,
+                Op::AskAmount { amounts, .. } => amounts.item.is_none(),
                 _ => false,
             }),
             Doubt::Polled(flag) => any(&|op| matches!(op, Op::Set(f) | Op::Clear(f) if f == flag)),
