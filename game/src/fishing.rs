@@ -17,6 +17,7 @@
 #[cfg(test)]
 pub(crate) mod bot;
 mod draw;
+pub mod log;
 mod pond;
 
 pub use pond::*;
@@ -167,14 +168,26 @@ pub enum Step {
     Bite,
     /// The hook caught on something lying in the water, the bait kept.
     Snag,
-    /// Brought in: what, held up now, and what was lying there if it was.
-    Caught(Gain, Option<&'static Lying>),
+    /// Brought in, held up now.
+    Caught(Catch),
     /// It got away: scared off, not hooked in time, or ran off with the
     /// line; or the line snapped.
     GotAway,
     Snapped,
     /// Reeled in before a bite, or done holding up the catch.
     Done,
+}
+
+/// What was brought in.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Catch {
+    pub what: Gain,
+    /// What was lying there, if it was.
+    pub lying: Option<&'static Lying>,
+    /// Where it was, an index into [`WATERS`](assets::WATERS), and how big
+    /// it is, in cm.
+    pub water: u8,
+    pub size: u8,
 }
 
 /// Where the line goes out from, `feet` facing `dir`: facing up, off to
@@ -488,10 +501,18 @@ impl Fishing {
             return Step::GotAway;
         }
         if run == 0 && self.out <= (self.near + LAND) * SUB {
-            let lying = pond.fish[fish].lying;
+            let Fish { lying, water, .. } = pond.fish[fish];
             pond.caught(fish);
             self.phase = Phase::Caught { what, left: HOLD };
-            return Step::Caught(what, lying);
+            return Step::Caught(Catch {
+                what,
+                lying,
+                water: (map.waters().get(usize::from(water))).map_or(0, |w| w.water),
+                size: match what {
+                    Gain::Item(item) => log::size(item, self.big_bait, &mut pond.rng),
+                    Gain::Card(_) | Gain::Cards => 0,
+                },
+            });
         }
         self.phase = Phase::Fighting {
             fish,

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="23" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="57">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="23" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="60">
  <properties>
   <property name="announced" type="bool" value="true"/>
   <property name="clouds" type="int" value="2"/>
@@ -209,6 +209,18 @@
 </data>
  </layer>
  <objectgroup id="8" name="markers">
+  <object id="58" name="fishing" x="320" y="256" width="64" height="56">
+   <properties>
+    <property name="catches" value="fish 45, calamari 32, octopus 20, swordfish 3"/>
+    <property name="water" value="Iron Bay"/>
+   </properties>
+  </object>
+  <object id="59" name="fishing" x="312" y="112" width="72" height="44">
+   <properties>
+    <property name="catches" value="fish 45, calamari 32, octopus 20, swordfish 3"/>
+    <property name="water" value="Iron Bay"/>
+   </properties>
+  </object>
   <object id="1" name="pier" x="360" y="174">
    <properties>
     <property name="facing" value="left"/>
@@ -503,6 +515,14 @@
   <object id="56" name="before-genzo" x="168" y="94">
    <properties>
     <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="57" name="Hakaru" x="296" y="286">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" type="file" value="hakaru.lisp"/>
+    <property name="sprite" value="OldMan3"/>
    </properties>
    <point/>
   </object>

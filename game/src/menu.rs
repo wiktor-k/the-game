@@ -31,12 +31,13 @@ use crate::{
     Buttons,
     actor::Actor,
     assets::{
-        CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE,
-        SKILL_COUNT, SKILLS, Sfx, Sheet,
+        CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, FISHING_LOG, GOLD, ITEM_COUNT, ITEMS, PAN_FLUTE,
+        SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet,
     },
     cards::{self, Card, Collection},
     case::Case,
     dialogue,
+    fishing::log,
     items::{
         self, Effect, Gain, Lack, MAX_PARTY, Message, Recipe, SLOTS, Slot, Stat, Stats, boost_icon,
     },
@@ -231,6 +232,8 @@ pub struct Menu {
     pub(crate) case: Option<Case>,
     /// The Journal tab.
     pub journal: journal::Page,
+    /// The Fishing Log, as the menu opened, up or not.
+    pub log: log::Page,
     /// What's marked as new, see [`Menu::looking`].
     pub unseen: Unseen,
     /// Whether the player's at the Items, not only going by: the cursor
@@ -286,6 +289,7 @@ impl Menu {
             details_most: Cell::new(0),
             case: None,
             journal: journal::Page::default(),
+            log: log::Page::default(),
             unseen: Unseen::default(),
             browsed: false,
             dice: 0,
@@ -617,6 +621,9 @@ impl Menu {
         if pressed.x {
             return Action::Close;
         }
+        if self.log.open {
+            return self.log.update(pressed).map_or(Action::None, Action::Play);
+        }
         // The Cards: see [`Menu::case_update`].
         if self.case.is_some() {
             return Action::None;
@@ -757,6 +764,10 @@ impl Menu {
                 Tab::Buy | Tab::Sell => self.ask_amount(item, inventory, *gold),
                 Tab::Items if item == CARD_CASE => {
                     self.case = Some(Case::default());
+                    Sfx::Open
+                }
+                Tab::Items if item == FISHING_LOG => {
+                    self.log.open();
                     Sfx::Open
                 }
                 // Something to use or put on: choose who, or see everyone

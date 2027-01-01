@@ -17,10 +17,11 @@ use crate::{
     assets::{
         CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, ERRANDS, FLAG_COUNT, FLAG_NUMBERS,
         FLAG_NUMBERS_END, GOLD, ITEM_COUNT, ITEM_IDS, ITEM_NUMBERS, ITEM_NUMBERS_END, ITEMS, MAPS,
-        SKILL_COUNT, SKILL_IDS, Sfx,
+        SKILL_COUNT, SKILL_IDS, Sfx, WATERS,
     },
     cards::{Card, Collection, HAND},
     duel::{Taken, Wins},
+    fishing::log::{Catches, Log},
     items::{self, Gain, Party, Stats},
     journal::Journal,
     scaled::Dim,
@@ -85,6 +86,8 @@ pub struct Save {
     pub nights: u16,
     /// Who's been stolen from.
     pub robbed: Robbed,
+    /// What's been caught in each water.
+    pub log: Log,
 }
 
 /// The kinds of card a save lists, in its order; none for one that's gone
@@ -502,6 +505,15 @@ impl Save {
             w.put(&[stats.limit.unwrap_or(0)]);
         }
         w.put(&self.nights.to_le_bytes());
+        // What's been caught, in the order of the first of each.
+        w.put(&[self.log.catches.len() as u8]);
+        for had in &self.log.catches {
+            w.name(WATERS[usize::from(had.water)].name);
+            let item = ITEM_NUMBERS[usize::from(had.item)].unwrap_or(u16::MAX);
+            w.put(&item.to_le_bytes());
+            w.put(&had.count.to_le_bytes());
+            w.put(&[had.biggest, u8::from(had.seen)]);
+        }
         w.seal()
     }
 
@@ -581,6 +593,23 @@ impl Save {
             }
         }
         let nights = r.u16().unwrap_or(0);
+        let mut log = Log::default();
+        for _ in 0..r.u8().unwrap_or(0) {
+            let (water, item, count) = (r.u32()?, r.u16()?, r.u16()?);
+            let (biggest, seen) = (r.u8()?, r.u8()? > 0);
+            // A water of another name now, or an item gone, is forgotten.
+            let water = find(WATERS.iter().map(|w| w.name), water);
+            let item = ITEM_NUMBERS.iter().position(|&n| n == Some(item));
+            if let (Some(water), Some(item)) = (water, item) {
+                let _ = log.catches.push(Catches {
+                    water: water as u8,
+                    item: item as u16,
+                    count,
+                    biggest,
+                    seen,
+                });
+            }
+        }
         Some(Self {
             ticks,
             map,
@@ -602,6 +631,7 @@ impl Save {
             dice_level,
             nights,
             robbed,
+            log,
         })
     }
 }
@@ -947,6 +977,18 @@ pub(super) mod tests {
         Save {
             unseen,
             robbed: Robbed::from_slice(&[(1234, 2, 0b101), (5, 1, 0)]).unwrap(),
+            log: Log {
+                catches: [(1, 300, 41, true), (0, 1, 9, false)]
+                    .map(|(water, count, biggest, seen)| Catches {
+                        water,
+                        item: oldest_item() as u16,
+                        count,
+                        biggest,
+                        seen,
+                    })
+                    .into_iter()
+                    .collect(),
+            },
             dice_level: 2,
             nights: 300,
             ticks: 12345,
@@ -1039,7 +1081,7 @@ pub(super) mod tests {
             (33, 2, 300)
         );
         assert_eq!((back.party[0].limit, back.party[1].limit), (None, Some(42)));
-        assert_eq!(back.robbed, save.robbed);
+        assert_eq!((back.robbed, back.log), (save.robbed, save.log));
         assert!(back.unseen.is_new(Gain::Item(oldest_item())) && back.unseen.is_new(Gain::Card(1)));
         assert!(!back.unseen.is_new(Gain::Card(2)));
         let rin = (
@@ -1232,11 +1274,13 @@ pub(super) mod tests {
         save.wins = core::iter::repeat_n((0, 99), crate::duel::WINS).collect();
         save.cards.taught = (0..CARD_COUNT as u8).map(|card| (card, 0)).collect();
         save.robbed = core::iter::repeat_n((0, 0, 0), crate::stealing::ROBBED).collect();
+        let had = save.log.catches[0];
+        save.log.catches = core::iter::repeat_n(had, crate::fishing::log::MOST).collect();
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more items, a byte each, and eight times as many
         // flags.
         let len = save.encode().len();
-        assert!(len + 800 < SAVE_SIZE, "{len} of {SAVE_SIZE} bytes");
+        assert!(len + 500 < SAVE_SIZE, "{len} of {SAVE_SIZE} bytes");
     }
 }

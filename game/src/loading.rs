@@ -109,6 +109,7 @@ impl Game {
             dice_level: self.dice_level,
             nights: self.nights,
             robbed: self.robbed.clone(),
+            log: self.log.clone(),
             order: save::latest(&self.saves)
                 .and_then(|i| self.saves[i].as_ref())
                 .map_or(0, |latest| latest.order + 1),
@@ -156,6 +157,7 @@ impl Game {
             self.dice_level = save.dice_level;
             self.nights = save.nights;
             self.robbed = save.robbed;
+            self.log = save.log;
             self.journal = save.journal;
             // No news what was there when it was saved.
             self.unseen = save.unseen;

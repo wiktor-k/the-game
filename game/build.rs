@@ -57,6 +57,8 @@ const PAN_FLUTE: &str = "pan-flute";
 /// Fishing: the rod that lets the player fish, and the bait one cast uses
 /// up. What's caught is each `fishing` rectangle's `catches`.
 const FISHING_ROD: &str = "fishing-rod";
+/// What shows what was caught where, the waters' `water`.
+const FISHING_LOG: &str = "fishing-log";
 const BAIT: &str = "worms";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "Ui/Emote/emote20.png";
@@ -218,6 +220,7 @@ fn main() {
     code += &world::errands(&ctx);
     code += &world::lines(&ctx, &maps);
     code += &world::plots(&ctx);
+    code += &world::waters(&ctx);
     // Rows of 16 pixels, bit x for pixel x.
     writeln!(code, "pub static SHAPES: &[[u16; 16]] = &{:?};", ctx.shapes).unwrap();
     // Rows of 16 pixels, the highest bit the leftmost.

@@ -116,7 +116,7 @@ fn cast(
         pond.swim(map, case, true);
         match step {
             Step::Bite => fished.bites += 1,
-            Step::Caught(what, _) => fished.caught.push(what),
+            Step::Caught(catch) => fished.caught.push(catch.what),
             Step::GotAway | Step::Snapped | Step::Done => return,
             _ => {}
         }

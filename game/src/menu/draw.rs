@@ -23,6 +23,9 @@ impl Menu {
         if let Some(case) = &self.case {
             return case.draw(d, &window(d), cards, &self.unseen);
         }
+        if self.log.open {
+            return self.log.draw(d, &window(d));
+        }
         // What's under a popup window is dimmed.
         let asking = self.tab == Tab::Save && self.slots.as_ref().is_some_and(Slots::asking);
         let popup = self.target.is_some()
@@ -521,6 +524,7 @@ impl Menu {
             Tab::Use => n >= usable,
             Tab::Items => {
                 let opens = item == CARD_CASE
+                    || item == FISHING_LOG
                     || item == PAN_FLUTE
                     || (self.escape && def.effect == Effect::Flee)
                     || def.effect == Effect::Script;

@@ -94,6 +94,8 @@
 ;   picture, many blades.
 ; - (not-food): for what heals but isn't eaten, a scroll: no `food` to
 ;   scripts (pick-item, party.lisp's favorites).
+; - (size from to): for what's caught, how big one is, in cm, by chance: for
+;   the Fishing Log. Whatever a water's `catches` has needs one.
 ; - (bait): fishing bait, in a rod's slot; (bait big), only big fish go
 ;   for it, from farther.
 
@@ -184,19 +186,45 @@
 
 (item shrimp "Shrimp" "Food/Shrimp.png" (heal 12)
   "Tiny, but tasty."
-  (price 8) (bait big))
+  (price 8) (bait big) (size 4 16))
 
 (item fish "Fish" "Food/Fish.png" (heal 25)
   "Still wriggling."
-  (price 20))
+  (price 20) (size 15 45))
 
 (item calamari "Calamari" "Food/Calamari.png" (heal 45)
   "Chewy rings."
-  (price 40))
+  (price 40) (size 20 60))
 
 (item octopus "Octopus" "Food/Octopus.png" (heal-all 25)
   "Eight arms: enough to share."
-  (price 60))
+  (price 60) (size 30 95))
+
+; A rare one for each water, nowhere else.
+
+(item trout "Trout" "Food/Trout.png" (heal 60)
+  "Pink all along, and it knows it."
+  (price 90) (size 30 80))
+
+(item carp "Carp" "Food/Carp.png" (heal 60)
+  "It has seen every worm there is."
+  (price 90) (size 40 100))
+
+(item flounder "Flounder" "Food/Flounder.png" (heal 60)
+  "Both eyes on you."
+  (price 90) (size 25 70))
+
+(item sea-bream "Sea Bream" "Food/SeaBream.png" (heal 80)
+  "For days worth a feast."
+  (price 120) (size 30 100))
+
+(item lantern-eel "Lantern Eel" "Food/LanternEel.png" (heal 80)
+  "It brings its own light."
+  (price 150) (size 60 160))
+
+(item swordfish "Swordfish" "Food/Swordfish.png" (heal-all 60)
+  "It swung first."
+  (price 200) (size 110 240))
 
 ; Shiohama's, to cook with: little to eat on their own.
 
@@ -553,6 +581,9 @@
 (item fishing-rod "Fishing Rod" "WeaponCharacter/Fishing Rod/Sprite.png"
   (accessory (bait) (only hiro))
   "The fisher's. Face the water and hold A.")
+
+(item fishing-log "Fishing Log" "Object/Book.png" key
+  "What you've caught, and where.")
 
 (item pan-flute "Pan Flute" "Object/PanFlute.png" key
   "Seven reeds, a note on each button. Use it to play.")

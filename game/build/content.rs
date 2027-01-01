@@ -438,10 +438,11 @@ pub fn songs(ctx: &mut Context) -> String {
     }
     writeln!(
         code,
-        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const NO_BAIT_SAY: &str = {:?};\n\
-         pub const NO_SLOTTED_BAIT_SAY: &str = {:?};",
+        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const FISHING_LOG: usize = {};\n\
+         pub const NO_BAIT_SAY: &str = {:?};\npub const NO_SLOTTED_BAIT_SAY: &str = {:?};",
         ctx.item_index(FISHING_ROD),
         ctx.item_index(BAIT),
+        ctx.item_index(FISHING_LOG),
         ctx.text("no-bait"),
         ctx.text("no-slotted-bait")
     )
@@ -567,7 +568,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, \
              counter: {}, parry: {}, also: {}, slots: {}, teaches: {teaches:?}, \
-             curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, bait: {bait}, rod: {}, \
+             curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, size: {:?}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, unknown: {:?} }},",
             item.name,
             effect,
@@ -600,6 +601,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             item.empty,
             item.catches,
             item.food(),
+            item.size,
             item.rod,
             item.bad.map_or("None".into(), |bad| match bad {
                 script::Bad::Leak(n) => format!("Some(Bad::Leak({n}))"),

@@ -347,7 +347,8 @@
   </object>
   <object id="43" name="fishing" x="0" y="370" width="480" height="38">
    <properties>
-    <property name="catches" value="fish 55, shrimp 33, calamari 12"/>
+    <property name="catches" value="fish 53, shrimp 32, calamari 12, trout 3"/>
+    <property name="water" value="Hinoki River"/>
    </properties>
   </object>
   <object id="73" name="silver cup" x="296" y="389">
@@ -359,7 +360,8 @@
   </object>
   <object id="44" name="fishing" x="312" y="202" width="76" height="42">
    <properties>
-    <property name="catches" value="fish 55, shrimp 33, octopus 10, fish-card 2"/>
+    <property name="catches" value="fish 53, shrimp 32, octopus 10, carp 3, fish-card 2"/>
+    <property name="water" value="Hinoki Pond"/>
    </properties>
   </object>
   <object id="1" name="to cave" x="352" y="64" width="16" height="16">

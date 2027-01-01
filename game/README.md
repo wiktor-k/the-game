@@ -1145,6 +1145,16 @@ line snaps; out past `GONE`, it's gone; brought in to `LAND` pixels past
 the nearest water, it's caught, held up in the item pose. Small and big
 fish fight as `SMALL` and `BIG` say.
 
+What's caught swimming is kept in the Fishing Log (`fishing/log.rs`), with or
+without the item, `fishing-log`, that opens it from the bag: for each water, by
+its rectangles' `water`, and each kind, how many, and the biggest. How big one
+is goes by its kind's `(size from to)`, two dice, so seldom near either end;
+with `(bait big)`, the bigger of two. The waters are in the order something was
+first caught there, those with nothing left to find last, in grey; a star's by
+one till its page has been up since something new was caught there, and by the
+Log in the bag when it was. A page has each of the water's kinds swimming, as
+a shade till it's caught; where no weather comes, darker.
+
 ## Liar's dice
 
 A script's `(dice …)` (`dice.rs`, `dice/draw.rs`; the pictures are

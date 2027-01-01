@@ -8,6 +8,7 @@ use crate::{
     assets::{self, Sfx, Use},
     battle::Strike,
     case::{self, Lesson},
+    fishing::log,
     flute,
     items::Gain,
     journal,
@@ -25,6 +26,7 @@ impl Game {
         let mut menu = Menu::new(slots);
         menu.escape = self.map.exit().is_some();
         menu.journal = journal::Page::new(self.journal.clone());
+        menu.log = log::Page::new(self.log.clone());
         menu.unseen = self.unseen;
         menu.ahead = self.skills_ahead();
         menu
@@ -137,6 +139,10 @@ impl Game {
                 self.unseen.leave();
             }
             menu.unseen = self.unseen;
+            // What was looked at in the Log.
+            if menu.log.open {
+                self.log = menu.log.log.clone();
+            }
         }
     }
 

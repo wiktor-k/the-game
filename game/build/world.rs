@@ -55,6 +55,23 @@ pub fn start_screen(ctx: &mut Context) -> String {
     code
 }
 
+/// The waters to fish in by name, `WATERS`, for the Fishing Log.
+pub fn waters(ctx: &Context) -> String {
+    let waters: Vec<String> = (ctx.waters.iter())
+        .map(|w| {
+            format!(
+                "WaterDef {{ name: {:?}, kinds: &{:?}, dark: {} }}",
+                w.name, w.kinds, w.dark
+            )
+        })
+        .collect();
+    let count = waters.len();
+    format!(
+        "pub static WATERS: [WaterDef; {count}] = [{}];\n",
+        waters.join(", ")
+    )
+}
+
 /// What items with a script do used from the menu, `ITEM_SCRIPTS`, each as
 /// of someone nobody sees, by the item's number.
 pub fn item_scripts(ctx: &mut Context) -> String {

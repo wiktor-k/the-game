@@ -77,6 +77,8 @@ pub struct ItemDef {
     /// Whether it's eaten; scripts' `food` is worked out as they're built.
     #[cfg(test)]
     pub food: bool,
+    /// How big one caught is, in cm, from and to.
+    pub size: Option<(u8, u8)>,
     /// Bait for fishing, and which fish go for it.
     pub bait: Option<Bait>,
     /// A rod: an accessory whose slot takes only bait, which it fishes

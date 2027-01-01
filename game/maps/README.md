@@ -91,7 +91,11 @@ map. The way in, `entrance`, is for you to join to another map.
 - Rectangle objects named `fishing` mark water to fish in: with a rod
   (the `fishing-rod`), A held casts while facing one. A `catches` property
   says what bites there and how often, out of the sum: items or cards,
-  e.g. `fish 55, shrimp 33, fish-card 2` (at least one item). Each has a
+  e.g. `fish 55, shrimp 33, fish-card 2` (at least one item, six at most,
+  each with a `(size from to)` in `items.lisp`). A `water` property is its
+  name in the Fishing Log, 12 letters at most: all of one name are one water,
+  on other maps too, with the same `catches`; named anew, what older saves
+  have of it is forgotten. Each has a
   few fish at most, however big: make a big water of several, and keep
   them off land, stones and boats, as the fish swim straight across. See
   Fishing in [`game/README.md`](../README.md).

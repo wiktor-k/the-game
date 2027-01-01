@@ -81,6 +81,8 @@ pub struct Item {
     pub catches: bool,
     /// It heals, but isn't eaten, `(not-food)`: a scroll.
     pub not_food: bool,
+    /// How big one caught is, in cm, `(size from to)`.
+    pub size: Option<(u8, u8)>,
     /// Bait for fishing, `(bait)`, and which fish go for it.
     pub bait: Option<Bait>,
     /// A rod, an accessory whose slot takes only bait, `(accessory
@@ -322,6 +324,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  resist element, mirror n, boost name or scan, for one only some can learn \
                  from, (only character, girls or boys), for what heals, \
                  (boost haste|guard|power|regen|focus) or (not-food), and for bait, (bait) or (bait big); \
+                 for what's caught, (size from to), in cm; \
                  for a weapon, (tint \"light\" \"middle\" \"dark\"), each like \"ffecaa\", \
                  and (forged weapon card gold) or (finer weapon level); \
                  and (most n), how many the bag holds, 250 at most"
@@ -335,7 +338,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
         let mut lesson = None;
         let (mut empty, mut bait, mut only_scroll) = (false, None, None);
-        let mut not_food = false;
+        let (mut not_food, mut size) = (false, None);
         let (mut tint, mut forged, mut finer) = (None, None, None);
         once_each(rest, &[])?;
         for option in rest {
@@ -350,6 +353,10 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     only_scroll = Some(Only::named(who)?);
                 }
                 ("most", [n], _) => most = int(n, 1..=250)? as u8,
+                ("size", [from, to], _) if size.is_none() => {
+                    let from = int(from, 1..=255)?;
+                    size = Some((from as u8, int(to, from..=255)? as u8));
+                }
                 ("teaches", [skill], _) if teaches.is_none() => {
                     teaches = Some(symbol(skill)?.to_owned());
                 }
@@ -700,6 +707,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             empty,
             catches,
             not_food,
+            size,
             bait,
             rod,
             only: only.or(only_scroll),

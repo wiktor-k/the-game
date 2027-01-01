@@ -379,6 +379,8 @@ pub struct Game {
     hush: u16,
     /// Who's been stolen from.
     robbed: stealing::Robbed,
+    /// What's been caught in each water.
+    log: fishing::log::Log,
     /// Who cast the last spell on the map, by place in the party.
     caster: usize,
     /// Card★ from the menu: who casts it, the skill, the cards.
@@ -640,6 +642,7 @@ impl Game {
             stealing: None,
             hush: 0,
             robbed: stealing::Robbed::new(),
+            log: fishing::log::Log::default(),
             caster: 0,
             redeem: None,
             sneaking: None,

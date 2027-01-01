@@ -79,9 +79,21 @@ impl Game {
                 self.play(Sfx::Hit);
             }
             fishing::Step::Snag => self.play(Sfx::Hit),
-            fishing::Step::Caught(what, lying) => {
+            fishing::Step::Caught(fishing::Catch {
+                what,
+                lying,
+                water,
+                size,
+            }) => {
                 match what {
-                    Gain::Item(item) => _ = items::add(&mut self.inventory, item, 1),
+                    Gain::Item(item) => {
+                        items::add(&mut self.inventory, item, 1);
+                        // Something new in the Log: it has a star in the bag.
+                        let new = lying.is_none() && self.log.caught(water, item as u16, size);
+                        if new && self.inventory[assets::FISHING_LOG] > 0 {
+                            self.unseen.mark(Gain::Item(assets::FISHING_LOG));
+                        }
+                    }
                     Gain::Card(card) => self.cards.add(cards::Card::new(card, &mut self.rng)),
                     Gain::Cards => {}
                 }

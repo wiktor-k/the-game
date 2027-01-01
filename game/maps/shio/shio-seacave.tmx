@@ -195,7 +195,8 @@
   </object>
   <object id="3" name="fishing" x="96" y="288" width="64" height="32">
    <properties>
-    <property name="catches" value="shrimp 40, calamari 30, octopus 20, fish 10"/>
+    <property name="catches" value="shrimp 39, calamari 29, octopus 19, fish 10, lantern-eel 3"/>
+    <property name="water" value="Sea Cave"/>
    </properties>
   </object>
  </objectgroup>

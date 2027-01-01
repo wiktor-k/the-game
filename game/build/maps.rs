@@ -47,9 +47,9 @@ pub struct MapParts {
     pub gaps: Vec<(i32, i32, u32, u32)>,
     /// `mirror` rectangles: those before them show in the glass in them.
     pub mirrors: Vec<(i32, i32, u32, u32)>,
-    /// Water to fish in: x, y, width, height.
-    /// Area and what's caught there, as code.
-    pub fishing: Vec<(i32, i32, u32, u32, String)>,
+    /// Water to fish in: x, y, width, height, what's caught there, as code,
+    /// and its name, an index into the context's.
+    pub fishing: Vec<(i32, i32, u32, u32, String, usize)>,
     /// What lies in the water, `catch` points: where, what as code, the
     /// flag set once it's caught, and what's said then, as code.
     pub lying: Vec<(i32, i32, String, u16, String)>,
@@ -438,7 +438,7 @@ pub fn map_code(
     // What lies in the water lies in a fishing rectangle.
     let lying: Vec<String> = (parts.lying.iter())
         .map(|(x, y, catch, flag, say)| {
-            let wet = (parts.fishing.iter()).any(|&(fx, fy, w, h, _)| {
+            let wet = (parts.fishing.iter()).any(|&(fx, fy, w, h, ..)| {
                 (fx..fx + w as i32).contains(x) && (fy..fy + h as i32).contains(y)
             });
             if !wet {
@@ -454,9 +454,9 @@ pub fn map_code(
     let fishing: Vec<String> = parts
         .fishing
         .iter()
-        .map(|(x, y, w, h, catches)| {
+        .map(|(x, y, w, h, catches, water)| {
             format!(
-                "Water {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), catches: {catches} }}"
+                "Water {{ water: {water}, area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), catches: {catches} }}"
             )
         })
         .collect();
@@ -938,16 +938,18 @@ pub fn add_layer(
                         .map_err(|e| format!("catch \"{}\": {e}", object.name))?;
                     parts.lying.push(lying);
                 } else if object.name == "fishing" {
-                    only(&["catches"])?;
+                    only(&["catches", "water"])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("fishing must be a rectangle".into());
                     };
-                    let catches =
-                        convert_catches(&object, ctx).map_err(|e| format!("fishing: {e}"))?;
+                    // Where there's no sky, it's darker.
+                    let roofed = parts.clouds == 0 && !parts.rain && !parts.snow;
+                    let (catches, water) =
+                        convert_water(&object, roofed, ctx).map_err(|e| format!("fishing: {e}"))?;
                     let (x, y) = (object.x as i32, object.y as i32);
                     parts
                         .fishing
-                        .push((x, y, width as u32, height as u32, catches));
+                        .push((x, y, width as u32, height as u32, catches, water));
                 } else if let Some(to) = parse_level(&object.name) {
                     only(&[])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
@@ -1389,35 +1391,66 @@ pub fn convert_lying(
     Ok((object.x as i32, object.y as i32, gain, flag, say))
 }
 
+/// The most kinds that bite in a water: as many as its page in the Log has
+/// room for, `SPOTS` in `fishing/log.rs`.
+const MOST_KINDS: usize = 6;
+
 /// A `fishing` rectangle's `catches`, e.g. "fish 50, shrimp 30, fish-card
-/// 2": items or cards and how often, out of their sum; as code.
-pub fn convert_catches(object: &tiled::Object, ctx: &Context) -> Result<String, String> {
-    let Some(tiled::PropertyValue::StringValue(list)) = object.properties.get("catches") else {
-        return Err("needs catches, e.g. \"fish 50, shrimp 30\"".into());
+/// 2": items or cards and how often, out of their sum, as code; and its
+/// `water`, its name in the Log, as a number. Rectangles of one name are one
+/// water, and the same bites in all.
+fn convert_water(
+    object: &tiled::Object,
+    dark: bool,
+    ctx: &mut Context,
+) -> Result<(String, usize), String> {
+    let text = |name: &str| match object.properties.get(name) {
+        Some(tiled::PropertyValue::StringValue(text)) => Some(text),
+        _ => None,
     };
-    let (catches, items) = weighted(list, ctx)?;
-    // Without the Cards, cards aren't caught.
-    if items == 0 {
-        return Err("catches need an item, not just cards".into());
+    let list = text("catches").ok_or("needs catches, e.g. \"fish 50, shrimp 30\"")?;
+    let name = text("water").ok_or("needs water, its name in the Fishing Log")?;
+    if name.len() > MAX_ITEM_NAME {
+        return Err(format!("{name}: {} letters at most", MAX_ITEM_NAME));
     }
-    Ok(catches)
+    let (catches, kinds) = weighted(list, ctx)?;
+    // Without the Cards, cards aren't caught.
+    if kinds.is_empty() || kinds.len() > MOST_KINDS {
+        return Err(format!("catches need an item, and {MOST_KINDS} at most"));
+    }
+    if let Some(&i) = kinds.iter().find(|&&i| ctx.items[i].size.is_none()) {
+        let id = &ctx.items[i].id;
+        return Err(format!("{id} is caught, so it needs a (size from to)"));
+    }
+    if let Some(n) = ctx.waters.iter().position(|w| w.name == *name) {
+        return match ctx.waters[n].catches == catches {
+            true => Ok((catches, n)),
+            false => Err(format!("{name} has other catches elsewhere")),
+        };
+    }
+    ctx.waters.push(Named {
+        name: name.clone(),
+        catches: catches.clone(),
+        kinds,
+        dark,
+    });
+    Ok((catches, ctx.waters.len() - 1))
 }
 
 /// What grows or lies about on a map, e.g. "apple 60, egg 30": items and how
 /// often, out of their sum; as code.
 fn forage(list: &str, ctx: &Context) -> Result<String, String> {
     let (found, items) = weighted(list, ctx)?;
-    match items == list.split(',').count() {
+    match items.len() == list.split(',').count() {
         true => Ok(found),
         false => Err("only items, no cards".into()),
     }
 }
 
 /// Items or cards and how often, out of their sum, "fish 50, shrimp 30", as
-/// code; and how many of them are items.
-fn weighted(list: &str, ctx: &Context) -> Result<(String, usize), String> {
-    let mut all = Vec::new();
-    let mut items = 0;
+/// code; and which of them are items.
+fn weighted(list: &str, ctx: &Context) -> Result<(String, Vec<usize>), String> {
+    let (mut all, mut items) = (Vec::new(), Vec::new());
     for entry in list.split(',') {
         let words: Vec<&str> = entry.split_whitespace().collect();
         let [id, weight] = words[..] else {
@@ -1431,7 +1464,7 @@ fn weighted(list: &str, ctx: &Context) -> Result<(String, usize), String> {
         let gain = if let Some(card) = ctx.cards.iter().position(|c| c.id == id) {
             format!("Gain::Card({card})")
         } else if let Some(item) = ctx.items.iter().position(|i| i.id == id) {
-            items += 1;
+            items.push(item);
             format!("Gain::Item({item})")
         } else {
             return Err(format!("unknown item or card {id}"));

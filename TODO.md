@@ -25,21 +25,9 @@ agreed.
     each other by being one thing.
   - For new stories at first. An old one's moved only when it's worked on,
     its steps saying which flag each was, so that older saves come along.
-- **The Fishing Log**, the look of a water agreed (2027-01-01). A key item,
-  from the fisher along with the rod, in the bag as the Cards are. First the
-  waters, in the order they were fished, how many of what bites there has been
-  caught beside each; one picked, its page: what's been caught swimming about,
-  a silhouette for what hasn't, for each how many, and the biggest. To agree:
-  - Waters, not maps, as Hinoki's river and pond have different fish: a new
-    property of `fishing` rectangles, `water`, its name. Those of the same
-    name are one, as the harbour's seven are. Five now: Hinoki River, Hinoki
-    Pond, Harbour, Beach, Sea Cave. In the save, each by its name's hash.
-  - A size for each catch, by chance, from its kind's `(size from to)` in
-    `items.lisp`, bigger with the bait for big ones. In the save, for each
-    kind: how many, and the biggest.
-  - More kinds, there are four: one rare fish of its own for each water, the
-    pack's fish in other colours, eaten and cooked with as a fish is.
-  - Something from the fisher for a page that's full.
+- **The Fishing Log**, what's left of it: something from Hakaru for a page
+  that's full; the rare fish to cook with, as a fish is; how big one is shown
+  as it's held up.
 - **The cookbook.** Akane's gran gives it. What's been cooked once anywhere
   is in it, before she gives it too ("you can add the ones you know
   already"). At a fire, a list of them, as the shop's: white what there's

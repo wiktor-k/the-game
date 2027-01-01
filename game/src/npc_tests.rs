@@ -1071,6 +1071,7 @@ fn by_water(flowing: bool, rain: bool) -> Game {
             shade: &[],
         }])),
         fishing: Box::leak(Box::new([assets::Water {
+            water: 0,
             area: top,
             catches: &CATCHES,
         }])),
@@ -1173,6 +1174,7 @@ fn fishing_up_what_lies_there() {
     let lies = &lying[0];
     let map = MapData {
         fishing: Box::leak(Box::new([assets::Water {
+            water: 0,
             area: Rectangle::new(Point::new(0, 64), Size::new(96, 160)),
             catches: &[(Gain::Item(1), 1)],
         }])),
@@ -1212,6 +1214,7 @@ fn fishing_up_what_lies_there() {
     }
     assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
     assert_eq!(game.inventory[0], 1);
+    assert!(game.log.catches.is_empty(), "it was no fish");
     assert_eq!(game.notes.front(), Some(&Note::Got(lies.catch, 1)));
     assert_eq!(game.player.feet(), feet, "walked off fishing");
     // Held up while saying so, A let go first.
@@ -1254,6 +1257,11 @@ fn reeling_in_a_fish() {
         "not landed"
     );
     assert_eq!(game.inventory[0], 1);
+    // In the Log, whether there's one in the bag or not.
+    let had: Vec<(u8, u16, u16)> = (game.log.catches.iter())
+        .map(|had| (had.water, had.item, had.count))
+        .collect();
+    assert_eq!(had, [(0, 0, 1)]);
     assert_eq!(game.pond.fish().count(), 0, "still in the water");
     crate::tests::press(&mut game, NONE, 700);
     assert_eq!(game.pond.fish().count(), 1, "none came back");
@@ -1337,10 +1345,12 @@ fn fish_stay_in_their_water() {
     let area = |x, y, w, h| Rectangle::new(Point::new(x, y), Size::new(w, h));
     let waters: &'static [assets::Water] = Box::leak(Box::new([
         assets::Water {
+            water: 0,
             area: area(0, 0, 320, 160),
             catches: &[(Gain::Item(0), 9), (Gain::Item(1), 1)],
         },
         assets::Water {
+            water: 0,
             area: area(0, 192, 320, 64),
             catches: &[(Gain::Item(1), 1)],
         },

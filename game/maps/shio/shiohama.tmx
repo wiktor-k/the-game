@@ -675,42 +675,50 @@
   </object>
   <object id="91" name="fishing" x="208" y="592" width="96" height="32">
    <properties>
-    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+    <property name="catches" value="fish 48, shrimp 24, calamari 15, octopus 8, sea-bream 3, fish-card 2"/>
+    <property name="water" value="Harbour"/>
    </properties>
   </object>
   <object id="127" name="fishing" x="224" y="656" width="80" height="48">
    <properties>
-    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+    <property name="catches" value="fish 48, shrimp 24, calamari 15, octopus 8, sea-bream 3, fish-card 2"/>
+    <property name="water" value="Harbour"/>
    </properties>
   </object>
   <object id="128" name="fishing" x="336" y="640" width="112" height="64">
    <properties>
-    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+    <property name="catches" value="fish 48, shrimp 24, calamari 15, octopus 8, sea-bream 3, fish-card 2"/>
+    <property name="water" value="Harbour"/>
    </properties>
   </object>
   <object id="129" name="fishing" x="400" y="544" width="48" height="48">
    <properties>
-    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+    <property name="catches" value="fish 48, shrimp 24, calamari 15, octopus 8, sea-bream 3, fish-card 2"/>
+    <property name="water" value="Harbour"/>
    </properties>
   </object>
   <object id="130" name="fishing" x="272" y="544" width="32" height="48">
    <properties>
-    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+    <property name="catches" value="fish 48, shrimp 24, calamari 15, octopus 8, sea-bream 3, fish-card 2"/>
+    <property name="water" value="Harbour"/>
    </properties>
   </object>
   <object id="131" name="fishing" x="480" y="560" width="32" height="144">
    <properties>
-    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+    <property name="catches" value="fish 48, shrimp 24, calamari 15, octopus 8, sea-bream 3, fish-card 2"/>
+    <property name="water" value="Harbour"/>
    </properties>
   </object>
   <object id="133" name="fishing" x="416" y="672" width="96" height="32">
    <properties>
-    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+    <property name="catches" value="fish 48, shrimp 24, calamari 15, octopus 8, sea-bream 3, fish-card 2"/>
+    <property name="water" value="Harbour"/>
    </properties>
   </object>
   <object id="92" name="fishing" x="16" y="672" width="176" height="32">
    <properties>
-    <property name="catches" value="shrimp 50, fish 30, calamari 20"/>
+    <property name="catches" value="shrimp 49, fish 29, calamari 19, flounder 3"/>
+    <property name="water" value="Beach"/>
    </properties>
   </object>
   <object id="145" name="to the walled cave" x="224" y="304" width="16" height="16">

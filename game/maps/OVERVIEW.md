@@ -85,7 +85,7 @@ An object's properties decide what it is, checked in this order:
 | `map` + `to` (rectangle) | Warp to point `to` in map `map` |
 | `when`, `unless` or `away` only | Tile there only sometimes (a herb) |
 | `catch` (point in a `fishing` rectangle) | Something lying in the water, caught once (`say` said then) |
-| name `fishing` (rectangle) | Water to fish in |
+| name `fishing` (rectangle) | Water to fish in: `catches`, what bites and how often, and `water`, its name in the Fishing Log |
 | name `flowing` (rectangle), `flow` | Water Ice doesn't freeze, a river's; which way it flows, glints and a leaf showing it |
 | name `ambient` (rectangle), `sound`, `reach` | A sound heard on and on, fading out `reach` tiles away |
 | name `ice` (rectangle) | Ice painted there, slid on |

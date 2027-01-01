@@ -190,6 +190,18 @@
   (never "Asks to be forgiven.")
   (lines "One, every moon. And he leaves the rest of us be." "So it could just be said."))
 
+(cast Hakaru "Hakaru"
+  (grew-up "On Kurogane, at the mine's scales. Forty years he weighed what came up.")
+  (wants "One fish longer than he is.")
+  (likes "Numbers. Rulers. Quiet.")
+  (hates "\"This big.\"")
+  (bad-at "?")
+  (hides "That he rounds up.")
+  (changes "?")
+  (talks "Short and exact, as if it's going in a book.")
+  (never "Says about, or nearly.")
+  (lines "\"This big\" isn't a number." "Measure twice, throw back once."))
+
 (cast Mizuki "Mizuki"
   (grew-up "On Kurogane. The first short straw was hers, and she had a ship.")
   (wants "To catch the ship that sails against the wind.")

@@ -12,6 +12,7 @@ use crate::{
     battle::{Affinity, MonsterDef, Status},
     birds::BirdDef,
     cards::CardDef,
+    fishing::log::WaterDef,
     flute::{OnMap, SongDef, SongEffect},
     grown::Look,
     items::{
@@ -170,9 +171,10 @@ pub struct Ambient {
 }
 
 /// Water to fish in, and what's caught there: items or cards and how often,
-/// out of their sum.
+/// out of their sum; and what it's called, an index into [`WATERS`].
 pub struct Water {
     pub area: Rectangle,
+    pub water: u8,
     pub catches: &'static [(Gain, u8)],
 }
 

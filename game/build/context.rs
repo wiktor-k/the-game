@@ -45,6 +45,8 @@ pub struct Context {
     /// scripts say are done, each with the map it's on.
     pub errands: Vec<Noted>,
     pub done: Vec<(String, String)>,
+    /// The waters to fish in, by name, numbered as in `WATERS`.
+    pub waters: Vec<Named>,
     /// Garden squares, `Plot` expressions, see `PLOTS`.
     pub plots: Vec<String>,
     /// NPCs' `away` flags, see `AWAY`.
@@ -72,6 +74,16 @@ pub struct Context {
     pub uses: script::Uses,
     /// Monsters' own flags that are set and never asked about, as warnings.
     pub unread: Vec<String>,
+}
+
+/// A water by its `water`, on however many `fishing` rectangles: what
+/// bites there, as they have it, the items among it, and whether it's
+/// under a roof.
+pub struct Named {
+    pub name: String,
+    pub catches: String,
+    pub kinds: Vec<usize>,
+    pub dark: bool,
 }
 
 /// An entry of the journal, and who gives it where first.

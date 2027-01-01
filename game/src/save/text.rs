@@ -29,6 +29,7 @@
 //! (resting bear-card)
 //! (taught flam-card heal)
 //! (robbed "village:Ben" 2 0 3)
+//! (caught "Hinoki Pond" fish 12 42 new)
 //! (member rin
 //!   (hp 71 90)
 //!   (weapon katana)
@@ -263,6 +264,15 @@ pub fn text(save: &Save) -> String {
         let gone: String = gone.map(|n| format!(" {n}")).collect();
         line(format!("(robbed {} {used}{gone})", person_text(who)));
     }
+    for had in &save.log.catches {
+        let (water, item) = (usize::from(had.water), usize::from(had.item));
+        let (water, item) = (WATERS[water].name, ITEM_IDS[item]);
+        let new = if had.seen { "" } else { " new" };
+        line(format!(
+            "(caught {water:?} {item} {} {}{new})",
+            had.count, had.biggest
+        ));
+    }
     for (head, party) in [("member", &save.party), ("away", &save.bench)] {
         for stats in party {
             line(format!("\n{}", member_text(head, stats)));
@@ -464,6 +474,7 @@ pub fn save(src: &str) -> Read<Save> {
         dice_level: 0,
         nights: 0,
         robbed: Robbed::new(),
+        log: Log::default(),
     };
     let errands: Vec<&str> = ERRANDS.iter().map(|e| e.id).collect();
     let maps: Vec<&str> = MAPS.iter().map(|m| m.id).collect();
@@ -492,6 +503,18 @@ pub fn save(src: &str) -> Read<Save> {
                     bits |= 1u16.checked_shl(number(n)?).unwrap_or(0);
                 }
                 (save.robbed.push((person(from)?, number(used)?, bits))).map_err(|_| full())?;
+            }
+            // How many of it, and the biggest.
+            ("caught", [water, item, count, biggest, new @ ..]) if new.len() < 2 => {
+                let waters = WATERS.each_ref().map(|w| w.name);
+                let had = Catches {
+                    water: one_of(water, "water", &waters)? as u8,
+                    item: one_of(item, "item", &ITEM_IDS)? as u16,
+                    count: number(count)?,
+                    biggest: number(biggest)?,
+                    seen: new.is_empty(),
+                };
+                save.log.catches.push(had).map_err(|_| full())?;
             }
             ("at", [map, x, y, level, dir]) => {
                 save.map = one_of(map, "map", &maps)?;
