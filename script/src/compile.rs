@@ -10,8 +10,8 @@ use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
     Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HIGHLIGHT, HINT, Idle, Kind, Loot,
-    MAX_CODE, MAX_LOOT, MAX_NOTES, MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS,
-    PAGE_LINES, Pockets, Pose, Rules, Spell, TRIES, columns,
+    MAX_CODE, MAX_LOOT, MAX_NOTES, MAX_SELF_FLAGS, MAX_SOME, MAX_WARES, MESSAGE, MOST_DICE, Num,
+    Op, PAGE_COLUMNS, PAGE_LINES, Pockets, Pose, Rules, Spell, TRIES, columns,
 };
 
 pub use self::habits::{UNREAD, UNSET, backs_out, tidy};
@@ -31,9 +31,6 @@ use crate::{
 
 /// Most things one `(give …)` gives.
 const MAX_GIVEN: usize = 8;
-
-/// Most items one shop sells.
-pub const MAX_WARES: usize = 16;
 
 /// Compiles a script.
 pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, String> {
@@ -150,7 +147,7 @@ fn compile_with(
 
 /// `text`, kept for good: the game's data is. The language server compiles
 /// a script again and again, so each text is kept only once.
-fn keep(text: &str) -> &'static str {
+pub(crate) fn keep(text: &str) -> &'static str {
     static KEPT: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
     let mut kept = KEPT.lock().unwrap();
     if let Some(same) = kept.get(text) {
@@ -1832,34 +1829,70 @@ impl<'a> Compiler<'a> {
     /// even one with none, or one no shop would sell: it's meant, then.
     fn shop(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
         let (off, args) = self.off(args)?;
-        arity("shop", args, line, 1..=MAX_WARES)?;
-        // An item at its own price, or (item price) at this one,
-        // even one with none.
+        // `(some n item …)` at the end: so many of these, others each day.
+        let (some, listed) = match args.split_last() {
+            Some((last, listed)) if matches!(form(last), Ok(("some", ..))) => (Some(last), listed),
+            _ => (None, args),
+        };
         let mut wares = Vec::new();
-        for ware in args {
-            if let Expr::List(parts, line) = ware {
-                let [item, price] = parts.as_slice() else {
-                    return Err(format!("line {line}: expected item or (item price)"));
-                };
-                wares.push((self.item(item)?, int(price, 1..=9999)? as u16));
-                continue;
-            }
-            let item = self.ware(ware)?;
-            let def = &self.items[usize::from(item)];
-            let Some(price) = def.price else {
-                return Err(format!(
-                    "line {}: {} has no (price n) in items.lisp: give it one, \
-                     ({} price)",
-                    ware.pos(),
-                    def.id,
-                    def.id
-                ));
-            };
-            wares.push((item, price));
+        for ware in listed {
+            wares.push(self.priced(ware)?);
         }
-        self.sold_once(&wares, args)?;
-        self.ops.push(Op::Shop(keep_all(wares), off));
+        let Some(some) = some else {
+            arity("shop", args, line, 1..=MAX_WARES)?;
+            self.sold_once(&wares, args)?;
+            self.ops.push(Op::Shop(keep_all(wares), off));
+            return Ok(());
+        };
+        let (_, parts, at) = form(some)?;
+        let [n, more @ ..] = parts else {
+            return Err(format!("line {at}: expected (some n item …)"));
+        };
+        let n = int(n, 1..=MAX_WARES as i64)? as usize;
+        if more.len() <= n {
+            return Err(format!("line {at}: {n} of {} is all of them", more.len()));
+        }
+        if more.len() > MAX_SOME || wares.len() + n > MAX_WARES {
+            return Err(format!(
+                "line {at}: {MAX_WARES} sold at once at most, out of {MAX_SOME}"
+            ));
+        }
+        let mut of = Vec::new();
+        for ware in more {
+            of.push(self.priced(ware)?);
+        }
+        let all: Vec<Expr> = listed.iter().chain(more).cloned().collect();
+        self.sold_once(&[&wares[..], &of].concat(), &all)?;
+        self.ops.push(Op::ShopSome {
+            wares: keep_all(wares),
+            some: n as u8,
+            of: keep_all(of),
+            off,
+        });
         Ok(())
+    }
+
+    /// A shop's ware and what's asked for it: an item at its own price, or
+    /// `(item price)` at this one, even one with none.
+    fn priced(&self, ware: &Expr) -> Result<(u16, u16), String> {
+        if let Expr::List(parts, line) = ware {
+            let [item, price] = parts.as_slice() else {
+                return Err(format!("line {line}: expected item or (item price)"));
+            };
+            return Ok((self.item(item)?, int(price, 1..=9999)? as u16));
+        }
+        let item = self.ware(ware)?;
+        let def = &self.items[usize::from(item)];
+        let Some(price) = def.price else {
+            return Err(format!(
+                "line {}: {} has no (price n) in items.lisp: give it one, \
+                 ({} price)",
+                ware.pos(),
+                def.id,
+                def.id
+            ));
+        };
+        Ok((item, price))
     }
 
     /// A shop's `(off n)` before its wares, how many in a hundred its prices

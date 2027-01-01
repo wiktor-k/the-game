@@ -8,6 +8,8 @@ use crate::Pose;
 /// The event the game triggers itself, as the last monster on a map is
 /// beaten: `(on event cleared …)`.
 pub const CLEARED: &str = "cleared";
+/// The event of someone a song brings, `(map (visit map who))`.
+pub const VISIT: &str = "visit";
 
 /// A script's command, one of a list that jumps go about in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -316,6 +318,13 @@ pub enum Op {
     /// Opens a shop selling these items for gold, at these prices, so many
     /// in a hundred off.
     Shop(&'static [(u16, u16)], Num),
+    /// The same with `some` more of these, others after each night's sleep.
+    ShopSome {
+        wares: &'static [(u16, u16)],
+        some: u8,
+        of: &'static [(u16, u16)],
+        off: Num,
+    },
     /// Opens a shop selling these items for Scales, the same.
     ScaleShop(&'static [(u16, u16)], Num),
     /// Opens the Cards to give them away, each for its strength in Scales.

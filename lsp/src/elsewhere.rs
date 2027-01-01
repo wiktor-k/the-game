@@ -182,7 +182,8 @@ fn look(expr: &Expr, path: &Path, files: &Files, found: &mut Vec<Unknown>) {
         }
         // The start screen's are the game's, and the last monster beaten.
         ("on", Some("event"), Some(event))
-            if !path.ends_with("start.lisp") && event != script::CLEARED =>
+            if !path.ends_with("start.lisp")
+                && ![script::CLEARED, script::VISIT].contains(&event) =>
         {
             let known = files.after("(trigger ");
             if !known.contains(event) {

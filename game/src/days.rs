@@ -89,6 +89,7 @@ impl Game {
             if let Some(init) = self.npcs.iter_mut().find(|n| n.def.name == ":init") {
                 init.restart();
             }
+            self.nights = self.nights.wrapping_add(1);
             // Calm again: their limit breaks' gauges are empty.
             for stats in self.party.iter_mut().chain(&mut self.bench) {
                 stats.limit = stats.limit.map(|_| 0);

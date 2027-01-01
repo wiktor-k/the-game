@@ -1,6 +1,7 @@
 //! Tests of the menu.
 
 use super::*;
+use crate::npc::Wares;
 
 #[test]
 fn long_lines_scroll_from_the_start_for_each_item() {
@@ -56,7 +57,7 @@ fn y_shows_an_items_details() {
     let action = menu.update(b, &mut inventory, &mut party, &mut 0, &saves);
     assert!(!menu.details && !matches!(action, Action::Close));
     static WARES: [(u16, u16); 1] = [(0, 30)];
-    let mut shop = Menu::shop(Shop::Gold(&WARES, 0));
+    let mut shop = Menu::shop(Shop::Gold(Wares::new(&WARES), 0));
     shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
     assert!(shop.details);
     shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
@@ -885,8 +886,8 @@ fn cheaper_but_never_for_profit() {
     let asks = |price: u16, off| {
         let wares: &'static [(u16, u16)] = Box::leak(Box::new([(item as u16, price)]));
         (
-            Shop::Gold(wares, off).asks(item),
-            Shop::Scales(wares, off).asks(item),
+            Shop::Gold(Wares::new(wares), off).asks(item),
+            Shop::Scales(Wares::new(wares), off).asks(item),
         )
     };
     assert_eq!(asks(price, 0), (Some(price), Some(price)));
@@ -898,7 +899,7 @@ fn cheaper_but_never_for_profit() {
     // Dearer, to a thief.
     let more = (price * 5).div_ceil(4);
     assert_eq!(asks(price, -crate::npc::WARY), (Some(more), Some(more)));
-    assert_eq!(Shop::Gold(&[], 0).asks(item), None);
+    assert_eq!(Shop::Gold(Wares::new(&[]), 0).asks(item), None);
 }
 
 /// Gear that isn't known gives nothing away: not what it does, what it'd

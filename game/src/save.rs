@@ -81,6 +81,8 @@ pub struct Save {
     pub unseen: Unseen,
     /// How good who they play liar's dice with is, see [`crate::Game`].
     pub dice_level: u8,
+    /// How many nights the party's slept.
+    pub nights: u16,
     /// Who's been stolen from.
     pub robbed: Robbed,
 }
@@ -499,6 +501,7 @@ impl Save {
             w.name(CHARACTER_IDS[usize::from(stats.character)]);
             w.put(&[stats.limit.unwrap_or(0)]);
         }
+        w.put(&self.nights.to_le_bytes());
         w.seal()
     }
 
@@ -577,6 +580,7 @@ impl Save {
                 stats.limit = Some(full.min(items::LIMIT_FULL));
             }
         }
+        let nights = r.u16().unwrap_or(0);
         Some(Self {
             ticks,
             map,
@@ -596,6 +600,7 @@ impl Save {
             order,
             unseen,
             dice_level,
+            nights,
             robbed,
         })
     }
@@ -943,6 +948,7 @@ pub(super) mod tests {
             unseen,
             robbed: Robbed::from_slice(&[(1234, 2, 0b101), (5, 1, 0)]).unwrap(),
             dice_level: 2,
+            nights: 300,
             ticks: 12345,
             map: 2,
             feet: Point::new(100, -3),
@@ -1028,7 +1034,10 @@ pub(super) mod tests {
             (back.map, back.feet, back.dir),
             (2, Point::new(100, -3), Dir::Left)
         );
-        assert_eq!((back.party[1].hp, back.dice_level), (33, 2));
+        assert_eq!(
+            (back.party[1].hp, back.dice_level, back.nights),
+            (33, 2, 300)
+        );
         assert_eq!((back.party[0].limit, back.party[1].limit), (None, Some(42)));
         assert_eq!(back.robbed, save.robbed);
         assert!(back.unseen.is_new(Gain::Item(oldest_item())) && back.unseen.is_new(Gain::Card(1)));

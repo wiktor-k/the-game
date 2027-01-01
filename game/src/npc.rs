@@ -9,7 +9,7 @@ use script::{DANCE_TURN, Thread, Wait, turned};
 pub use script::{SIGNAL_TICKS, shown_key};
 
 pub use defs::{Aim, Idle, Num, Offered, Op};
-use defs::{DiceLevel, MAX_CHOICES};
+use defs::{DiceLevel, MAX_CHOICES, MAX_WARES};
 
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 
@@ -93,21 +93,62 @@ pub enum Fight {
 /// stealing.
 pub const WARY: i8 = 25;
 
+/// What a shop sells, and for how much each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wares {
+    list: [(u16, u16); MAX_WARES],
+    len: u8,
+}
+
+impl Wares {
+    /// These.
+    pub fn new(wares: &[(u16, u16)]) -> Self {
+        let mut all = Self {
+            list: [(0, 0); MAX_WARES],
+            len: 0,
+        };
+        wares.iter().for_each(|&ware| all.push(ware));
+        all
+    }
+
+    fn push(&mut self, ware: (u16, u16)) {
+        if let Some(place) = self.list.get_mut(usize::from(self.len)) {
+            *place = ware;
+            self.len += 1;
+        }
+    }
+
+    /// These with `some` of those in `of` besides, by `seed`: the same for the
+    /// same one, in the order they're in there.
+    pub fn with_some(mut self, some: u8, of: &[(u16, u16)], mut seed: u32) -> Self {
+        let mut left = u32::from(some);
+        for (n, &ware) in of.iter().enumerate() {
+            // As likely as there are places left for what's left.
+            if roll(&mut seed) % ((of.len() - n) as u32) < left {
+                self.push(ware);
+                left -= 1;
+            }
+        }
+        self
+    }
+}
+
 /// A shop a script opened: what it sells and at what prices, for gold or
 /// for Scales, and how many in a hundred off, or on top below 0; or a forge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shop {
-    Gold(&'static [(u16, u16)], i8),
-    Scales(&'static [(u16, u16)], i8),
+    Gold(Wares, i8),
+    Scales(Wares, i8),
     /// Weapons forged from others and cards, for gold besides.
     Forge(&'static [(u16, u16)]),
 }
 
 impl Shop {
     /// Its wares and their prices, with nothing off.
-    pub fn wares(self) -> &'static [(u16, u16)] {
+    pub fn wares(&self) -> &[(u16, u16)] {
         match self {
-            Shop::Gold(wares, _) | Shop::Scales(wares, _) | Shop::Forge(wares) => wares,
+            Shop::Gold(wares, _) | Shop::Scales(wares, _) => &wares.list[..wares.len.into()],
+            Shop::Forge(wares) => wares,
         }
     }
 
@@ -388,6 +429,8 @@ pub struct World<'a> {
     pub offered: &'a mut u32,
     /// The level whoever plays dice plays at.
     pub dice_level: u8,
+    /// How many nights the party's slept.
+    pub nights: u16,
     /// The journal, and what in it is news, of `ERRANDS`.
     pub journal: &'a mut Journal,
     pub news: &'a mut Option<u8>,

@@ -581,7 +581,7 @@ impl Play {
                 }
             }
             Does::Sells(item, want) => {
-                let wares = self.game.shop.map(Shop::wares).unwrap_or_default();
+                let wares = self.game.shop.as_ref().map(Shop::wares).unwrap_or_default();
                 match wares.iter().any(|&(i, _)| usize::from(i) == item) == want {
                     true => Ok(()),
                     false => Err(format!("wares {wares:?}")),

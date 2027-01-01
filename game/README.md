@@ -1035,7 +1035,10 @@ hopping and turning, their scripts still, seeing nothing, not even
 touched, until the map is left; A still strikes first), `clear` (the
 Sun Song) clears the day's rain, and `rain` (It's Raining, Raindrop)
 brings it for the day, on a map with `rain`; on one with `snow`, it snows
-hard instead.
+hard instead. `(visit map who)` (Pop, Weasel) brings someone of another map
+beside the leader (`Game::visit`), to do their `(on event visit …)`, and
+they're gone: one more NPC on the map while they're there, as an item's
+script is.
 
 `(teach-song id)` brings the flute up with no choosing, the song's notes
 faint on the staff: each played after them lights up, a wrong one shows

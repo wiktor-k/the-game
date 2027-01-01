@@ -262,6 +262,8 @@ pub struct Game {
     /// How good the player's got their opponent at it to be, from 0: a win
     /// makes them one better, a loss one worse.
     dice_level: u8,
+    /// How many nights the party's slept: what some shops sell goes by it.
+    nights: u16,
     /// Fishing, while the player does.
     fishing: Option<Fishing>,
     /// The fish in the map's waters.
@@ -582,6 +584,7 @@ impl Game {
             duel: None,
             dice: None,
             dice_level: 0,
+            nights: 0,
             fishing: None,
             pond: fishing::Pond::default(),
             hand: heapless::Vec::new(),
@@ -852,6 +855,7 @@ impl Game {
                 grade: self.grade,
                 offered: &mut self.offered,
                 dice_level: self.dice_level,
+                nights: self.nights,
                 news: &mut news,
                 learner: &mut learner,
                 flute,
@@ -966,6 +970,36 @@ impl Game {
         let mut guest = Npc::new(def, &self.map);
         guest.place(self.player.feet(), &self.map);
         guest.talk();
+        self.guest = self.npcs.push(guest).is_ok();
+    }
+
+    /// `who` of `map` comes, beside the leader where there's room, in a puff of
+    /// smoke, does their `(on event visit …)`, and is gone.
+    pub(crate) fn visit(&mut self, map: &str, who: &str) {
+        let at = assets::MAPS.iter().find(|m| m.id == map);
+        let def = at.and_then(|m| m.npcs.iter().find(|npc| npc.name == who));
+        let Some(def) = def.filter(|_| !self.guest) else {
+            return;
+        };
+        let (leader, dir) = (self.player.hitbox(), self.player.dir);
+        let free = |way: &Point| {
+            let there = leader.translate(*way);
+            let taken = |npc: &Npc| npc.present() && actor::overlaps(&npc.actor.hitbox(), &there);
+            !self.map.is_blocked(&there, self.player.level) && !self.npcs.iter().any(taken)
+        };
+        let ahead = dir.delta() * map::TILE;
+        let beside = Point::new(ahead.y, ahead.x);
+        let ways = [ahead, beside, -beside, -ahead];
+        let way = ways.into_iter().find(free).unwrap_or(ahead);
+        let mut guest = Npc::new(def, &self.map);
+        guest.place(self.player.feet() + way, &self.map);
+        // Right where it's free, to the pixel.
+        let off = leader.top_left + way - guest.actor.hitbox().top_left;
+        guest.actor.pos += off * actor::SUBPX;
+        guest.actor.level = self.player.level;
+        guest.trigger(defs::VISIT);
+        let _ = self.puffs.push((guest.actor.feet() - Point::new(0, 8), 0));
+        self.play(Sfx::Door);
         self.guest = self.npcs.push(guest).is_ok();
     }
 

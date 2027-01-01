@@ -1165,7 +1165,9 @@ impl Npc {
                 Op::Close => thread.open = false,
                 Op::Lock => thread.locked = true,
                 Op::Unlock => thread.locked = false,
-                Op::Shop(wares, off) | Op::ScaleShop(wares, off) => {
+                Op::Shop(wares, off)
+                | Op::ScaleShop(wares, off)
+                | Op::ShopSome { wares, off, .. } => {
                     if world.dialogue.is_some() || world.shop.is_some() {
                         thread.pc -= 1;
                         break;
@@ -1174,8 +1176,15 @@ impl Npc {
                         true => -WARY,
                         false => world.num(off).min(100) as i8,
                     };
+                    let wares = Wares::new(wares);
                     *world.shop = Some(match op {
                         Op::ScaleShop(..) => Shop::Scales(wares, off),
+                        // Others each day, and not the same at each shop's.
+                        Op::ShopSome { some, of, .. } => {
+                            let seed =
+                                defs::hash(self.def.name.as_bytes()) ^ u32::from(world.nights);
+                            Shop::Gold(wares.with_some(some, of, seed | 1 << 31), off)
+                        }
                         _ => Shop::Gold(wares, off),
                     });
                     thread.wait = Wait::Shop;

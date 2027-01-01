@@ -38,6 +38,10 @@ pub const ERRAND_LINES: usize = 2;
 pub const MAX_LOOT: usize = 16;
 pub const TRIES: u8 = 3;
 
+/// Most a shop sells, and most it has some of, another day others.
+pub const MAX_WARES: usize = 16;
+pub const MAX_SOME: usize = 32;
+
 /// Most points a monster brings into battle: with it, as many as there's
 /// room for.
 pub const MAX_POINTS: usize = 3;

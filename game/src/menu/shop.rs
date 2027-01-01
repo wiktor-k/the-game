@@ -16,7 +16,7 @@ impl Menu {
     /// The colour of what the shop asks for `item`: whether that's less than
     /// with nothing off, or more.
     pub(super) fn bargain(&self, item: usize) -> Rgb565 {
-        let wares = self.wares.map_or(&[][..], Shop::wares);
+        let wares = self.wares.as_ref().map_or(&[][..], Shop::wares);
         let usual = wares.iter().find(|&&(ware, _)| usize::from(ware) == item);
         match (self.tab, self.each(item), usual) {
             (Tab::Buy, Some(asked), Some(&(_, price))) if asked < price => YELLOW,

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="19" height="10" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="13">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="19" height="10" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="18">
  <properties>
   <property name="music" value="13 - Mystical"/>
   <property name="name" value="The Low Tide"/>
@@ -163,10 +163,46 @@
    </properties>
    <point/>
   </object>
+  <object id="13" name="Hako" x="104" y="78">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="hako.lisp"/>
+    <property name="sprite" value="Mimic"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="14" x="86" y="84">
+   <properties>
+    <property name="icon" value="old-cheese"/>
+    <property name="unless" value="hako-free"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="15" x="122" y="70">
+   <properties>
+    <property name="icon" value="small-key"/>
+    <property name="unless" value="hako-free"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="16" x="92" y="66">
+   <properties>
+    <property name="icon" value="worms"/>
+    <property name="unless" value="hako-free"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="17" x="120" y="88">
+   <properties>
+    <property name="icon" value="silver-cup"/>
+    <property name="unless" value="hako-free"/>
+   </properties>
+   <point/>
+  </object>
   <object id="8" name="ghost" x="104" y="110">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value="(on interact (face player) (say &quot;Spirit: Everyone blames me for the fish. I can't even lift a fish.&quot;))&#10;(on cast scan (think &quot;Was I somebody? I remember soup.&quot;))"/>
+    <property name="script" value="(on interact (face player) (if hako-free (say &quot;Spirit: Everyone blames me for the fish. I can't even lift a fish.&quot;) (one-of (say &quot;Spirit: Everyone blames me for the fish. I can't even lift a fish.&quot;) (say &quot;Spirit: I said boo to the chest. He said bless you.&quot;))))&#10;(on cast scan (think &quot;Was I somebody? I remember soup.&quot;))"/>
     <property name="sprite" value="Spirit"/>
    </properties>
    <point/>

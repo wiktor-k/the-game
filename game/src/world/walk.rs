@@ -223,7 +223,7 @@ fn walk_on(world: &World, mut have: Have, left: impl Fn(&Rule) -> bool) -> Have 
                 Trigger::Cast => reached(2),
                 Trigger::Event(e) if played(e) => have.plays(e) && reached(4),
                 // All the monsters there: whoever gets there can beat them.
-                Trigger::Event(defs::CLEARED) => reached_maps.contains(&rule.map),
+                Trigger::Event(defs::CLEARED | defs::VISIT) => reached_maps.contains(&rule.map),
                 Trigger::Event(e) => have.events.contains_key(&(rule.map, e)),
             };
             if triggered && !left(rule) && rule.path.needs.iter().all(|&n| have.has(n)) {

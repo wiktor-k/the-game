@@ -429,6 +429,9 @@
 (flag 386 place:ship-rooms:16)
 (flag 387 place:shrine:14)
 (flag 388 place:village:29)
+(flag 389 song:weasel)
+(flag 390 hako-free "Hako, the mimic of the Low Tide, is cured and off; his tune brings him.")
+(flag 391 hako-cured "A fright has cured Hako of his hiccups.")
 
 ; Items.
 (item 0 onigiri)

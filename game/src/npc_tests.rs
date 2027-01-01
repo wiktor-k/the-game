@@ -2005,3 +2005,65 @@ fn steering() {
     assert_eq!(game.riding(), None);
     assert!(game.ride.is_none(), "it's waiting for them");
 }
+
+/// A shop's `(some n …)`: so many of them, the same all day, after its usual
+/// ones; others another day, and each of them on some day.
+#[test]
+fn a_shop_has_some_of_a_list() {
+    use crate::npc::{Shop, Wares};
+    let of: Vec<(u16, u16)> = (10..22).map(|i| (i, 5)).collect();
+    let day = |seed: u32| {
+        let shop = Shop::Gold(Wares::new(&[(1, 2), (3, 4)]).with_some(4, &of, seed), 0);
+        shop.wares().to_vec()
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    for seed in 1..60 {
+        let wares = day(seed);
+        assert_eq!(wares, day(seed), "not the same all day");
+        assert_eq!(wares[..2], [(1, 2), (3, 4)]);
+        assert_eq!(wares.len(), 6);
+        let some = &wares[2..];
+        assert!(some.is_sorted() && some.iter().all(|ware| of.contains(ware)));
+        seen.extend(some.iter().copied());
+    }
+    assert_eq!(seen.len(), of.len(), "some never sold");
+}
+
+/// A song that brings someone: they come beside the leader, not into a wall,
+/// do what they do, and go. Whoever a song brings is there to bring.
+#[test]
+fn a_song_brings_someone() {
+    use crate::flute::OnMap;
+    let brings = |s: &usize| matches!(assets::SONGS[*s].map, Some(OnMap::Visit { .. }));
+    for song in (0..assets::SONGS.len()).filter(brings) {
+        let Some(OnMap::Visit { map, who }) = assets::SONGS[song].map else {
+            continue;
+        };
+        let at = assets::MAPS.iter().find(|m| m.id == map).expect(map);
+        let def = at.npcs.iter().find(|n| n.name == who).expect(who);
+        let comes = def.events.iter().any(|&(event, _)| event == defs::VISIT);
+        assert!(comes, "{who} has no (on event visit …)");
+        // Up against the wall above.
+        let mut game = crate::fixtures::room();
+        let before = game.npcs.len();
+        for _ in 0..400 {
+            game.update(Buttons {
+                up: true,
+                ..Buttons::default()
+            });
+        }
+        game.sing(song);
+        assert_eq!(game.npcs.len(), before + 1, "nobody came");
+        let guest = game.npcs.last().unwrap();
+        let (body, leader) = (guest.actor.hitbox(), game.player.hitbox());
+        assert!(
+            !game.map.is_blocked(&body, 0) && !overlaps(&body, &leader),
+            "{body:?} by {leader:?}"
+        );
+        let way = guest.actor.feet() - game.player.feet();
+        assert_eq!(way.x.abs() + way.y.abs(), map::TILE, "not beside them");
+        // Played again, nobody else.
+        game.sing(song);
+        assert_eq!(game.npcs.len(), before + 1);
+    }
+}

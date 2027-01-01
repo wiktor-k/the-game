@@ -7,7 +7,9 @@
 ; - map: what it does played on the map, if anything: sleep (monsters
 ;   nearby fall asleep: no fight unless struck first), dance (monsters
 ;   nearby dance, seeing nothing, till the map's left), clear (the day's
-;   rain clears) or rain (it rains for the day, on a map with rain).
+;   rain clears), rain (it rains for the day, on a map with rain) or (visit
+;   map who): who, someone of that map, comes beside the party, wherever it
+;   is, does their (on event visit …), and is gone.
 ; - battle: what it does played in battle, if anything: sleep (the monsters
 ;   but a boss lose their next turn, each if it nods off: more often than
 ;   not, and half as often each time it has already), slow (theirs come
@@ -69,3 +71,8 @@
   (notes down left up right y x left up right down y x a)
   (beats 5 3 3 3 3 3 3 3 3 3 3 3 5)
   "a")
+; Pop Goes the Weasel, how it ends. Hako's.
+(song weasel "Pop, Weasel"
+  (notes x left up right down)
+  (beats 7 4 2 4 7)
+  "Pop! Someone's listening for it." (map (visit shio-club Hako)))

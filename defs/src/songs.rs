@@ -14,6 +14,12 @@ pub enum OnMap {
     Clear,
     /// It rains for the day, on a map where it can (with `rain`).
     Rain,
+    /// Someone of this map comes to the party, wherever they are, does their
+    /// `(on event visit …)` and goes.
+    Visit {
+        map: &'static str,
+        who: &'static str,
+    },
 }
 
 /// What a song does played in battle, see [`crate::battle`].

@@ -130,6 +130,11 @@ Sections:
   monster on the map is beaten, those in ambush too, not those a `when`
   keeps away. They're back another day: set a flag for what's to stay,
   `(on event cleared (set vault-open) (sound door) (hide))`.
+- `(on event visit …)`: the game triggers this one too, of whoever a song
+  brings, `(map (visit map who))` in `songs.lisp`: `who` of that map, beside
+  the leader wherever the party is, in a puff of smoke. Once it's over
+  they're gone: `(vanish)` at its end leaves smoke too. Nothing else of theirs
+  runs there, nor do their flags keep them away.
 - `(on song id …)`: when a song from `songs.lisp` is played on the Pan
   Flute nearby, see `teach-song`; as an event. `(on song else …)`: any
   song without a section of its own, one of the player's own too, over
@@ -1122,12 +1127,18 @@ Map. Plays a sound effect: `boom`, `item`, `door`, … (`SFX` in
 ```
 (shop item-or-(item price) …)
 (shop (off n) item-or-(item price) …)
+(shop item-or-(item price) … (some n item-or-(item price) …))
 ```
 
 Map. Opens a shop selling these items, each at its own price, or with
 `(item price)` at this one, even an item with none, like a scroll; the
 script waits until it's closed. The shop buys back only what has a price
 of its own, at half.
+
+`(some n …)`, last, sells `n` of these besides, others after each night's
+sleep: drawn by how many nights the party's slept, which is saved, so coming
+back, or loading a save, doesn't draw again. 16 sold at once at most, out of a
+list of 32.
 
 `(off n)` takes `n` in a hundred off, any number (see Numbers): a `here:`
 name set by a song played nearby, say, a different one for each, or 0 till
@@ -1143,6 +1154,7 @@ off.
   (say "Come again!"))
 
 (on interact (shop (fire-scroll 1) (cut-scroll 1)))
+(on interact (shop onigiri noodles (some 2 cookie mochi sushi (dew-ring 150))))
 
 (on song lullaby (emote sleepy) (set here:mole-off 50))
 (on song joy (emote smile) (set here:mole-off 10))

@@ -437,7 +437,8 @@ impl Menu {
         match self.tab {
             Tab::Items => owned(inventory).nth(n),
             Tab::Buy => self
-                .wares?
+                .wares
+                .as_ref()?
                 .wares()
                 .get(n)
                 .map(|&(item, _)| usize::from(item)),

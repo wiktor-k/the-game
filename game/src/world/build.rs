@@ -321,6 +321,12 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 Op::Warp(n) | Op::WakeAt(n) => path.gains.push(Gain::Warp(n)),
                 Op::Fight { monster, .. } => path.gains.push(Gain::Fight(monster)),
                 Op::Trigger(e) => path.gains.push(Gain::Event(e)),
+                Op::ShopSome { wares, of, .. } => {
+                    for wares in [wares, of] {
+                        path.shops.push(wares);
+                        path.gains.extend(wares.iter().map(|&(i, _)| Gain::Item(i)));
+                    }
+                }
                 Op::Shop(wares, _) | Op::ScaleShop(wares, _) => {
                     match ops[pc] {
                         Op::Shop(..) => path.shops.push(wares),

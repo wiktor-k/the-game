@@ -2,7 +2,10 @@
 
 use defs::{Boost, MAX_CODE, MAX_NOTES, OnMap, SongEffect};
 
-use crate::read::{Expr, Pos, ascii, form, int, read, string, symbol};
+use crate::{
+    compile::keep,
+    read::{Expr, Pos, ascii, form, int, read, string, symbol},
+};
 
 /// A song for the Pan Flute, from `songs.lisp`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,7 +95,7 @@ pub fn songs(src: &str) -> Result<Vec<Song>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (song id \"Name\" (notes …) (beats …) \"About it.\" \
-                 [(map sleep|dance|clear)] [(battle sleep|slow|haste|guard|power|regen|focus)])"
+                 [(map sleep|dance|clear|rain|(visit map who))] [(battle sleep|slow|haste|guard|power|regen|focus)])"
             )
         };
         let ("song", [id, name, notes, beats, about, extra @ ..]) = (head, args) else {
@@ -101,13 +104,22 @@ pub fn songs(src: &str) -> Result<Vec<Song>, String> {
         let (mut map, mut battle) = (None, None);
         for expr in extra {
             match form(expr)? {
-                ("map", [effect], _) if map.is_none() => {
+                ("map", [effect @ Expr::Symbol(..)], _) if map.is_none() => {
                     map = Some(match symbol(effect)? {
                         "sleep" => OnMap::Sleep,
                         "dance" => OnMap::Dance,
                         "clear" => OnMap::Clear,
                         "rain" => OnMap::Rain,
                         _ => return Err(usage()),
+                    });
+                }
+                ("map", [visit], _) if map.is_none() => {
+                    let ("visit", [at, who], _) = form(visit)? else {
+                        return Err(usage());
+                    };
+                    map = Some(OnMap::Visit {
+                        map: keep(symbol(at)?),
+                        who: keep(symbol(who)?),
                     });
                 }
                 ("battle", [effect], _) if battle.is_none() => {

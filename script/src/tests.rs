@@ -2837,6 +2837,24 @@ fn shops_sell_priced_items() {
         assert!(e.contains("potion is sold there already"), "{e}");
     }
     assert!(err("(on interact (shop (medipack)))").contains("(item price)"));
+    // Some of a longer list, others each day.
+    let src = "(on interact (shop potion (some 1 (medipack 5) (band 9))))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let some = |op: &Op| match *op {
+        Op::ShopSome {
+            wares, some, of, ..
+        } => (wares, some) == (&[(0, 30)], 1) && matches!(of, [(1, 5), (_, 9)]),
+        _ => false,
+    };
+    assert!(script.ops.iter().any(some));
+    for (wares, why) in [
+        ("potion (some 1 potion (medipack 5))", "sold there already"),
+        ("(some 1 potion)", "is all of them"),
+        ("(some potion medipack)", "number"),
+    ] {
+        let e = err(&format!("(on interact (shop {wares}))"));
+        assert!(e.contains(why), "{wares}: {e}");
+    }
     assert!(err("(on interact (refine))").contains("needs bad gear"));
     assert!(err("(on interact (shop band))").contains("no shop sells"));
     // At a price of its own, it's meant; not for Scales.

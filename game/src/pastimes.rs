@@ -276,6 +276,9 @@ impl Game {
             npc.trigger(if own { event } else { SONG_ELSE });
         }
         self.distract();
+        if let Some(OnMap::Visit { map, who }) = effect {
+            self.visit(map, who);
+        }
         let raining = usize::from(assets::RAINING);
         let falls = self.map.rain() || self.map.snow();
         let rains = match effect {

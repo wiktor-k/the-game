@@ -203,6 +203,19 @@
   (lines "Fastest ship on this coast, standing still." "The day she has both, we're going after that one."
     "Nine days. I've named the barnacles."))
 
+; A mimic, hiccupping in the Low Tide, then a shop that comes when it's called.
+(cast Hako "Hako"
+  (grew-up "In a cave, as a chest. People came for what was in him, and nobody stayed.")
+  (wants "To be opened by someone who knocks first.")
+  (likes "Ports. Round things. Being asked where he's been.")
+  (hates "Keys. Being sat on.")
+  (bad-at "Giving anything back for nothing. Chewing.")
+  (hides "Whose some of it was.")
+  (changes "?")
+  (talks "Quick and pleased with himself, in snaps. Everything he sells, he has tasted.")
+  (never "Says that he was lonely in the cave.")
+  (lines "Pop! That's my tune." "Mind your fingers." "I was heavier yesterday."))
+
 (cast MIKSEN "MIXEN"
   (grew-up "?")
   (wants "To defeat the KING OF THE SLIMES.")

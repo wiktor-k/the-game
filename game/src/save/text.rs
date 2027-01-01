@@ -25,6 +25,7 @@
 //! (wins mira 4)
 //! (freed 2)
 //! (dice-level 1)
+//! (nights 12)
 //! (resting bear-card)
 //! (taught flam-card heal)
 //! (robbed "village:Ben" 2 0 3)
@@ -249,6 +250,7 @@ pub fn text(save: &Save) -> String {
     }
     line(format!("(freed {})", save.cards.freed));
     line(format!("(dice-level {})", save.dice_level));
+    line(format!("(nights {})", save.nights));
     for &card in &save.cards.resting {
         line(format!("(resting {})", CARD_IDS[usize::from(card)]));
     }
@@ -460,6 +462,7 @@ pub fn save(src: &str) -> Read<Save> {
         order: 0,
         unseen: Unseen::default(),
         dice_level: 0,
+        nights: 0,
         robbed: Robbed::new(),
     };
     let errands: Vec<&str> = ERRANDS.iter().map(|e| e.id).collect();
@@ -472,6 +475,7 @@ pub fn save(src: &str) -> Read<Save> {
             ("gold", [n]) => save.gold = number(n)?,
             ("freed", [n]) => save.cards.freed = number(n)?,
             ("dice-level", [n]) => save.dice_level = number(n)?,
+            ("nights", [n]) => save.nights = number(n)?,
             ("resting", [id]) => {
                 let c = one_of(id, "card", &CARD_IDS)? as u8;
                 save.cards.resting.push(c).map_err(|_| full())?;
