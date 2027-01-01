@@ -452,6 +452,7 @@ beat before someone speaks.
 
 ```
 (lock)
+(lock skippable)
 ```
 
 Map. The player can't walk away, or open the menu, until the section
@@ -464,6 +465,12 @@ through them where there's no room.
   (lock)
   (if (enough-cards) …))
 ```
+
+`skippable`: B held for a second runs the rest at eight times the speed, in the
+dark, its texts by themselves; B says SKIP as it starts. It stops at
+anything up to the player, a question, a fight or a game, and can be skipped
+on from there. All it does still happens, so there's nothing to write for it.
+For long scenes: a short one's over before B is.
 
 ## `open`, `close`
 

@@ -920,7 +920,7 @@ fn lullaby_puts_monsters_to_sleep() {
 #[test]
 fn a_locked_talk_keeps_the_player_there() {
     use crate::tests::{press, tap};
-    static OPS: [Op; 4] = [Op::Lock, Op::Say("One"), Op::Say("Two"), Op::End];
+    static OPS: [Op; 4] = [Op::Lock(false), Op::Say("One"), Op::Say("Two"), Op::End];
     let mut game = talking(&OPS);
     let start = game.player.pos;
     let down = Buttons { down: true, ..NONE };
@@ -945,7 +945,7 @@ fn a_locked_talk_keeps_the_player_there() {
 #[test]
 fn a_locked_start_keeps_the_player_there() {
     use crate::tests::press;
-    let mut game = starting(&[Op::Lock, Op::Wait(60), Op::End]);
+    let mut game = starting(&[Op::Lock(false), Op::Wait(60), Op::End]);
     let start = game.player.pos;
     let down = Buttons { down: true, ..NONE };
     press(&mut game, down, 40);
@@ -960,7 +960,7 @@ fn a_locked_start_keeps_the_player_there() {
 fn unlocked_the_player_may_leave() {
     use crate::tests::{press, tap};
     static OPS: [Op; 5] = [
-        Op::Lock,
+        Op::Lock(false),
         Op::Say("One"),
         Op::Unlock,
         Op::Say("Two"),

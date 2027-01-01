@@ -11,7 +11,7 @@ use embedded_graphics::{
 };
 
 use crate::{
-    CLOCK, GREY, WHITE,
+    CLOCK, GREY, WHITE, YELLOW,
     scaled::{self, Dim, Scaled},
 };
 
@@ -39,6 +39,9 @@ pub struct Pad<'a> {
     /// Which of them, by its place in `words`, rings spread from, like on
     /// water, to draw the eye.
     pub ripples: Option<usize>,
+    /// How long B's been held for what it does, so many of so many ticks: a
+    /// ring round it closes, from the top on.
+    pub held: (u32, u32),
 }
 
 /// How often a ring spreads, how long it does, in ticks, and how far, past
@@ -58,6 +61,7 @@ impl Default for Pad<'_> {
             soft: false,
             light: 8,
             ripples: None,
+            held: (0, 1),
         }
     }
 }
@@ -137,6 +141,18 @@ impl Pad<'_> {
                 false if ringed == Some((dx, dy)) && t < RIPPLE / 2 => (RIPPLE_COLOR, RIPPLE_COLOR),
                 false => (WHITE, WHITE),
             };
+            let (held, all) = self.held;
+            if held > 0 && dy > 0 {
+                // Right round the button's outline.
+                let far = |p: Point| p * 2 - corner * 2 - Point::new_equal(across - 1);
+                let ring = button.offset(1 + 3 * scale / 2).points();
+                let closed = ring.filter(|&p| turn(far(p)) * all < 4 * QUARTER * held);
+                let mut d = Dim {
+                    inner: screen.inner(),
+                    light,
+                };
+                d.draw_iter(closed.map(|p| Pixel(p, YELLOW)))?;
+            }
             let button = button.into_styled(PrimitiveStyle::with_fill(color));
             // The word beside it: Y's to its left, the others' to their
             // right.
@@ -195,4 +211,44 @@ pub(crate) fn draw_answers<D: DrawTarget<Color = Rgb565>>(
         ..Pad::default()
     };
     pad.draw(screen, middle)
+}
+
+/// Parts a quarter of a turn has, see [`turn`].
+const QUARTER: u32 = 256;
+
+/// How far round `p` is from the top on, as a clock's hand goes: near enough
+/// to tell where a ring's closed to, without an angle.
+fn turn(p: Point) -> u32 {
+    let (x, y) = (p.x.unsigned_abs(), p.y.unsigned_abs());
+    let (quarter, along, across) = match () {
+        _ if p.x >= 0 && p.y < 0 => (0, x, y),
+        _ if p.x > 0 => (1, y, x),
+        _ if p.y > 0 => (2, x, y),
+        _ => (3, y, x),
+    };
+    quarter * QUARTER + along * QUARTER / (along + across).max(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Once round, a clock's hand passes each point later than the one before.
+    #[test]
+    fn a_ring_closes_as_a_clock_goes() {
+        let round = [
+            (0, -5),
+            (3, -4),
+            (5, 0),
+            (4, 3),
+            (0, 5),
+            (-4, 3),
+            (-5, 0),
+            (-3, -4),
+        ];
+        let turns = round.map(|(x, y)| turn(Point::new(x, y)));
+        assert!(turns.is_sorted_by(|a, b| a < b), "{turns:?}");
+        assert_eq!((turns[0], turns[2], turns[4]), (0, QUARTER, 2 * QUARTER));
+        assert!(turns[7] < 4 * QUARTER);
+    }
 }

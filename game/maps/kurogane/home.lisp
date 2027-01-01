@@ -2,7 +2,7 @@
 ; whom, and the table laid.
 (on start
   (unless (and akane-saved (not kurogane-home)) (end))
-  (lock)
+  (lock skippable)
   (music "31 - Sunny")
   (wait 60)
   (camera Sayo)

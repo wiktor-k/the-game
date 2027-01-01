@@ -3,7 +3,7 @@
 (on touch
   (set shrine-found)
   (when (in-party hana)
-    (lock)
+    (lock skippable)
     (music)
     (lead gate-in)
     (spread)

@@ -4,7 +4,7 @@
 (on start (when met-akane (hide)))
 (on touch
   (when (in-party hana)
-    (lock)
+    (lock skippable)
     (hide)
     (camera Akane)
     (until (calm))
@@ -59,3 +59,13 @@
   (warp kurogane pier)
   (press left 120)
   (expect (not (said "tray on your head"))))
+
+(test "skipped, and all of it done"
+  (join rin)
+  (join hana)
+  (warp kurogane pier)
+  (press left 90)
+  (press b 60)
+  (wait 60)
+  (expect met-akane)
+  (expect (goal "Akane's")))

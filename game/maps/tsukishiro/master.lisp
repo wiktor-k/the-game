@@ -5,7 +5,7 @@
 ; wall, so there's no way round it, and one torch lights it.
 (on touch
   (hide)
-  (lock)
+  (lock skippable)
   (lead table)
   (wait 60)
   (say "???: You're late.")

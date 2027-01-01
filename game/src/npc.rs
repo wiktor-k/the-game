@@ -706,7 +706,7 @@ impl Npc {
     fn section(&self, entry: Option<u16>) -> Thread {
         let mut thread = Thread::new(self.def, entry);
         let first = entry.and_then(|pc| self.def.ops.get(usize::from(pc)));
-        thread.locked = matches!(first, Some(Op::Lock));
+        thread.locked = matches!(first, Some(Op::Lock(_)));
         thread
     }
 
@@ -837,6 +837,13 @@ impl Npc {
     pub fn locks(&self) -> bool {
         let locks = |thread: &Thread| thread.locked && thread.wait != Wait::Done;
         self.talk.as_ref().is_some_and(locks) || locks(&self.start)
+    }
+
+    /// In a scene the player may skip, see [`Op::Lock`].
+    pub fn skippable(&self) -> bool {
+        let skips = |thread: &Thread| thread.locked && thread.skippable;
+        let on = |thread: &Thread| thread.wait != Wait::Done && skips(thread);
+        self.talk.as_ref().is_some_and(on) || on(&self.start)
     }
 
     /// Runs the script for one tick. `me` is the index of this NPC.

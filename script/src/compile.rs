@@ -1523,14 +1523,21 @@ impl<'a> Compiler<'a> {
                     keys: keys as u8,
                 });
             }
-            "open" | "close" | "lock" => {
+            "open" | "close" => {
                 arity(0..=0)?;
-                self.locked |= head == "lock";
                 self.ops.push(match head {
                     "open" => Op::Open,
-                    "close" => Op::Close,
-                    _ => Op::Lock,
+                    _ => Op::Close,
                 });
+            }
+            "lock" => {
+                let skippable = match args {
+                    [] => false,
+                    [Expr::Symbol(how, _)] if how == "skippable" => true,
+                    _ => return Err(format!("line {line}: (lock) or (lock skippable)")),
+                };
+                self.locked = true;
+                self.ops.push(Op::Lock(skippable));
             }
             "wander" => {
                 arity(1..=1)?;
@@ -1717,7 +1724,7 @@ impl<'a> Compiler<'a> {
                 // In a scene that locks, it stays locked after.
                 let locked = std::mem::replace(&mut self.locked, true);
                 if !locked {
-                    self.ops.push(Op::Lock);
+                    self.ops.push(Op::Lock(false));
                 }
                 self.run(&args[1..])?;
                 if !locked {

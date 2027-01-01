@@ -424,8 +424,8 @@ pub enum Op {
     Open,
     Close,
     /// Keeps the player from walking away until the talk is over, or till
-    /// `Unlock`.
-    Lock,
+    /// `Unlock`; whether they may skip it from here on.
+    Lock(bool),
     Unlock,
     /// Takes the player to the point named in a map (file name without
     /// `.tmx`), as a warp object does. The build resolves the names.

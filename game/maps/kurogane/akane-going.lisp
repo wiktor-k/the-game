@@ -3,7 +3,7 @@
 ; for her. The party's with her, out of sight. Then it's morning.
 (on start
   (when lantern-walk
-    (lock)
+    (lock skippable)
     (ride Akane-going)
     (music)
     (tint night)

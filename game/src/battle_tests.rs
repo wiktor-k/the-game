@@ -187,7 +187,7 @@ fn no_monster_breaks_into_a_scene() {
     let scene = NpcDef {
         monster: None,
         feet: Point::new(24, 30),
-        ops: &[Op::Lock, Op::Wait(60), Op::Set(0), Op::End],
+        ops: &[Op::Lock(false), Op::Wait(60), Op::Set(0), Op::End],
         start: None,
         events: &[("scene", 0)],
         ..base.npcs[0]

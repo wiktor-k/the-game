@@ -9,7 +9,7 @@
       (emote dizzy))))
 (on interact
   (when (and shrine-tome (and (has soup-pot) (not soup-eaten)))
-    (lock)
+    (lock skippable)
     (face player)
     (say "Tome: Soup. Whose soup?")
     (emote dots)

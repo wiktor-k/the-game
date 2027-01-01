@@ -4,7 +4,7 @@
 (on start (unless (and (in-party hana) (not met-hana)) (hide)))
 (on touch
   (unless (in-party hana) (end))
-  (lock)
+  (lock skippable)
   (hide)
   (spread)
   (wait 20)

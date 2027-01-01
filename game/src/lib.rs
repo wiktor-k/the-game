@@ -68,6 +68,7 @@ mod scripted;
 mod shots;
 mod single;
 mod skills;
+mod skip;
 mod stealing;
 mod sweep;
 #[cfg(test)]
@@ -442,6 +443,8 @@ pub struct Game {
     slots: Option<Slots>,
     /// A script waits for the save screen to close.
     saving: bool,
+    /// A scene being skipped.
+    skip: skip::Skip,
     /// The box that asks who fights, and who doesn't, while one does.
     who: Option<single::Who>,
     aside: single::Aside,
@@ -667,6 +670,7 @@ impl Game {
             to_store: None,
             slots: None,
             saving: false,
+            skip: skip::Skip::default(),
             who: None,
             aside: single::Aside::default(),
             listing: None,

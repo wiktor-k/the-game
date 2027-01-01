@@ -70,6 +70,15 @@ pub(crate) enum YDoes {
     Around { reveal: bool, light: bool },
 }
 
+/// Where the action buttons are on the map, their middle: in the corner, with
+/// room for a word on either side.
+pub(crate) fn pad_middle<D: DrawTarget<Color = Rgb565>>(screen: &Scaled<D>) -> Point {
+    let (view, scale) = (screen.size(), screen.scale() as i32);
+    let letter = HINT_FONT.character_size.width as i32;
+    let room = (HINT as i32 * letter + scale - 1) / scale;
+    Point::new(view.width as i32 - room - 13, view.height as i32 - 13)
+}
+
 /// The action buttons' hint in the corner, see [`Game::draw_hints`].
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Hints {
@@ -637,11 +646,6 @@ impl Game {
         if light == 0 {
             return Ok(());
         }
-        let (view, scale) = (screen.size(), screen.scale() as i32);
-        // Room for a word on either side.
-        let letter = HINT_FONT.character_size.width as i32;
-        let room = (HINT as i32 * letter + scale - 1) / scale;
-        let middle = Point::new(view.width as i32 - room - 13, view.height as i32 - 13);
         let Hints { a, y, x, .. } = self.hints;
         let pad = Pad {
             words: [x, y.map(|(word, _)| word), a, None],
@@ -652,7 +656,7 @@ impl Game {
             ripples: (matches!(y, Some((_, true))) && self.hint().is_some()).then_some(1),
             ..Pad::default()
         };
-        pad.draw(screen, middle)
+        pad.draw(screen, pad_middle(screen))
     }
 
     /// What A would start now, see [`Game::npc_in_front`]: an NPC with

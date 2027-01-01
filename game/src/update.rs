@@ -38,8 +38,18 @@ const TALK_RANGE: i32 = 48;
 const TALK_SLACK: i32 = 8;
 
 impl Game {
-    /// Advances the game by one tick (1/[`TICKS_PER_SECOND`] s).
+    /// Advances the game by one tick (1/[`TICKS_PER_SECOND`] s), or by many
+    /// of a scene that's skipped.
     pub fn update(&mut self, input: Buttons) {
+        self.hold_to_skip(input);
+        match self.skip.on {
+            true => self.skip_on(input),
+            false => self.step(input),
+        }
+    }
+
+    /// One tick.
+    pub(crate) fn step(&mut self, input: Buttons) {
         self.tick = self.tick.wrapping_add(1);
         // A card that came with no room for it: lost. To think about.
         if core::mem::take(&mut self.cards.lost) {

@@ -18,7 +18,7 @@
 
 (on event kurogane-fell
   (unless (and akane-gone (in-party hana)) (end))
-  (lock)
+  (lock skippable)
   (wait 60)
   (camera Akane)
   (until (calm))

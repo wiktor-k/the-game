@@ -971,6 +971,10 @@ anything else; FIGHT and FISH are the game's own. Y's is always USE, as it
 opens the picker with all there is to choose from, spells, scrolls and the
 flute; X's is BAG.
 
+B's only there in a scene that may be skipped, `(lock skippable)`: SKIP, as it
+starts, or when it's pressed, and while it's held a yellow ring closes round it
+(`skip.rs`, `Pad::held`). Not over a text, unless it's held.
+
 They fade in over `HINT_FADE` ticks, and out while neither would, or while
 something else is up. They're as round as the screen's own pixels make them;
 lit ones and their words have a black outline, one of those wide, to read on

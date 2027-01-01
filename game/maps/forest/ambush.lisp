@@ -3,7 +3,7 @@
 ; Kagemaru (Hana and the villain in bridge.tmx) act on its events.
 (on start (when ambush-done (hide)))
 (on touch
-  (lock)
+  (lock skippable)
   (hide)
   (lead ambush-spot)
   (music "28 - Tension")

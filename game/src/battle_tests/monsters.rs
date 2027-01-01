@@ -854,7 +854,7 @@ fn a_falling_skull_may_bite_once_more() {
 fn a_gift_ends_the_battle() {
     use crate::npc::Op;
     static OPS: [Op; 5] = [
-        Op::Lock,
+        Op::Lock(false),
         Op::Wait(4 * TICKS_PER_SECOND as u16),
         Op::Say("Fed."),
         Op::Vanish,

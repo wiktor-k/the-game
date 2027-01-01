@@ -3071,7 +3071,7 @@ fn once() {
                 target: 6
             },
             Op::Set(0),
-            Op::Lock,
+            Op::Lock(false),
             Op::Say("Here."),
             Op::Give(0, Num::Int(1)),
             Op::Unlock,
@@ -3083,7 +3083,7 @@ fn once() {
     let locks = |src: &str| {
         let script = compile(src, &mut Flags::default(), defs()).unwrap();
         let count = |op: Op| script.ops.iter().filter(|&o| *o == op).count();
-        (count(Op::Lock), count(Op::Unlock))
+        (count(Op::Lock(false)), count(Op::Unlock))
     };
     assert_eq!(
         locks("(on touch (lock) (once a (hide)) (say \"Hi\"))"),
@@ -3095,6 +3095,18 @@ fn once() {
     compile("(on touch (once tomorrow:a (hide)))", &mut flags, defs()).unwrap();
     assert_eq!(flags.names(), ["tomorrow:a"]);
     assert!(err("(on touch (once a))").contains("wrong number"));
+}
+
+/// A scene that may be skipped says so.
+#[test]
+fn lock_skippable() {
+    let ops = |src: &str| {
+        let script = compile(src, &mut Flags::default(), defs()).unwrap();
+        script.ops
+    };
+    assert_eq!(ops("(on touch (lock))")[0], Op::Lock(false));
+    assert_eq!(ops("(on touch (lock skippable))")[0], Op::Lock(true));
+    assert!(err("(on touch (lock down))").contains("(lock skippable)"));
 }
 
 /// Text between a flag set, or something taken, and what's given for it,

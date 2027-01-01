@@ -380,7 +380,11 @@ fn a_locked_scene_is_heard_from_afar() {
         name: "crier",
         sprite: Sprite::Hidden(Size::new(8, 8)),
         feet: Point::new(24, 24),
-        ops: &[npc::Op::Lock, npc::Op::Say("Stay a while."), npc::Op::End],
+        ops: &[
+            npc::Op::Lock(false),
+            npc::Op::Say("Stay a while."),
+            npc::Op::End,
+        ],
         talk: Some(0),
         a: "TALK",
         ..NpcDef::PROBE

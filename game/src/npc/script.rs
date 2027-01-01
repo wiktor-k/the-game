@@ -134,6 +134,8 @@ pub(super) struct Thread {
     /// See [`Op::Open`] and [`Op::Lock`].
     pub(super) open: bool,
     pub(super) locked: bool,
+    /// Whether the player may skip it, locked.
+    pub(super) skippable: bool,
 }
 
 impl Thread {
@@ -147,6 +149,7 @@ impl Thread {
             },
             open: false,
             locked: false,
+            skippable: false,
         }
     }
 }
@@ -1185,7 +1188,7 @@ impl Npc {
                 }
                 Op::Open => thread.open = true,
                 Op::Close => thread.open = false,
-                Op::Lock => thread.locked = true,
+                Op::Lock(skippable) => (thread.locked, thread.skippable) = (true, skippable),
                 Op::Unlock => thread.locked = false,
                 Op::Shop(wares, off)
                 | Op::ScaleShop(wares, off)

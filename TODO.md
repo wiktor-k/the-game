@@ -45,12 +45,6 @@ agreed.
 - **Gong's ring** (`gong.lisp`), under the Low Tide, what's left: the master
   could send them there, "You need somebody new to hit."; a boss, not for
   now; more of him in `cast.lisp`.
-- **Skipping scenes.** B held, a ring closes round it, as long as
-  (a second) it's held; then the scene goes on at eight times the speed, its
-  texts by themselves, the screen dark but for a ">>", till it's over or
-  there's something to choose. It runs, so all it does is done: nothing to
-  undo or to get wrong. Only between `(lock skippable)` and its `(unlock)`, as
-  the script says.
 - **A ship of one's own**, as Suikoden's castle or Breath of Fire's town:
   Mizuki adds a deck, then a cabin for each who moves in. The goods of who
   keeps the shop grow with the ports been to; someone to fish with off the

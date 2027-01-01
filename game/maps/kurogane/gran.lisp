@@ -27,7 +27,7 @@
   (ask "Stay the night?"
     ("Yes")
     ("No" (say "Gran: It's late for boats, dear.") (end)))
-  (lock)
+  (lock skippable)
   (with Akane (face left) (emote alert) (wait 40))
   (say "Akane: Gran! They have a boat.")
   (say "Gran: It'll float tomorrow, too. You'd like a friend here tonight.")

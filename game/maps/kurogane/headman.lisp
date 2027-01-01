@@ -17,7 +17,7 @@
   (unless (in-party hana)
     (say "Genzo: Go home, children.")
     (end))
-  (lock)
+  (lock skippable)
   (face player)
   (say "Genzo: Go home, children.")
   (lead before-genzo)

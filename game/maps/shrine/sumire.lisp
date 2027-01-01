@@ -33,7 +33,7 @@
       (take-spell))))
 (on cast heal
   (when shrine-sumire (emote smile) (end))
-  (lock)
+  (lock skippable)
   (wait 60)
   (emote dots)
   (wait 80)

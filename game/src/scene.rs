@@ -466,6 +466,9 @@ impl Game {
             return duel.draw(&mut screen.translated(middle), &self.cards);
         }
         let scale = SCALES[self.scale];
+        if self.skip.on {
+            return self.draw_skipping(&mut Scaled::new(target, scale));
+        }
         let size = target.bounding_box().size;
         // As big as fits, for a table over the map.
         let table_scale = (size.width.min(size.height) / 120).max(1);
@@ -910,6 +913,7 @@ impl Game {
             let top = self.dialogue_top();
             dialogue.draw(&mut screen, top, self.tick, &LOOK)?;
         }
+        self.draw_skip(&mut screen)?;
         if let Some(battle) = &self.battle {
             battle.draw_ui(&mut screen, &self.party, &self.inventory, &self.cards)?;
             battle.draw_buttons(&mut screen, &self.party, !self.dark())?;
