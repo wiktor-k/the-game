@@ -110,7 +110,7 @@ impl Game {
         self.dialogue.is_some() && !self.dialogue_top()
     }
 
-    /// B among the buttons, where they always are, with a ring as it's held;
+    /// B where it is among the buttons, by itself, with a ring as it's held;
     /// over a text only then.
     pub(crate) fn draw_skip<D: DrawTarget<Color = Rgb565>>(
         &self,
@@ -123,7 +123,7 @@ impl Game {
         }
         let pad = Pad {
             words: [None, None, None, Some("SKIP")],
-            rings: !covered,
+            rings: false,
             soft: !covered && !self.dark(),
             light: (said * 8 / FADES).min(8) as u8,
             held: (held.saturating_sub(SHOWN).into(), (HOLD - SHOWN).into()),

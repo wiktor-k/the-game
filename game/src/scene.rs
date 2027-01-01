@@ -572,8 +572,7 @@ impl Game {
             let near = view.offset(i32::from(npc.def.glows) + 16);
             let at = npc.actor.feet() - Point::new(0, 6);
             if npc.def.glows > 0 && npc.present() && self.battle.is_none() && near.contains(at) {
-                let reach = i32::from(npc.def.glows);
-                let _ = carried.push(dark::Light::carried(at, reach, n, time_ms));
+                let _ = carried.push(dark::Light::own(npc.def, at, n, time_ms));
             }
         }
         let leader = self.dark().then(|| self.player.feet() - Point::new(0, 6));

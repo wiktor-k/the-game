@@ -7,7 +7,11 @@
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-use crate::assets::{FX_EMBER, Patch};
+use crate::{
+    actor::Sprite,
+    assets::{FX_EMBER, Patch},
+    npc::NpcDef,
+};
 
 /// How far a torch lights, and the lantern, give or take a flicker; the
 /// leader's own glow without it; and the dimmer band at the edge of each.
@@ -58,10 +62,15 @@ impl Light {
         Self { at, reach, halo: 0 }
     }
 
-    /// Someone's own at `time_ms`, see [`crate::npc::NpcDef::glows`]:
-    /// flickering, the `n`th out of step with the others.
-    pub fn carried(at: Point, reach: i32, n: usize, time_ms: u32) -> Self {
-        Self::plain(at, reach + flicker(n, time_ms) / 2)
+    /// An NPC's own at `time_ms`, see [`crate::npc::NpcDef::glows`]: a
+    /// lantern someone carries flickers, the `n`th out of step with the
+    /// others; a thing the map draws, like a window, lights steadily.
+    pub fn own(npc: &NpcDef, at: Point, n: usize, time_ms: u32) -> Self {
+        let flicker = match npc.sprite {
+            Sprite::Hidden(_) => 0,
+            _ => flicker(n, time_ms) / 2,
+        };
+        Self::plain(at, i32::from(npc.glows) + flicker)
     }
 }
 
@@ -247,12 +256,19 @@ pub fn draw_torch<D: DrawTarget<Color = Rgb565>>(
 mod tests {
     use super::*;
 
+    /// Someone with a lantern.
+    const LAMP: NpcDef = NpcDef {
+        sprite: Sprite::Dot,
+        glows: 20,
+        ..NpcDef::PROBE
+    };
+
     /// A lantern someone carries lights as far as they say, and no torch is
     /// left out for it.
     #[test]
     fn carried_ones_light_too() {
         let view = Rectangle::new(Point::zero(), Size::new(240, 240));
-        let lamp = Light::carried(Point::new(200, 200), 20, 0, 0);
+        let lamp = Light::own(&LAMP, Point::new(200, 200), 0, 0);
         let none = core::iter::empty;
         let all = lights(
             &[Point::new(50, 50)],
@@ -266,6 +282,20 @@ mod tests {
         assert_eq!(all.len(), 3);
         assert_eq!(light_at(Point::new(210, 200), &all), LIT);
         assert_eq!(light_at(Point::new(200, 240), &all), 0);
+    }
+
+    /// A lantern flickers, a window doesn't.
+    #[test]
+    fn a_window_is_steady() {
+        let window = NpcDef {
+            sprite: Sprite::Hidden(Size::new(16, 16)),
+            ..LAMP
+        };
+        let changes = |npc: &NpcDef| {
+            let at = |n: u32| Light::own(npc, Point::zero(), 0, n * FLICKER_MS);
+            (1..FLICKER.len() as u32).any(|n| at(n) != at(0))
+        };
+        assert!(changes(&LAMP) && !changes(&window));
     }
 
     /// Lit near a light, dimmer at its edge, black beyond; the lantern

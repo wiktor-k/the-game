@@ -280,7 +280,8 @@ Properties:
   like any NPC.
 - `glows`: a lantern it carries, how far that lights around it, in pixels
   (a torch lights 48): in the dark, see `dark`, and through a scene's
-  `(tint …)`, in a warm light. Not in a battle.
+  `(tint …)`, in a warm light. It flickers; a thing's, like a window's, is
+  steady. Not in a battle.
 - `reflection`: how it looks in the water and in mirrors, if not as it
   does: a character, a monster or an animal, by the names above. What a
   disguise doesn't hide.
