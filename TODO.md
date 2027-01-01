@@ -77,18 +77,6 @@ Well defined: each is built once the owner says go.
     a script.
   - For testing: a way to learn all of them, and fill the gauges, in the cave
     behind the waterfall (`clearing-cave.tmx`), by its mailboxes.
-- **Weak monsters run away.** A roaming monster the leader's plain attack
-  would fell in one blow (its HP against `Battle`'s damage, no luck nor
-  timing) is weak.
-  - Where it would attack, seeing the party, it gets an alarm bubble instead
-    and runs the other way, till it's lost them. Asleep, eating or chatting,
-    it notices as little as now.
-  - Touched, it falls on the spot: a cheer and its spoils, no battle, as a
-    first strike that fells one (`FIRST_STRIKE`) does. A and Y from a tile
-    away are as now, so a Card or Steal can still be had by sneaking up.
-  - It doesn't join a battle beside it (three tiles): it runs.
-  - Never a boss (`defeated`), nor one in ambush. `brave`, a new property of
-    a monster in Tiled, `true`: stands its ground too, attacking as now.
 - **A song that calls a shop.** Hako, a mimic in the Low Tide Club, sells
   what he's swallowed.
   - Won over: he's a chest there with the hiccups, his wares all over the
@@ -111,6 +99,64 @@ Well defined: each is built once the owner says go.
     sold. Drawn from a number that's saved and changes with each sleep, so
     leaving, or loading a save, doesn't draw again.
   - His form in `cast.lisp`, first.
+
+## To talk over first
+
+The owner's ideas of 2027-01-01, each with a way to do it; moved up once
+agreed.
+
+- **Plots kept as steps**, not as a flag for each. Most of a story's flags
+  come one after another, or shut each other out, so most mixes of them
+  can't be, and nothing says so. Saves don't mind: a flag's a bit.
+  - `(steps kurogane arrived night below saved)` at the top of `saved.lisp`:
+    a name, and its steps in order, the first when a game begins. A byte in
+    the save, numbered as flags are.
+  - `(set kurogane night)`; as conditions, `(kurogane night)`, just there,
+    and `(>= kurogane night)`, there or past it. A step that isn't one is an
+    error, and the editor knows them.
+  - A garden square's the same: `empty`, `turnip`, `carrot`…, shut out of
+    each other by being one thing.
+  - For new stories at first. An old one's moved only when it's worked on,
+    its steps saying which flag each was, so that older saves come along.
+- **The fishing collection.** A mockup first. A page for each water, a
+  silhouette for a fish not caught yet, its biggest size once it is. Opened
+  from a key item, the Fishing Log, from the fisher along with the rod, as
+  the Cards are.
+- **The cookbook.** Akane's gran gives it. What's been cooked once anywhere
+  is in it, before she gives it too ("you can add the ones you know
+  already"). At a fire, a list of them, as the shop's: white what there's
+  enough for, grey what not, then how many, as many as there's food for. From
+  the bag the same list, only to read. One flag for each dish. The recipes, now
+  in the scripts of whoever cooks (`mom.lisp`), go to a list of their own,
+  `recipes.lisp`, and a pot's script is `(cook)`.
+- **Scaring off monsters.** Once weak ones run away: an item whose script is
+  `(scare)`, all on the map run as weak ones do, but bosses, till it's left,
+  as a lantern lasts. No clock to watch.
+- **Forage**: in battle, something that grows or lies about on this map, by
+  the map's own list, `forage`, as waters have `catches`. Once a battle, and
+  a turn, so there's nothing to gain by staying.
+- **Mix**: two things from the bag into something stronger, for a turn. By
+  kinds, not by pairs, so there's no long list to keep: food and food, a
+  dish of both; a scroll and a scroll, the double of them; food and a
+  scroll, its boost for everyone.
+- **Skipping scenes.** B held, a ring closes round it, as long as
+  (a second) it's held; then the scene goes on at eight times the speed, its
+  texts by themselves, the screen dark but for a ">>", till it's over or
+  there's something to choose. It runs, so all it does is done: nothing to
+  undo or to get wrong. Only between `(lock skippable)` and its `(unlock)`, as
+  the script says.
+- **A ship of one's own**, as Suikoden's castle or Breath of Fire's town:
+  Mizuki adds a deck, then a cabin for each who moves in. The goods of who
+  keeps the shop grow with the ports been to; someone to fish with off the
+  side; the frog, for a fee; a room to sleep in. Each is a flag and someone
+  `when` it on the ship's map, so nothing new is needed: it's the rooms (the
+  owner has begun them, `ship-rooms.tmx`) and the people to find.
+- **Places kept in memory.** A `(warp map point)` goes to a fixed point, so
+  one ship needs a map for each port. Instead `here` could be kept by name:
+  `(keep-place pier)` where the party boards, `(warp kept pier)` where it
+  leaves; saved, one for each name. With that the Hayate is one map: at sea,
+  a flag, its gangway's gone and a layer of deep water shows, so layers need a
+  `when`, as objects have one.
 
 ## Next
 
