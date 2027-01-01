@@ -232,7 +232,7 @@ impl ItemDef {
                 Some(Kind::Gain(growth, n)) => write!(w, "Learn {} +{n}", growth.short()),
                 _ => w.write_str("Goes in a weapon"),
             },
-            Effect::Flee => w.write_str("Escape battle or mine"),
+            Effect::Flee => w.write_str("Escape battle or dungeon"),
             Effect::Spell(spell, n) => {
                 write!(w, "Does {} {} damage", force(n), spell.name())
             }
