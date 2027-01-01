@@ -87,14 +87,6 @@ impl Unseen {
         look(&mut self.new.cards, &mut self.had.cards, cards);
     }
 
-    /// `gain` came, out of something opened in the menu; new if there was
-    /// none.
-    pub fn came(&mut self, gain: Gain) {
-        if !self.had.has(gain) {
-            self.mark(gain);
-        }
-    }
-
     pub fn mark(&mut self, gain: Gain) {
         self.new.set(gain, true);
         self.looked.set(gain, false);

@@ -204,6 +204,7 @@ fn main() {
     }
     code += &grown::code(&maps, &mut ctx);
     code += &world::start_screen(&mut ctx);
+    code += &world::item_scripts(&mut ctx);
     let cells = maps.iter().map(|m| m.width * m.height).max().unwrap_or(0);
     writeln!(
         code,

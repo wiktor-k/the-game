@@ -384,8 +384,9 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         None => {}
         _ => fail("init must be a string, script commands"),
     }
-    if parts.npcs.len() > MAX_NPCS {
-        fail(&format!("at most {MAX_NPCS} NPCs per map"));
+    // One more may come: an item's script, or whoever a song brings.
+    if parts.npcs.len() >= MAX_NPCS {
+        fail(&format!("at most {} NPCs per map", MAX_NPCS - 1));
     }
     parts
 }

@@ -55,6 +55,34 @@ pub fn start_screen(ctx: &mut Context) -> String {
     code
 }
 
+/// What items with a script do used from the menu, `ITEM_SCRIPTS`, each as
+/// of someone nobody sees, by the item's number.
+pub fn item_scripts(ctx: &mut Context) -> String {
+    let mut code = String::from("pub static ITEM_SCRIPTS: &[(u16, NpcDef)] = &[\n");
+    for (n, item) in ctx.items.clone().iter().enumerate() {
+        let defs = script::Defs {
+            items: &ctx.items,
+            skills: &ctx.skills,
+            cards: &ctx.cards,
+            characters: &ctx.characters,
+            sounds: &ctx.sounds,
+            songs: &ctx.songs,
+            monsters: &ctx.monsters,
+            consts: &ctx.consts,
+            dir: None,
+            props: &[],
+        };
+        let script = script::item_script(item, &mut ctx.flags, defs);
+        let script = script.unwrap_or_else(|e| panic!("items.lisp: {}: {e}", item.id));
+        if let Some(script) = script {
+            ctx.note(&format!("items.lisp: {}", item.id), &script);
+            writeln!(code, "    ({n}, {}),", hidden_npc(":item", &script, ctx)).unwrap();
+        }
+    }
+    code += "];\n";
+    code
+}
+
 /// Where scripts' `(warp map point)` go.
 pub fn warps(ctx: &Context, maps: &[MapParts]) -> String {
     let mut code = String::new();

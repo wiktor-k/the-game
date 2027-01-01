@@ -238,6 +238,8 @@ pub struct Game {
     map: Map,
     player: Actor,
     npcs: heapless::Vec<Npc, MAX_NPCS>,
+    /// Whether the last of them isn't the map's own, see [`Game::bring`].
+    guest: bool,
     birds: heapless::Vec<birds::Bird, { birds::MAX_BIRDS }>,
     leaves: leaves::Leaves,
     weather: weather::Weather,
@@ -560,6 +562,7 @@ impl Game {
         let mut game = Self {
             player: Actor::new(Sprite::Character(NINJA), &map, feet, 0, Dir::Down),
             npcs: npcs(&map),
+            guest: false,
             birds: birds::spawn(map.birds()),
             leaves: leaves::Leaves::new(map.leaves()),
             weather: weather::Weather::new(map.clouds(), false, map.snow()),
@@ -926,6 +929,23 @@ impl Game {
         }
         // Gone right away when a script sets the flag, not a tick later.
         self.hide_by_flags();
+        if self.guest && self.npcs.last().is_none_or(|npc| !npc.busy()) {
+            self.npcs.pop();
+            self.guest = false;
+        }
+    }
+
+    /// Has someone who's on no map do what `def` says, as if talked to, here
+    /// where the leader stands; then they're gone: an item's script, nobody
+    /// to be seen.
+    pub(crate) fn bring(&mut self, def: &'static npc::NpcDef) {
+        if self.guest {
+            return;
+        }
+        let mut guest = Npc::new(def, &self.map);
+        guest.place(self.player.feet(), &self.map);
+        guest.talk();
+        self.guest = self.npcs.push(guest).is_ok();
     }
 
     /// Whether nothing's on its way or fading on the map, for `(calm)`: the

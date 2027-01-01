@@ -158,6 +158,12 @@ pub const SLOTS: [Slot; 3] = [Slot::Weapon, Slot::Armor, Slot::Accessory];
 
 pub const STATS: [Stat; 4] = [Stat::Attack, Stat::Defense, Stat::Speed, Stat::Luck];
 
+/// What `item` does used from the menu, if it has a script.
+pub fn script(item: usize) -> Option<&'static crate::npc::NpcDef> {
+    let mut scripts = crate::assets::ITEM_SCRIPTS.iter();
+    scripts.find_map(|(i, def)| (usize::from(*i) == item).then_some(def))
+}
+
 /// What a forge makes of weapon `item` with `card`: a finer one, from one
 /// at its level.
 pub fn makes(item: usize, card: Card) -> usize {
@@ -184,7 +190,7 @@ impl ItemDef {
                 | Effect::Spell(..)
                 | Effect::Blast(_)
                 | Effect::Seed(..)
-                | Effect::Random(_)
+                | Effect::Script
         )
     }
 
@@ -225,7 +231,7 @@ impl ItemDef {
             }
             Effect::Blast(n) => write!(w, "Does {} damage to all foes", force(n)),
             Effect::Seed(..) => w.write_str("Plant it in soil"),
-            Effect::Random(_) => w.write_str("Open it and see"),
+            Effect::Script => Ok(()),
             // An accessory might raise anything.
             Effect::Equip(slot, stat, _) if self.unknown.is_some() => match slot {
                 Slot::Accessory => write!(w, "{} +?", slot.name()),
@@ -750,7 +756,7 @@ impl Stats {
             | Effect::Spell(..)
             | Effect::Blast(_)
             | Effect::Seed(..)
-            | Effect::Random(_) => return None,
+            | Effect::Script => return None,
         };
         // The fallen need reviving first.
         let after = match self.hp {

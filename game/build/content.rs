@@ -506,18 +506,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 ctx.skills[n].id
             );
         }
-        // What it turns into may be cards too.
-        let choices: Vec<(script::Gain, u8)> = (item.gives.iter())
-            .map(|(id, n)| match ctx.cards.iter().position(|c| c.id == *id) {
-                Some(card) => (script::Gain::Card(card), *n),
-                None => (script::Gain::Item(ctx.item_index(id)), *n),
-            })
-            .collect();
-        let effect = match item.effect {
-            script::Effect::Random(_) => script::Effect::Random(choices.leak()),
-            effect => effect,
-        };
-        let effect = script::rust(&effect);
+        let effect = script::rust(&item.effect);
         // Gear only some can wear: who, and what they're called.
         let only = item.only.as_ref().map_or("None".into(), |only| {
             let fits = |(_, c): &(usize, &script::Character)| only.fits(c);
@@ -634,7 +623,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                     script::Effect::Key
                         | script::Effect::Equip(..)
                         | script::Effect::Seed(..)
-                        | script::Effect::Random(_)
+                        | script::Effect::Script
                         | script::Effect::Scroll
                 )
         })

@@ -11,7 +11,6 @@ pub(super) fn flag(f: u16) -> &'static str {
 /// nor are they in a box opened, a card's Card★, what a bad scroll purifies
 /// into, burned into one of those or worn by who joins.
 pub(super) fn unobtainable(have: &Have) -> Vec<u16> {
-    use crate::items::{Effect, Gain as Got};
     let mut given: BTreeSet<u16> = have.items.keys().copied().collect();
     given.extend(assets::CARDS.iter().flat_map(|c| c.becomes));
     // The leader's there from the start.
@@ -23,15 +22,14 @@ pub(super) fn unobtainable(have: &Have) -> Vec<u16> {
         let more: Vec<u16> = (given.iter())
             .flat_map(|&i| {
                 let def = &assets::ITEMS[usize::from(i)];
-                let inside: Vec<u16> = match def.effect {
-                    Effect::Random(list) => (list.iter())
-                        .filter_map(|(g, _)| match *g {
-                            Got::Item(i) => Some(i as u16),
-                            _ => None,
-                        })
-                        .collect(),
-                    _ => Vec::new(),
-                };
+                let script = crate::items::script(i.into());
+                let ops = script.map_or(&[][..], |script| script.ops);
+                let inside: Vec<u16> = (ops.iter())
+                    .filter_map(|op| match *op {
+                        Op::Give(item, _) => Some(item),
+                        _ => None,
+                    })
+                    .collect();
                 inside
                     .into_iter()
                     .chain(def.purifies)

@@ -211,8 +211,9 @@
   "A pouch of yellow warmth."
   (price 30))
 
-; The garden: (seed item n) grows n of it by the next morning; (random
-; (item n) …) turns into one of those items or cards, by how often.
+; The garden: (seed item n) grows n of it by the next morning. Used from the
+; menu, an item with (on interact …) does what it says, as an NPC's script
+; does: script/README.md.
 
 (item turnip-seeds "Turnip Seed" "Food/Seed2.png" (seed turnip 2)
   "Turnips by tomorrow."
@@ -239,8 +240,18 @@
   (price 8))
 
 (item gold-turnip "Gold Turnip" "Food/GoldTurnip.png"
-  (random (honey 45) (fire-scroll 12) (ice-scroll 11) (thunder-scroll 11) (rock-scroll 11)
-          (gold-turnip-card 10))
+  (on interact
+    (ask "Open it?"
+      ("Yes"
+        (take gold-turnip)
+        (one-of
+          (weight 45 (give honey))
+          (weight 12 (give fire-scroll))
+          (weight 11 (give ice-scroll))
+          (weight 11 (give thunder-scroll))
+          (weight 11 (give rock-scroll))
+          (weight 10 (if (has card-case) (give gold-turnip-card) (give honey)))))
+      ("No")))
   "Something rattles inside."
   (price 200))
 

@@ -794,10 +794,7 @@ fn golden_dishes_raise_stats_for_good() {
 /// fished, or opened from an item. Chests, mimics and gifts are once only.
 #[test]
 fn every_card_comes_again() {
-    use crate::{
-        items::{Effect, Gain},
-        npc::Op,
-    };
+    use crate::{items::Gain, npc::Op};
     let cards = |gains: &'static [(Gain, u8)]| {
         gains.iter().filter_map(|&(gain, _)| match gain {
             Gain::Card(card) => Some(card),
@@ -805,14 +802,15 @@ fn every_card_comes_again() {
         })
     };
     let mut again = [false; assets::CARD_COUNT];
-    let opened = assets::ITEMS.iter().filter_map(|item| match item.effect {
-        Effect::Random(gains) => Some(gains),
-        _ => None,
-    });
+    for op in assets::ITEM_SCRIPTS.iter().flat_map(|(_, def)| def.ops) {
+        if let Op::GiveCard(card, _) = *op {
+            again[usize::from(card)] = true;
+        }
+    }
     let fished = assets::MAPS
         .iter()
         .flat_map(|map| map.fishing.iter().map(|w| w.catches));
-    for card in opened.chain(fished).flat_map(cards) {
+    for card in fished.flat_map(cards) {
         again[card] = true;
     }
     for npc in assets::MAPS.iter().flat_map(|map| map.npcs) {

@@ -18,9 +18,11 @@ pub struct Item {
     /// Image file.
     pub icon: String,
     pub effect: Effect,
-    /// What a seed grows and how many, or what it opens into and how often:
-    /// that may be cards too, so `build.rs` puts it in its effect.
+    /// What a seed grows and how many.
     pub gives: Vec<(String, u8)>,
+    /// Its script, `(on interact …)`, for one that does as it says: see
+    /// [`item_script`](crate::item_script).
+    pub script: Option<Expr>,
     pub description: String,
     /// What shops ask for it; it sells for half. Without one, shops don't
     /// buy or sell it.
@@ -427,7 +429,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let wrong = || {
             format!(
                 "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, scroll, \
-                 (seed item n), (random (item n) …), (grow max-hp|max-mp|attack|defense|speed n), \
+                 (seed item n), (on interact command …), (grow max-hp|max-mp|attack|defense|speed n), \
                  or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed \
                  (and luck for an accessory); \
@@ -447,6 +449,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut element, mut inflicts, mut drains) = (None, None, 0);
         let mut anim = None;
         let mut burned = Vec::new();
+        let mut script = None;
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             Expr::Symbol(scroll, _) if scroll == "scroll" => Effect::Scroll,
@@ -474,14 +477,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     gives.push((symbol(crop)?.to_owned(), n));
                     Effect::Seed(0, n)
                 }
-                ("random", choices, _) if !choices.is_empty() => {
-                    for choice in choices {
-                        let (id, [n], _) = form(choice)? else {
-                            return Err(wrong());
-                        };
-                        gives.push((id.to_owned(), int(n, 1..=255)? as u8));
-                    }
-                    Effect::Random(&[])
+                ("on", [what, ..], _) if symbol(what) == Ok("interact") => {
+                    script = Some(effect.clone());
+                    Effect::Script
                 }
                 (name, [n], _) if let Some(spell) = Spell::named(name) => {
                     Effect::Spell(spell, int(n, 1..=9999)? as u16)
@@ -676,6 +674,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             price,
             most,
             gives,
+            script,
             critical,
             kill,
             element,

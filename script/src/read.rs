@@ -25,7 +25,7 @@ impl fmt::Display for Pos {
 }
 
 /// An expression, and where it starts.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expr {
     Symbol(String, Pos),
     Int(i64, Pos),

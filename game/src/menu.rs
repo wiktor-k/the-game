@@ -120,8 +120,6 @@ const MESSAGE_ROOM: u32 = 84;
 /// What a yes-or-no question is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Asking {
-    /// Opening the item at the cursor.
-    Open,
     /// Changing the scroll in a slot, losing what it taught so far.
     Reset,
     /// Changing the piece in a slot, losing what its scrolls taught, or
@@ -157,9 +155,8 @@ pub enum Action {
     Escape(usize),
     /// Play the Pan Flute.
     Flute,
-    /// Open this item, one that turns into something, see
-    /// [`Effect::Random`].
-    Open(usize),
+    /// Close the menu, and run this item's script, see [`Effect::Script`].
+    Use(usize),
     /// Party member `.0` redeems cards with Card★, skill `.1`.
     Redeem(usize, usize),
     /// Save in a slot, or empty it.
@@ -497,11 +494,6 @@ impl Menu {
         self.cursor
     }
 
-    /// Keeps the cursor on the list, after something in it ran out.
-    pub(crate) fn fit_cursor(&mut self, inventory: &[u8]) {
-        self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
-    }
-
     /// Shows `text` for a moment, like "+30 HP".
     fn say(&mut self, text: core::fmt::Arguments) {
         self.message.clear();
@@ -750,14 +742,13 @@ impl Menu {
         if pressed.a
             && let Some(item) = self.row(inventory, self.cursor)
         {
-            // Something to open: asked first, like everything used.
             // The Pan Flute: up to play, the menu closed.
             if self.tab == Tab::Items && item == PAN_FLUTE {
                 return Action::Flute;
             }
-            if self.tab == Tab::Items && matches!(ITEMS[item].effect, Effect::Random(_)) {
-                self.confirm = Some((Asking::Open, false));
-                return Action::Play(Sfx::Open);
+            // What it does is its script's to ask.
+            if self.tab == Tab::Items && ITEMS[item].effect == Effect::Script {
+                return Action::Use(item);
             }
             let escape = self.escape && ITEMS[item].effect == Effect::Flee;
             sound = Some(match self.tab {
@@ -883,9 +874,6 @@ impl Menu {
     /// What a yes to `asking` does.
     fn confirmed(&mut self, asking: Asking, inventory: &mut [u8], party: &mut [Stats]) -> Action {
         match asking {
-            Asking::Open => self
-                .row(inventory, self.cursor)
-                .map_or(Action::None, Action::Open),
             Asking::Reset => {
                 let slot = self.equip_slot(party).unwrap_or(0);
                 self.scroll_pick = Some(usize::from(scrolls(inventory, slot).next().is_some()));

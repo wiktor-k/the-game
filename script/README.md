@@ -141,6 +141,20 @@ Sections:
   it (it would stop there), nor a song's run as they do anywhere in them
   (it would play first). `(on song else …)` doesn't run for it.
 
+An item in `items.lisp` may have an `(on interact …)` too, in the place of
+what it does: it runs as the item's used from the menu, which closes, as if
+the leader talked to somebody who isn't there. It may `(take …)` the item
+itself, or leave it to be used again. Nothing else is asked first.
+
+```lisp
+(item gold-turnip "Gold Turnip" "Food/GoldTurnip.png"
+  (on interact
+    (ask "Open it?"
+      ("Yes" (take gold-turnip) (give honey))
+      ("No")))
+  "Something rattles inside.")
+```
+
 Scripts run alongside the game: a text box doesn't stop anything, and
 walking away closes it (further than `TALK_RANGE`, or a little further than
 where it started for someone further off, like a monster that reached for
@@ -1708,12 +1722,16 @@ row's after another's. In them:
 
 ```
 (one-of …)
+(one-of (weight n command …) …)
 ```
 
-Both. Does one of the commands in it, at random.
+Both. Does one of the commands in it, at random. One in a `(weight n …)`, a
+few if need be, comes up `n` times as often as one that isn't, 1 to 99.
 
 ```lisp
 (one-of (wait 20) (wait 50) (wait 90))
+
+(one-of (weight 9 (give honey)) (give honey-card))
 ```
 
 ## `loop`, `break`, `end`

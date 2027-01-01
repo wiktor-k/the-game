@@ -42,6 +42,21 @@ pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, Strin
     })
 }
 
+/// Compiles the script of `item`, if it has one: what it does used from the
+/// menu. Taking the item itself needs no look whether there's one.
+pub fn item_script(item: &Item, flags: &mut Flags, defs: Defs) -> Result<Option<Script>, String> {
+    let Some(section) = &item.script else {
+        return Ok(None);
+    };
+    let mut script = compile_with(flags, defs, false, |c, script| {
+        let section = c.named(section)?;
+        c.section(script, &section)
+    })?;
+    let own = format!("(take {}", item.id);
+    (script.warnings).retain(|w| w.code != "unasked" || !w.what.contains(&own));
+    Ok(Some(script))
+}
+
 /// Compiles a monster's sections, `(on turn …)`, `(on attacked …)` and
 /// `(on dead …)`.
 pub(crate) fn compile_monster(
@@ -1458,14 +1473,32 @@ impl<'a> Compiler<'a> {
             "one-of" => {
                 arity(1..=255)?;
                 let end = self.label();
-                self.ops.push(Op::OneOf(args.len() as u16));
-                let labels: Vec<u16> = args.iter().map(|_| self.label()).collect();
-                for &label in &labels {
-                    self.ops.push(Op::Jump(label));
+                // Each, and how many times as often it comes up: as many
+                // jumps to it.
+                let mut ways = Vec::new();
+                for arg in args {
+                    let (times, body) = match form(arg) {
+                        Ok(("weight", [times, body @ ..], line)) => {
+                            if body.is_empty() {
+                                return Err(format!("line {line}: (weight n command …)"));
+                            }
+                            (int(times, 1..=99)?, body)
+                        }
+                        _ => (1, std::slice::from_ref(arg)),
+                    };
+                    ways.push((times as u16, self.label(), body));
                 }
-                for (label, stmt) in labels.into_iter().zip(args) {
+                let all: u16 = ways.iter().map(|&(times, ..)| times).sum();
+                if all > 255 {
+                    return Err(format!("line {line}: the weights come to more than 255"));
+                }
+                self.ops.push(Op::OneOf(all));
+                for &(times, label, _) in &ways {
+                    self.ops.extend((0..times).map(|_| Op::Jump(label)));
+                }
+                for (_, label, body) in ways {
                     self.place(label);
-                    self.stmt(stmt)?;
+                    self.run(body)?;
                     self.ops.push(Op::Jump(end));
                 }
                 self.place(end);

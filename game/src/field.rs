@@ -5,13 +5,13 @@ use defs::HINT;
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
-    Game, HINT_FADE, Note, PEEK_ITEM, PEEK_SONG, REVEAL, SCAN_RAMP,
+    Game, HINT_FADE, PEEK_ITEM, PEEK_SONG, REVEAL, SCAN_RAMP,
     actor::overlaps,
     assets::{self, Sfx, Sheet, Use, Warp},
-    cards, dark,
+    dark,
     fishing::Fishing,
     flute,
-    items::{self, Gain, Stats},
+    items::Stats,
     map,
     menu::{self, Menu},
     npc::{self, CastAt, Npc, Pick},
@@ -158,38 +158,6 @@ impl Spark {
 const CAST_REACH: i32 = 48;
 
 impl Game {
-    /// Opens one of `item`, which turns into one of what it holds, by how
-    /// often (a card only with the Cards), with a note: "Got Honey".
-    pub(crate) fn open(&mut self, item: usize) {
-        let items::Effect::Random(choices) = assets::ITEMS[item].effect else {
-            return;
-        };
-        let Some(gain) = self.pick(choices) else {
-            return;
-        };
-        self.inventory[item] -= 1;
-        self.unseen.came(gain);
-        match gain {
-            Gain::Item(got) => {
-                items::add(&mut self.inventory, got, 1);
-            }
-            Gain::Card(card) => self.cards.add(cards::Card::new(card, &mut self.rng)),
-            Gain::Cards => return,
-        }
-        let _ = self.notes.push_back(Note::Got(gain, 1));
-        if let Some(menu) = &mut self.menu {
-            menu.fit_cursor(&self.inventory);
-        }
-        self.play(Sfx::Item);
-    }
-
-    /// One of `choices` by how often, out of their sum; a card only with
-    /// the Cards to keep it in.
-    pub(crate) fn pick(&mut self, choices: &[(Gain, u8)]) -> Option<Gain> {
-        let case = self.inventory[assets::CARD_CASE] > 0;
-        items::pick(choices, case, &mut self.rng)
-    }
-
     /// A tick of a spark's run: on along its line, out at a plate with
     /// nothing on it (in a puff), or at the line's end; gone once its
     /// glints have faded.

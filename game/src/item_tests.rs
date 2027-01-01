@@ -1077,72 +1077,37 @@ fn menu_pauses_the_game() {
     tap(&mut game, Buttons { b: true, ..NONE });
     assert!(game.menu.is_none());
 }
-/// A Gold Turnip opens from the menu into honey, a scroll or its card,
-/// the card only with the Cards.
+/// An item with a script: A on it in the bag closes the menu and runs that,
+/// as talking to someone does, and nobody's left of it after.
 #[test]
-fn a_gold_turnip_opens_into_something() {
+fn an_item_does_as_its_script_says() {
     use crate::tests::{PRESS_A, tap};
     let mut game = Game::with_map(Map::new(&CHEST_MAP), Point::new(40, 70));
     let turnip = item_index("gold-turnip");
-    let card = assets::CARD_IDS
-        .iter()
-        .position(|&c| c == "gold-turnip-card")
-        .unwrap();
-    let items::Effect::Random(choices) = assets::ITEMS[turnip].effect else {
-        panic!("not something to open");
-    };
-    let what: std::vec::Vec<Gain> = choices.iter().map(|&(g, _)| g).collect();
-    game.inventory[turnip] = 200;
-    for _ in 0..100 {
-        game.open(turnip);
-    }
-    assert_eq!(game.inventory[turnip], 100);
-    assert_eq!(game.cards.count(card), 0, "a card without the Cards");
-    game.inventory[assets::CARD_CASE] = 1;
-    for _ in 0..100 {
-        game.open(turnip);
-    }
-    assert!(game.cards.count(card) > 0, "never the card");
-    let got: u32 = (0..assets::ITEM_COUNT)
-        .filter(|&i| i != turnip && i != assets::CARD_CASE)
-        .map(|i| u32::from(game.inventory[i]))
-        .sum();
-    assert_eq!(got + u32::from(game.cards.count(card)), 200);
-    assert!(what.contains(&Gain::Item(item_index("honey"))));
-    // From the menu: A on it.
+    game.inventory = [0; assets::ITEM_COUNT];
     game.inventory[turnip] = 2;
-    game.menu = Some(Menu::new(None));
-    let left = game.inventory[turnip];
-    let at = (0..assets::ITEM_COUNT)
-        .filter(|&i| game.inventory[i] > 0)
-        .position(|i| i == turnip);
-    for _ in 0..at.unwrap() {
-        tap(
-            &mut game,
-            Buttons {
-                down: true,
-                ..Buttons::default()
-            },
-        );
-    }
-    game.notes.clear();
-    // Asked first, no to begin with: that leaves it; yes opens it.
-    tap(&mut game, PRESS_A);
-    tap(&mut game, PRESS_A);
-    assert_eq!(game.inventory[turnip], left, "opened without asking");
-    assert!(game.menu.is_some(), "the menu closed");
-    tap(&mut game, PRESS_A);
-    tap(
-        &mut game,
-        Buttons {
-            up: true,
-            ..Buttons::default()
-        },
-    );
-    tap(&mut game, PRESS_A);
-    assert_eq!(game.inventory[turnip], left - 1);
-    assert_eq!(game.notes.len(), 1, "no note of what came out");
-    assert!(game.menu.is_some(), "the menu closed");
+    let there = game.npcs.len();
+    let open = |game: &mut Game, yes: bool| {
+        game.menu = Some(Menu::new(None));
+        tap(game, PRESS_A);
+        assert!(game.menu.is_none(), "the menu's still up");
+        for _ in 0..200 {
+            let asked = (game.dialogue.as_ref()).is_some_and(|d| d.choosing(120));
+            if asked && !yes {
+                tap(game, Buttons { b: true, ..NONE });
+            }
+            tap(game, PRESS_A);
+            if game.npcs.len() == there {
+                return;
+            }
+        }
+        panic!("never done");
+    };
+    open(&mut game, false);
+    assert_eq!(game.inventory[turnip], 2, "opened unasked");
+    open(&mut game, true);
+    assert_eq!(game.inventory[turnip], 1);
+    assert_eq!(game.inventory.iter().map(|&n| u32::from(n)).sum::<u32>(), 2);
 }
 
 /// Most at home in leaf magic, they won't put on a cursed weapon: it stays

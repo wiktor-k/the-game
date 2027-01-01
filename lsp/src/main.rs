@@ -1508,6 +1508,15 @@ fn check(
         None => e,
     };
     anims.check(&items, &skills, &monsters).map_err(own)?;
+    defs.monsters = &monsters;
+    let mut scripted = Vec::new();
+    for item in &items {
+        let script = script::item_script(item, &mut flags, defs).map_err(at("items.lisp"))?;
+        scripted.extend(script.map(|script| script.warnings).unwrap_or_default());
+    }
+    if name == "items.lisp" {
+        return Ok(scripted);
+    }
     if DATA.contains(&name) || name == "world.lisp" || fragment {
         // Its monsters', those in this file.
         let places = &included["monsters.lisp"];
@@ -1529,7 +1538,6 @@ fn check(
     let mut named = own_consts(&script_files(root, path, src, &open));
     named.extend(consts.iter().cloned());
     defs.consts = &named;
-    defs.monsters = &monsters;
     defs.props = &props;
     let script = script::compile(src, &mut flags, defs)?;
     // Its tests, as far as they can be checked off the map; a test file at

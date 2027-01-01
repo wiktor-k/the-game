@@ -296,6 +296,49 @@ fn a_code_told() {
     assert!(told(r#"(on interact (say "Up.") (hint code north))"#).is_err());
 }
 
+/// `(weight n …)`: a part of a `one-of` that comes up so many times as often.
+#[test]
+fn one_of_by_weight() {
+    let script = compile(
+        "(on touch (one-of (weight 2 (give potion)) (hide)))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    let to = |n: usize| match script.ops[n] {
+        Op::Jump(to) => usize::from(to),
+        op => panic!("{op:?}"),
+    };
+    assert_eq!(script.ops[0], Op::OneOf(3));
+    assert!(matches!(script.ops[to(1)], Op::Give(..)));
+    assert!((to(1), script.ops[to(3)]) == (to(2), Op::Hide));
+    assert!(err("(on touch (one-of (weight 2)))").contains("weight n"));
+    assert!(
+        err("(on touch (one-of (weight 99 (hide)) (weight 99 (hide)) (weight 99 (hide))))")
+            .contains("255")
+    );
+}
+
+/// An item with a script, what it does used from the menu; taking itself
+/// is no warning.
+#[test]
+fn an_item_has_a_script() {
+    let src = r#"(item box "Box" "a.png" (on interact (take box) (give (box 2))) "It rattles.")"#;
+    let items = items(src).unwrap();
+    assert_eq!(items[0].effect, Effect::Script);
+    let defs = Defs {
+        items: &items,
+        ..Defs::default()
+    };
+    let script = item_script(&items[0], &mut Flags::default(), defs).unwrap();
+    let script = script.unwrap();
+    assert!(script.talk.is_some() && script.warnings.is_empty());
+    assert!(matches!(
+        script.ops[..],
+        [Op::Take(0, 1), Op::Give(0, 2), Op::End]
+    ));
+}
+
 /// What A does at it, a word after the section's name; Y's is always the
 /// same.
 #[test]

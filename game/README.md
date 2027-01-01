@@ -40,9 +40,9 @@ Healing items are food, with icons from `Items/Food`: `food` in `(pick-item …)
 means anything that heals or revives, but for what's marked `(not-food)`,
 as a scroll that heals has to be. `(seed crop n)` is planted in a
 garden plot and grows n of `crop` overnight (see Garden plots in
-[`maps/README.md`](maps/README.md)); `(random (id n) …)`
-is opened from the menu into one of these items or cards, by weight out of
-their sum (cards only with the Cards). `(grow stat n)` raises `max-hp`, `max-mp`,
+[`maps/README.md`](maps/README.md)); `(on interact …)` is a script, run as
+it's used from the menu (`Game::bring`, see Map scripts in
+[`script/README.md`](../script/README.md)). `(grow stat n)` raises `max-hp`, `max-mp`,
 `attack`, `defense` or `speed` by n for good, eaten from the menu (who eats
 it chosen with the stat before and after, like gear) or in battle, for a
 turn. Scrolls in a weapon's slots teach skills (see Skills below):

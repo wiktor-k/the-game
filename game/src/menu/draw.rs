@@ -112,7 +112,6 @@ impl Menu {
         }
         self.draw_smithing(d, cards, area.center())?;
         match self.confirm {
-            Some((Asking::Open, yes)) => ui::question(d, "Open it?", area.center(), yes)?,
             Some((Asking::Reset, yes)) => {
                 let lines = [
                     "Changing the",
@@ -524,7 +523,7 @@ impl Menu {
                 let opens = item == CARD_CASE
                     || item == PAN_FLUTE
                     || (self.escape && def.effect == Effect::Flee)
-                    || matches!(def.effect, Effect::Random(_));
+                    || def.effect == Effect::Script;
                 !def.usable() && !opens
             }
             Tab::Buy if self.forges().is_some() => self.lacks(item, inventory, gold).is_some(),

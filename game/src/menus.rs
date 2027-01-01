@@ -233,7 +233,12 @@ impl Game {
             }
             Action::Save(slot) => self.save_to(slot),
             Action::Delete(slot) => self.delete_save(slot),
-            Action::Open(item) => self.open(item),
+            Action::Use(item) => {
+                self.menu = None;
+                if let Some(def) = crate::items::script(item) {
+                    self.bring(def);
+                }
+            }
             Action::Flute => {
                 self.menu = None;
                 self.flute_up(flute::Flute::new());

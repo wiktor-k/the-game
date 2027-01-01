@@ -31,9 +31,8 @@ pub enum Effect {
     Blast(u16),
     /// Planted in a garden, grows so many of an item overnight.
     Seed(u16, u8),
-    /// Used from the menu, turns into one of these, by how often, out of
-    /// their sum (a card only with the Cards).
-    Random(&'static [(Gain, u8)]),
+    /// Used from the menu, its script's `(on interact …)` runs.
+    Script,
     /// Eaten, raises max HP or a stat by so much, for good: like gear, but
     /// it stays, in battle too.
     Grow(Growth, u16),
