@@ -414,8 +414,8 @@
 (flag 371 black-ship-told "Genzo has told who came for the iron.")
 (flag 372 miner-paid "The miner lost at dice, and gave the scroll.")
 (flag 373 song:miki)
-(flag 374 chest:cabin-sea:5)
-(flag 375 chest:cabin-sea:6)
+(removed flag 374 chest:cabin-sea:5)
+(removed flag 375 chest:cabin-sea:6)
 (flag 376 lock-seen)
 (flag 377 ship+)
 (flag 378 chest:mine-2:17)
@@ -433,6 +433,7 @@
 (flag 390 hako-free "Hako, the mimic of the Low Tide, is cured and off; his tune brings him.")
 (flag 391 hako-cured "A fright has cured Hako of his hiccups.")
 (flag 392 met-gong "Gong has told them how his ring goes.")
+(flag 393 mizuki-ashore "The Hayate is at Kurogane, and Mizuki on its pier, not on deck.")
 
 ; Items.
 (item 0 onigiri)

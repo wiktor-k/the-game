@@ -3,8 +3,8 @@
 use super::*;
 use script::Does;
 
-/// Tile layers that are the ground, or lie flat on it: shadows fall on
-/// them; the rest (trees, walls, furniture) stand over shadows.
+/// How the names of tile layers begin that are the ground, or lie flat on
+/// it: shadows fall on them; the rest (trees, walls, furniture) stand over shadows.
 pub const GROUND_LAYERS: [&str; 4] = ["ground", "details", "rugs", "bridge"];
 
 /// Those of them that are high over the rest, and cast shade on it.
@@ -28,6 +28,9 @@ pub struct MapParts {
     /// Its height levels.
     pub levels: Vec<LevelParts>,
     pub above: Vec<Vec<u16>>,
+    /// The layers that come and go: on which level, or above, which of its
+    /// layers, the flag, and whether they're there while it's set.
+    pub gates: Vec<(Option<u8>, usize, u16, bool)>,
     /// Which of them one sees through, a bit each, from the layer's `clear`.
     pub clear: u16,
     /// x, y, width, height and the level the area switches to.
@@ -181,6 +184,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         height: map.height,
         levels: Vec::new(),
         above: Vec::new(),
+        gates: Vec::new(),
         clear: 0,
         zones: Vec::new(),
         fishing: Vec::new(),
@@ -428,6 +432,15 @@ pub fn map_code(
             )
         })
         .collect();
+    // A bit each says which are shut.
+    if parts.gates.len() > 32 {
+        fail("more than 32 layers with when or unless");
+    }
+    let gates: Vec<String> = (parts.gates.iter())
+        .map(|(level, layer, flag, set)| {
+            format!("Gate {{ level: {level:?}, layer: {layer}, flag: {flag}, set: {set} }}")
+        })
+        .collect();
     let zones: Vec<String> = parts
         .zones
         .iter()
@@ -515,6 +528,7 @@ pub fn map_code(
     width: {},
     height: {},
     levels: &[{}],
+    gates: &[{}],
     above: {},
     clear: {},
     zones: &[{}],
@@ -557,6 +571,7 @@ pub fn map_code(
         parts.width,
         parts.height,
         levels.join(",\n        "),
+        gates.join(", "),
         layers(&parts.above),
         parts.clear,
         zones.join(", "),
@@ -685,9 +700,24 @@ pub fn add_layer(
     }
     let above = name.starts_with("above");
     let mut clear = false;
+    let mut gates = Vec::new();
     for (property, value) in &layer.properties {
-        match value {
-            tiled::PropertyValue::BoolValue(yes) if above && property == "clear" => clear = *yes,
+        match (property.as_str(), value) {
+            ("clear", tiled::PropertyValue::BoolValue(yes)) if above => clear = *yes,
+            ("when" | "unless", tiled::PropertyValue::StringValue(flag))
+                if layer.as_tile_layer().is_some() =>
+            {
+                if name == "collision" {
+                    return Err(format!(
+                        "layer \"{}\": what blocks is always there; an object with {property} \
+                         can block instead",
+                        layer.name
+                    ));
+                }
+                let place = format!("{}.tmx, layer {}", parts.name, layer.name);
+                ctx.uses.add(flag, Does::Asks, place);
+                gates.push((ctx.flags.id(flag), property == "when"));
+            }
             _ => odd(format!("property {property} does nothing on this layer")),
         }
     }
@@ -724,16 +754,23 @@ pub fn add_layer(
                     }));
                 }
             }
+            let of = (!above).then_some(level);
+            let place = match above {
+                true => parts.above.len(),
+                false => parts.level(level).layers.len(),
+            };
+            (parts.gates).extend(gates.into_iter().map(|(flag, set)| (of, place, flag, set)));
             if above {
                 parts.clear |= u16::from(clear) << parts.above.len();
                 parts.above.push(data);
             } else {
                 let level = parts.level(level);
                 let bit = 1 << level.layers.len();
-                if GROUND_LAYERS.contains(&name.as_str()) {
+                let is = |names: &[&str]| names.iter().any(|n| name.starts_with(n));
+                if is(&GROUND_LAYERS) {
                     level.ground |= bit;
                 }
-                if RAISED_LAYERS.contains(&name.as_str()) {
+                if is(&RAISED_LAYERS) {
                     level.raised |= bit;
                 }
                 level.layers.push(data);
@@ -2173,6 +2210,13 @@ pub fn ops_code(script: &script::Script, ctx: &mut Context, giver: &Giver) -> Ve
             | script::Op::Errand(n) = &mut op
             {
                 *n = numbers[usize::from(*n)] as u16;
+            }
+            if let script::Op::SetSpot { place, .. }
+            | script::Op::WarpSpot {
+                otherwise: place, ..
+            } = &mut op
+            {
+                *place = numbers[usize::from(*place)] as u16;
             }
             if let script::Op::Waypoint(n) = &mut op {
                 assert!(!giver.id.is_empty(), "(waypoint) is for somebody on a map");

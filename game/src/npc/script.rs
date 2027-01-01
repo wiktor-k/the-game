@@ -950,6 +950,14 @@ impl Npc {
                     *world.warp = Some(place(n));
                     thread.wait = Wait::Done;
                 }
+                Op::SetSpot { spot, place } => {
+                    world.spots[usize::from(spot)] = Some(place);
+                }
+                Op::WarpSpot { spot, otherwise } => {
+                    let to = world.spots[usize::from(spot)].unwrap_or(otherwise);
+                    *world.warp = Some(place(to));
+                    thread.wait = Wait::Done;
+                }
                 Op::WakeAt(n) => {
                     *world.wake = Some(place(n));
                     thread.wait = Wait::Done;

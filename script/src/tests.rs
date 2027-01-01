@@ -3551,6 +3551,35 @@ fn asking_for_money() {
     assert!(err(r#"(on interact (ask-money "How much?" 10 200 100))"#).contains("1..=100"));
 }
 
+/// A `spot:` name holds a place, and is the party's way there; it's nothing
+/// to ask about, nor a battle's.
+#[test]
+fn places_to_remember() {
+    let src = "(on touch (set spot:pier grod entrance) (warp spot:pier cave door))";
+    let mut flags = Flags::default();
+    let script = compile(src, &mut flags, defs()).unwrap();
+    let places: Vec<&Name> = (script.ops.iter())
+        .filter_map(|op| match *op {
+            Op::SetSpot { spot: 0, place } => Some(place),
+            Op::WarpSpot { spot: 0, otherwise } => Some(otherwise),
+            _ => None,
+        })
+        .map(|n| &script.names[usize::from(n)])
+        .collect();
+    let place = |map: &str, point: &str| Name::Place {
+        map: map.into(),
+        point: point.into(),
+    };
+    assert_eq!(places, [&place("grod", "entrance"), &place("cave", "door")]);
+    assert_eq!(flags.spots(), ["spot:pier"]);
+    let does: Vec<Does> = script.uses.iter().map(|u| u.does).collect();
+    assert_eq!(does, [Does::Sets, Does::Asks]);
+    assert!(err("(on touch (warp spot:pier grod))").contains("(warp spot:name map point)"));
+    assert!(err("(on touch (set spot:pier grod))").contains("(set spot:name map point)"));
+    assert!(err("(on touch (set spot:pier))").contains("holds a place"));
+    assert!(err("(on touch (when spot:pier (hide)))").contains("holds a place"));
+}
+
 /// An item's asked for like money, no more than the bag holds of it; how
 /// many were picked is a number, to take or give, worked out too.
 #[test]

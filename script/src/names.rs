@@ -92,6 +92,8 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         )
         | ("give" | "give-unknown", _)
         | ("set", 1) => Arg::Item,
+        // A place's point, after the map.
+        ("set", 2..) => return None,
         ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Arg::Item,
         (
             "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag"

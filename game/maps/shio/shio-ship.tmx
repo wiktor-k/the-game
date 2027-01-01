@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="16">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="20">
  <properties>
   <property name="clouds" type="int" value="2"/>
+  <property name="init">(when (or sailing-out sailing-back)
+  (set here:at-sea)
+  (clouds 3))</property>
   <property name="music" value="39 - Boat"/>
   <property name="name" value="The Hayate"/>
  </properties>
@@ -10,7 +13,11 @@
  <tileset firstgid="406" source="../tilesets/water.tsx"/>
  <tileset firstgid="882" source="../tilesets/collision.tsx"/>
  <tileset firstgid="883" source="../tilesets/house.tsx"/>
- <layer id="1" name="ground" width="22" height="12">
+ <tileset firstgid="1642" source="../tilesets/deep.tsx"/>
+ <layer id="1" name="ground in port" width="22" height="12">
+  <properties>
+   <property name="unless" value="here:at-sea"/>
+  </properties>
   <data encoding="csv">
 435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,
 435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,
@@ -26,7 +33,26 @@
 435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435,435
 </data>
  </layer>
- <layer id="2" name="details" width="22" height="12">
+ <layer id="2" name="ground at sea" width="22" height="12">
+  <properties>
+   <property name="when" value="here:at-sea"/>
+  </properties>
+  <data encoding="csv">
+1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1658,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,
+1657,1657,1657,1657,1657,1657,1658,1657,1657,1657,1657,1657,1657,1657,1658,1657,1657,1657,1657,1657,1657,1657,
+1657,1658,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1658,1657,1657,1658,1657,
+1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,
+1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,
+1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1658,1657,
+1658,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,
+1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,
+1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1658,1657,1657,
+1657,1658,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,
+1657,1657,1657,1657,1657,1658,1657,1657,1658,1657,1657,1657,1658,1657,1657,1657,1658,1657,1657,1657,1657,1657,
+1657,1657,1657,1658,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657,1657
+</data>
+ </layer>
+ <layer id="3" name="details" width="22" height="12">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -37,12 +63,31 @@
 0,0,770,771,771,771,771,771,771,771,771,771,771,771,771,771,771,771,775,800,0,0,
 0,0,798,776,771,771,771,771,771,771,771,771,771,771,771,771,771,775,800,0,0,0,
 0,0,0,798,799,799,799,799,799,799,799,799,799,799,799,799,799,800,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="details in port" width="22" height="12">
+  <properties>
+   <property name="unless" value="here:at-sea"/>
+  </properties>
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,745,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,773,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <layer id="3" name="furniture" width="22" height="12">
+ <layer id="5" name="furniture" width="22" height="12">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -58,23 +103,26 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <layer id="4" name="decor" width="22" height="12">
+ <layer id="6" name="furniture at sea" width="22" height="12">
+  <properties>
+   <property name="when" value="here:at-sea"/>
+  </properties>
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,183,0,0,0,0,0,0,0,0,0,0,1234,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1234,0,0,0,
+0,0,0,0,0,0,0,0,1268,1269,1270,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <layer id="5" name="above" width="22" height="12">
+ <layer id="7" name="above" width="22" height="12">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,327,328,0,0,0,0,0,0,0,0,0,0,
@@ -90,7 +138,26 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <layer id="6" name="collision" width="22" height="12" opacity="0.5">
+ <layer id="8" name="above at sea" width="22" height="12">
+  <properties>
+   <property name="when" value="here:at-sea"/>
+  </properties>
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,1235,1236,1237,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="9" name="collision" width="22" height="12" opacity="0.5">
   <data encoding="csv">
 882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,
 882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,
@@ -106,7 +173,7 @@
 882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882,882
 </data>
  </layer>
- <objectgroup id="7" name="markers">
+ <objectgroup id="10" name="markers">
   <object id="1" name="to the cabin" x="112" y="64" width="16" height="16">
    <properties>
     <property name="map" value="shio-cabin"/>
@@ -125,14 +192,8 @@
    </properties>
    <point/>
   </object>
-  <object id="4" name="to shiohama" x="144" y="160" width="16" height="16">
-   <properties>
-    <property name="map" value="shiohama"/>
-    <property name="to" value="gangway"/>
-   </properties>
-  </object>
  </objectgroup>
- <objectgroup id="8" name="npcs">
+ <objectgroup id="11" name="npcs">
   <object id="5" name="bosun" x="200" y="110">
    <properties>
     <property name="facing" value="left"/>
@@ -170,6 +231,7 @@
     <property name="facing" value="right"/>
     <property name="script" type="file" value="mizuki.lisp"/>
     <property name="sprite" value="NinjaWater"/>
+    <property name="unless" value="mizuki-ashore"/>
     <property name="when" value="hayate-paid"/>
    </properties>
    <point/>
@@ -179,6 +241,7 @@
     <property name="facing" value="down"/>
     <property name="script" type="file" value="dozer.lisp"/>
     <property name="sprite" value="SamuraiBlue"/>
+    <property name="unless" value="here:at-sea"/>
     <property name="when" value="dozer-aboard"/>
    </properties>
    <point/>
@@ -210,6 +273,38 @@
   <object id="15" name="gangway" x="152" y="142">
    <properties>
     <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="16" name="ashore" x="144" y="160" width="16" height="16">
+   <properties>
+    <property name="script" value="(on touch (warp spot:pier shiohama gangway))"/>
+   </properties>
+  </object>
+  <object id="17" name="gate" x="128" y="128" width="48" height="16">
+   <properties>
+    <property name="script" value="(on interact (say &quot;Shut, till there's a pier.&quot;))"/>
+    <property name="when" value="here:at-sea"/>
+   </properties>
+  </object>
+  <object id="18" name="dozer at sea" x="88" y="94">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script">(on start (loop (emote sleepy) (wait 200)))
+(on interact (say &quot;Zzz... is that the shore... or my pillow... zzz&quot;))
+(on cast scan (think &quot;Dear Mother, I'm in bed. The bed is moving.&quot;))</property>
+    <property name="sprite" value="SamuraiBlue"/>
+    <property name="when" value="here:at-sea"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="19" name="merchant" x="136" y="126">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script">(on interact (face player) (say &quot;Fish. For breakfast. I wept.&quot;) (face down))
+(on cast scan (think &quot;There were eggs in the galley. I saw them. I SAW them.&quot;))</property>
+    <property name="sprite" value="Inspector"/>
+    <property name="when" value="here:at-sea"/>
    </properties>
    <point/>
   </object>

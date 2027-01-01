@@ -21,7 +21,7 @@ use crate::{
     items::{Item, UNKNOWN},
     monsters::Monster,
     names::{Defs, EMOTES, fill, is_const, names, picture, script_consts},
-    ops::{CAST_EVENT, Errand, Flags, HERE, Held, Line, Name, Script, TOMORROW, Warning},
+    ops::{CAST_EVENT, Errand, Flags, HERE, Held, Line, Name, SPOT, Script, TOMORROW, Warning},
     party::Character,
     read::{Expr, Pos, ascii, dir, form, int, pictured, read, string, symbol, wrapped},
     skills::Skill,
@@ -556,6 +556,21 @@ impl<'a> Compiler<'a> {
         }
         let held = self.flags.held(name, what);
         held.map_err(|e| format!("line {at}: {e}"))
+    }
+
+    /// The `spot:` name `expr` is, if it's one: its number. It's set or
+    /// asked about, as `does` says.
+    fn spot(&mut self, expr: &Expr, does: Does) -> Result<Option<u16>, String> {
+        match expr {
+            Expr::Symbol(name, at) if name.starts_with(SPOT) => {
+                if self.monster {
+                    return Err(format!("line {at}: battles don't see {name}"));
+                }
+                self.used(name, *at, does);
+                Ok(Some(self.flags.spot(name)))
+            }
+            _ => Ok(None),
+        }
     }
 
     /// Notes what's done with the flag or name `name` at `at`.
@@ -1095,6 +1110,17 @@ impl<'a> Compiler<'a> {
                 self.used(&name, args[0].pos(), Does::Sets);
                 self.ops.push(Op::Set(self.flags.id(&name)));
             }
+            // A place for a `spot:` name to hold.
+            "set"
+                if args.len() > 1
+                    && let Some(spot) = self.spot(&args[0], Does::Sets)? =>
+            {
+                let [_, map, point] = args else {
+                    return Err(format!("line {line}: expected (set spot:name map point)"));
+                };
+                let place = self.wants(place(map, point)?);
+                self.ops.push(Op::SetSpot { spot, place });
+            }
             // A number or an item for a `here:` name to hold.
             "set" if args.len() == 2 => {
                 let (name, at) = (symbol(&args[0])?, args[0].pos());
@@ -1565,9 +1591,21 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Spark(line));
             }
             "warp" => {
-                arity(2..=2)?;
-                let place = self.wants(place(&args[0], &args[1])?);
-                self.ops.push(Op::Warp(place));
+                arity(2..=3)?;
+                let spot = args.first().map(|arg| self.spot(arg, Does::Asks));
+                let op = match (spot.transpose()?.flatten(), args) {
+                    (None, [map, point]) => Op::Warp(self.wants(place(map, point)?)),
+                    (Some(spot), [_, map, point]) => Op::WarpSpot {
+                        spot,
+                        otherwise: self.wants(place(map, point)?),
+                    },
+                    _ => {
+                        return Err(format!(
+                            "line {line}: (warp map point) or (warp spot:name map point)"
+                        ));
+                    }
+                };
+                self.ops.push(op);
             }
             "shop" => self.shop(args, line)?,
             "shop-scales" => self.shop_scales(args, line)?,
@@ -2018,6 +2056,11 @@ impl<'a> Compiler<'a> {
         if let Some(held) = self.flags.holds(name) {
             return Err(format!(
                 "line {line}: {name} holds {held}, it isn't set or not"
+            ));
+        }
+        if name.starts_with(SPOT) {
+            return Err(format!(
+                "line {line}: {name} holds a place: (set {name} map point), (warp {name} map point)"
             ));
         }
         match (name.strip_prefix("self:"), self.monster) {

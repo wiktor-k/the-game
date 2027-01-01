@@ -59,6 +59,8 @@ pub struct MapData {
     /// Height levels, ground first. The player is on one of them: levels up
     /// to the player's are drawn below it, higher ones above it.
     pub levels: &'static [Level],
+    /// The layers that come and go by a flag, `when` or `unless` on them.
+    pub gates: &'static [Gate],
     /// Layers always drawn above the player (names starting with "above").
     pub above: &'static [&'static [u16]],
     /// Which of them one sees through, like falling water, a bit each, from
@@ -153,6 +155,16 @@ pub struct Level {
     /// The shade on them of what stands there, for each tile: its shape in
     /// [`SHADES`], 0 for none. Empty if there's none at all.
     pub shade: &'static [u16],
+}
+
+/// A layer there only while a flag is set, or only while it isn't.
+pub struct Gate {
+    /// On this level, or above everyone.
+    pub level: Option<u8>,
+    /// Which of its layers.
+    pub layer: u8,
+    pub flag: u16,
+    pub set: bool,
 }
 
 /// While the player's feet are in `area`, the player is on `level`.

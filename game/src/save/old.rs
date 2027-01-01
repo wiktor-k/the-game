@@ -286,6 +286,7 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         dice_level: 0,
         robbed: Robbed::new(),
         log: Log::default(),
+        spots: [None; SPOT_NAMES.len()],
     })
 }
 
@@ -406,7 +407,7 @@ mod tests {
     /// the one playing dice is, that no cards rest, no monsters were taught,
     /// nobody was stolen from and no limit breaks were learnt, a byte each at
     /// the end, nor how many nights were slept, two, and that nothing was
-    /// caught, one.
+    /// caught and no places are held, one each.
     fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let now = save.encode();
         let mut w = Writer(heapless::Vec::new());
@@ -416,12 +417,12 @@ mod tests {
         w.named(save);
         let numbered = 2 + FLAG_NUMBERS_END.div_ceil(8) + 2 + ITEM_NUMBERS_END;
         let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
-        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 4;
+        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + 4;
         let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
         w.put(&now[start + numbered..now.len() - after - marks]);
         let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
         w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
-        w.put(&now[now.len() - after..now.len() - 8 - 4]);
+        w.put(&now[now.len() - after..now.len() - 9 - 4]);
         w.seal()
     }
 
@@ -435,6 +436,7 @@ mod tests {
         save.cards.taught.clear();
         save.robbed.clear();
         save.log.catches.clear();
+        save.spots.fill(None);
         save.party[1].limit = None;
         let old = encode_named(&save);
         assert_ne!(old, save.encode());
@@ -475,6 +477,7 @@ mod tests {
         save.cards.taught.clear();
         save.robbed.clear();
         save.log.catches.clear();
+        save.spots.fill(None);
         save.party[1].limit = None;
         save.inventory = [0; ITEM_COUNT];
         let [a, b, c, other, more] = items_then()[..5].try_into().unwrap();
@@ -611,6 +614,7 @@ mod tests {
         save.cards.taught.clear();
         save.robbed.clear();
         save.log.catches.clear();
+        save.spots.fill(None);
         save.party[1].limit = None;
         let back = Save::decode(&encode(&save)).expect("didn't load");
         assert_eq!(back.encode(), save.encode());

@@ -102,13 +102,22 @@ impl Marks {
 /// but for what one walks over, like a doormat; so do the levels above and
 /// the `above` layers whole, but for those that are clear. Bridges do on
 /// water and on what they lead over, not on the ground as high as they are.
+/// A layer that comes and goes by a flag casts none: it'd stay without it.
 pub fn shade(parts: &MapParts, ctx: &mut Context) -> Vec<Vec<u16>> {
     let columns = parts.width as usize;
     let cells = columns * parts.height as usize;
     let levels = parts.levels.iter().enumerate();
     let shades = levels.map(|(n, level)| {
         let ground = |i: usize| level.ground & (1 << i) != 0;
-        let standing = || (level.layers.iter().enumerate()).filter(|&(i, _)| !ground(i));
+        let stays = |level: Option<usize>, layer: usize| {
+            let gated =
+                |g: &(Option<u8>, usize, _, _)| (g.0.map(usize::from), g.1) == (level, layer);
+            !parts.gates.iter().any(gated)
+        };
+        let standing = || {
+            let layers = level.layers.iter().enumerate();
+            layers.filter(|&(i, _)| !ground(i) && stays(Some(n), i))
+        };
         // A door is walked into, but stands between walls.
         let solid = |cell: usize| level.collision[cell] != 0;
         let raised = |level: &LevelParts, i: usize| level.raised & (1 << i) != 0;
@@ -133,11 +142,14 @@ pub fn shade(parts: &MapParts, ctx: &mut Context) -> Vec<Vec<u16>> {
             high.lift(layer, &ctx.atlas, &floor);
             over.draw(layer, &ctx.atlas, |_| true);
         }
-        let higher = parts.levels[n + 1..].iter().flat_map(|level| {
+        let higher = (n + 1..parts.levels.len()).flat_map(|up| {
+            let level = &parts.levels[up];
             let layers = level.layers.iter().enumerate();
+            let layers = layers.filter(move |&(i, _)| stays(Some(up), i));
             layers.map(move |(i, layer)| (layer, !raised(level, i)))
         });
         let above = parts.above.iter().enumerate();
+        let above = above.filter(|&(i, _)| stays(None, i));
         let above = above.map(|(i, layer)| (layer, parts.clear & (1 << i) == 0));
         for (layer, casts) in higher.chain(above) {
             high.draw(layer, &ctx.atlas, |_| casts);

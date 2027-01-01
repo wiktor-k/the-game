@@ -19,6 +19,7 @@ pub(crate) const BARE: MapData = MapData {
     width: 0,
     height: 0,
     levels: &[],
+    gates: &[],
     above: &[],
     clear: 0,
     zones: &[],

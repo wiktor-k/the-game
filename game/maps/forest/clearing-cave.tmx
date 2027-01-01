@@ -108,7 +108,7 @@
   </object>
   <object id="7" gid="2038" x="16.1957" y="63.5078" width="16" height="16">
    <properties>
-    <property name="map" value="at-sea"/>
+    <property name="map" value="shio-ship"/>
     <property name="to" value="entrance"/>
    </properties>
   </object>

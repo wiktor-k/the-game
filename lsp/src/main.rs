@@ -2203,6 +2203,8 @@ mod tests {
         for (src, what, error) in [
             ("(warp meadw entrance)", "no map meadw", true),
             ("(warp meadow entrnce)", "meadow has no point entrnce", true),
+            ("(warp spot:dock meadow entrnce)", "no point entrnce", true),
+            ("(set spot:dock meadw entrance)", "no map meadw", true),
             ("(music \"No Such\")", "no music \"No Such\"", true),
             ("(lead gte)", "nothing on its map is called gte", true),
             ("(camera Gurd)", "nothing on its map is called Gurd", false),

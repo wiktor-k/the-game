@@ -529,6 +529,32 @@ fn an_item_is_asked_for() {
     assert!(asked(1).dialogue.is_none(), "too few");
 }
 
+/// A `spot:` name holds a place, to be taken to; the other one named with it
+/// while it holds none.
+#[test]
+fn places_are_remembered() {
+    let to = |ops: &'static [Op]| {
+        let mut game = talking(ops);
+        crate::tests::tap(&mut game, A);
+        game.transition.expect("gone nowhere").0
+    };
+    let spot = Op::WarpSpot {
+        spot: 0,
+        otherwise: PLACE,
+    };
+    static KEPT: [Op; 3] = [
+        Op::SetSpot { spot: 0, place: 0 },
+        Op::WarpSpot {
+            spot: 0,
+            otherwise: PLACE,
+        },
+        Op::End,
+    ];
+    let other = to(crate::fixtures::leak([spot, Op::End]));
+    assert!(core::ptr::eq(other, &crate::fixtures::TEST_WARPS[0]));
+    assert!(core::ptr::eq(to(&KEPT), &assets::SCRIPT_WARPS[0]));
+}
+
 /// The number of the tests' only place, on tile (5, 1), facing up.
 const PLACE: u16 = assets::SCRIPT_WARPS.len() as u16;
 

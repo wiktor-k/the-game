@@ -19,6 +19,36 @@
   (interact)
   (expect (said "With what")))
 
+(test "off at Shio's pier, if it's been to no other; the gate's shut at sea"
+  (exit down)
+  (expect (on-map shiohama))
+  (set sailing-out)
+  (warp shio-ship back)
+  (at 9 7)
+  (expect here:at-sea)
+  (press down)
+  (interact)
+  (expect (said "Shut"))
+  (press down 30)
+  (expect (on-map shio-ship)))
+
+(test "down to the cabin and the rooms below, and back up, at sea or not"
+  (walk-to 7 5)
+  (exit up)
+  (expect (on-map shio-cabin))
+  (exit down)
+  (expect (on-map shio-ship))
+  (set sailing-out)
+  (warp shio-ship back)
+  (walk-to 7 5)
+  (exit up)
+  (walk-to 6 1)
+  (exit up)
+  (expect (on-map ship-rooms))
+  (shot ship-rooms)
+  (exit down)
+  (expect (on-map shio-cabin)))
+
 (test "all back, and under way"
   (set crew-wanted)
   (set dozer-aboard)

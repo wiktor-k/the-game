@@ -354,6 +354,8 @@ pub struct World<'a> {
     pub flags: &'a mut [bool],
     /// What `here:` names hold, see [`Num::Held`].
     pub held: &'a mut [u32],
+    /// The places `spot:` names hold, in `SCRIPT_WARPS`.
+    pub spots: &'a mut [Option<u16>],
     /// How many of each item the player has.
     pub inventory: &'a mut [u8],
     /// How many of each card the player has.

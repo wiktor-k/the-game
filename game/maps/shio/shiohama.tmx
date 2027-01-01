@@ -657,8 +657,10 @@
   </object>
   <object id="88" name="to the Hayate" x="336" y="608" width="16" height="32">
    <properties>
-    <property name="map" value="shio-ship"/>
-    <property name="to" value="entrance"/>
+    <property name="script">(on touch
+  (set spot:pier shiohama gangway)
+  (clear mizuki-ashore)
+  (warp shio-ship entrance))</property>
    </properties>
   </object>
   <object id="89" name="light-1" x="560" y="686">

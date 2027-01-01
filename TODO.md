@@ -57,14 +57,12 @@ agreed.
   side; the frog, for a fee; a room to sleep in. Each is a flag and someone
   `when` it on the ship's map, so nothing new is needed: it's the rooms (the
   owner has begun them, `ship-rooms.tmx`) and the people to find.
-- **Places kept in memory.** A `(warp map point)` goes to a fixed point, so
-  one ship needs a map for each port. Instead a variable could hold which, a
-  row of `SCRIPT_WARPS`: `(keep pier kurogane pier)` as the party boards,
-  `(warp kept pier village dock)` where it leaves, to the dock if nothing was
-  kept yet. In the save by a hash of the map's and the point's names, as the
-  rows shift with every build. With that the Hayate is one map: at sea, a flag,
-  its gangway's gone and a layer of deep water shows, so layers need a `when`,
-  as objects have one.
+- **An item that remembers a place**, and takes the party back to it, like
+  Farore's Wind: a `spot:` name that holds where the party stands, `(set
+  spot:wind here)`, whether it holds any, `(when spot:wind …)`, and `(clear
+  spot:wind)`; to be set only on maps of a kind, a map property `kind`,
+  `dungeon` say, asked about by `(map-kind dungeon)`. Who has it, what it's
+  called.
 
 ## Next
 

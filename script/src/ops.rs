@@ -156,6 +156,8 @@ impl std::fmt::Display for Held {
 pub struct Flags {
     names: Vec<String>,
     held: Vec<(String, Held)>,
+    /// The `spot:` names.
+    spots: Vec<String>,
     /// Monsters' own, `self:name`: numbered for all of them, as one turned
     /// into another keeps them.
     pub own: Vec<String>,
@@ -204,6 +206,21 @@ impl Flags {
         Some(held.1)
     }
 
+    /// The number of `name`, one that holds a place.
+    pub fn spot(&mut self, name: &str) -> u16 {
+        let found = self.spots.iter().position(|n| n == name);
+        let at = found.unwrap_or_else(|| {
+            self.spots.push(name.to_owned());
+            self.spots.len() - 1
+        });
+        u16::try_from(at).expect("too many names")
+    }
+
+    /// The names that hold a place, in the order of their numbers.
+    pub fn spots(&self) -> &[String] {
+        &self.spots
+    }
+
     /// The names that hold something, in the order of their numbers.
     pub fn all_held(&self) -> impl ExactSizeIterator<Item = &str> {
         self.held.iter().map(|(name, _)| name.as_str())
@@ -217,3 +234,7 @@ pub const TOMORROW: &str = "tomorrow:";
 /// A flag starting with this is cleared when a map is entered: it lasts
 /// only while the player stays on the map, like ice that thaws.
 pub const HERE: &str = "here:";
+
+/// A name starting with this holds a place, wherever the party is, and it's
+/// saved: `(set spot:pier kurogane pier)`.
+pub const SPOT: &str = "spot:";

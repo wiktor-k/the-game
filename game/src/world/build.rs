@@ -33,6 +33,15 @@ fn at_least(n: crate::npc::Num) -> usize {
     }
 }
 
+/// The places any script has the `spot:` name `spot` hold.
+fn held_by(spot: u16) -> impl Iterator<Item = u16> {
+    let ops = (assets::MAPS.iter().flat_map(|m| m.npcs)).flat_map(|npc| npc.ops);
+    ops.filter_map(move |op| match *op {
+        Op::SetSpot { spot: of, place } if of == spot => Some(place),
+        _ => None,
+    })
+}
+
 /// Every place a map is entered: warps into it, scripts' (where a game
 /// begins too).
 pub(super) fn entries(map: usize) -> Vec<Point> {
@@ -329,6 +338,10 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 Op::Join(c) => path.gains.push(Gain::Member(c)),
                 Op::LearnLimit(c) => path.gains.push(Gain::Limit(c)),
                 Op::Warp(n) | Op::WakeAt(n) => path.gains.push(Gain::Warp(n)),
+                Op::WarpSpot { spot, otherwise } => {
+                    path.gains.push(Gain::Warp(otherwise));
+                    path.gains.extend(held_by(spot).map(Gain::Warp));
+                }
                 Op::Fight { monster, .. } => path.gains.push(Gain::Fight(monster)),
                 Op::Trigger(e) => path.gains.push(Gain::Event(e)),
                 Op::ShopSome { wares, of, .. } => {

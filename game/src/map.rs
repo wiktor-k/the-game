@@ -32,6 +32,9 @@ pub struct Map {
     ice: [u32; ICE_WORDS],
     /// Its floor, if it's grown, in place of the levels painted.
     floor: Option<Floor>,
+    /// Which of its [`MapData::gates`] are shut, a bit each: their layers
+    /// aren't there.
+    shut: u32,
 }
 
 const ICE_WORDS: usize = assets::MAX_CELLS.div_ceil(32);
@@ -42,7 +45,31 @@ impl Map {
             data,
             ice: [0; ICE_WORDS],
             floor: None,
+            shut: 0,
         }
+    }
+
+    /// Shows the layers that are there by these `flags`, and no others.
+    pub(crate) fn open_gates(&mut self, flags: &[bool]) {
+        let gates = self.data.gates.iter().enumerate();
+        let shut = gates.filter(|(_, gate)| flags[usize::from(gate.flag)] != gate.set);
+        self.shut = shut.fold(0, |shut, (i, _)| shut | 1 << i);
+    }
+
+    /// Which layers of `level`, or of those above everyone, aren't there, a
+    /// bit each.
+    fn hidden(&self, level: Option<usize>) -> u16 {
+        let gates = self.data.gates.iter().enumerate();
+        let shut = gates
+            .filter(|(i, gate)| self.shut & 1 << i != 0 && gate.level.map(usize::from) == level);
+        shut.fold(0, |hidden, (_, gate)| hidden | 1 << gate.layer)
+    }
+
+    /// The layers above everyone that are there, by their place among all.
+    fn above(&self) -> impl DoubleEndedIterator<Item = (usize, &'static [u16])> {
+        let hidden = self.hidden(None);
+        let layers = self.data.above.iter().copied().enumerate();
+        layers.filter(move |(i, _)| hidden & 1 << i == 0)
     }
 
     /// Grows its floor anew, if it's a map that's grown.
@@ -290,7 +317,7 @@ impl Map {
         let n = n.min(self.level_count() - 1);
         match &self.floor {
             Some(floor) => Tiles::Grown(floor, n),
-            None => Tiles::Painted(&self.data.levels[n]),
+            None => Tiles::Painted(&self.data.levels[n], self.hidden(Some(n))),
         }
     }
 
@@ -342,7 +369,7 @@ impl Map {
 
     /// Whether an `above` layer has anything in `area`.
     pub fn is_under_above(&self, area: &Rectangle) -> bool {
-        self.data.above.iter().any(|layer| self.drawn(layer, area))
+        self.above().any(|(_, layer)| self.drawn(layer, area))
     }
 
     /// Whether a level higher than `level` has anything in `area`.
@@ -420,7 +447,7 @@ impl Map {
     pub fn clear(&self, at: Point, time_ms: u32) -> Option<Rgb565> {
         let tile = tile_of(at);
         let cell = self.cell(tile.x, tile.y)?;
-        let layers = self.data.above.iter().enumerate().rev();
+        let layers = self.above().rev();
         let mut painted = layers.filter_map(|(i, layer)| {
             let color = assets::tile_pixel(layer[cell], at - tile * TILE, time_ms)?;
             Some((color, self.data.clear & (1 << i) != 0))
@@ -508,7 +535,7 @@ impl Map {
         for (_, level) in shown.filter(|(n, _)| levels.contains(n)) {
             for (layer, ground) in level.layers() {
                 shade.dark = ground;
-                self.draw_layers(shade, &[layer], area, time_ms)?;
+                self.draw_layer(shade, layer, &[], area, time_ms)?;
             }
         }
         Ok(())
@@ -521,17 +548,7 @@ impl Map {
         view: &Rectangle,
         time_ms: u32,
     ) -> Result<(), D::Error> {
-        self.draw_layers(d, self.data.above, view, time_ms)
-    }
-
-    fn draw_layers<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        d: &mut D,
-        layers: &[&[u16]],
-        view: &Rectangle,
-        time_ms: u32,
-    ) -> Result<(), D::Error> {
-        for layer in layers {
+        for (_, layer) in self.above() {
             self.draw_layer(d, layer, &[], view, time_ms)?;
         }
         Ok(())
@@ -587,22 +604,24 @@ impl Map {
     }
 }
 
-/// A level's tiles: painted, or a grown floor's, on its level so many.
+/// A level's tiles: painted, but for the layers that aren't there, a bit
+/// each; or a grown floor's, on its level so many.
 #[derive(Clone, Copy)]
 enum Tiles<'a> {
-    Painted(&'static Level),
+    Painted(&'static Level, u16),
     Grown(&'a Floor, usize),
 }
 
 impl<'a> Tiles<'a> {
     /// Its layers, the lowest first, and whether each is the ground.
-    fn layers(self) -> impl DoubleEndedIterator<Item = (&'a [u16], bool)> + ExactSizeIterator {
-        let count = match self {
-            Self::Painted(level) => level.layers.len(),
-            Self::Grown(floor, level) => floor.layers(level).len(),
+    fn layers(self) -> impl DoubleEndedIterator<Item = (&'a [u16], bool)> {
+        let (count, hidden) = match self {
+            Self::Painted(level, hidden) => (level.layers.len(), hidden),
+            Self::Grown(floor, level) => (floor.layers(level).len(), 0),
         };
-        (0..count).map(move |i| match self {
-            Self::Painted(level) => (level.layers[i], level.ground & (1 << i) != 0),
+        let there = (0..count).filter(move |i| hidden & 1 << i == 0);
+        there.map(move |i| match self {
+            Self::Painted(level, _) => (level.layers[i], level.ground & (1 << i) != 0),
             // The ground, or a bridge.
             Self::Grown(floor, level) => (&floor.layers(level)[i][..], i == 0),
         })
@@ -611,7 +630,7 @@ impl<'a> Tiles<'a> {
     /// See [`Level::collision`].
     fn collision(self) -> &'a [u8] {
         match self {
-            Self::Painted(level) => level.collision,
+            Self::Painted(level, _) => level.collision,
             Self::Grown(floor, level) => &floor.collision[level],
         }
     }
@@ -619,7 +638,7 @@ impl<'a> Tiles<'a> {
     /// See [`Level::shade`].
     fn shade(self) -> &'a [u16] {
         match self {
-            Self::Painted(level) => level.shade,
+            Self::Painted(level, _) => level.shade,
             Self::Grown(floor, 0) => &floor.shade,
             Self::Grown(..) => &[],
         }
@@ -836,6 +855,34 @@ mod tests {
             };
             assert_eq!(drawn(&floor, at), shown, "{at}");
             assert_eq!(drawn(&table, at), light, "{at}");
+        }
+    }
+
+    /// A layer with a gate is there only as its flag says: drawn, its water
+    /// to freeze, or over someone.
+    #[test]
+    fn layers_come_and_go() {
+        use crate::{
+            assets::Gate,
+            fixtures::{drawn, leak},
+        };
+        let gate = |level, set| Gate {
+            level,
+            layer: 0,
+            flag: 0,
+            set,
+        };
+        let mut map = Map::new(leak(MapData {
+            above: leak([leak([1]).as_slice()]),
+            gates: leak([gate(Some(0), false), gate(None, true)]),
+            ..drawn(&[&["~"]])
+        }));
+        let all = Rectangle::new(Point::zero(), Size::new(16, 16));
+        for set in [false, true, false] {
+            map.open_gates(&[set]);
+            assert_eq!(map.colour(Point::zero(), 0).is_some(), !set);
+            assert_eq!(map.freezable(0, 0), !set);
+            assert_eq!(map.is_under_above(&all), set);
         }
     }
 

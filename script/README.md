@@ -487,6 +487,7 @@ Map. A chest's lid opens until the talk ends, or till `close`. In a mimic's
 (set here:name n)
 (set here:name item)
 (clear here:name)
+(set spot:name map point)
 ```
 
 Both. Sets or clears a flag; in battle, one of the monster's own,
@@ -512,6 +513,9 @@ leaves the map: a number (see Numbers), 0 to begin with, and used as one
 from then on; or an item, for `give`, `describe` and `(price …)`, none to
 begin with, and none once it's `clear`ed. A name holds one kind of thing,
 and is no flag, in every script; the build checks.
+
+A `spot:` name holds a place, a point on a map, for `warp`: on every map, and
+in saves, till it's set again. Map.
 
 ```lisp
 (set here:lot honey)
@@ -1584,10 +1588,13 @@ clears it, left and right go a page on. The script waits until it's closed.
 
 ```
 (warp map point)
+(warp spot:name map point)
 ```
 
 Map. Takes the player to the point named `point` in `map` (its file name),
-like a warp object; the script ends there.
+like a warp object; the script ends there. With a `spot:` name first, to the
+place it holds (see `set`), or to this one while it holds none: a ship that
+puts the party ashore where it lies.
 
 ```lisp
 (on touch
@@ -1595,6 +1602,11 @@ like a warp object; the script ends there.
     (set snake-secret)
     (say "The snake calls after you: \"Not a word about me up there, yes?\""))
   (warp forest burrow))
+```
+
+```lisp
+(on touch (set spot:pier kurogane pier) (warp shio-ship entrance))
+(on touch (warp spot:pier shiohama gangway))
 ```
 
 ## `fight`

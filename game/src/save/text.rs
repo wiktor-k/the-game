@@ -30,6 +30,7 @@
 //! (taught flam-card heal)
 //! (robbed "village:Ben" 2 0 3)
 //! (caught "Hinoki Pond" fish 12 42 new)
+//! (spot pier kurogane pier)
 //! (member rin
 //!   (hp 71 90)
 //!   (weapon katana)
@@ -273,6 +274,15 @@ pub fn text(save: &Save) -> String {
             had.count, had.biggest
         ));
     }
+    for (spot, place) in SPOT_NAMES.iter().zip(save.spots) {
+        if let Some(place) = place {
+            let spot = spot.trim_start_matches(script::SPOT);
+            line(format!(
+                "(spot {spot} {})",
+                SCRIPT_WARP_NAMES[usize::from(place)]
+            ));
+        }
+    }
     for (head, party) in [("member", &save.party), ("away", &save.bench)] {
         for stats in party {
             line(format!("\n{}", member_text(head, stats)));
@@ -475,6 +485,7 @@ pub fn save(src: &str) -> Read<Save> {
         nights: 0,
         robbed: Robbed::new(),
         log: Log::default(),
+        spots: [None; SPOT_NAMES.len()],
     };
     let errands: Vec<&str> = ERRANDS.iter().map(|e| e.id).collect();
     let maps: Vec<&str> = MAPS.iter().map(|m| m.id).collect();
@@ -515,6 +526,14 @@ pub fn save(src: &str) -> Read<Save> {
                     seen: new.is_empty(),
                 };
                 save.log.catches.push(had).map_err(|_| full())?;
+            }
+            ("spot", [spot, map, point]) => {
+                let spots = SPOT_NAMES.map(|s| s.trim_start_matches(script::SPOT));
+                let spot = one_of(spot, "spot", &spots)?;
+                let name = format!("{map} {point}");
+                let place = SCRIPT_WARP_NAMES.iter().position(|&n| n == name);
+                let place = place.map_or_else(|| wrong(map, format!("no place {name}")), Ok);
+                save.spots[spot] = Some(place? as u16);
             }
             ("at", [map, x, y, level, dir]) => {
                 save.map = one_of(map, "map", &maps)?;

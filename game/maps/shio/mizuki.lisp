@@ -2,13 +2,20 @@
 ; card. After the shrine she wants her crew back (sailor.lisp, dozer.lisp,
 ; hand.lisp), papers (kenji.lisp) and 300 gold, and is on deck from then on
 ; (hayate-paid). There she wants wind, once, and sails to Kurogane as often
-; as asked, with the player at the helm if they like (hayate-out.lisp).
+; as asked, with the player at the helm if they like (hayate-out.lisp). Called
+; on deck on the way, the Hayate waits on the world's map till she's told to
+; go on. At Kurogane she's on the pier instead (mizuki-ashore).
 (on event wind
   (emote star)
   (say "Mizuki: A wind! ...Gone. Not a sockful."))
 
 (on interact
   (face player)
+  (when here:at-sea
+    (ask "Good wind. Go on?"
+      ("Yes" (if sailing-back (warp overworld kurogane) (warp overworld shiohama)))
+      ("No"))
+    (end))
   (unless met-mizuki
     (set met-mizuki)
     (say "The Hayate. Fastest ship on this coast, standing still."
@@ -53,7 +60,6 @@
     (say "Kurogane first. That black ship sat low in the water. Iron, and there's one place for iron.")
     (goal "Kurogane" "By ship, after the black one's iron.")
     (walk-to gangway)
-    (walk right 1)
     (set hayate-paid)
     (end))
   (when (and hayate-paid (not hayate-sailed))
@@ -105,6 +111,9 @@
   (warp overworld shiohama))
 
 (on cast scan
+  (when here:at-sea
+    (think "Barnabas the Third's still holding on. Good lad.")
+    (end))
   (if hayate-sailed
     (think "She flew. She FLEW.")
     (if shrine-sumire

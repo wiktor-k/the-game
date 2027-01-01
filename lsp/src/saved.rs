@@ -150,7 +150,7 @@ pub fn findings(
     }
     // Where each is, what it is, and whether it's new to the game there.
     let flags = named_flags(src).into_iter().filter(|flag| {
-        let made = ["here:", "self:", "prop:"];
+        let made = ["here:", "self:", "prop:", script::SPOT];
         !flag.name.contains('{') && !made.iter().any(|own| flag.name.starts_with(own))
     });
     let flags = flags.map(|flag| (flag.at, Kind::Flag, in_saves(&flag), flag.sets(), flag.name));

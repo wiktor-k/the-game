@@ -27,6 +27,7 @@
   (think "I could whistle in my head. Would that count?"))
 
 (test "whistling, and they're off to the ship"
+  (map shio-tavern)
   (at sailor)
   (interact)
   (expect (not (offers "Yes")))
@@ -54,6 +55,7 @@
   (expect pair-aboard))
 
 (test "or a song, from someone else"
+  (map shio-tavern)
   (set crew-wanted)
   (give pan-flute)
   (learn-song twinkle)

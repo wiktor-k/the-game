@@ -430,6 +430,16 @@ pub enum Op {
     /// Takes the player to the point named in a map (file name without
     /// `.tmx`), as a warp object does. The build resolves the names.
     Warp(u16),
+    /// A `spot:` name holds the place from now on; and as `Warp`, there, or
+    /// with none held, to the place `otherwise`.
+    SetSpot {
+        spot: u16,
+        place: u16,
+    },
+    WarpSpot {
+        spot: u16,
+        otherwise: u16,
+    },
     /// The leader walks to the point with this name on the NPC's map, the
     /// party following; waits until they're there.
     Lead(u16),

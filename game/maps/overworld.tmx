@@ -500,6 +500,7 @@
   (clear steering)
   (clear sailing-out)
   (clear sailing-back)
+  (set spot:pier shiohama gangway)
   (warp shio-ship back))</property>
     <property name="when" value="steering"/>
    </properties>
@@ -511,6 +512,8 @@
   (clear steering)
   (clear sailing-out)
   (clear sailing-back)
+  (set spot:pier kurogane pier)
+  (set mizuki-ashore)
   (warp kurogane pier))</property>
     <property name="when" value="steering"/>
    </properties>

@@ -16,6 +16,7 @@
         ("Yes" (set steering))
         ("No"))
       (set sailing-back)
+      (clear mizuki-ashore)
       (warp overworld kurogane))
     ("No"))
   (face up))
@@ -34,6 +35,25 @@
   (answer "No")
   (expect (on-map shio-ship))
   (expect (not sailing-back)))
+
+(test "aboard without her, and off at the same pier; in Shio, at Shio's"
+  (set hayate-paid)
+  (at 22 12)
+  (exit down)
+  (expect (on-map shio-ship))
+  (expect mizuki-ashore)
+  (shot hayate-kurogane)
+  (exit down)
+  (expect (on-map kurogane))
+  (at Mizuki)
+  (interact)
+  (answer "Yes")
+  (answer "No")
+  (expect (on-map shio-ship))
+  (expect (not mizuki-ashore))
+  (at 9 8)
+  (exit down)
+  (expect (on-map shiohama)))
 
 (test "or at the helm"
   (interact)

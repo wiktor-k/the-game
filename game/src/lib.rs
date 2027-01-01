@@ -250,6 +250,8 @@ pub struct Game {
     /// What `here:` names hold, see [`npc::Num::Held`]; none on entering a
     /// map.
     held: [u32; assets::HELD_COUNT],
+    /// The places `spot:` names hold, see [`save::Spots`].
+    spots: save::Spots,
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
     /// What in it hasn't been looked at yet.
@@ -585,6 +587,7 @@ impl Game {
             map,
             flags: [false; assets::FLAG_COUNT],
             held: [0; assets::HELD_COUNT],
+            spots: [None; assets::SPOT_NAMES.len()],
             inventory: [0; assets::ITEM_COUNT],
             unseen: unseen::Unseen::default(),
             cards: cards::Collection::default(),
@@ -811,6 +814,7 @@ impl Game {
                 map: &self.map,
                 flags: &mut self.flags,
                 held: &mut self.held,
+                spots: &mut self.spots,
                 inventory: &mut self.inventory,
                 cards: &mut self.cards,
                 gold: &mut self.gold,
@@ -1067,6 +1071,7 @@ impl Game {
             let revealed = self.reveal.is_some_and(|at| within(feet, at, REVEAL));
             npc.veiled = npc.def.secret && !revealed;
         }
+        self.map.open_gates(&self.flags);
     }
 }
 

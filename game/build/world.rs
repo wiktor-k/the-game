@@ -37,7 +37,7 @@ pub fn start_screen(ctx: &mut Context) -> String {
         code,
         "/// The start screen's map: nothing on it but its script, `{START_SCRIPT}`'s.\n\
          pub static TITLE: MapData = MapData {{ width: 1, height: 1, \
-         levels: &[Level {{ layers: &[&[0]], collision: &[0], ground: 0, shade: &[] }}], above: &[], clear: 0, zones: &[], \
+         levels: &[Level {{ layers: &[&[0]], collision: &[0], ground: 0, shade: &[] }}], gates: &[], above: &[], clear: 0, zones: &[], \
          fishing: &[], lying: &[], forage: &[], ambients: &[], flowing: &[], plates: &[], hints: &[], ice: &[], gaps: &[], mirrors: &[], warps: &[], npcs: &[{}], birds: &[], \
          leaves: 0, clouds: 0, rain: false, snow: false, far: false, overworld: false, played_as: None, faded: false, announced: false, dark: 0, patches: &[], stands: &[], lit: None, torches: &[], grown: false, music: None, music_volume: 255, \
          exit: None, id: \"\", name: \"\" }};",
@@ -115,6 +115,20 @@ pub fn warps(ctx: &Context, maps: &[MapParts]) -> String {
         code,
         "pub static SCRIPT_WARPS: &[Warp] = &[{}];",
         warps.join(", ")
+    )
+    .unwrap();
+    // By name in saves, for the `spot:` names that hold one.
+    let names: Vec<String> = (ctx.warps.iter())
+        .map(|(map, point)| format!("{map} {point}"))
+        .collect();
+    let spots = ctx.flags.spots();
+    writeln!(
+        code,
+        "/// What each of them is, its map and point.\n\
+         pub static SCRIPT_WARP_NAMES: &[&str] = &{names:?};\n\
+         /// The `spot:` names, which hold one of them.\n\
+         pub static SPOT_NAMES: [&str; {}] = {spots:?};",
+        spots.len()
     )
     .unwrap();
     code

@@ -571,6 +571,7 @@ impl Compiler<'_> {
                     op,
                     Op::Fade(8)
                         | Op::Warp(_)
+                        | Op::WarpSpot { .. }
                         | Op::Wake
                         | Op::WakeAt(_)
                         | Op::Sleep

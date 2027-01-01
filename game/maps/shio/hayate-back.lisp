@@ -11,10 +11,11 @@
     (walk up 20)
     (ride off)
     (clear sailing-back)
+    (set spot:pier shiohama gangway)
     (warp shio-ship back)))
 
 (on interact "deck"
-  (warp at-sea entrance))
+  (warp shio-ship back))
 
 (test "steered back, or only out of port and in again"
   (set sailing-back)

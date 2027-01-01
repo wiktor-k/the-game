@@ -143,15 +143,26 @@ fn look(expr: &Expr, path: &Path, files: &Files, found: &mut Vec<Unknown>) {
         });
     };
     let word = |n: usize| symbol(list.get(n)).filter(|w| !w.contains([':', '{']));
-    match (word(0).unwrap_or(""), word(1), word(2)) {
+    // A place after the name that holds it, in `(set spot:pier …)` too.
+    let spot = symbol(list.get(1)).is_some_and(|w| w.starts_with(script::SPOT));
+    let (head, n) = match spot {
+        true => ("warp", 2),
+        false => (word(0).unwrap_or(""), 1),
+    };
+    match (head, word(n), word(n + 1)) {
         ("warp" | "wake", Some(map), Some(point)) => match files.on_map(map) {
             None => {
                 let maps = files.of("tmx");
                 let ids = maps.filter_map(|(p, _)| Some(p.file_stem()?.to_str()?.to_owned()));
-                miss(&list[1], format!("no map {map}"), true, ids.collect());
+                miss(&list[n], format!("no map {map}"), true, ids.collect());
             }
             Some(names) if !names.contains(point) => {
-                miss(&list[2], format!("{map} has no point {point}"), true, names);
+                miss(
+                    &list[n + 1],
+                    format!("{map} has no point {point}"),
+                    true,
+                    names,
+                );
             }
             Some(_) => {}
         },

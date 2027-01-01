@@ -114,7 +114,7 @@
   </object>
   <object id="15" x="78.9728" y="174.833" width="16.8873" height="16.3906">
    <properties>
-    <property name="map" value="cabin-sea"/>
+    <property name="map" value="shio-cabin"/>
     <property name="to" value="exit"/>
    </properties>
   </object>

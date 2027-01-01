@@ -17,7 +17,7 @@ use crate::{
     assets::{
         CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, ERRANDS, FLAG_COUNT, FLAG_NUMBERS,
         FLAG_NUMBERS_END, GOLD, ITEM_COUNT, ITEM_IDS, ITEM_NUMBERS, ITEM_NUMBERS_END, ITEMS, MAPS,
-        SKILL_COUNT, SKILL_IDS, Sfx, WATERS,
+        SCRIPT_WARP_NAMES, SKILL_COUNT, SKILL_IDS, SPOT_NAMES, Sfx, WATERS,
     },
     cards::{Card, Collection, HAND},
     duel::{Taken, Wins},
@@ -88,6 +88,7 @@ pub struct Save {
     pub robbed: Robbed,
     /// What's been caught in each water.
     pub log: Log,
+    pub spots: Spots,
 }
 
 /// The kinds of card a save lists, in its order; none for one that's gone
@@ -104,8 +105,13 @@ pub fn latest(saves: &[Option<Save>; SLOTS]) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
+/// The place each `spot:` name holds, in `SCRIPT_WARPS`, if any.
+pub type Spots = [Option<u16>; SPOT_NAMES.len()];
+
 /// Maps gone from the game, and the one a save made there goes on in.
 const GONE: &[(&str, &str)] = &[
+    ("at-sea", "shio-ship"),
+    ("cabin-sea", "shio-cabin"),
     ("shio-carpenter", "shiohama"),
     ("shio-cats", "shiohama"),
     ("shio-diver", "shiohama"),
@@ -514,6 +520,13 @@ impl Save {
             w.put(&had.count.to_le_bytes());
             w.put(&[had.biggest, u8::from(had.seen)]);
         }
+        // The places held by name, each by its own.
+        let spots = || (SPOT_NAMES.iter().zip(self.spots)).filter_map(|(s, at)| Some((s, at?)));
+        w.put(&[spots().count() as u8]);
+        for (spot, place) in spots() {
+            w.name(spot);
+            w.name(SCRIPT_WARP_NAMES[usize::from(place)]);
+        }
         w.seal()
     }
 
@@ -610,6 +623,15 @@ impl Save {
                 });
             }
         }
+        let mut spots = [None; SPOT_NAMES.len()];
+        for _ in 0..r.u8().unwrap_or(0) {
+            let spot = find(SPOT_NAMES.iter().copied(), r.u32()?);
+            // A place of another name now is forgotten.
+            let place = find(SCRIPT_WARP_NAMES.iter().copied(), r.u32()?);
+            if let Some(spot) = spot {
+                spots[spot] = place.map(|place| place as u16);
+            }
+        }
         Some(Self {
             ticks,
             map,
@@ -632,6 +654,7 @@ impl Save {
             nights,
             robbed,
             log,
+            spots,
         })
     }
 }
@@ -989,6 +1012,7 @@ pub(super) mod tests {
                     .into_iter()
                     .collect(),
             },
+            spots: [Some(1); SPOT_NAMES.len()],
             dice_level: 2,
             nights: 300,
             ticks: 12345,
@@ -1082,6 +1106,7 @@ pub(super) mod tests {
         );
         assert_eq!((back.party[0].limit, back.party[1].limit), (None, Some(42)));
         assert_eq!((back.robbed, back.log), (save.robbed, save.log));
+        assert_eq!(back.spots, save.spots);
         assert!(back.unseen.is_new(Gain::Item(oldest_item())) && back.unseen.is_new(Gain::Card(1)));
         assert!(!back.unseen.is_new(Gain::Card(2)));
         let rin = (

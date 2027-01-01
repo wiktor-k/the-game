@@ -54,8 +54,14 @@ are kept. Flipped or rotated tiles are drawn unflipped, with a warning.
 |---|---|
 | `collision` | What blocks walking, not drawn. A tile from a tileset named `collision…` blocks only its drawn pixels; any other tile blocks the whole cell |
 | `above…` | Drawn over everyone (tree tops, roofs). With the layer property `clear`, a bool: no shade, and those under it show as shadows (falling water) |
-| `ground`, `details`, `rugs`, `bridge` | The ground: shadows fall on it |
+| `ground…`, `details…`, `rugs…`, `bridge…` | The ground: shadows fall on it |
 | anything else | Drawn under the actors standing on it (walls, furniture) |
+
+A layer with the property `when`, a flag, is there only while it's set, one with
+`unless` only while it isn't, as objects are; a `here:` flag fits, set by the
+map's `init`: `shio-ship.tmx` has its gate shut and deep water round it at sea.
+It casts no shade, so what stands there either way goes on a layer of its own
+without. Not `collision`: an object with `when` can be in the way instead.
 
 A tile from a `collision…` tileset on a layer not named `collision` is a
 build error. Every cell must have a tile on some layer, or the previous
