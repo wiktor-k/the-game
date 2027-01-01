@@ -340,6 +340,33 @@ fn an_item_nothing_gives_is_found() {
     assert!(!unobtainable(&have).contains(&item));
 }
 
+/// The cookbook has dishes made as whoever cooks them makes them, of each two
+/// things, and has each once they have.
+#[test]
+fn the_cookbook_says_what_they_cook() {
+    let dishes = || crate::npc::Dishes::all();
+    let book: BTreeSet<(usize, Vec<u16>)> = dishes()
+        .flat_map(|(item, dish)| {
+            dish.from
+                .iter()
+                .map(move |&(a, b)| (item, vec![a.min(b), a.max(b)]))
+        })
+        .collect();
+    let mut cooked = BTreeSet::new();
+    for rule in &build().rules {
+        let path = &rule.path;
+        for (item, dish) in dishes() {
+            let learnt = path.gains.contains(&Gain::Flag(dish.flag));
+            if learnt && path.gains.contains(&Gain::Item(item as u16)) {
+                let mut taken = path.taken.clone();
+                taken.sort_unstable();
+                cooked.insert((item, taken));
+            }
+        }
+    }
+    assert_eq!(cooked, book);
+}
+
 /// Fails on findings `world.lisp` doesn't allow, and on what it allows
 /// that's no longer found.
 #[test]

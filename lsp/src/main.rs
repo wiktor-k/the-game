@@ -1074,7 +1074,7 @@ fn tree(exprs: &[script::Expr], lines: &[&str], within: In) -> Vec<DocumentSymbo
                 "if" | "when" | "unless" | "once" | "loop" | "break" | "end" | "do" | "one-of",
             ) => SymbolKind::OPERATOR,
             _ if within == In::Picks => SymbolKind::ENUM_MEMBER,
-            Some("ask" | "code" | "pick-item" | "cook") => SymbolKind::ENUM,
+            Some("ask" | "code" | "pick-item") => SymbolKind::ENUM,
             Some("say" | "think" | "page") => SymbolKind::STRING,
             Some("expect") => SymbolKind::KEY,
             None if matches!(parts.first(), Some(script::Expr::Str(..))) => SymbolKind::ENUM_MEMBER,
@@ -1117,7 +1117,7 @@ fn tree(exprs: &[script::Expr], lines: &[&str], within: In) -> Vec<DocumentSymbo
                 children.extend(tree(&parts[2..], lines, In::Commands));
                 children
             }
-            Some("pick-item" | "cook") => tree(&parts[1..], lines, In::Picks),
+            Some("pick-item") => tree(&parts[1..], lines, In::Picks),
             _ => tree(parts, lines, In::Commands),
         };
         #[allow(deprecated)]

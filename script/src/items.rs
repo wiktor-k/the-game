@@ -52,8 +52,9 @@ pub struct Item {
     /// For weapons: what a forge makes instead of another, by id, from a
     /// card at this level or up, `(finer flam-katana 2)`.
     pub finer: Option<(String, u8)>,
-    /// For a dish: what it's made of, `(cooked (onigiri fish) … "Sushi!")`.
-    pub cooked: Option<Dish>,
+    /// For a dish: what it's made of by the cookbook, two things by id, each
+    /// pair another way, `(cooked (onigiri fish) …)`.
+    pub cooked: Vec<(String, String)>,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
     /// MP back for each blow they parry, by `(parry n)`.
@@ -172,17 +173,6 @@ pub struct Recipe {
     pub card: String,
     pub gold: u16,
 }
-
-/// What a dish is made of: two things, by id, each pair another way to make
-/// it; and what's said as it's made for the first time.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Dish {
-    pub from: Vec<(String, String)>,
-    pub text: String,
-}
-
-/// The flag a dish cooked sets, this before its id: it's in the cookbook.
-pub const COOKED: &str = "cooked:";
 
 /// Whom gear is for, if not for everyone.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -338,7 +328,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  from, (only character, girls or boys), for what heals, \
                  (boost haste|guard|power|regen|focus) or (not-food), and for bait, (bait) or (bait big); \
                  for what's caught, (size from to), in cm; \
-                 for a dish, (cooked (item item) … \"Text\"); \
+                 for a dish, (cooked (item item) …); \
                  for a weapon, (tint \"light\" \"middle\" \"dark\"), each like \"ffecaa\", \
                  and (forged weapon card gold) or (finer weapon level); \
                  and (most n), how many the bag holds, 250 at most"
@@ -354,7 +344,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut empty, mut bait, mut only_scroll) = (false, None, None);
         let (mut not_food, mut size) = (false, None);
         let (mut tint, mut forged, mut finer) = (None, None, None);
-        let mut cooked = None;
+        let mut cooked = Vec::new();
         once_each(rest, &[])?;
         for option in rest {
             match form(option)? {
@@ -413,17 +403,14 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                         gold: int(gold, 1..=9999)? as u16,
                     });
                 }
-                ("cooked", [pairs @ .., Expr::Str(text, at)], _) if !pairs.is_empty() => {
+                ("cooked", pairs, _) if !pairs.is_empty() => {
                     let pair = |expr: &Expr| match expr {
                         Expr::List(pair, _) if let [a, b] = pair.as_slice() => {
                             Ok((symbol(a)?.to_owned(), symbol(b)?.to_owned()))
                         }
                         _ => Err(usage()),
                     };
-                    cooked = Some(Dish {
-                        from: pairs.iter().map(pair).collect::<Result<_, _>>()?,
-                        text: ascii(text, *at)?.to_owned(),
-                    });
+                    cooked = pairs.iter().map(pair).collect::<Result<_, _>>()?;
                 }
                 ("finer", [weapon, level], _) => {
                     finer = Some((symbol(weapon)?.to_owned(), int(level, 1..=3)? as u8));
@@ -791,7 +778,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
     // A dish is made of other things, and two things make one dish.
     let mut pairs: Vec<(&str, &str)> = Vec::new();
     for item in &items {
-        for (a, b) in item.cooked.iter().flat_map(|dish| &dish.from) {
+        for (a, b) in &item.cooked {
             let other = |id: &String| items.iter().any(|i| i.id == *id && i.id != item.id);
             if let Some(id) = [a, b].into_iter().find(|id| !other(id)) {
                 return Err(format!(

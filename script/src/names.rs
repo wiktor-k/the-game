@@ -79,9 +79,7 @@ pub enum Arg {
 pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
     let Some(head) = head else {
         return Some(match parent {
-            Some("pick-item" | "take-items" | "cook" | "shop" | "shop-scales" | "steals") => {
-                Arg::Item
-            }
+            Some("pick-item" | "take-items" | "shop" | "shop-scales" | "steals") => Arg::Item,
             Some("take-spell") => Arg::Skill,
             _ => Arg::Command,
         });
@@ -96,7 +94,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         | ("set", 1) => Arg::Item,
         // A place's point, after the map.
         ("set", 2..) => return None,
-        ("shop" | "shop-scales" | "pick-item" | "take-items" | "cook", _) => Arg::Item,
+        ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Arg::Item,
         (
             "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag"
             | "expect" | "until" | "free" | "off" | "<" | "<=" | ">" | ">=" | "=" | "+" | "-" | "*"

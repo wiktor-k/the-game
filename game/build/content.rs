@@ -561,14 +561,19 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             let (weapon, gold) = (ctx.item_index(&recipe.weapon), recipe.gold);
             format!("Some(Recipe {{ weapon: {weapon}, card: {card}, gold: {gold} }})")
         });
-        let cooked = item.cooked.as_ref().map_or("None".into(), |dish| {
-            let pairs = dish.from.iter();
+        let cooked = (!item.cooked.is_empty()).then(|| {
+            let pairs = item.cooked.iter();
             let pairs: Vec<(usize, usize)> = pairs
                 .map(|(a, b)| (ctx.item_index(a), ctx.item_index(b)))
                 .collect();
-            let flag = ctx.flags.id(&format!("{}{}", script::COOKED, item.id));
+            // The cookbook asks: someone has to cook it.
+            let flag = format!("cooked:{}", item.id);
+            let place = format!("items.lisp: {}", item.id);
+            ctx.uses.add(&flag, script::Does::Asks, place);
+            let flag = ctx.flags.id(&flag);
             format!("Some(Dish {{ from: &{pairs:?}, flag: {flag} }})")
         });
+        let cooked = cooked.unwrap_or("None".into());
         let bait = item
             .bait
             .map_or("None".into(), |bait| format!("Some(Bait::{bait:?})"));

@@ -94,9 +94,9 @@
 ;   picture, many blades.
 ; - (not-food): for what heals but isn't eaten, a scroll: no `food` to
 ;   scripts (pick-item, party.lisp's favorites).
-; - (cooked (item item) … "Text"): for a dish, what it's made of, two things,
-;   each pair another way; and what's said the first time it's made by someone
-;   who cooks, (cook …) in script/README.md. The cookbook has it from then on.
+; - (cooked (item item) …): for a dish, what it's made of by the cookbook, two
+;   things, each pair another way. It's in the book once the flag cooked:id is
+;   set, by whoever cooks it with them (village/mom.lisp).
 ; - (size from to): for what's caught, how long one is, in cm, by chance: the
 ;   longer, the bigger its shadow and the harder it fights; the Fishing Log
 ;   has the longest. Whatever a water's `catches` has needs one.
@@ -141,8 +141,7 @@
 (item sushi "Sushi" "Food/Sushi.png" (heal 80)
   "Fresh river fish."
   (price 90) (boost haste)
-  (cooked (onigiri fish) (onigiri shrimp) (onigiri calamari)
-    "Sushi! Makes you quick as a fish in a fight."))
+  (cooked (onigiri fish) (onigiri shrimp) (onigiri calamari)))
 
 (item honey "Honey" "Food/Honey.png" (heal full)
   "A jar of honey."
@@ -295,32 +294,27 @@
 (item tamago-sushi "Tamago" "Food/Sushi2.png" (heal 50)
   "Sweet egg on rice."
   (price 30) (boost focus)
-  (cooked (onigiri egg)
-    "Tamago sushi! Shows you weak spots in a fight."))
+  (cooked (onigiri egg)))
 
 (item mochi "Mochi" "Food/Nut.png" (revive 60)
   "Soft and sweet. Puts anyone back on their feet."
   (price 60)
-  (cooked (onigiri honey)
-    "Sweet mochi! It puts anyone back on their feet."))
+  (cooked (onigiri honey)))
 
 (item takoyaki "Takoyaki" "Food/Nut2.png" (heal-all 50)
   "Octopus balls, enough to share."
   (price 70) (boost power)
-  (cooked (egg octopus)
-    "Takoyaki! Shared in a fight, you all hit harder."))
+  (cooked (egg octopus)))
 
 (item okonomiyaki "Okonomiyaki" "Food/Okonomiyaki.png" (heal-all 40)
   "Cabbage pancake, for everyone."
   (price 50) (boost guard)
-  (cooked (egg cabbage)
-    "Okonomiyaki! Share it in a fight. Nothing gets through a full stomach."))
+  (cooked (egg cabbage)))
 
 (item veggie-stew "Veggie Stew" "Food/Stew.png" (heal 100)
   "Hearty and warm."
   (price 40) (boost regen)
-  (cooked (turnip carrot)
-    "Veggie stew! Keeps you going, turn after turn."))
+  (cooked (turnip carrot)))
 
 (item raw-meat "Raw Meat" "Food/Beaf.png" (heal 5)
   "Better cooked. Mom would know how."
@@ -329,78 +323,65 @@
 (item meat-stew "Meat Stew" "Food/MeatStew.png" (heal 120)
   "Thick, with big chunks of meat."
   (price 60) (boost power)
-  (cooked (raw-meat carrot)
-    "Meat stew! Makes you hit like a bear in a fight."))
+  (cooked (raw-meat carrot)))
 
 ; With Shiohama's spices.
 (item sashimi "Sashimi" "Food/Sashimi.png" (heal 110)
   "Thin slices, and a sting."
   (price 80) (boost focus)
-  (cooked (fish wasabi)
-    "Sashimi! That green clears the nose. Eat it in a fight and nothing blurs."))
+  (cooked (fish wasabi)))
 
 (item sea-curry "Sea Curry" "Food/SeaCurry.png" (heal-all 70)
   "Rings in gold, enough to share."
   (price 110) (boost power)
-  (cooked (calamari curry-spice)
-    "Sea curry! Shared in a fight, you all hit harder."))
+  (cooked (calamari curry-spice)))
 
 (item kelp-roll "Kelp Roll" "Food/KelpRoll.png" (heal 60)
   "Rice in a green coat."
   (price 40) (boost guard)
-  (cooked (onigiri kelp)
-    "Kelp rolls! In a fight, they make you tough."))
+  (cooked (onigiri kelp)))
 
 (item hot-pot "Hot Pot" "Food/HotPot.png" (heal-all 90)
   "Everyone leans in."
   (price 130) (boost regen)
-  (cooked (octopus kelp)
-    "Hot pot! Shared in a fight, it keeps you all going."))
+  (cooked (octopus kelp)))
 
 ; Ban's noodles (ban.lisp).
 (item kelp-soba "Kelp Soba" "Food/KelpSoba.png" (mp 30)
   "Cold and dark, like a clear night. It clears the head."
   (price 70)
-  (cooked (noodles kelp)
-    "Kelp soba! Eat it slowly. It clears the head."))
+  (cooked (noodles kelp)))
 
 (item curry-udon "Curry Udon" "Food/CurryUdon.png" (heal-all 60)
   "Thick noodles, enough to share. Nobody sits still after it."
   (price 120) (boost haste)
-  (cooked (noodles curry-spice)
-    "Curry udon! Share it in a fight, and see how fast you all get up."))
+  (cooked (noodles curry-spice)))
 
 (item ramen "Ramen" "Food/Ramen.png" (heal full)
   "Everything in one bowl."
   (price 110) (boost guard)
-  (cooked (noodles raw-meat)
-    "Ramen! After a bowl of that, nothing knocks you over."))
+  (cooked (noodles raw-meat)))
 
 ; Golden dishes: what they raise stays, eaten in battle or out.
 (item gold-stew "Gold Stew" "Food/GoldStew.png" (grow max-hp 10)
   "Shines in the bowl."
-  (cooked (gold-turnip carrot)
-    "Gold stew! It makes you hardier, for good."))
+  (cooked (gold-turnip carrot)))
 
 (item gold-sushi "Gold Sushi" "Food/GoldSushi.png" (grow attack 1)
   "Glitters like a fish's scales."
-  (cooked (gold-turnip fish)
-    "Gold sushi! You'll be stronger, for good."))
+  (cooked (gold-turnip fish)))
 
 (item gold-mochi "Gold Mochi" "Food/GoldMochi.png" (grow defense 1)
   "Heavy, sweet and golden."
-  (cooked (gold-turnip honey)
-    "Gold mochi! It makes you tougher, for good."))
+  (cooked (gold-turnip honey)))
 
 (item gold-tamago "Gold Tamago" "Food/GoldTamago.png" (grow speed 1)
   "Golden egg on rice, light as a feather."
-  (cooked (golden-egg onigiri)
-    "Golden tamago! It makes you quicker, for good."))
+  (cooked (golden-egg onigiri)))
 
 (item gold-ramen "Gold Ramen" "Food/GoldRamen.png" (grow max-mp 5)
   "Golden broth. The mind goes quiet, and stays so."
-  (cooked (noodles gold-turnip)
-    "Gold ramen! It'll stay with you, for good."))
+  (cooked (noodles gold-turnip)))
 
 ; Scrolls cast a spell in battle; monsters drop them now and then. In a
 ; weapon's slot, they teach their skill instead (skills.lisp). A quarter

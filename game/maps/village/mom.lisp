@@ -57,13 +57,48 @@
   (when (and shrine-sumire (not mom-heard))
     (set mom-heard)
     (say "Those bells. I stopped humming last night, and they went on without me."))
-  ; Cooking, once the Gold Cup is found: two things to put together, see
-  ; (cooked …) in items.lisp.
+  ; Cooking, once the Gold Cup is found: two things to put together. What's
+  ; cooked is in the cookbook from then on, its cooked: flag.
   (when (has gold-cup) (done tell-mom))
   (if (has gold-cup)
     (ask "Hungry? What shall we make?"
       ("{cook}"
-        (cook "Cook with what?"
+        (pick-item "Cook with what?"
+          ((onigiri fish) (take onigiri) (take fish) (give sushi) (set cooked:sushi)
+            (say "Sushi! Makes you quick as a fish in a fight."))
+          ((onigiri shrimp) (take onigiri) (take shrimp) (give sushi) (set cooked:sushi)
+            (say "Sushi! Makes you quick as a fish in a fight."))
+          ((onigiri calamari) (take onigiri) (take calamari) (give sushi) (set cooked:sushi)
+            (say "Sushi! Makes you quick as a fish in a fight."))
+          ((onigiri egg) (take onigiri) (take egg) (give tamago-sushi) (set cooked:tamago-sushi)
+            (say "Tamago sushi! Shows you weak spots in a fight."))
+          ((onigiri honey) (take onigiri) (take honey) (give mochi) (set cooked:mochi)
+            (say "Sweet mochi! It puts anyone back on their feet."))
+          ; With what Shiohama's spice seller has (kiku.lisp).
+          ((fish wasabi) (take fish) (take wasabi) (give sashimi) (set cooked:sashimi)
+            (say "Sashimi! That green clears the nose. Eat it in a fight and nothing blurs."))
+          ((calamari curry-spice) (take calamari) (take curry-spice) (give sea-curry) (set cooked:sea-curry)
+            (say "Sea curry! Shared in a fight, you all hit harder."))
+          ((onigiri kelp) (take onigiri) (take kelp) (give kelp-roll) (set cooked:kelp-roll)
+            (say "Kelp rolls! In a fight, they make you tough."))
+          ((octopus kelp) (take octopus) (take kelp) (give hot-pot) (set cooked:hot-pot)
+            (say "Hot pot! Shared in a fight, it keeps you all going."))
+          ((egg octopus) (take egg) (take octopus) (give takoyaki) (set cooked:takoyaki)
+            (say "Takoyaki! Shared in a fight, you all hit harder."))
+          ((egg cabbage) (take egg) (take cabbage) (give okonomiyaki) (set cooked:okonomiyaki)
+            (say "Okonomiyaki! Share it in a fight. Nothing gets through a full stomach."))
+          ((raw-meat carrot) (take raw-meat) (take carrot) (give meat-stew) (set cooked:meat-stew)
+            (say "Meat stew! Makes you hit like a bear in a fight."))
+          ((turnip carrot) (take turnip) (take carrot) (give veggie-stew) (set cooked:veggie-stew)
+            (say "Veggie stew! Keeps you going, turn after turn."))
+          ((gold-turnip carrot) (take gold-turnip) (take carrot) (give gold-stew) (set cooked:gold-stew)
+            (say "Gold stew! It makes you hardier, for good."))
+          ((gold-turnip fish) (take gold-turnip) (take fish) (give gold-sushi) (set cooked:gold-sushi)
+            (say "Gold sushi! You'll be stronger, for good."))
+          ((gold-turnip honey) (take gold-turnip) (take honey) (give gold-mochi) (set cooked:gold-mochi)
+            (say "Gold mochi! It makes you tougher, for good."))
+          ((golden-egg onigiri) (take golden-egg) (take onigiri) (give gold-tamago) (set cooked:gold-tamago)
+            (say "Golden tamago! It makes you quicker, for good."))
           (worms (say "Not in my kitchen!"))
           (cookie (say "Sweets after the main dish, dear!"))
           (else (say "Nothing? A cold pot is no use to anyone, dear."))))
