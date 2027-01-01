@@ -455,10 +455,12 @@ beat before someone speaks.
 (lock skippable)
 ```
 
-Map. The player can't walk away, or open the menu, until the section
-ends (a talk, an event, or what it does on start), texts stay open however far off whoever says them is, and no
-monster attacks: for scenes. As the party can't step aside, whoever walks goes round them, or
-through them where there's no room.
+Map. The player can't walk away, or open the menu, until the end of the block
+it's in: a whole `(on …)` right inside one, or the `(when …)`, choice or `(do
+…)` around it. Texts stay open however far off whoever says them is, and no
+monster attacks: for scenes. As the party can't step aside, whoever walks goes
+round them, or through them where there's no room. In a block that's locked
+already, another does nothing.
 
 ```lisp
 (on event card-game
@@ -1810,10 +1812,9 @@ Both. `else` is optional. See Conditions.
 (once flag …)
 ```
 
-Map. The first time only: while the flag isn't set. Sets it, and keeps the
-player from walking away or opening the menu till its end, as `(lock)`
-does, so what's in it is done whole: nothing given twice, or taken and
-not given for. A flag for a while works too: `here:met` once a visit,
+Map. The first time only: while the flag isn't set. As `(unless flag (set flag)
+(lock) …)`: the player can't walk away or open the menu till its end, so what's
+in it is done whole: nothing given twice, or taken and not given for. A flag for a while works too: `here:met` once a visit,
 `tomorrow:fed` once a day.
 
 ```lisp

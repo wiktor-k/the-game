@@ -426,7 +426,8 @@ pub enum Op {
     Open,
     Close,
     /// Keeps the player from walking away until the talk is over, or till
-    /// `Unlock`; whether they may skip it from here on.
+    /// `Unlock`, the end of the block it's in; whether they may skip it from
+    /// here on.
     Lock(bool),
     Unlock,
     /// Takes the player to the point named in a map (file name without

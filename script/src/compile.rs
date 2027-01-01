@@ -194,7 +194,7 @@ struct Compiler<'a> {
     monster: bool,
     /// The end of each loop the commands are in, innermost last, for
     /// `(break)`.
-    loops: Vec<u16>,
+    loops: Vec<(u16, bool)>,
     /// Whether they're someone else's to do, in a `(with …)`.
     with: bool,
     /// The `(on cast …)` sections' asking label, once `(take-spell)` or a
@@ -221,7 +221,7 @@ struct Compiler<'a> {
     /// See [`Script::codes`].
     codes: Vec<(usize, &'static [u8])>,
     /// The section being compiled, `start`, `event`, and whether the
-    /// player's locked in it.
+    /// player's locked just here, see [`Compiler::lock`].
     section: String,
     locked: bool,
 }
@@ -750,7 +750,8 @@ impl<'a> Compiler<'a> {
         if !(section == Some("cast") && args.get(1).map(symbol) == Some(Ok("else"))) {
             self.filled(&args[body..], line);
         }
-        self.run(&args[body..])?;
+        // Over at its end, and with it what's locked.
+        self.commands(&args[body..])?;
         self.ops.push(Op::End);
         if section == Some("start") {
             self.hides_at_start(&args[body..], line);
@@ -1249,9 +1250,10 @@ impl<'a> Compiler<'a> {
                 let npc = keep(symbol(&args[0])?);
                 self.ops.push(Op::With { npc, end });
                 let loops = std::mem::take(&mut self.loops);
+                let locked = std::mem::replace(&mut self.locked, false);
                 self.with = true;
-                self.run(&args[1..])?;
-                (self.loops, self.with) = (loops, false);
+                self.commands(&args[1..])?;
+                (self.loops, self.locked, self.with) = (loops, locked, false);
                 self.ops.push(Op::End);
                 self.place(end);
             }
@@ -1537,8 +1539,7 @@ impl<'a> Compiler<'a> {
                     [Expr::Symbol(how, _)] if how == "skippable" => true,
                     _ => return Err(format!("line {line}: (lock) or (lock skippable)")),
                 };
-                self.locked = true;
-                self.ops.push(Op::Lock(skippable));
+                self.lock(skippable);
             }
             "wander" => {
                 arity(1..=1)?;
@@ -1655,7 +1656,7 @@ impl<'a> Compiler<'a> {
             "loop" => {
                 let (top, end) = (self.label(), self.label());
                 self.place(top);
-                self.loops.push(end);
+                self.loops.push((end, self.locked));
                 self.run(args)?;
                 self.loops.pop();
                 self.ops.push(Op::Jump(top));
@@ -1688,9 +1689,13 @@ impl<'a> Compiler<'a> {
             }
             "break" => {
                 arity(0..=0)?;
-                let Some(&end) = self.loops.last() else {
+                let Some(&(end, locked)) = self.loops.last() else {
                     return Err(format!("line {line}: break outside a loop"));
                 };
+                // Out of what's locked in the loop, too.
+                if self.locked && !locked {
+                    self.ops.push(Op::Unlock);
+                }
                 self.ops.push(Op::Jump(end));
             }
             "if" => {
@@ -1700,19 +1705,20 @@ impl<'a> Compiler<'a> {
                 }
                 let otherwise = self.label();
                 self.cond(&args[0], false, otherwise)?;
-                self.stmt(&args[1])?;
-                if let Some(else_branch) = args.get(2) {
+                self.run(&args[1..2])?;
+                if args.len() > 2 {
                     let end = self.label();
                     self.ops.push(Op::Jump(end));
                     self.place(otherwise);
-                    self.stmt(else_branch)?;
+                    self.run(&args[2..])?;
                     self.place(end);
                 } else {
                     self.place(otherwise);
                 }
             }
             // Set first, so nothing in it, not an (end) either, leaves it
-            // to be done again; nobody walks away in the middle.
+            // to be done again; nobody walks away in the middle: as `(unless
+            // flag (set flag) (lock) …)`.
             "once" if !self.monster => {
                 arity(2..=usize::MAX)?;
                 let end = self.label();
@@ -1722,16 +1728,10 @@ impl<'a> Compiler<'a> {
                 };
                 self.used(symbol(&args[0])?, args[0].pos(), Does::Sets);
                 self.ops.push(Op::Set(flag));
-                // In a scene that locks, it stays locked after.
-                let locked = std::mem::replace(&mut self.locked, true);
-                if !locked {
-                    self.ops.push(Op::Lock(false));
-                }
-                self.run(&args[1..])?;
-                if !locked {
-                    self.ops.push(Op::Unlock);
-                }
-                self.locked = locked;
+                let locked = self.locked;
+                self.lock(false);
+                self.commands(&args[1..])?;
+                self.unlock_to(locked);
                 self.place(end);
             }
             "when" | "unless" => {
@@ -1750,8 +1750,34 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Commands one after another.
+    /// `(lock)`, until the end of the block it's in; nothing where it's
+    /// locked already.
+    fn lock(&mut self, skippable: bool) {
+        if !self.locked {
+            self.ops.push(Op::Lock(skippable));
+        }
+        self.locked = true;
+    }
+
+    /// The end of a block: as `locked` as it was before it.
+    fn unlock_to(&mut self, locked: bool) {
+        if self.locked && !locked {
+            self.ops.push(Op::Unlock);
+        }
+        self.locked = locked;
+    }
+
+    /// A block: commands one after another, what's locked in it unlocked at
+    /// its end.
     fn run(&mut self, body: &[Expr]) -> Result<(), String> {
+        let locked = self.locked;
+        self.commands(body)?;
+        self.unlock_to(locked);
+        Ok(())
+    }
+
+    /// Commands one after another.
+    fn commands(&mut self, body: &[Expr]) -> Result<(), String> {
         for (i, stmt) in body.iter().enumerate() {
             match form(stmt) {
                 // About what's just before it: nothing of its own.

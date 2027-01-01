@@ -3167,6 +3167,49 @@ fn lock_skippable() {
     assert!(err("(on touch (lock down))").contains("(lock skippable)"));
 }
 
+/// What's locked is so to the end of the block it's in, or till it's left by
+/// a `(break)`; once more in there does nothing. A section's end needs none,
+/// nor does `(end)`: with that it's over.
+#[test]
+fn lock_in_a_block() {
+    let locks = |src: &str| {
+        let script = compile(src, &mut Flags::default(), defs()).unwrap();
+        let said = |op: &Op| match op {
+            Op::Lock(true) => Some("skip"),
+            Op::Lock(false) => Some("lock"),
+            Op::Unlock => Some("unlock"),
+            Op::Say(text) => Some(*text),
+            _ => None,
+        };
+        script
+            .ops
+            .iter()
+            .filter_map(said)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let a = "(say \"a\")";
+    assert_eq!(locks(&format!("(on touch (lock) {a})")), "lock a");
+    for block in ["(when got (lock) {a})", "(do (lock) {a})", "(once got {a})"] {
+        let block = block.replace("{a}", a);
+        let inside = format!("(on touch {block} {a})");
+        assert_eq!(locks(&inside), "lock a unlock a", "{inside}");
+        let locked = format!("(on touch (lock skippable) {block} {a})");
+        assert_eq!(locks(&locked), "skip a a", "{locked}");
+    }
+    let branches = format!("(on touch (if got (do (lock) {a}) {a}) {a})");
+    assert_eq!(locks(&branches), "lock a unlock a a");
+    let asked = format!("(on interact (ask \"?\" (\"Yes\" (lock) {a}) (\"No\" {a})))");
+    assert_eq!(locks(&asked), "lock a unlock a");
+    let left = format!("(on touch (loop (when got (lock) {a} (break))) {a})");
+    assert_eq!(locks(&left), "lock a unlock unlock a");
+    let kept = format!("(on touch (lock) (loop (when got (lock) {a} (break))) {a})");
+    assert_eq!(locks(&kept), "lock a a");
+    // Someone else's is their own.
+    let other = format!("(on touch (lock) (with Cat (lock) {a}) {a})");
+    assert_eq!(locks(&other), "lock lock a a");
+}
+
 /// Text between a flag set, or something taken, and what's given for it,
 /// or the other way round: whoever walks away from it gets nothing, or
 /// everything again.

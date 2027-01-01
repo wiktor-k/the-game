@@ -34,6 +34,21 @@ agreed.
 - **Scaring off monsters.** An item whose script is `(scare)`: all on the map
   run as weak ones do (`Game::weak`), but bosses, till it's left, as a lantern
   lasts. No clock to watch.
+- **Macros**: commands of one's own, in scripts. `(macro (name this that…) …)`,
+  the last taking all that's left, written out where it's used, as `(each-row
+  …)` is for each row of cards:
+
+  ```lisp
+  (macro (says-once flag text)
+    (unless flag (set flag) (say text)))
+  (says-once met-hunter "Ho there!")
+  ```
+
+  The compiler's part is small; the editor's is the bigger one: completing and
+  explaining them, errors and the debugger at the line that uses one. `once`
+  would be one of them, `(unless flag (set flag) (lock) body…)`. `cook`,
+  `refine` and `identify` stay in Rust: they go through `items.lisp`. Worth it
+  once the same few lines are copied again and again; not so on 2027-01-01.
 - **Mix**, not sure of it yet: two things from the bag into something
   stronger, for a turn. By kinds, not by pairs, so there's no long list to
   keep: food and food, a dish of both; a scroll and a scroll, the double of
