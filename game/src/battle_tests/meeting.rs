@@ -512,6 +512,59 @@ fn the_party_spreads_out_to_fight() {
     assert!((rin - game.player.px()).x.abs() <= FOLLOW_GAP as i32 && rin.y == game.player.px().y);
 }
 
+/// Whoever isn't in it looks on, in grey: nobody steps out to where they
+/// stand, and they're seen as they are again once it's over.
+#[test]
+fn others_look_on_in_grey() {
+    use embedded_graphics::pixelcolor::{Rgb565, RgbColor};
+    let arena = arena(monster("Slime"));
+    // Rin would step out right there.
+    let mut game = Game::with_map(Map::new(arena), Point::new(46, 46));
+    let _ = game.party.push(Stats::new(1));
+    game.update(PRESS_NONE);
+    let there = game.followers[0].feet();
+    let onlooker = crate::npc::NpcDef {
+        name: "onlooker",
+        monster: None,
+        feet: there,
+        ..arena.npcs[0]
+    };
+    let foe = crate::npc::NpcDef { ..arena.npcs[0] };
+    let npcs = [foe, onlooker];
+    let map = crate::fixtures::leak(MapData {
+        npcs: crate::fixtures::leak(npcs),
+        ..*arena
+    });
+    let mut game = Game::with_map(Map::new(map), Point::new(46, 46));
+    let _ = game.party.push(Stats::new(1));
+    // How much colour there is where they stand.
+    let colour = |game: &Game| {
+        let mut screen = crate::shots::Screen(std::vec![Rgb565::BLACK; 240 * 240]);
+        game.draw(&mut screen).unwrap();
+        let at = (game.npcs[1].actor.px() - game.camera(game.world_view())) * 2;
+        let inside = Rectangle::new(at, Size::new(32, 32));
+        let grey = |c: Rgb565| {
+            (c.r() << 1)
+                .abs_diff(c.g())
+                .max((c.b() << 1).abs_diff(c.g()))
+                < 4
+        };
+        (inside.points())
+            .filter(|p| (0..240).contains(&p.x) && (0..240).contains(&p.y))
+            .filter(|p| !grey(screen.0[(p.y * 240 + p.x) as usize]))
+            .count()
+    };
+    assert!(colour(&game) > 50);
+    game.update(PRESS_NONE);
+    assert!(game.battle.is_some());
+    gather(&mut game);
+    let sprite = |at: Point| Rectangle::new(at, Size::new(16, 16));
+    let on = sprite(game.npcs[1].actor.px());
+    let rin = sprite(game.followers[0].px());
+    assert!(on.intersection(&rin).is_zero_sized(), "on top of them");
+    assert_eq!(colour(&game), 0);
+}
+
 /// The party faces the monster where it fights, not where it walked there
 /// from, whichever side it came from.
 #[test]

@@ -71,6 +71,11 @@ fn sees(npc: &Npc, player: &Rectangle, reach: i32) -> bool {
     along > 0 && side <= along && along * along + side * side <= r * r
 }
 
+/// Whether `body` is clear of all those `others`.
+fn clear(others: &[Rectangle], body: &Rectangle) -> bool {
+    others.iter().all(|other| !overlaps(other, body))
+}
+
 impl Game {
     /// Stands the party for a scene, see [`npc::Stage`]: side by side,
     /// each where they can walk to from the leader; or turned to one of
@@ -148,8 +153,13 @@ impl Game {
     /// Spreads the party out to fight monsters at `foe`, like in Chrono
     /// Trigger: everyone after the player steps out to a side and a little
     /// back, where there's room and not in the way of `avoid`. Returns where
-    /// everyone stood.
-    fn spread_out(&mut self, foe: Point, avoid: &[Rectangle]) -> heapless::Vec<Point, MAX_PARTY> {
+    /// everyone stood. Clear of those looking on, `others`, if it can be.
+    fn spread_out(
+        &mut self,
+        foe: Point,
+        avoid: &[Rectangle],
+        others: &[Rectangle],
+    ) -> heapless::Vec<Point, MAX_PARTY> {
         let from: heapless::Vec<Point, MAX_PARTY> = core::iter::once(&self.player)
             .chain(&self.followers)
             .map(Actor::px)
@@ -165,13 +175,16 @@ impl Game {
             let want = from[0] + side * (sign * SPREAD) - forward * BACK;
             let start = from[i + 1];
             let follower = &self.followers[i];
-            let spot = rings(4, 3)
-                .map(|d| want + d)
-                .find(|&at| {
-                    let sprite = Rectangle::new(at, SPRITE);
-                    taken.iter().all(|t| !overlaps(t, &sprite))
-                        && self.can_walk(follower, None, start, at)
-                })
+            let fits = |at: &Point| {
+                let sprite = Rectangle::new(*at, SPRITE);
+                taken.iter().all(|t| !overlaps(t, &sprite))
+                    && self.can_walk(follower, None, start, *at)
+            };
+            let spots = |reach| rings(4, reach).map(|d| want + d);
+            let clear = |at: &Point| clear(others, &Rectangle::new(*at, SPRITE));
+            // Round someone in the way, a little farther.
+            let spot = (spots(6).find(|at| fits(at) && clear(at)))
+                .or_else(|| spots(3).find(fits))
                 .unwrap_or(start);
             let _ = taken.push(Rectangle::new(spot, SPRITE));
             self.followers[i].pos = spot * actor::SUBPX;
@@ -326,7 +339,14 @@ impl Game {
             .map(|&(i, _)| &self.npcs[i].actor)
             .map(|actor| actor.sprite.body().translate(actor.px()))
             .collect();
-        let party_from = self.spread_out(foe, &monsters);
+        // Who only looks on, in grey, where they stand.
+        let others: heapless::Vec<Rectangle, { crate::MAX_NPCS }> = (self.npcs.iter())
+            .enumerate()
+            .filter(|&(i, npc)| npc.present() && foes.iter().all(|&(foe, _)| foe != i))
+            .filter(|(_, npc)| !npc.actor.sprite.prop())
+            .map(|(_, npc)| npc.actor.sprite.body().translate(npc.actor.px()))
+            .collect();
+        let party_from = self.spread_out(foe, &monsters, &others);
         // Everyone in view: the camera moves to show the party clear of
         // the windows, the monsters walk to the nearest spot in view.
         let view = self.world_view();
@@ -389,14 +409,16 @@ impl Game {
             }
             let start = self.npcs[i].actor.px();
             let body = self.npcs[i].actor.sprite.body();
-            let spot = rings(4, MONSTER_REACH)
-                .map(|d| start + d)
-                .find(|&at| {
-                    let sprite = body.translate(at);
-                    shows(&sprite, camera)
-                        && taken.iter().all(|t| !overlaps(&t.offset(GAP), &sprite))
-                        && self.can_walk(&self.npcs[i].actor, Some(i), start, at)
-                })
+            let fits = |at: &Point| {
+                let sprite = body.translate(*at);
+                shows(&sprite, camera)
+                    && taken.iter().all(|t| !overlaps(&t.offset(GAP), &sprite))
+                    && self.can_walk(&self.npcs[i].actor, Some(i), start, *at)
+            };
+            let spots = || rings(4, MONSTER_REACH).map(|d| start + d);
+            let clear = |at: &Point| clear(&others, &body.translate(*at));
+            let spot = (spots().find(|at| fits(at) && clear(at)))
+                .or_else(|| spots().find(fits))
                 .unwrap_or(start);
             let _ = taken.push(body.translate(spot));
             // An ambush springs right where it's seen.

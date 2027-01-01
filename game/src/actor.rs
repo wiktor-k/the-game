@@ -70,6 +70,22 @@ impl Sprite {
         }
     }
 
+    /// Whether it's a thing, not someone: a battle leaves it as it is, when
+    /// whoever only looks on is grey.
+    pub fn prop(self) -> bool {
+        matches!(
+            self,
+            Sprite::Tile(_)
+                | Sprite::Tall(_)
+                | Sprite::Soil(_)
+                | Sprite::Icon(_)
+                | Sprite::Dot
+                | Sprite::Hidden(_)
+                | Sprite::Flat(_)
+                | Sprite::Chest { .. }
+        )
+    }
+
     /// What it covers, from the usual 16×16 square: a boss has room around
     /// it in its frames, for its blades say. That's worked out by its
     /// pixels, not for every frame.

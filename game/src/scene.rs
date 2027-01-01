@@ -515,19 +515,6 @@ impl Game {
                 .as_ref()
                 .and_then(|b| b.enemy_of(i))
                 .map(Fighter::Enemy);
-            // A battle clears the stage of everyone else; props stay.
-            let scenery = matches!(
-                npc.actor.sprite,
-                Sprite::Tile(_)
-                    | Sprite::Tall(_)
-                    | Sprite::Soil(_)
-                    | Sprite::Icon(_)
-                    | Sprite::Dot
-                    | Sprite::Chest { .. }
-            );
-            if self.battle.is_some() && enemy.is_none() && !scenery {
-                continue;
-            }
             let _ = actors.push((&npc.actor, enemy));
         }
         let (under, front) = self.layered(actors);
@@ -621,7 +608,16 @@ impl Game {
             (self.npcs.iter().enumerate())
                 .any(|(i, npc)| (npc.def.secret || point(i)) && core::ptr::eq(&npc.actor, actor))
         };
-        let colour = |actor: &Actor| grey.set(if secret(actor) { 0 } else { grey_all });
+        // Grey: who only looks on in a battle; props are as they were.
+        let colour = |actor: &Actor, fighter: Option<Fighter>| {
+            grey.set(match () {
+                _ if secret(actor) => 0,
+                _ if self.battle.is_some() && fighter.is_none() && !actor.sprite.prop() => {
+                    GRAY_FULL
+                }
+                _ => grey_all,
+            })
+        };
         // Darker under clouds and in the rain.
         let mut world = weather::Shaded {
             inner: &mut greyed,
@@ -641,6 +637,7 @@ impl Game {
                     line,
                     time_ms,
                 };
+                colour(actor, fighter);
                 self.draw_actor(&mut water, actor, fighter, Seen::Water)?;
             }
             for &(actor, fighter, area, up) in in_glass.iter().filter(|_| level == 0) {
@@ -650,8 +647,10 @@ impl Game {
                     area,
                     up,
                 };
+                colour(actor, fighter);
                 self.draw_actor(&mut glass, actor, fighter, Seen::Glass)?;
             }
+            grey.set(grey_all);
             // What lies flat on it, like ice, is part of the ground.
             let flat = self
                 .npcs
@@ -702,13 +701,13 @@ impl Game {
             while let Some((actor, fighter)) =
                 actors.next_if(|(a, _)| usize::from(a.level) <= level)
             {
-                colour(actor);
+                colour(actor, fighter);
                 self.draw_actor(&mut world, actor, fighter, Seen::Plain)?;
             }
             grey.set(grey_all);
         }
         for (actor, fighter) in actors {
-            colour(actor);
+            colour(actor, fighter);
             self.draw_actor(&mut world, actor, fighter, Seen::Plain)?;
         }
         grey.set(grey_all);
@@ -722,7 +721,7 @@ impl Game {
             self.draw_actor(&mut behind, actor, fighter, Seen::Plain)?;
         }
         for (actor, fighter) in front {
-            colour(actor);
+            colour(actor, fighter);
             self.draw_actor(&mut world, actor, fighter, Seen::Plain)?;
         }
         grey.set(grey_all);
