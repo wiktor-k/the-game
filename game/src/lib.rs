@@ -45,6 +45,7 @@ mod journal;
 mod leaves;
 #[cfg(test)]
 mod level_tests;
+mod listing;
 mod loading;
 #[cfg(test)]
 mod loose;
@@ -430,6 +431,8 @@ pub struct Game {
     slots: Option<Slots>,
     /// A script waits for the save screen to close.
     saving: bool,
+    /// A list over the map a script opened, to pick from.
+    listing: Option<listing::Listing>,
     /// Play time, in ticks.
     play_ticks: u32,
     /// The leader asleep in a bed, a script's `(sleep)`.
@@ -646,6 +649,7 @@ impl Game {
             to_store: None,
             slots: None,
             saving: false,
+            listing: None,
             play_ticks: 0,
             sleep: None,
             healing: None,
@@ -804,6 +808,7 @@ impl Game {
                 giving: &mut self.giving,
                 pose: &mut self.pose,
                 saving: &mut self.saving,
+                listing: &mut self.listing,
                 light: &mut self.scene_light,
                 flash: &mut self.flash,
                 shake: &mut self.shake,

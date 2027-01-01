@@ -333,6 +333,8 @@ pub struct World<'a> {
     pub pose: &'a mut Option<Pose>,
     /// The save screen a script opened, while it's open.
     pub saving: &'a mut bool,
+    /// The list a script opened, while it's open.
+    pub listing: &'a mut Option<crate::listing::Listing>,
     /// A scene's light, in eighths, and the light it fades to, see
     /// [`Op::Fade`].
     pub light: &'a mut (u8, u8),

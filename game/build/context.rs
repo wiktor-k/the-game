@@ -60,6 +60,7 @@ pub struct Context {
     /// `TestDef` expressions; and where those are written, so a script on
     /// several maps is tested once.
     pub pending: Vec<Pending>,
+    pub waypoints: Vec<Waypoint>,
     pub tests: Vec<String>,
     pub tested: std::collections::HashSet<(String, usize)>,
     /// Tests naming a map other than the one being read: where they're
@@ -90,6 +91,17 @@ pub struct Giver {
     /// `map:object`, for what's kept of them in saves.
     pub id: String,
     pub face: Option<(String, PathBuf)>,
+    /// Right in front of them.
+    pub before: (i32, i32),
+}
+
+/// A place to go back to, `(waypoint)`: the map, where on it, and the flag
+/// that says it's been to.
+#[derive(Clone, PartialEq)]
+pub struct Waypoint {
+    pub map: String,
+    pub at: (i32, i32),
+    pub flag: u16,
 }
 
 /// A test in an NPC's script, `(test …)`, read with the NPC, made into a

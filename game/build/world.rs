@@ -103,6 +103,27 @@ pub fn warps(ctx: &Context, maps: &[MapParts]) -> String {
     code
 }
 
+/// The places to go back to, `WAYPOINTS`.
+pub fn waypoints(ctx: &Context, maps: &[MapParts]) -> String {
+    let mut code = String::from("pub static WAYPOINTS: &[Waypoint] = &[\n");
+    for Waypoint {
+        map,
+        at: (x, y),
+        flag,
+    } in &ctx.waypoints
+    {
+        let map = maps.iter().position(|m| m.name == *map).unwrap();
+        writeln!(
+            code,
+            "    Waypoint {{ flag: {flag}, warp: Warp {{ area: Rectangle::new(Point::zero(), Size::zero()), \
+             map: {map}, to: Point::new({x}, {y}), facing: Some(Dir::Up), secret: false, visited: None }} }},"
+        )
+        .unwrap();
+    }
+    code += "];\n";
+    code
+}
+
 /// What scripts note in the journal, and favours by name, for `(done id)`.
 pub fn errands(ctx: &Context) -> String {
     let mut code = String::new();
@@ -246,7 +267,7 @@ pub fn flags(ctx: &mut Context) -> String {
     writeln!(
         code,
         "pub const FLAG_COUNT: usize = {};\n\
-         #[cfg(any(test, debug_assertions))]\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
+         pub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
         ctx.flags.names().len(),
         ctx.flags.names()
     )

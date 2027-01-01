@@ -1499,6 +1499,38 @@ Map. Opens the save screen; the script waits until it's closed.
 ("Save" (save))
 ```
 
+## `waypoint`, `travel`
+
+```
+(waypoint)
+(travel)
+```
+
+Map. `waypoint`: from now on the party can come back to this NPC, to stand
+right in front of it; a flag of its own, `place:map:object`, remembers it.
+`travel` lists the places so marked, by their maps' names, and takes the party
+to the one picked; B closes it, and the script goes on. The stone frog marks
+its place as it's talked to, and the Frog Medal, an item whose script is
+`(travel)`, goes back to any.
+
+```lisp
+(on interact (waypoint) (say "Ribbit."))
+```
+
+## `flags`
+
+```
+(flags)
+```
+
+Map. For trying things out: lists all the game's flags by name, as
+`saved.lisp` numbers them, those set in white; A sets the one at the cursor, or
+clears it, left and right go a page on. The script waits until it's closed.
+
+```lisp
+("Flags" (flags))
+```
+
 ## `warp`
 
 ```

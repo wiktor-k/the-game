@@ -13,6 +13,7 @@
 (const save "Save")
 
 (on interact "talk"
+  (waypoint)
   (if (cursed)
     (say "Ribbit. Something dark clings to one of you. {icon ginseng}Ginseng would draw it out.")
     (one-of

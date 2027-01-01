@@ -195,6 +195,13 @@ pub struct Warp {
     pub visited: Option<u16>,
 }
 
+/// A place the party can go back to once its flag's set, see
+/// [`crate::npc::Op::Waypoint`].
+pub struct Waypoint {
+    pub flag: u16,
+    pub warp: Warp,
+}
+
 /// Animated tile from Tiled: frames as (tile, duration in ms).
 pub struct Animation {
     pub tile: u16,

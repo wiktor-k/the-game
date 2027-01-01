@@ -212,6 +212,7 @@ fn main() {
     )
     .unwrap();
     code += &world::warps(&ctx, &maps);
+    code += &world::waypoints(&ctx, &maps);
     code += &world::errands(&ctx);
     code += &world::lines(&ctx, &maps);
     code += &world::plots(&ctx);

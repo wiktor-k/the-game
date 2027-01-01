@@ -420,6 +420,15 @@
 (flag 377 ship+)
 (flag 378 chest:mine-2:17)
 (flag 379 chest:mine-3:17)
+(flag 380 place:cave2:31)
+(flag 381 place:clearing-cave:6)
+(flag 382 place:forest:14)
+(flag 383 place:grod:56)
+(flag 384 place:mine-4:29)
+(flag 385 place:shiohama:110)
+(flag 386 place:ship-rooms:16)
+(flag 387 place:shrine:14)
+(flag 388 place:village:29)
 
 ; Items.
 (item 0 onigiri)
@@ -602,3 +611,4 @@
 (item 177 blade-scroll)
 (item 178 iron-glaive)
 (item 179 room-key)
+(item 180 frog-medal)

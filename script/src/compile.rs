@@ -1334,6 +1334,14 @@ impl<'a> Compiler<'a> {
                 arity(0..=0)?;
                 self.ops.push(Op::Save);
             }
+            "waypoint" | "travel" | "flags" => {
+                arity(0..=0)?;
+                self.ops.push(match head {
+                    "waypoint" => Op::Waypoint(0),
+                    "travel" => Op::Travel,
+                    _ => Op::Flags,
+                });
+            }
             "give-cards" => {
                 arity(0..=0)?;
                 self.ops.push(Op::GiveCards);

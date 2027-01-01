@@ -792,5 +792,10 @@
 (item question-seed "Seed" "Food/QuestionSeed.png" (seed gold-turnip 1)
   "What will it grow?")
 
+; For trying things out: back to any stone frog the party's talked to.
+(item frog-medal "Frog Medal" "Treasure/FrogMedal.png" (on interact (travel))
+  "Ribbit, and you're there."
+  (most 1))
+
 (item room-key "Ship key" "Treasure/SilverKey.png" key
   "opens door in the ship.")

@@ -11,6 +11,7 @@ use crate::{
     flute,
     items::Gain,
     journal,
+    listing::Done,
     menu::{self, Action, Menu},
     npc::{self, CastAt, Fight, Pick},
     save::Slots,
@@ -252,6 +253,24 @@ impl Game {
                     self.transition = Some((exit, 0));
                 }
             }
+        }
+    }
+
+    /// The list a script opened, till it's closed, or they're off to what
+    /// was picked.
+    pub(crate) fn update_listing(&mut self, pressed: Buttons) {
+        let Some(listing) = &mut self.listing else {
+            return;
+        };
+        let (done, sound) = listing.update(pressed, &mut self.flags);
+        if let Some(sfx) = sound {
+            self.play(sfx);
+        }
+        if !matches!(done, Done::Open) {
+            self.listing = None;
+        }
+        if let Done::Go(warp) = done {
+            self.transition = Some((warp, 0));
         }
     }
 

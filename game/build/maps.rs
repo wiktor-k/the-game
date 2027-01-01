@@ -1951,6 +1951,8 @@ pub fn npc_def(
         name: capital(name),
         id: format!("{}:{}", ctx.map, object.id()),
         face: ctx.face(object),
+        // Where whoever talks to them stands.
+        before: (x, y + TILE as i32),
     };
     let ops = ops_code(script, ctx, &giver);
     let lines = lines_code(script, &format!("{}.tmx, {name}", ctx.map));
@@ -2088,6 +2090,15 @@ pub fn ops_code(script: &script::Script, ctx: &mut Context, giver: &Giver) -> Ve
             | script::Op::Errand(n) = &mut op
             {
                 *n = numbers[usize::from(*n)] as u16;
+            }
+            if let script::Op::Waypoint(n) = &mut op {
+                assert!(!giver.id.is_empty(), "(waypoint) is for somebody on a map");
+                let waypoint = Waypoint {
+                    map: ctx.map.clone(),
+                    at: giver.before,
+                    flag: ctx.flags.id(&format!("place:{}", giver.id)),
+                };
+                *n = position_or_push(&mut ctx.waypoints, waypoint) as u16;
             }
             if let script::Op::Steals { pockets, .. } = &mut op {
                 let who = script::hash(giver.id.as_bytes());

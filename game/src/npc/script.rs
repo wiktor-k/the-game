@@ -2,7 +2,12 @@
 //! build time: what a script waits for, and its ops, one after another.
 
 use super::*;
-use crate::{assets::SCALE, leaves::Shed, way};
+use crate::{
+    assets::{SCALE, WAYPOINTS},
+    leaves::Shed,
+    listing::{Listed, Listing},
+    way,
+};
 
 /// Walking speed in sub-pixels per tick, a stroll; and running speed, as
 /// fast as the party runs.
@@ -70,6 +75,7 @@ pub(super) enum Wait {
     Giving,
     /// Until the save screen closes.
     Save,
+    List,
     /// Until the leader is up again.
     Sleep,
     /// Until the leader is where a script leads them.
@@ -253,6 +259,7 @@ impl Npc {
             Wait::Shop if world.shop.is_some() => return Waits::Still,
             Wait::Giving if *world.giving => return Waits::Still,
             Wait::Save if *world.saving => return Waits::Still,
+            Wait::List if world.listing.is_some() => return Waits::Still,
             Wait::Sleep if world.sleep.is_some() => return Waits::Still,
             Wait::Lead if world.lead.is_some() => return Waits::Still,
             Wait::Spark if world.spark.is_some() => return Waits::Still,
@@ -1171,6 +1178,21 @@ impl Npc {
                     }
                     *world.saving = true;
                     thread.wait = Wait::Save;
+                }
+                Op::Waypoint(n) => {
+                    world.flags[usize::from(WAYPOINTS[usize::from(n)].flag)] = true;
+                }
+                Op::Travel | Op::Flags => {
+                    if world.dialogue.is_some() || world.listing.is_some() {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    let what = match op {
+                        Op::Travel => Listed::Places,
+                        _ => Listed::Flags,
+                    };
+                    *world.listing = Some(Listing::new(what));
+                    thread.wait = Wait::List;
                 }
                 Op::Sleep => {
                     if world.dialogue.is_some() || world.sleep.is_some() {

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="8">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="9">
  <properties>
   <property name="music" value="37 - Dark Forest"/>
   <property name="music-volume" type="int" value="60"/>
@@ -94,6 +94,11 @@
   <object id="5" name="clearing-shop" gid="961" x="80" y="64" width="16" height="16">
    <properties>
     <property name="script" type="file" value="clearing-shop.lisp"/>
+   </properties>
+  </object>
+  <object id="8" name="clearing-tools" gid="961" x="16" y="96" width="16" height="16">
+   <properties>
+    <property name="script" type="file" value="clearing-tools.lisp"/>
    </properties>
   </object>
   <object id="6" x="97.4944" y="47.5019" width="28.4655" height="31.49">

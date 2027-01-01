@@ -114,6 +114,11 @@ impl Game {
             self.update_giving(pressed);
             return;
         }
+        // A list to pick from, the same.
+        if self.listing.is_some() {
+            self.update_listing(pressed);
+            return;
+        }
         // Teaching a monster, the same.
         if self.teaching.is_some() {
             self.update_teaching(pressed);
@@ -358,6 +363,7 @@ impl Game {
         let sideways = self.dialogue.as_ref().is_some_and(|d| d.offering(width))
             || self.menu.as_ref().is_some_and(Menu::browsing_cards)
             || self.give.as_ref().is_some_and(|g| g.which().is_some())
+            || self.listing.is_some()
             || self.duel.as_ref().is_some_and(Duel::choosing);
         self.repeat = match (new, self.repeat) {
             (Some(dir), _) if sideways || matches!(dir, Dir::Up | Dir::Down) => Some((dir, 0)),

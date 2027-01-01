@@ -132,6 +132,7 @@ pub enum TestDoes {
 /// someone's pockets, the flute, the save slots.
 pub const TEST_UPS: &[&str] = &[
     "shop", "menu", "fight", "cards", "dice", "giving", "teaching", "stealing", "flute", "save",
+    "list",
 ];
 
 /// The tests in `src` and the files it includes (from `dir`), see

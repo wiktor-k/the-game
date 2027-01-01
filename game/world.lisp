@@ -42,7 +42,10 @@
 ; nobody tells its code, so what's in there counts for nothing here either.
 (allow untold clearing-cave clearing-cards)
 (allow untold clearing-cave clearing-shop)
+(allow untold clearing-cave clearing-tools)
 (allow untold village at-456-365)
+(allow unobtainable frog-medal)
+(allow missing frog-medal)
 (allow cheap clearing-cave katana)
 (allow cheap clearing-cave big-sword)
 (allow cheap clearing-cave sword)

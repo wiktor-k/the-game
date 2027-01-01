@@ -270,6 +270,13 @@ pub enum Op {
     Heal,
     /// Opens the save screen.
     Save,
+    /// The place by this NPC is one the party can go back to, see
+    /// [`Op::Travel`]: this one of the list the build makes.
+    Waypoint(u16),
+    /// Lists the waypoints been to, and takes the party to the one picked.
+    Travel,
+    /// Lists the game's flags, to set and clear: for trying things out.
+    Flags,
     /// The screen fades to this many eighths of the light, 0 dark, 8 as
     /// usual; waits until it has.
     Fade(u8),

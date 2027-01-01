@@ -577,6 +577,7 @@ impl Play {
                     "giving" => game.give.is_some(),
                     "teaching" => game.teaching.is_some(),
                     "stealing" => game.stealing.is_some(),
+                    "list" => game.listing.is_some(),
                     "save" => game.slots.is_some(),
                     _ => game.flute.is_some(),
                 };
@@ -680,6 +681,7 @@ impl Play {
                     let game = &self.game;
                     let busy = game.flute.is_some()
                         || game.stealing.is_some()
+                        || game.listing.is_some()
                         || game.menu.is_some()
                         || game.battle.is_some()
                         || game.duel.is_some()
