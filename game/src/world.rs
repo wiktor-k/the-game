@@ -269,6 +269,27 @@ fn a_way_goes_on_after_someone_else() {
     assert_eq!(ways[0].gains, [Gain::Flag(0), Gain::Flag(1)]);
 }
 
+/// What a script did before asking for an item is done without the item too.
+#[test]
+fn a_way_stops_at_a_question() {
+    const ASKS: Op = Op::Use {
+        items: &[7],
+        title: None,
+        otherwise: None,
+        pairs: &[],
+    };
+    let def = NpcDef {
+        ops: &[Op::Set(0), ASKS, Op::Set(1), Op::End],
+        ..NpcDef::PROBE
+    };
+    let mut ways = paths(&def, 0);
+    ways.sort_by_key(|p| p.gains.len());
+    assert_eq!(ways.len(), 2);
+    assert_eq!(ways[0].gains, [Gain::Flag(0)]);
+    assert!(ways[0].needs.is_empty());
+    assert_eq!(ways[1].needs, BTreeSet::from([Need::Item(7)]));
+}
+
 /// What a code locks opens only once it's told, by a way through a script
 /// that goes by the hint.
 #[test]

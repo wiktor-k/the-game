@@ -518,8 +518,8 @@
   <object id="15" name="snake" x="401.604" y="263.523">
    <properties>
     <property name="script">(on interact (ask &quot;Join crew?&quot;
-(&quot;Yes&quot; (give room-key))
-(&quot;No&quot;)))</property>
+               (&quot;Yes&quot; (give room-key))
+               (&quot;No&quot;)))</property>
     <property name="sprite" value="snake"/>
     <property name="when" value="lock-seen"/>
    </properties>

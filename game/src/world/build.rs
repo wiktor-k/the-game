@@ -257,6 +257,10 @@ pub(super) fn build_grid(index: usize, data: &'static MapData, world: &mut World
     world.near.push(near);
 }
 
+/// Where a question nobody answers goes, with no `else`: past the end, what
+/// was done by then kept.
+const STOP: u16 = u16::MAX;
+
 /// Every way through `def`'s script from `pc`, as needs and gains.
 pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
     let ops = def.ops;
@@ -440,9 +444,7 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 Op::Use {
                     items, otherwise, ..
                 } => {
-                    if let Some(o) = otherwise {
-                        jump(o, None, None);
-                    }
+                    jump(otherwise.unwrap_or(STOP), None, None);
                     for &item in items {
                         jump(pc as u16 + 1, Some((Need::Item(item), true)), Some(item));
                     }
@@ -453,9 +455,7 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     path.pockets = Some(pockets);
                 }
                 Op::Forge { wares, otherwise } => {
-                    if let Some(o) = otherwise {
-                        jump(o, None, None);
-                    }
+                    jump(otherwise.unwrap_or(STOP), None, None);
                     for &(item, _) in wares {
                         if let Some(recipe) = assets::ITEMS[usize::from(item)].forged {
                             let need = Need::Item(recipe.weapon as u16);
@@ -467,25 +467,19 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 Op::AskCast {
                     spells, otherwise, ..
                 } => {
-                    if let Some(o) = otherwise {
-                        jump(o, None, None);
-                    }
+                    jump(otherwise.unwrap_or(STOP), None, None);
                     for &spell in spells {
                         jump(pc as u16 + 1, Some((Need::Skill(spell), true)), Some(spell));
                     }
                     break;
                 }
                 Op::AskMoney { otherwise, .. } => {
-                    if let Some(o) = otherwise {
-                        jump(o, None, picked);
-                    }
+                    jump(otherwise.unwrap_or(STOP), None, picked);
                     jump(pc as u16 + 1, None, picked);
                     break;
                 }
                 Op::Ask(_, otherwise) => {
-                    if let Some(o) = otherwise {
-                        jump(o, None, picked);
-                    }
+                    jump(otherwise.unwrap_or(STOP), None, picked);
                     for op in &ops[pc + 1..] {
                         match *op {
                             Op::Choice(_, target) => jump(target, None, picked),

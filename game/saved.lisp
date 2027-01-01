@@ -413,6 +413,11 @@
 (flag 370 mine-open "Genzo has stepped aside from the mine.")
 (flag 371 black-ship-told "Genzo has told who came for the iron.")
 (flag 372 miner-paid "The miner lost at dice, and gave the scroll.")
+(flag 373 song:miki)
+(flag 374 chest:cabin-sea:5)
+(flag 375 chest:cabin-sea:6)
+(flag 376 lock-seen)
+(flag 377 ship+)
 
 ; Items.
 (item 0 onigiri)

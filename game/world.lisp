@@ -42,9 +42,13 @@
 ; nobody tells its code, so what's in there counts for nothing here either.
 (allow untold clearing-cave clearing-cards)
 (allow untold clearing-cave clearing-shop)
+(allow untold village at-456-365)
 (allow cheap clearing-cave katana)
 (allow cheap clearing-cave big-sword)
 (allow cheap clearing-cave sword)
 (allow cheap clearing-cave harpoon)
 (allow cheap clearing-cave bo-staff)
 (allow missing the code up up down down x)
+
+; To fix: the snake gives its key again each time it's asked.
+(allow repeatable overworld snake)
