@@ -56,7 +56,7 @@ pub fn ask(root: &Path, count: usize) -> Result<(), String> {
 fn lines<'a>(root: &Path, cast: &'a [Person]) -> Vec<Line<'a>> {
     let maps = root.join("maps");
     let mut found: Vec<Line> = Vec::new();
-    for path in complete::scripts(&maps) {
+    for path in crate::disk::scripts(&maps) {
         if path.extension().is_none_or(|e| e != "lisp") {
             continue;
         }

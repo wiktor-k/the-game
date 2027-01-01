@@ -5,11 +5,13 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range, TextEdit, Url, WorkspaceEdit};
+use lsp_types::{
+    Diagnostic, DiagnosticSeverity, DiagnosticTag, Position, Range, TextEdit, Url, WorkspaceEdit,
+};
 use script::saved::{Entry, Kind, addition};
 
-use crate::complete::{Named, attribute, engine_flag, id_char, named_flags, nearest, scripts};
-use crate::{line_column, offset, position, symbol, text_of};
+use crate::complete::{Named, attribute, engine_flag, id_char, named_flags, nearest};
+use crate::{disk, line_column, offset, position, symbol, text_of};
 
 /// The list's file.
 pub const FILE: &str = "saved.lisp";
@@ -41,6 +43,8 @@ pub enum Problem {
     Removed,
     /// In the list itself: nothing in the game has that name.
     Unused,
+    /// In the list itself, marked as removed: crossed out.
+    Gone,
 }
 
 impl Finding {
@@ -56,16 +60,19 @@ impl Finding {
             Problem::Unused => {
                 format!("nothing uses {name} any more: is it removed, or has it a new name?")
             }
+            Problem::Gone => format!("{kind} {name} was removed; its number stays taken"),
         };
-        let severity = match self.problem {
-            Problem::Removed => DiagnosticSeverity::ERROR,
-            _ => DiagnosticSeverity::WARNING,
+        let (severity, struck) = match self.problem {
+            Problem::Removed => (DiagnosticSeverity::ERROR, true),
+            Problem::Gone => (DiagnosticSeverity::HINT, true),
+            _ => (DiagnosticSeverity::WARNING, false),
         };
         Diagnostic {
             range: range(src, self.at, name.len()),
             severity: Some(severity),
             source: Some("script".into()),
             message,
+            tags: struck.then(|| vec![DiagnosticTag::DEPRECATED]),
             ..Diagnostic::default()
         }
     }
@@ -115,7 +122,7 @@ impl Finding {
                     TextEdit::new(range(src, start, 0), "removed ".to_owned()),
                 ));
             }
-            Problem::Removed => {}
+            Problem::Removed | Problem::Gone => {}
         }
         fixes
     }
@@ -202,7 +209,9 @@ fn items(src: &str) -> Vec<(usize, String)> {
 /// The game's scripts and maps, open ones as they're being written, but
 /// the list itself.
 fn files(root: &Path, open: &HashMap<PathBuf, String>) -> Vec<(PathBuf, String)> {
-    let paths = scripts(root).into_iter().filter(|p| !p.ends_with(FILE));
+    let paths = disk::scripts(root)
+        .into_iter()
+        .filter(|p| !p.ends_with(FILE));
     paths
         .filter_map(|p| text_of(&p, open).map(|text| (p, text)))
         .collect()
@@ -281,7 +290,8 @@ fn unescaped(text: &str) -> String {
     })
 }
 
-/// The entries of the list `src` that nothing uses any more.
+/// The entries of the list `src` that nothing uses any more, and those
+/// marked as removed.
 fn unused(root: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Finding> {
     let files = files(root, open);
     let flags = flags_in(&files).into_iter().flatten();
@@ -319,16 +329,20 @@ fn unused(root: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Findin
     };
     let lines: Vec<&str> = src.lines().collect();
     (script::saved::saved(src).unwrap_or_default().into_iter())
-        .filter(|entry| !entry.removed && !used(entry))
+        .filter(|entry| entry.removed || !used(entry))
         .filter_map(|entry| {
             let line = lines.get(entry.line - 1)?;
             let start = offset(src, Position::new(entry.line as u32 - 1, 0));
-            let head = format!("({} {} ", entry.kind, entry.number);
+            let (marked, problem) = match entry.removed {
+                true => ("removed ", Problem::Gone),
+                false => ("", Problem::Unused),
+            };
+            let head = format!("({marked}{} {} ", entry.kind, entry.number);
             Some(Finding {
                 at: start + line.find(&head)? + head.len(),
                 name: entry.name,
                 kind: entry.kind,
-                problem: Problem::Unused,
+                problem,
             })
         })
         .collect()
@@ -412,7 +426,7 @@ pub fn rename(
         let edits: Vec<TextEdit> = (places.into_iter())
             .map(|at| TextEdit::new(range(src, at, old.len()), new.to_owned()))
             .collect();
-        let path = path.canonicalize().unwrap_or(path.clone());
+        let path = disk::clean(path);
         if let (false, Ok(uri)) = (edits.is_empty(), Url::from_file_path(path)) {
             changes.insert(uri, edits);
         }
@@ -531,11 +545,18 @@ mod tests {
     fn ones_nothing_uses() {
         let path = root().join(FILE);
         let src = std::fs::read_to_string(&path).unwrap();
-        assert!(findings(&root(), &path, &src, &HashMap::new()).is_empty());
+        // The one marked as removed is only crossed out.
+        let gone = findings(&root(), &path, &src, &HashMap::new());
+        assert_eq!(gone.len(), 1);
+        let gone = gone[0].diagnostic(&src);
+        assert_eq!(gone.severity, Some(DiagnosticSeverity::HINT));
+        assert_eq!(gone.tags, Some(vec![DiagnosticTag::DEPRECATED]));
+        assert!(gone.message.starts_with("flag met-hana was removed"));
         let more = "(flag 4 met-cat \"Met it.\")\n(item 5 egg)\n(flag 6 chest:meadow:3)\n\
                     (flag 7 chest:meadow:9)\n(flag 8 visited:meadow)\n(flag 9 visited:moon)\n";
         let src = format!("{src}{more}");
-        let found = findings(&root(), &path, &src, &HashMap::new());
+        let mut found = findings(&root(), &path, &src, &HashMap::new());
+        found.retain(|f| matches!(f.problem, Problem::Unused));
         let names: Vec<&str> = found.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["met-cat", "egg", "chest:meadow:9", "visited:moon"]);
         let (title, _, edit) = found[0]

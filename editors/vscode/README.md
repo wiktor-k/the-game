@@ -2,20 +2,24 @@
 
 For the game's scripts, the `.lisp` files under `game/`: highlighting, and
 with [`script-lsp`](../../lsp/README.md) errors as you type, completion and
-formatting (on save), and over each test "▶ Run Test", running `just
-script-test` for it, and "▶ Play": the game where the test sets out, in the
+formatting (on save), and over each test "▶ Run Test", as `just
+script-test` runs it, and "▶ Play": the game where the test sets out, in the
 debugger.
 
 ```
 editors/vscode/install.sh
 ```
 
-builds it (`npm install`, `vsce package`) and installs it in VS Code;
-again after changing it. On Windows `editors\vscode\install.bat` does,
-installing Node.js with `winget` first if there's no `npm`. It runs the repository's server with `cargo run`
-(the first start builds it): open the repository's folder. To run one
-installed with `cargo install --path lsp` instead, set `gameScript.server`
-to `script-lsp`.
+builds the server, as a release (`cargo install`, to `~/.cargo/bin`), and
+the extension (`npm install`, `vsce package`), and installs both over the
+last ones; then reload VS Code's window. On Windows
+`editors\vscode\install.bat` does, installing Node.js with `winget` first
+if there's no `npm`. Open the repository's folder to work on it.
+
+Run it again when the scripts' language has changed, after a pull say: the
+server says so when it starts, as it would take what's new for mistakes.
+Another server can be named in `gameScript.server`. Tests, "Play" and the
+debugger run `cargo` themselves, so they need neither `just` nor a shell.
 
 ## Debugger
 

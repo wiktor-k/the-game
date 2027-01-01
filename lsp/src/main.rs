@@ -10,20 +10,24 @@
 //! editors.
 
 mod complete;
+mod disk;
 mod elsewhere;
 mod fixes;
 mod preview;
 mod quiz;
 mod saved;
+mod sources;
 
 use std::collections::HashMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use crate::disk::same;
 use lsp_server::{Connection, ErrorCode, Message, Notification, Response};
 use lsp_types::notification::{
-    DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
-    PublishDiagnostics,
+    DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
+    Notification as _, PublishDiagnostics, ShowMessage,
 };
 use lsp_types::request::{
     CodeActionRequest, CodeLensRequest, Completion, DocumentSymbolRequest, Formatting,
@@ -38,12 +42,12 @@ use lsp_types::{
     DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse,
     GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, InlayHint, InlayHintLabel, InlayHintParams,
-    Location, MarkupContent, MarkupKind, NumberOrString, OneOf, ParameterInformation,
+    Location, MarkupContent, MarkupKind, MessageType, NumberOrString, OneOf, ParameterInformation,
     ParameterLabel, Position, PublishDiagnosticsParams, Range, ReferenceParams, RenameOptions,
-    RenameParams, ServerCapabilities, SignatureHelp, SignatureHelpOptions, SignatureHelpParams,
-    SignatureInformation, SymbolInformation, SymbolKind, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
-    WorkspaceSymbolParams, WorkspaceSymbolResponse,
+    RenameParams, ServerCapabilities, ShowMessageParams, SignatureHelp, SignatureHelpOptions,
+    SignatureHelpParams, SignatureInformation, SymbolInformation, SymbolKind,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+    WorkspaceEdit, WorkspaceSymbolParams, WorkspaceSymbolResponse,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -89,9 +93,38 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         .map(|f| f.uri.clone())
         .or(init.root_uri)
         .and_then(|uri| uri.to_file_path().ok());
+    if let Some(there) = root.as_deref().and_then(sources::version)
+        && there.to_string() != env!("SOURCES")
+    {
+        let old = ShowMessageParams {
+            typ: MessageType::WARNING,
+            message: "script-lsp is from another version of this repository, so it may take \
+                      what's new in scripts for mistakes: run editors/vscode/install again"
+                .into(),
+        };
+        let old = Notification::new(ShowMessage::METHOD.into(), old);
+        connection.sender.send(Message::Notification(old))?;
+    }
     // What's open, as it is in the editor.
     let mut open: HashMap<Url, String> = HashMap::new();
-    for message in &connection.receiver {
+    // What's wrong is looked for once the typing pauses, so that what the
+    // editor asks for meanwhile, like a file formatted as it's saved,
+    // doesn't wait for it.
+    let mut changed = false;
+    loop {
+        let message = match changed {
+            true => connection.receiver.recv_timeout(PAUSE),
+            false => connection.receiver.recv().map_err(Into::into),
+        };
+        let message = match message {
+            Ok(message) => message,
+            Err(e) if e.is_timeout() => {
+                changed = !check_all(&connection, &open)?;
+                continue;
+            }
+            Err(_) => break,
+        };
+        disk::refresh();
         match message {
             Message::Request(request) => {
                 if connection.handle_shutdown(&request)? {
@@ -236,14 +269,15 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                     DidOpenTextDocument::METHOD => {
                         let params: DidOpenTextDocumentParams =
                             serde_json::from_value(notification.params)?;
-                        open.insert(params.text_document.uri, params.text_document.text);
+                        let text = disk::unix(params.text_document.text);
+                        open.insert(params.text_document.uri, text);
                     }
                     DidChangeTextDocument::METHOD => {
                         let params: DidChangeTextDocumentParams =
                             serde_json::from_value(notification.params)?;
                         // Whole files, as asked for.
                         if let Some(change) = params.content_changes.into_iter().last() {
-                            open.insert(params.text_document.uri, change.text);
+                            open.insert(params.text_document.uri, disk::unix(change.text));
                         }
                     }
                     DidCloseTextDocument::METHOD => {
@@ -253,16 +287,11 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                         publish(&connection, params.text_document.uri, Vec::new())?;
                         continue;
                     }
+                    // Files changed on disk, as the editor was asked to say.
+                    DidChangeWatchedFiles::METHOD => disk::forget(),
                     _ => continue,
                 }
-                // A data file changed can break what's open: all again.
-                let files = files(&open);
-                for (uri, src) in &open {
-                    let Ok(path) = uri.to_file_path() else {
-                        continue;
-                    };
-                    publish(&connection, uri.clone(), diagnostics(&path, src, &files))?;
-                }
+                changed = true;
             }
             Message::Response(_) => {}
         }
@@ -271,6 +300,29 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
     drop(connection);
     io.join()?;
     Ok(())
+}
+
+/// How long the typing pauses before [`check_all`].
+const PAUSE: Duration = Duration::from_millis(200);
+
+/// Says what's wrong in every open file: a data file changed can break the
+/// others. Whether it got through them; not if the editor wants something
+/// else meanwhile.
+fn check_all(
+    connection: &Connection,
+    open: &HashMap<Url, String>,
+) -> Result<bool, Box<dyn Error + Sync + Send>> {
+    disk::refresh();
+    let files = files(open);
+    for (uri, src) in open {
+        if !connection.receiver.is_empty() {
+            return Ok(false);
+        }
+        if let Ok(path) = uri.to_file_path() {
+            publish(connection, uri.clone(), diagnostics(&path, src, &files))?;
+        }
+    }
+    Ok(true)
 }
 
 fn publish(
@@ -391,7 +443,8 @@ fn definition(
         let open = line + src[line..at].rfind('"')?;
         let close = at + src[at..].find('"')?;
         let file = path.parent()?.join(&src[open + 1..close]);
-        let file = file.canonicalize().ok()?;
+        let file = disk::clean(&file);
+        disk::read(&file)?;
         let start = Position::new(0, 0);
         return Some(Location::new(
             Url::from_file_path(&file).ok()?,
@@ -417,13 +470,9 @@ fn definition(
             complete::definition(root, word, head)?
         }
     };
-    let file = file.canonicalize().unwrap_or(file);
+    let file = disk::clean(&file);
     // The column in UTF-16, as LSP counts.
-    let line = std::fs::read_to_string(&file)
-        .ok()?
-        .lines()
-        .nth(n)?
-        .to_owned();
+    let line = disk::read(&file)?.lines().nth(n)?.to_owned();
     let column = line[..i.min(line.len())].encode_utf16().count() as u32;
     let at = Position::new(n as u32, column);
     Some(Location::new(
@@ -458,10 +507,8 @@ fn references(
     }
     let open = files(open);
     let mut found = Vec::new();
-    for file in complete::scripts(root) {
-        let file = file.canonicalize().unwrap_or(file);
-        let Some(text) = (open.get(&file).cloned()).or_else(|| std::fs::read_to_string(&file).ok())
-        else {
+    for file in disk::scripts(root) {
+        let Some(text) = text_of(&file, &open) else {
             continue;
         };
         let Ok(uri) = Url::from_file_path(&file) else {
@@ -483,10 +530,8 @@ fn references(
         }
     }
     if let Some((file, n, i)) = named.and_then(|name| complete::name_definition(root, name))
-        && let Some(line) = std::fs::read_to_string(&file)
-            .ok()
-            .and_then(|s| s.lines().nth(n).map(str::to_owned))
-        && let Ok(uri) = Url::from_file_path(file.canonicalize().unwrap_or(file))
+        && let Some(line) = disk::read(&file).and_then(|s| s.lines().nth(n).map(str::to_owned))
+        && let Ok(uri) = Url::from_file_path(disk::clean(&file))
     {
         let column = |i: usize| line[..i].encode_utf16().count() as u32;
         let range = Range::new(
@@ -640,7 +685,7 @@ fn property_edits(
     let (name, flag) = fixes::hides(src, pos)?;
     let mut found = HashMap::new();
     let is_map = |p: &PathBuf| p.extension().is_some_and(|e| e == "tmx");
-    for map in complete::scripts(root).into_iter().filter(is_map) {
+    for map in disk::scripts(root).into_iter().filter(is_map) {
         let text = text_of(&map, open)?;
         let dir = map.parent()?;
         let edits: Vec<TextEdit> = (fixes::property((&text, dir), path, (name, &flag))?
@@ -727,7 +772,7 @@ fn outline_in(
         };
         let src = match open.iter().find(|(open, _)| same(open, &file)) {
             Some((_, src)) => src.clone(),
-            None => std::fs::read_to_string(&file).unwrap_or_default(),
+            None => disk::read(&file).unwrap_or_default(),
         };
         let mut inside = outline_in(&src, Some(&file), open, left - 1);
         pin(&mut inside, include.range);
@@ -755,7 +800,7 @@ fn workspace_symbols(
     for path in paths {
         let src = match open.iter().find(|(open, _)| same(open, &path)) {
             Some((_, src)) => src.clone(),
-            None => std::fs::read_to_string(&path).unwrap_or_default(),
+            None => disk::read(&path).unwrap_or_default(),
         };
         let (Ok(uri), Some(file)) = (Url::from_file_path(&path), path.file_name()) else {
             continue;
@@ -1371,14 +1416,9 @@ fn included(
 ) -> Result<script::Included, String> {
     let read = |path: &Path| match open.iter().find(|(open, _)| same(open, path)) {
         Some((_, src)) => Ok(src.clone()),
-        None => std::fs::read_to_string(path).map_err(|e| e.to_string()),
+        None => disk::read(path).ok_or_else(|| "not there".to_owned()),
     };
     script::include(&read(&root.join(file))?, root, &read)
-}
-
-/// Whether `a` and `b` are the same file.
-fn same(a: &Path, b: &Path) -> bool {
-    a == b || (a.canonicalize().ok()).is_some_and(|a| b.canonicalize().is_ok_and(|b| a == b))
 }
 
 /// Error `e` about data file `file` (its includes in place, `found`), as
@@ -1514,9 +1554,8 @@ fn includer(
     path: &Path,
     open: &HashMap<PathBuf, String>,
 ) -> Option<(PathBuf, String)> {
-    let mut found = Vec::new();
-    scripts(root, &mut found);
-    found.into_iter().filter(|p| !same(p, path)).find_map(|p| {
+    let lisp = |p: &PathBuf| p.extension().is_some_and(|e| e == "lisp") && !same(p, path);
+    disk::scripts(root).into_iter().filter(lisp).find_map(|p| {
         let src = text_of(&p, open)?;
         let dir = p.parent()?;
         let included = includes(&src).any(|file| same(&dir.join(file), path));
@@ -1530,9 +1569,7 @@ fn text_of(file: &Path, open: &HashMap<PathBuf, String>) -> Option<String> {
         let mut all = open.iter();
         all.find_map(|(path, text)| same(path, file).then_some(text))
     });
-    opened
-        .cloned()
-        .or_else(|| std::fs::read_to_string(file).ok())
+    opened.cloned().or_else(|| disk::read(file))
 }
 
 /// The files `(include "…")` in `src` names.
@@ -1631,7 +1668,7 @@ fn extract_const(
         let uri = (open.keys())
             .find(|uri| uri.to_file_path().is_ok_and(|p| same(&p, file)))
             .cloned()
-            .or_else(|| Url::from_file_path(file.canonicalize().unwrap_or(file.clone())).ok())?;
+            .or_else(|| Url::from_file_path(disk::clean(file)).ok())?;
         if !edits.is_empty() {
             changes.entry(uri).or_default().extend(edits);
         }
@@ -1704,13 +1741,13 @@ mod tests {
         let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
         for path in [real, game("")]
             .iter()
-            .flat_map(|root| complete::scripts(root))
+            .flat_map(|root| disk::scripts(root))
             .filter(|p| p.extension().is_some_and(|e| e == "lisp"))
         {
             let src = std::fs::read_to_string(&path).unwrap();
             let found: Vec<String> = diagnostics(&path, &src, &HashMap::new())
                 .into_iter()
-                .filter(|d| d.code.is_none())
+                .filter(|d| d.code.is_none() && d.severity != Some(DiagnosticSeverity::HINT))
                 .map(|d| d.message)
                 .collect();
             assert!(found.is_empty(), "{}: {found:?}", path.display());
@@ -2175,6 +2212,10 @@ mod tests {
         let fine = "(on touch (warp meadow entrance) ) (on event step-aside (lead gate) \
                     (camera Seller) (camera party) (ride Seller) (ride off) (music) (trigger step-aside))";
         assert_eq!(found(fine), []);
+        // Triggered by the script it's for, the name at the end of a line.
+        let own = "(on touch (trigger knocked))\n(on event knocked\n  (hide))\n";
+        let open = HashMap::from([(path.clone(), own.to_owned())]);
+        assert!(diagnostics(&path, own, &open).is_empty());
         // An event a shared script has from its objects' properties.
         let (map, seller) = (
             game("maps/meadow/meadow.tmx"),

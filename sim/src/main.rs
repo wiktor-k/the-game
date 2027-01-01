@@ -14,13 +14,15 @@
 //! (`3:25`, `-0:10` from the end, or in ticks), and hands over from there;
 //! recorded too, it goes on.
 //! `--from save.bin` goes on from a save at once; saves made then aren't
-//! kept (`just play` uses it, to play from where a script's test sets out).
+//! kept.
 //!
 //! `--trace file.lisp` prints each line of the scripts as it runs, those
 //! NPCs do by themselves, `(on start …)`, only in that file; P pauses and
 //! goes on, N goes on to the next line. `--debug file.lisp` does it for an
 //! editor instead, over the Debug Adapter Protocol on standard input and
-//! output: `just debug`. Neither's in release builds.
+//! output: `just debug`. With `--test name`, either goes on from where that
+//! test of the file sets out (its first one without a name), or from where
+//! it is by `--line n`: `just play`. None of it's in release builds.
 
 #[cfg(debug_assertions)]
 mod debug;
@@ -31,6 +33,7 @@ mod watch;
 use std::{
     fs,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -154,6 +157,9 @@ struct Options {
     /// routines in this file.
     trace: Option<String>,
     debug: Option<String>,
+    /// The test of that file to go on from, and the line.
+    test: Option<String>,
+    line: Option<String>,
 }
 
 impl Options {
@@ -166,6 +172,8 @@ impl Options {
             from: None,
             trace: None,
             debug: None,
+            test: None,
+            line: None,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -177,6 +185,8 @@ impl Options {
                 "--from" => options.from = Some(value().into()),
                 "--trace" => options.trace = Some(value()),
                 "--debug" => options.debug = Some(value()),
+                "--test" => options.test = Some(value()),
+                "--line" => options.line = Some(value()),
                 size => {
                     options.size = parse_size(size).expect("expected screen size like 320x240");
                 }
@@ -191,13 +201,21 @@ impl Options {
             cfg!(debug_assertions) || options.trace.is_none() && options.debug.is_none(),
             "--trace and --debug are only in dev builds"
         );
+        if let (Some(test), Some(file)) = (&options.test, options.followed()) {
+            options.from = Some(set_scene(file, test, options.line.as_deref().unwrap_or("")));
+        }
         options
+    }
+
+    /// The script whose lines are followed.
+    fn followed(&self) -> Option<&String> {
+        self.debug.as_ref().or(self.trace.as_ref())
     }
 
     /// Who's to watch the scripts of `game`.
     #[cfg(debug_assertions)]
     fn watch(&self, game: &mut Game) -> Box<dyn Watch> {
-        let Some(file) = self.debug.as_ref().or(self.trace.as_ref()) else {
+        let Some(file) = self.followed() else {
             return Box::new(Unwatched);
         };
         game.trace(file.replace('\\', "/").leak());
@@ -214,6 +232,32 @@ impl Options {
     fn watch(&self, _: &mut Game) -> Box<dyn Watch> {
         Box::new(Unwatched)
     }
+}
+
+/// Has the game's tests play `test` of the script `file` up to where it
+/// sets out, or up to `line`, and save there: the save. Cargo's run from
+/// here, with no shell in between, so it works the same on Windows.
+fn set_scene(file: &str, test: &str, line: &str) -> PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let save = root.join("target/scene.bin");
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let done = Command::new(cargo)
+        .args(["test", "-q", "-p", "game", "scripted::scene"])
+        .args(["--", "--ignored", "--nocapture"])
+        .env("SCRIPT_TEST_FILE", file)
+        .env("SCRIPT_TEST_NAME", test)
+        .env("PLAY_LINE", line)
+        .env("PLAY_SAVE", &save)
+        .current_dir(&root)
+        // The editor's debugger talks over both: this isn't for it.
+        .stdin(Stdio::null())
+        .stdout(std::io::stderr())
+        .status();
+    if !done.is_ok_and(|status| status.success()) {
+        eprintln!("no scene to play");
+        std::process::exit(1);
+    }
+    save
 }
 
 /// The game going on from the save in `file`, on a `screen` that size.

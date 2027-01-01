@@ -49,8 +49,9 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   nobody triggers.
 - Names and their numbers in saves, `saved.lisp`: a flag set, or an item in
   `items.lisp`, that isn't listed there, with "Did you mean …?" and "Add
-  flag … to saved.lisp"; one that was removed, an error; and in the list
-  itself, those nothing uses any more, with "Mark as removed".
+  flag … to saved.lisp"; one that was removed, an error, crossed out; and in
+  the list itself, those marked as removed crossed out, and those nothing
+  uses any more, with "Mark as removed".
 - "Did you mean …?" for an unknown item, monster, character, sound, card,
   skill or command, a flag never set, or a name from elsewhere: the
   nearest real ones of its kind.
@@ -108,13 +109,16 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   `.lisp` file in the workspace, and a monster's `on` sections, each in
   its own file; open files as they're being written.
 - "▶ Run Test" over each `(test …)`: the command `gameScript.runTest`
-  with the file and the test's name, which the VS Code extension runs as
-  `just script-test file name`. "▶ Play" beside it, `gameScript.playTest`,
+  with the file and the test's name, which the VS Code extension runs, as
+  `just script-test file name` does. "▶ Play" beside it, `gameScript.playTest`,
   is for the scene set up as the test does, to play, as `just play file
   name` and `just debug file name` do.
 - Formatting, as `cargo run -p script --bin fmt`.
 
-It speaks LSP over standard input and output.
+It speaks LSP over standard input and output. What's wrong is looked for
+once the typing pauses, so formatting and the rest don't wait for it. The
+files not open are read once and kept, till the editor says one changed on
+disk (`workspace/didChangeWatchedFiles`), or for ten seconds.
 
 ## Helix
 

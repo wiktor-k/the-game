@@ -2,6 +2,10 @@
 # Extra arguments to `web` and `firmware` go to cargo, e.g.
 # `just firmware --features flash-4m`.
 
+# Windows has no `sh`; what's simple enough, like `just play`, works in its
+# own shell too.
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
 # Formats the code, then fails on clippy warnings, tests, unformatted scripts or typos, side by side; warnings about scripts are only shown
 [group('check')]
 check: format checks
@@ -63,18 +67,12 @@ script-test $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME="":
     cargo test -q -p game tests_in_scripts
 
 # Sets the scene up as a script's test does, then it's yours to play: `just play game/maps/village/kid.lisp "takoyaki for his lucky card, once"`; the file's first test without a name; with a line too, all the test plays before it. Each script line is printed as it runs; P pauses, N goes on to the next line
-play file test="" line="": (scene file test line)
-    cargo run -q -p sim -- --from target/scene.bin --trace {{ quote(file) }}
+play file test="" line="":
+    cargo run -q -p sim -- --trace {{ quote(file) }} --test {{ quote(test) }} --line {{ quote(line) }}
 
-# The same for an editor's debugger to drive, over the Debug Adapter Protocol: VS Code runs it (editors/vscode)
-debug file test="" line="": (scene file test line)
-    cargo run -q -p sim -- --from target/scene.bin --debug {{ quote(file) }}
-
-# The scene for the two above, in target/scene.bin; what it prints isn't for the debugger
-[private]
-scene $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME $PLAY_LINE:
-    mkdir -p target
-    PLAY_SAVE={{justfile_directory()}}/target/scene.bin cargo test -q -p game scripted::scene -- --ignored --nocapture >&2
+# The same for an editor's debugger to drive, over the Debug Adapter Protocol; VS Code runs the same command (editors/vscode)
+debug file test="" line="":
+    cargo run -q -p sim -- --debug {{ quote(file) }} --test {{ quote(test) }} --line {{ quote(line) }}
 
 # Writes Tiled's terrain brushes into the tilesets, from their pictures; run it after an update of the assets
 [group('maps')]

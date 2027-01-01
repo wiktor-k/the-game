@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use lsp_types::{CompletionItem, CompletionItemKind, Documentation, MarkupContent, MarkupKind};
 use script::saved::{Entry, Kind};
 
+use crate::disk;
+
 /// The language's README: its `## \`command\`` sections.
 const README: &str = include_str!("../../script/README.md");
 
@@ -184,33 +186,6 @@ pub struct Data {
     pub saved: Vec<Entry>,
 }
 
-/// The game's scripts and maps under `root`: `.lisp` and `.tmx` files,
-/// sorted; not those of its Rust tests, in `src`.
-pub fn scripts(root: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if !path.ends_with("assets") && !path.ends_with("src") {
-                    stack.push(path);
-                }
-            } else if matches!(
-                path.extension().and_then(|e| e.to_str()),
-                Some("lisp" | "tmx")
-            ) {
-                found.push(path);
-            }
-        }
-    }
-    found.sort();
-    found
-}
-
 /// Where `word` is in `src`, whole: line and column (bytes), from 0.
 pub fn find_word(src: &str, word: &str) -> Vec<(usize, usize)> {
     let edge = |c: Option<char>| c.is_none_or(|c| !(c.is_alphanumeric() || "-:_".contains(c)));
@@ -231,7 +206,7 @@ pub fn find_word(src: &str, word: &str) -> Vec<(usize, usize)> {
 pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize, usize)> {
     let readme = root.join("../script/README.md");
     let command = || {
-        let src = std::fs::read_to_string(&readme).ok()?;
+        let src = disk::read(&readme)?;
         let title = format!("`{word}`");
         let n = (src.lines()).position(|l| l.starts_with("## ") && l.contains(&title))?;
         Some((readme.clone(), n, 3))
@@ -249,7 +224,7 @@ pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize
         "consts.lisp",
     ];
     // The data files, then what they include.
-    let read = |path: &Path| std::fs::read_to_string(path).map_err(|e| e.to_string());
+    let read = |path: &Path| disk::read(path).ok_or_else(|| "not there".to_owned());
     let included = data.iter().flat_map(|file| {
         let src = read(&root.join(file)).unwrap_or_default();
         script::include(&src, root, &read).map_or_else(|_| Vec::new(), |found| found.files)
@@ -262,8 +237,8 @@ pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize
     if let Some(found) = defined_in(&files, word) {
         return Some(found);
     }
-    for path in scripts(root) {
-        let src = std::fs::read_to_string(&path).unwrap_or_default();
+    for path in disk::scripts(root) {
+        let src = disk::read(&path).unwrap_or_default();
         let lines: Vec<&str> = src.lines().collect();
         let set = |&(n, i): &(usize, usize)| {
             ["(set ", "(tomorrow "]
@@ -281,7 +256,7 @@ pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize
 /// …)`: file, line and column, from 0.
 fn defined_in(files: &[PathBuf], word: &str) -> Option<(PathBuf, usize, usize)> {
     for path in files {
-        let src = std::fs::read_to_string(path).unwrap_or_default();
+        let src = disk::read(path).unwrap_or_default();
         for (n, line) in src.lines().enumerate() {
             let mut words = line.strip_prefix('(').unwrap_or("").split_whitespace();
             if words.nth(1) == Some(word) {
@@ -464,8 +439,8 @@ pub fn find_placeholder(src: &str, name: &str) -> Vec<(usize, usize)> {
 /// does: see `script::unknowns`.
 pub fn add_unknown(items: &mut Vec<script::Item>, root: &Path, open: &HashMap<PathBuf, String>) {
     let mut found = BTreeSet::new();
-    for path in scripts(root) {
-        let src = (open.get(&path).cloned()).or_else(|| std::fs::read_to_string(&path).ok());
+    for path in disk::scripts(root) {
+        let src = (open.get(&path).cloned()).or_else(|| disk::read(&path));
         let src = src.unwrap_or_default();
         found.extend(script::unknown_in(&src).map(str::to_owned));
     }
@@ -478,13 +453,8 @@ pub fn add_unknown(items: &mut Vec<script::Item>, root: &Path, open: &HashMap<Pa
 /// monsters' `defeated` and `away`.
 pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
-    for path in scripts(root) {
-        let path = path.canonicalize().unwrap_or(path);
-        let Some(src) = open
-            .get(&path)
-            .cloned()
-            .or_else(|| std::fs::read_to_string(&path).ok())
-        else {
+    for path in disk::scripts(root) {
+        let Some(src) = open.get(&path).cloned().or_else(|| disk::read(&path)) else {
             continue;
         };
         // A song taught sets its flag, `song:` and its id.
@@ -527,9 +497,7 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
             let Some(file) = script_file(dir, &props) else {
                 continue;
             };
-            let Some(script) =
-                (open.get(&file).cloned()).or_else(|| std::fs::read_to_string(&file).ok())
-            else {
+            let Some(script) = (open.get(&file).cloned()).or_else(|| disk::read(&file)) else {
                 continue;
             };
             for name in names(&script, "(set prop:") {
@@ -699,12 +667,12 @@ pub fn meant<'a>(message: &str, data: &'a Data, set: &'a BTreeSet<String>) -> Ve
 /// The properties of the first map object whose `script` is the file
 /// at `path`, for its `prop:name`s, as the build gives them.
 pub fn props_for(root: &Path, path: &Path) -> Vec<(String, String)> {
-    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    for map in scripts(root)
+    let path = disk::clean(path);
+    for map in disk::scripts(root)
         .into_iter()
         .filter(|p| p.extension().is_some_and(|e| e == "tmx"))
     {
-        let Ok(src) = std::fs::read_to_string(&map) else {
+        let Some(src) = disk::read(&map) else {
             continue;
         };
         let dir = map.parent().unwrap_or(root);
@@ -720,19 +688,18 @@ pub fn props_for(root: &Path, path: &Path) -> Vec<(String, String)> {
 /// The names of the objects that run the script at `path`, on the maps
 /// under `root`.
 pub fn npcs_of(root: &Path, path: &Path) -> Vec<String> {
-    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let path = real(path);
+    let path = disk::clean(path);
     let mut names = Vec::new();
-    for map in scripts(root) {
+    for map in disk::scripts(root) {
         let Some(src) = (map.extension().is_some_and(|e| e == "tmx"))
-            .then(|| std::fs::read_to_string(&map).ok())
+            .then(|| disk::read(&map))
             .flatten()
         else {
             continue;
         };
         let dir = map.parent().unwrap_or(root);
         for object in src.split("<object ").skip(1) {
-            let runs = |file: &PathBuf| real(file) == path;
+            let runs = |file: &PathBuf| *file == path;
             if script_files(dir, &format!("<object {object}"))
                 .iter()
                 .any(runs)
@@ -796,14 +763,15 @@ pub fn objects(src: &str) -> Vec<Vec<(String, String)>> {
 /// file there.
 fn script_file(dir: &Path, props: &[(String, String)]) -> Option<PathBuf> {
     let (_, file) = props.iter().find(|(name, _)| name == "script")?;
-    dir.join(file).canonicalize().ok()
+    let file = disk::clean(&dir.join(file));
+    (file.extension().is_some_and(|e| e == "lisp") && disk::read(&file).is_some()).then_some(file)
 }
 
 /// The flags the game's scripts and maps use, found by how they're written.
 pub fn flags(root: &Path) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
-    for path in scripts(root) {
-        let Ok(src) = std::fs::read_to_string(&path) else {
+    for path in disk::scripts(root) {
+        let Some(src) = disk::read(&path) else {
             continue;
         };
         let heads = [

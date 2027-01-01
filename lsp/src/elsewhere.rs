@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use script::{Expr, Pos};
 
-use crate::{complete, includes, symbol, text_of};
+use crate::{complete, disk, includes, symbol, text_of};
 
 /// A name nothing elsewhere has.
 pub struct Unknown {
@@ -76,16 +76,15 @@ impl Files<'_> {
     /// The names of what's on the maps the script at `path` runs on, or one
     /// including it; none if it's on no map.
     fn around(&self, path: &Path) -> BTreeSet<String> {
-        let real = |path: &Path| path.canonicalize().ok();
         let folder = |path: &Path| path.parent().unwrap_or(self.root).to_path_buf();
-        let mut scripts: Vec<PathBuf> = real(path).into_iter().collect();
+        let mut scripts = vec![disk::clean(path)];
         let mut next = 0;
         while let Some(script) = scripts.get(next).cloned() {
             next += 1;
             let including = self.of("lisp").filter(|(p, src)| {
-                includes(src).any(|file| real(&folder(p).join(file)).as_ref() == Some(&script))
+                includes(src).any(|file| disk::clean(&folder(p).join(file)) == script)
             });
-            for p in including.filter_map(|(p, _)| real(p)).collect::<Vec<_>>() {
+            for p in including.map(|(p, _)| disk::clean(p)).collect::<Vec<_>>() {
                 if !scripts.contains(&p) {
                     scripts.push(p);
                 }
@@ -118,7 +117,7 @@ pub fn unknown(
 ) -> Vec<Unknown> {
     let files = Files {
         root,
-        all: (complete::scripts(root).into_iter())
+        all: (disk::scripts(root).into_iter())
             .filter_map(|p| text_of(&p, open).map(|text| (p, text)))
             .collect(),
         found: RefCell::default(),
@@ -181,8 +180,10 @@ fn look(expr: &Expr, path: &Path, files: &Files, found: &mut Vec<Unknown>) {
                 miss(&list[1], what, false, known);
             }
         }
-        // The start screen's are the game's.
-        ("on", Some("event"), Some(event)) if !path.ends_with("start.lisp") => {
+        // The start screen's are the game's, and the last monster beaten.
+        ("on", Some("event"), Some(event))
+            if !path.ends_with("start.lisp") && event != script::CLEARED =>
+        {
             let known = files.after("(trigger ");
             if !known.contains(event) {
                 let what = format!("{event} never happens: no (trigger {event}) anywhere");

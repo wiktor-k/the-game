@@ -37,7 +37,7 @@
         "gameScript.server": {
           "type": "string",
           "default": "",
-          "description": "The script-lsp to run; empty runs the repository's with `cargo run`."
+          "description": "The script-lsp to run; empty runs the one the install script installed."
         }
       }
     },
