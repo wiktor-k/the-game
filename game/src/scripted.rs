@@ -503,12 +503,17 @@ impl Play {
             Does::Pick(item) => {
                 let inventory = &self.game.inventory;
                 let menu = self.game.menu.as_mut().ok_or("nothing to pick from")?;
-                let forge = menu.is_forge();
-                if inventory[item] == 0 && !forge {
+                let (forge, book) = (menu.is_forge(), menu.is_book());
+                if inventory[item] == 0 && !forge && !book {
                     return Err("not in the bag".into());
                 }
                 menu.point_at(item, inventory);
                 self.tap(button(A));
+                if book {
+                    // One of it, and out of the book.
+                    self.tap(button(A));
+                    self.tap(button(B));
+                }
                 if forge {
                     // The card it's on, and Yes, not No.
                     self.tap(button(A));

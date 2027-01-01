@@ -146,11 +146,17 @@ impl Menu {
         most: u8,
     ) -> Result<(), D::Error> {
         let (line, char) = (CHAR.height as i32, CHAR.width as i32);
+        let dish = self.dish(item).is_some();
         let title = match self.tab {
+            Tab::Buy if dish => "Cook how many?",
             Tab::Buy => "Buy how many?",
             _ => "Sell how many?",
         };
-        let size = Size::new(title.len() as u32 * CHAR.width + 16, 3 * line as u32 + 10);
+        let lines = if dish { 2 } else { 3 };
+        let size = Size::new(
+            title.len() as u32 * CHAR.width + 16,
+            lines * line as u32 + 10,
+        );
         let area = Rectangle::with_center(menu.center(), size);
         ui::window(d, &area)?;
         let top = area.top_left.y + 5;
@@ -168,6 +174,9 @@ impl Menu {
         }
         if n < most {
             ui::arrow(d, Point::new(middle + reach - 1, y + 4), false)?;
+        }
+        if dish {
+            return Ok(());
         }
         // The total, with a coin.
         s.clear();
@@ -525,20 +534,23 @@ impl Menu {
             Tab::Items => {
                 let opens = item == CARD_CASE
                     || item == FISHING_LOG
+                    || item == COOKBOOK
                     || item == PAN_FLUTE
                     || (self.escape && def.effect == Effect::Flee)
                     || def.effect == Effect::Script;
                 !def.usable() && !opens
             }
             Tab::Buy if self.forges().is_some() => self.lacks(item, inventory, gold).is_some(),
+            Tab::Buy if self.dish(item).is_some() => self.most(item, inventory, gold) == 0,
             Tab::Buy => gold < u32::from(self.each(item).unwrap_or(0)),
             _ => false,
         };
         let color = if unusable { GREY } else { WHITE };
-        // Too dear, a ware's price is grey; at a forge there's more to lack.
-        let name = match self.forges() {
-            Some(_) => color,
-            None => WHITE,
+        // Too dear, a ware's price is grey; at a forge there's more to lack,
+        // and for a dish.
+        let name = match self.forges().is_some() || self.dish(item).is_some() {
+            true => color,
+            false => WHITE,
         };
         draw_icon(d, item, at, ROW, ICON)?;
         if let Some(star) = self.unseen.item(item).filter(|_| self.tab == Tab::Items) {
@@ -548,6 +560,7 @@ impl Menu {
         let _ = match self.tab {
             // A forge's price is with what else it takes.
             Tab::Buy if self.forges().is_some() => Ok(()),
+            Tab::Buy if self.dish(item).is_some() => write!(s, "{}", inventory[item]),
             // In a shop, the price; how many there are is under the list.
             Tab::Buy => write!(s, "{}", self.each(item).unwrap_or(0)),
             Tab::Sell => write!(s, "{}", def.sell_price().unwrap_or(0)),
@@ -649,6 +662,8 @@ impl Menu {
             ITEMS[item].name
         } else if let Some(item) = selected {
             ITEMS[item].description
+        } else if let Some(Shop::Book(..)) = self.wares {
+            "Nothing yet."
         } else if shop {
             "Nothing to sell."
         } else {
@@ -736,6 +751,12 @@ impl Menu {
         let selected = self.draw_about(d, at(0), width, row)?;
         if picking {
             return Ok(());
+        }
+        if let Some(Shop::Book(..)) = self.wares {
+            return match selected.and_then(|item| self.dish(item)) {
+                Some(dish) => self.draw_dish(d, dish, at(2), inventory),
+                None => Ok(()),
+            };
         }
         let y = at(2).y;
         let mut s = heapless::String::<12>::new();

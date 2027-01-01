@@ -151,9 +151,18 @@ impl Game {
         match action {
             Action::None => {}
             Action::Play(sfx) => self.play(sfx),
+            // The cookbook, back to the bag.
+            Action::Close if self.menu.as_ref().is_some_and(Menu::reading) => {
+                self.open_bag_at(assets::COOKBOOK);
+            }
+            Action::Read => {
+                let dishes = npc::Dishes::cooked(&self.flags);
+                self.menu = Some(Menu::book(dishes, false));
+                self.play(Sfx::Open);
+            }
             Action::Close => {
                 (self.menu, self.shop) = (None, None);
-                if let Pick::Forging(_) = self.pick {
+                if let Pick::Forging(_) | Pick::Cooking = self.pick {
                     self.pick = Pick::Picked(None);
                 }
                 self.play(Sfx::Close);
@@ -399,6 +408,11 @@ impl Game {
             && self.menu.is_none()
         {
             self.menu = Some(Menu::forge(wares, self.cards.counts()));
+            self.play(Sfx::Open);
+        }
+        if self.pick == Pick::Cooking && self.menu.is_none() {
+            let dishes = npc::Dishes::cooked(&self.flags);
+            self.menu = Some(Menu::book(dishes, true));
             self.play(Sfx::Open);
         }
         if let Pick::Casting {

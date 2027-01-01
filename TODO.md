@@ -28,13 +28,9 @@ agreed.
 - **The Fishing Log**, what's left of it: something from Hakaru for a page
   that's full; the rare fish to cook with, as a fish is; how big one is shown
   as it's held up.
-- **The cookbook.** Akane's gran gives it. What's been cooked once anywhere
-  is in it, before she gives it too ("you can add the ones you know
-  already"). At a fire, a list of them, as the shop's: white what there's
-  enough for, grey what not, then how many, as many as there's food for. From
-  the bag the same list, only to read. One flag for each dish. The recipes, now
-  in the scripts of whoever cooks (`mom.lisp`), go to a list of their own,
-  `recipes.lisp`, and a pot's script is `(cook)`.
+- **Cooking**, what's left of it: nowhere to cook in Grod yet, and only a cold
+  pot in Tsukishiro; a galley on the Hayate (see the ship, below); dishes
+  nobody tells of, for a fire at the end of a hard way.
 - **Scaring off monsters.** An item whose script is `(scare)`: all on the map
   run as weak ones do (`Game::weak`), but bosses, till it's left, as a lantern
   lasts. No clock to watch.
@@ -75,56 +71,30 @@ agreed.
   `tent-apples`, `dojo-jar`, `ben-cabbage`.
 - The lines of the trail, the shrine, Tetsu and the master are drafts.
 
-
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'
   groups.
 
-- Bad gear (designed 2026-12-05; burned scrolls and cursed gear are done):
-  - Descriptions warn: plain for good gear, a subtle hint for bad.
-  - Ideas, later: weapons teach, armor guards, accessories change you.
-    Weapons may lend
-    a burned spell or technique (signature moves); one burned and one
-    socketed of the same: cast in full now, learnt at its own pace.
-    Customizing via recipes at an NPC (Plain Ring, no slots, + Care
-    Scroll: Regen Ring); open accessory slots late in the game. Slotted
-    armor: an element scroll halves that element's damage, two of it
-    make it none and then absorb it, more the higher the wearer's
-    affinity; techniques counter, Steal snatches when hit.
-  - Agreed 2026-12-12, built; the Refiner, `(refine)`, is Shiohama's
-    Yaki; more bad gear to place (chests, rare drops):
-    - Bad scrolls: items with a penalty while worn and the clean scroll
-      they purify into; never in weapon slots. Two pairs: Leak (1 in 3
-      of the wearer's turns loses 1 MP, white "1 MP" popup) → Sap (takes
-      MP from a foe, 0 MP, as monsters' sap); Sloth (SPD -3) → Haste
-      (gives an ally the dishes' Haste boost). Later maybe Brittle (DEF)
-      → Guard, Weak (ATK) → Power, Bleed (HP) → Regen.
-    - Bad gear: accessories with a good and a bad scroll burned in, the
-      penalty whenever worn, never changing: Brawl Band (Fury + Leak),
-      a second (Wall + Sloth). Only in chests and rare drops; the build
-      checks no shop sells gear with scrolls burned in.
-    - Lotus Charm (accessory, one open slot, bad scrolls only), from the
-      frog the first time it lifts a curse, saying in its way it may
-      come in handy against bad things: the scroll in it is purified by
-      full battle AP, its penalty applying meanwhile; a draining bar,
-      "Purifying", numbers counting down, in the Equip tab under it.
-      Done, the clean scroll goes to the bag with a note; taken out
-      midway, it starts over, warned as a begun slot.
-    - Refiner NPC: splits bad gear into its two scrolls, the piece gone;
-      not dark scrolls, nor good gear (unlimited supply, cheap power).
-    - Later, special pieces only: a burned bad scroll purified while
-      worn awakens the piece into another item, maybe its bad slot
-      open, `(awakens id)`.
-  - Cursed gear, later: Saint's Ashes (steal-only, from the Skull) lift a
-    curse into an awakened form (Night Fang → Dawn Fang: techs at half
-    MP); Prayer Beads suppress a curse without lifting it; dark against
-    leaf drawn out further than leaf refusing cursed weapons, maybe no
-    leaf spells for whoever wears a dark scroll.
-  - Debug room behind a rock-breakable wall in the village (`here:`
-    flag): bad gear, the Night Fang, a Lotus Charm, Triple AP and
-    triple-mastering accessories (plain properties, not refinable), the
-    refiner.
+- Gear and scrolls, later (bad gear, the Lotus Charm and the Refiner are
+  there, and placed):
+  - Weapons teach, armor guards, accessories change you. Two of the same in a
+    weapon, one burned and one in a slot: cast in full now, learnt at its own
+    pace.
+  - Recipes at an NPC: Plain Ring, no slots, and a Care Scroll make a Regen
+    Ring. Open accessory slots late in the game.
+  - Slotted armor: an element scroll halves that element's damage, two of it
+    make it none and then absorb it, more the higher the wearer's affinity;
+    techniques counter, Steal snatches when hit.
+  - More bad scrolls: Brittle (DEF) → Guard, Weak (ATK) → Power, Bleed (HP) →
+    Regen.
+  - Special pieces only: a burned bad scroll purified while worn awakens the
+    piece into another item, maybe its bad slot open, `(awakens id)`.
+  - Cursed gear: Saint's Ashes (steal-only, from the Skull) lift a curse into
+    an awakened form (Night Fang → Dawn Fang: techs at half MP); Prayer Beads
+    suppress a curse without lifting it; dark against leaf drawn out further
+    than leaf refusing cursed weapons, maybe no leaf spells for whoever wears
+    a dark scroll.
 - Monster scripting, later: counters; a charging look (glow); a changed
   appearance for a phase without another kind; maybe a stock of what a
   monster uses, `(carries apple 2)`, that Steal takes from.
@@ -140,30 +110,26 @@ agreed.
 What the game can do that no map or list uses yet, to use where it fits:
 
 - Monsters (see `script/README.md`): `(become id full)`; `(summon id)`;
-  `(split full)`; `(pass)`; aiming `random`; `(use …)` with a revive or a
+  `(split full)`; aiming `random`; `(use …)` with a revive or a
   scroll; `(luck n)`. Pictures of a boss raising and striking: the pack's
   giant racoon, frog and bamboo have them, too.
-- Songs: nobody on a map hears Twinkle, the Bridal Chorus, Mountain King
-  or Raindrop yet.
 - Cards: the `sudden-death` rule of `(cards …)`: after a draw it goes on,
   each with the cards that are theirs on the board.
 - Dice: a level for each person who plays, as wins at cards are kept
   (`Game::wins`), once there's a second; now there's one for all, saved, and
   `(dice-level)` reads it.
-- Items: `(kill n)` on a weapon; accessories raising LUK.
-- Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
-  names from `consts.lisp`, `take-items`.
+- Items: accessories raising LUK.
+- Map scripts: `(trap "…")`, `take-items`.
 
 ## Later
 
 - Battle:
   - Non-damaging skills master by uses.
 - Map:
-  - Pushable blocks on marked tiles, opening a passage from above.
   - An animated flame for torch riddles (see `well.tmx`).
 
-- Stealing: outside Hinoki only some in Shiohama, the shrine and the Burrow
-  do anything about it (`(on cast steal …)`).
+- Stealing: outside Hinoki only some in Shiohama, Kurogane, the shrine and the
+  Burrow do anything about it (`(on cast steal …)`).
 - Fakes, to make and sell (the auction?), at a price in leaf affinity: false
   gold that sells for much; some that turn on whoever carries them, like
   one that drips gold away and costs money to get rid of.
@@ -176,15 +142,10 @@ What the game can do that no map or list uses yet, to use where it fits:
   - Double techs of two techniques (with an element they're built).
   - A debug screen to get any skill and try it.
 
-- Cards:
-  - Stronger rematches once there are more cards.
-
 - `(picked item)` after a `(take-spell …)` compares the item with the spell's
   number (the picker keeps spells and items in one slot), so it can be
   true by mistake. Nothing checks that now; keep them apart if needed.
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).
-- `just balance` plays fights and shops: cooking, planting and mastering
-  aren't in it.
 - Vibration on the console: a small motor for `AudioEvent::buzz`.
 
 - Skills that raise the chance of rare drops like the Seed.

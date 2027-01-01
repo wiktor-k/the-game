@@ -292,6 +292,7 @@ impl Npc {
                 Pick::Asking { .. }
                 | Pick::Casting { .. }
                 | Pick::Forging(_)
+                | Pick::Cooking
                 | Pick::Teaching
                 | Pick::Stealing(..) => {
                     return Waits::Still;
@@ -1108,6 +1109,14 @@ impl Npc {
                     }
                     *world.pick = Pick::Forging(wares);
                     thread.wait = Wait::Pick(otherwise);
+                }
+                Op::Cookbook => {
+                    if world.dialogue.is_some() || *world.pick != Pick::None {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.pick = Pick::Cooking;
+                    thread.wait = Wait::Pick(Some(thread.pc));
                 }
                 Op::TeachMonsters => {
                     if world.dialogue.is_some() || *world.pick != Pick::None {

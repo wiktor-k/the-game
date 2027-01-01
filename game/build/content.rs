@@ -438,11 +438,12 @@ pub fn songs(ctx: &mut Context) -> String {
     }
     writeln!(
         code,
-        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const FISHING_LOG: usize = {};\n\
+        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const FISHING_LOG: usize = {};\npub const COOKBOOK: usize = {};\n\
          pub const NO_BAIT_SAY: &str = {:?};\npub const NO_SLOTTED_BAIT_SAY: &str = {:?};",
         ctx.item_index(FISHING_ROD),
         ctx.item_index(BAIT),
         ctx.item_index(FISHING_LOG),
+        ctx.item_index(script::COOKBOOK),
         ctx.text("no-bait"),
         ctx.text("no-slotted-bait")
     )
@@ -560,13 +561,21 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             let (weapon, gold) = (ctx.item_index(&recipe.weapon), recipe.gold);
             format!("Some(Recipe {{ weapon: {weapon}, card: {card}, gold: {gold} }})")
         });
+        let cooked = item.cooked.as_ref().map_or("None".into(), |dish| {
+            let pairs = dish.from.iter();
+            let pairs: Vec<(usize, usize)> = pairs
+                .map(|(a, b)| (ctx.item_index(a), ctx.item_index(b)))
+                .collect();
+            let flag = ctx.flags.id(&format!("{}{}", script::COOKED, item.id));
+            format!("Some(Dish {{ from: &{pairs:?}, flag: {flag} }})")
+        });
         let bait = item
             .bait
             .map_or("None".into(), |bait| format!("Some(Bait::{bait:?})"));
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, \
+             price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, cooked: {cooked}, \
              counter: {}, parry: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, size: {:?}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, unknown: {:?} }},",

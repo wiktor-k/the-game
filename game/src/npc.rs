@@ -143,12 +143,57 @@ pub enum Shop {
     Scales(Wares, i8),
     /// Weapons forged from others and cards, for gold besides.
     Forge(&'static [(u16, u16)]),
+    /// The cookbook: the dishes in it, made of what's in the bag, if there's
+    /// a fire.
+    Book(Dishes, bool),
+}
+
+/// Some of `ITEMS`' dishes: those in the cookbook.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Dishes(u64);
+
+impl Dishes {
+    /// All there are, in the bag's order.
+    pub fn all() -> impl Iterator<Item = (usize, crate::items::Dish)> + Clone {
+        let items = ITEMS.iter().enumerate();
+        items.filter_map(|(item, def)| Some((item, def.cooked?)))
+    }
+
+    /// Those that have been cooked.
+    pub fn cooked(flags: &[bool]) -> Self {
+        let cooked = |n: &(usize, (usize, crate::items::Dish))| flags[usize::from(n.1.1.flag)];
+        let all = Self::all().enumerate().filter(cooked);
+        Self(all.fold(0, |some, (n, _)| some | 1 << n))
+    }
+
+    /// Those in it.
+    pub fn iter(self) -> impl Iterator<Item = usize> + Clone {
+        let all = Self::all().enumerate();
+        all.filter_map(move |(n, (item, _))| (self.0 & 1 << n != 0).then_some(item))
+    }
 }
 
 impl Shop {
-    /// Its wares and their prices, with nothing off.
+    /// Item `n` of what's listed.
+    pub fn row(&self, n: usize) -> Option<usize> {
+        match self {
+            Shop::Book(dishes, _) => dishes.iter().nth(n),
+            _ => self.wares().get(n).map(|&(item, _)| item.into()),
+        }
+    }
+
+    /// How many it lists.
+    pub fn rows(&self) -> usize {
+        match self {
+            Shop::Book(dishes, _) => dishes.iter().count(),
+            _ => self.wares().len(),
+        }
+    }
+
+    /// Its wares and their prices, with nothing off; a dish has none.
     pub fn wares(&self) -> &[(u16, u16)] {
         match self {
+            Shop::Book(..) => &[],
             Shop::Gold(wares, _) | Shop::Scales(wares, _) => &wares.list[..wares.len.into()],
             Shop::Forge(wares) => wares,
         }
@@ -162,7 +207,7 @@ impl Shop {
         let (off, least) = match self {
             Shop::Gold(_, off) => (off, ITEMS[item].sell_price().unwrap_or(1)),
             Shop::Scales(_, off) => (off, 1),
-            Shop::Forge(_) => (0, 0),
+            Shop::Forge(_) | Shop::Book(..) => (0, 0),
         };
         let left = (100 - i32::from(off)).max(0) as u32;
         let asks = (u32::from(price) * left).div_ceil(100) as u16;
@@ -193,6 +238,8 @@ pub enum Pick {
     /// Waiting for the player to pick a weapon to have forged, at these
     /// prices, see [`Op::Forge`].
     Forging(&'static [(u16, u16)]),
+    /// Waiting for the player to cook from the cookbook, and close it.
+    Cooking,
     /// Waiting for the player to teach a monster, see [`Op::TeachMonsters`]:
     /// then `Picked`, the scroll it took.
     Teaching,

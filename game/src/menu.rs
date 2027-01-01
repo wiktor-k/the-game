@@ -31,18 +31,19 @@ use crate::{
     Buttons,
     actor::Actor,
     assets::{
-        CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, FISHING_LOG, GOLD, ITEM_COUNT, ITEMS, PAN_FLUTE,
-        SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet,
+        CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, COOKBOOK, FISHING_LOG, GOLD, ITEM_COUNT, ITEMS,
+        PAN_FLUTE, SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet,
     },
     cards::{self, Card, Collection},
     case::Case,
     dialogue,
     fishing::log,
     items::{
-        self, Effect, Gain, Lack, MAX_PARTY, Message, Recipe, SLOTS, Slot, Stat, Stats, boost_icon,
+        self, Dish, Effect, Gain, Lack, MAX_PARTY, Message, Recipe, SLOTS, Slot, Stat, Stats,
+        boost_icon,
     },
     journal,
-    npc::Shop,
+    npc::{Dishes, Shop},
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
     skills::{self, Kind, Progress, YELLOW},
@@ -102,6 +103,8 @@ const SAVE_TABS: [Tab; 6] = [
 const SHOP_TABS: [Tab; 4] = [Tab::Buy, Tab::Sell, Tab::Equip, Tab::Status];
 /// The snake's and the forge: they don't buy.
 const SCALE_TABS: [Tab; 3] = [Tab::Buy, Tab::Equip, Tab::Status];
+/// The cookbook: only what's in it, its title in place of "Buy".
+const BOOK_TABS: [Tab; 1] = [Tab::Buy];
 const USE_TABS: [Tab; 1] = [Tab::Use];
 /// Casting, or a scroll for it: without anyone knowing a spell, only
 /// the Items, "Use what?".
@@ -156,6 +159,8 @@ pub enum Action {
     Escape(usize),
     /// Play the Pan Flute.
     Flute,
+    /// Open the cookbook over the bag, to read.
+    Read,
     /// Close the menu, and run this item's script, see [`Effect::Script`].
     Use(usize),
     /// Party member `.0` redeems cards with Card★, skill `.1`.
@@ -323,6 +328,25 @@ impl Menu {
         }
     }
 
+    /// The cookbook, with these dishes: to cook them if there's a `fire`,
+    /// else to read.
+    pub fn book(dishes: Dishes, fire: bool) -> Self {
+        Self {
+            title: Some("Cookbook"),
+            ..Self::shop(Shop::Book(dishes, fire))
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_book(&self) -> bool {
+        matches!(self.wares, Some(Shop::Book(..)))
+    }
+
+    /// Whether it's the cookbook, opened from the bag.
+    pub fn reading(&self) -> bool {
+        matches!(self.wares, Some(Shop::Book(_, false)))
+    }
+
     /// Picking one of `wanted`, like a key for a locked door: they come
     /// first in the bag's list, and everything else is greyed out, like
     /// one of `pairs` without the other.
@@ -391,6 +415,8 @@ impl Menu {
             &USE_TABS
         } else if let Some(Shop::Scales(..) | Shop::Forge(_)) = self.wares {
             &SCALE_TABS
+        } else if let Some(Shop::Book(..)) = self.wares {
+            &BOOK_TABS
         } else if self.wares.is_some() {
             &SHOP_TABS
         } else if self.slots.is_some() {
@@ -440,12 +466,7 @@ impl Menu {
     fn row(&self, inventory: &[u8], n: usize) -> Option<usize> {
         match self.tab {
             Tab::Items => owned(inventory).nth(n),
-            Tab::Buy => self
-                .wares
-                .as_ref()?
-                .wares()
-                .get(n)
-                .map(|&(item, _)| usize::from(item)),
+            Tab::Buy => self.wares.as_ref()?.row(n),
             Tab::Sell => sellable(inventory).nth(n),
             Tab::Status | Tab::Journal | Tab::Equip | Tab::Skills | Tab::Cast | Tab::Save => None,
             Tab::Use => {
@@ -459,7 +480,7 @@ impl Menu {
     fn rows(&self, inventory: &[u8]) -> usize {
         match self.tab {
             Tab::Items => owned(inventory).count(),
-            Tab::Buy => self.wares.map_or(0, |shop| shop.wares().len()),
+            Tab::Buy => self.wares.as_ref().map_or(0, Shop::rows),
             Tab::Sell => sellable(inventory).count(),
             Tab::Status | Tab::Journal | Tab::Equip | Tab::Skills | Tab::Cast | Tab::Save => 0,
             Tab::Use => owned(inventory).count(),
@@ -753,6 +774,9 @@ impl Menu {
             // The Pan Flute: up to play, the menu closed.
             if self.tab == Tab::Items && item == PAN_FLUTE {
                 return Action::Flute;
+            }
+            if self.tab == Tab::Items && item == COOKBOOK {
+                return Action::Read;
             }
             // What it does is its script's to ask.
             if self.tab == Tab::Items && ITEMS[item].effect == Effect::Script {

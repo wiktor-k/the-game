@@ -25,7 +25,8 @@ Drawn or changed for this game, in the pack's style:
   `Items/Food/Cabbage.png`, `QuestionSeed.png`, `Okonomiyaki.png`,
   `Stew.png` and `Worms.png`.
 - Recoloured from the pack's: `Items/Food/GoldTurnip.png`, the gold dishes,
-  `GoldenEgg.png` and `MeatStew.png`, and `Actor/Monster/GoldSlime`.
+  `GoldenEgg.png` and `MeatStew.png`, `Items/Object/Cookbook.png`, and
+  `Actor/Monster/GoldSlime`.
 - `Backgrounds/Garden` and `Ui/Boost`: cut out of `Ui/Skill Icon` and
   `Items/Resource/feather.png`; `Garden/Weeds.png` out of
   `TilesetNature.png`.

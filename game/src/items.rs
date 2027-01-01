@@ -48,6 +48,8 @@ pub struct ItemDef {
     /// from a card at this level or up, an index into `ITEMS`.
     pub forged: Option<Recipe>,
     pub finer: Option<(u16, u8)>,
+    /// For a dish: what it's made of.
+    pub cooked: Option<Dish>,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
     /// MP back for each blow its wearer parries.
@@ -108,6 +110,28 @@ pub struct Recipe {
     pub weapon: usize,
     pub card: usize,
     pub gold: u16,
+}
+
+/// What a dish is made of: two things, indices into `ITEMS`, each pair
+/// another way to make it; and the flag that says it's been made, and so is
+/// in the cookbook.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dish {
+    pub from: &'static [(u16, u16)],
+    pub flag: u16,
+}
+
+impl Dish {
+    /// The two things in the bag there's enough of for most of it, and for
+    /// how much.
+    pub fn best(&self, bag: &[u8]) -> ((usize, usize), u8) {
+        let pairs = self.from.iter().map(|&(a, b)| {
+            let (a, b) = (usize::from(a), usize::from(b));
+            ((a, b), bag[a].min(bag[b]))
+        });
+        // The first of them, if there's as much of another.
+        pairs.rev().max_by_key(|&(_, n)| n).unwrap_or_default()
+    }
 }
 
 /// What there isn't enough of to forge something.

@@ -64,6 +64,46 @@ fn y_shows_an_items_details() {
     assert!(!shop.details);
 }
 
+/// By the book, as many are cooked at once as there's food for, of whichever
+/// two things there are most of; only what's been cooked is in it, and from
+/// the bag it's only to read.
+#[test]
+fn the_cookbook_cooks_what_theres_food_for() {
+    let none = Buttons::default();
+    let (a, up) = (Buttons { a: true, ..none }, Buttons { up: true, ..none });
+    let (soup, dish) = (Dishes::all())
+        .find(|(_, dish)| dish.from.len() > 1)
+        .unwrap();
+    let mut flags = [false; crate::assets::FLAG_COUNT];
+    assert_eq!(Dishes::cooked(&flags).iter().count(), 0);
+    flags[usize::from(dish.flag)] = true;
+    let dishes = Dishes::cooked(&flags);
+    assert!(dishes.iter().eq([soup]));
+
+    let mut party = [Stats::new(0)];
+    let saves = core::array::from_fn(|_| None);
+    let [few, more] = [dish.from[0], dish.from[1]].map(|(a, b)| (usize::from(a), usize::from(b)));
+    let mut inventory = [0; ITEM_COUNT];
+    for (n, (a, b)) in [(1, few), (3, more)] {
+        (inventory[a], inventory[b]) = (n, n);
+    }
+    let before = inventory;
+    let mut read = Menu::book(dishes, false);
+    for pressed in [a, a] {
+        read.update(pressed, &mut inventory, &mut party, &mut 0, &saves);
+    }
+    assert!(inventory == before && read.message.contains("fire"));
+    let mut book = Menu::book(dishes, true);
+    for pressed in [a, up, a] {
+        book.update(pressed, &mut inventory, &mut party, &mut 0, &saves);
+    }
+    assert_eq!(inventory[soup], 3);
+    assert_eq!((inventory[more.0], inventory[more.1]), (0, 0));
+    // Nothing left to make it of.
+    book.update(a, &mut inventory, &mut party, &mut 0, &saves);
+    assert_eq!((book.amount, inventory[soup]), (None, 3));
+}
+
 /// At a forge A goes on to the card, not without the other weapon in the
 /// bag, one to spare and the gold; then asks, No to begin with.
 #[test]

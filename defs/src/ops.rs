@@ -356,6 +356,8 @@ pub enum Op {
     Forged {
         free: bool,
     },
+    /// Opens the cookbook to cook from; once it's closed, the script goes on.
+    Cookbook,
     /// Gives the Scales the cards set free are worth, as many as fit in the
     /// bag; the rest stay owed.
     PayFreed,
