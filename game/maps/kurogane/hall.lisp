@@ -2,12 +2,12 @@
 ; (monsters.lisp's (trigger kurogane-fell)), she Cares for the party, gives
 ; Hana what Sumire gave her to call for help with, and takes the others home.
 (on start
-  ; Beaten before the village had its story.
-  (when (and kurogane-beaten akane-gone (not akane-saved)) (trigger kurogane-fell)))
+  ; Beaten before, and they're here still.
+  (when (and kurogane-beaten (not akane-saved)) (trigger kurogane-fell)))
 
 (on touch
   (hide)
-  (when (and akane-gone (not kurogane-beaten))
+  (unless kurogane-beaten
     (lock)
     (camera Akane)
     (until (calm))
@@ -17,7 +17,7 @@
     (until (calm))))
 
 (on event kurogane-fell
-  (unless (and akane-gone (in-party hana)) (end))
+  (unless (in-party hana) (end))
   (lock skippable)
   (wait 60)
   (camera Akane)

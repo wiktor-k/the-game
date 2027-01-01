@@ -12,17 +12,11 @@
 The owner's ideas of 2027-01-01, each with a way to do it; moved up once
 agreed.
 
-- **Plots kept as steps**, not as a flag for each. Most of a story's flags
-  come one after another, or shut each other out, so most mixes of them
-  can't be, and nothing says so. Saves don't mind: a flag's a bit.
-  - `(steps kurogane arrived night below saved)` at the top of `saved.lisp`:
-    a name, and its steps in order, the first when a game begins. A byte in
-    the save, numbered as flags are.
-  - `(set kurogane night)`; as conditions, `(kurogane night)`, just there,
-    and `(>= kurogane night)`, there or past it. A step that isn't one is an
-    error, and the editor knows them.
-  - For new stories at first. An old one's moved only when it's worked on,
-    its steps saying which flag each was, so that older saves come along.
+- **Numbers that are saved**, the whole game's, as `self:name` are an
+  object's own: a byte each, for counters, and for how far a story has got
+  instead of a flag for each step. Steps by name, over flags, aren't worth it
+  by themselves: asking about the last one does the same. As a number, a step
+  put in the middle later mustn't shift the ones after it in saves.
 - **The Fishing Log**, what's left of it: something from Hakaru for a page
   that's full; the rare fish to cook with, as a fish is; how big one is shown
   as it's held up.

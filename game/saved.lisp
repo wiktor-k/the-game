@@ -403,19 +403,25 @@
 (flag 357 chest:mine-3:14)
 (flag 358 chest:mine-4:3)
 (flag 359 snake-row-island)
-(flag 360 kurogane-beaten "Kurogane, in his mine, is beaten.")
 (flag 361 chest:mine-4:4)
 (flag 362 chest:mine-4:5)
-(flag 363 kurogane-night "It's the night Akane goes, and the party is awake at her gran's.")
-(flag 364 akane-gone "Akane went into the mine in the night.")
+
+; Kurogane's story, in order: with one set, so are those before it, but for
+; the night and the walk, cleared as she's gone.
 (flag 365 met-akane "Akane has met the party off the ship, and wants them on the evening boat.")
-(flag 366 akane-saved "Akane and the others are out of the mine.")
+(flag 363 kurogane-night "It's the night Akane goes, and the party is awake at her gran's.")
 (flag 367 lantern-walk "The party is looking out of the window as Akane goes; only for that scene.")
-(flag 368 kurogane-home "Everyone in the village has been seen back together.")
-(flag 369 mizuki-waved "Mizuki has told of waving back to Sayo.")
+(flag 364 akane-gone "Akane went into the mine in the night.")
 (flag 370 mine-open "Genzo has stepped aside from the mine.")
+(flag 360 kurogane-beaten "Kurogane, in his mine, is beaten.")
+(flag 366 akane-saved "Akane and the others are out of the mine.")
+(flag 368 kurogane-home "Everyone in the village has been seen back together.")
+
+; On the side there.
+(flag 369 mizuki-waved "Mizuki has told of waving back to Sayo.")
 (flag 371 black-ship-told "Genzo has told who came for the iron.")
 (flag 372 miner-paid "The miner lost at dice, and gave the scroll.")
+
 (flag 373 song:miki)
 (removed flag 374 chest:cabin-sea:5)
 (removed flag 375 chest:cabin-sea:6)
