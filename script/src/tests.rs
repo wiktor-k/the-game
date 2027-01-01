@@ -2777,8 +2777,8 @@ fn unknown_gear() {
     assert!(err("(on interact (identify))").contains("give-unknown"));
 }
 
-/// Cooking is a `pick-item` with what makes each dish; by the book if there's
-/// one, but not with one thing chosen already.
+/// Cooking is a `pick-item` with what makes each dish, or with one thing
+/// chosen already those of it; or it's by the book.
 #[test]
 fn cook() {
     let food =
@@ -2816,18 +2816,17 @@ fn cook() {
         ),
         ops(&pick("What?", "Mine."), &list)
     );
-    // Only what has the egg in it; with a book too.
-    let book = list.clone() + &food("cookbook", "");
+    // Only what has the egg in it.
     let egg = format!(
         r#"(on interact (pick-item "What?" {}))"#,
         pair("egg", "Soup!")
     );
     assert_eq!(
-        ops(r#"(on interact (cook egg "What?"))"#, &book),
-        ops(&egg, &book)
+        ops(r#"(on interact (cook egg "What?"))"#, &list),
+        ops(&egg, &list)
     );
-    let by_book = ops("(on interact (cook))", &book);
-    assert!(by_book.contains(&Op::Cookbook));
+    let by_book = compile("(on interact (cook book))", &mut Flags::default(), defs());
+    assert_eq!(by_book.unwrap().ops, [Op::Cookbook, Op::End]);
     assert!(err("(on interact (cook))").contains("needs something (cooked"));
     let wrong = |soup: &str| items(&(food("rice", "") + &food("soup", soup))).unwrap_err();
     assert!(wrong(r#"(cooked (rice fish) "Soup!")"#).contains("isn't another item"));

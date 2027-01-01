@@ -1100,29 +1100,30 @@ if `cond` holds.
 (cook)
 (cook "Title?" (item command …) … (else …))
 (cook item "Title?" (item command …) … (else …))
+(cook book)
 ```
 
-Map. A fire, a stove, a cook: two things picked from the bag, by "Title?",
-"Cook with what?" if it has none, are taken and the dish they make is given,
-by `(cooked …)` in items.lisp. The first time, it says what that has, and the
-dish is in the cookbook from then on: the flag `cooked:` with its name, which
-scripts may set and ask about, `(set cooked:hot-pot)`.
-
-With the item `cookbook` in the bag it's asked first whether by the book: the
-dishes in it are listed, what there's food for in white, and as many of one
-are made at once as there's food for. Used from the bag, the book's only to
-read.
+Map. Someone who cooks: two things picked from the bag, by "Title?", "Cook with
+what?" if it has none, are taken and the dish they make is given, by `(cooked
+…)` in items.lisp. The first time, it says what that has, and the dish is in
+the cookbook from then on, whoever has it or not: the flag `cooked:` with its
+name, which scripts may set and ask about, `(set cooked:hot-pot)`.
 
 An arm for a dish has what's done the first time it's made, in place of what
 items.lisp says; any other is as a `pick-item`'s, for what goes with nothing.
 `(else …)` runs if nothing is picked; without it the script ends. With an item
-before the title, only what's made with that, and without the book.
+before the title, only what's made with that.
+
+`(cook book)`: a fire, a stove. The cookbook opens: the dishes in it, what
+there's food for in white, and as many of one are made at once as there's food
+for; the script goes on once it's closed. Used from the bag, the item
+`cookbook`, it's only to read.
 
 ```lisp
-(on interact "cook" (cook))
 (cook noodles "Noodles and what?"
   (ramen (say "Ramen. Six hours, that broth."))
   (worms (say "Not in my kitchen!")))
+(when (has cookbook) (cook book))
 ```
 
 ## `heal`

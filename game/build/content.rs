@@ -443,7 +443,7 @@ pub fn songs(ctx: &mut Context) -> String {
         ctx.item_index(FISHING_ROD),
         ctx.item_index(BAIT),
         ctx.item_index(FISHING_LOG),
-        ctx.item_index(script::COOKBOOK),
+        ctx.item_index(COOKBOOK),
         ctx.text("no-bait"),
         ctx.text("no-slotted-bait")
     )

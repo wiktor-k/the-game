@@ -121,10 +121,16 @@ impl<'a> Compiler<'a> {
     /// one of items.lisp's `(cooked …)`, and it's in the cookbook from then
     /// on. As `(pick-item "Title?" ((onigiri fish) (take onigiri) (take fish)
     /// (give sushi) …) …)`, and the arms with them; but for a dish's, which is
-    /// what's done the first time it's made, in place of its own text. With the
-    /// cookbook in the bag, it's asked first whether by that. With an item
-    /// before the title, only what's made of that, and by no book.
+    /// what's done the first time it's made, in place of its own text. With an
+    /// item before the title, only what's made of that. `(cook book)` opens the
+    /// cookbook, to cook from that.
     pub(super) fn cook(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        if let [Expr::Symbol(book, _)] = args
+            && book == "book"
+        {
+            self.ops.push(Op::Cookbook);
+            return Ok(());
+        }
         let sym = |s: &str| Expr::Symbol(s.to_owned(), line);
         let list = |v| Expr::List(v, line);
         let (with, args) = match args.split_first() {
@@ -177,26 +183,7 @@ impl<'a> Compiler<'a> {
             ));
         }
         pick.extend(args.iter().filter(|arm| of(arm).is_none()).cloned());
-        let (new, end) = (self.label(), self.label());
-        if with.is_none() && self.items.iter().any(|item| item.id == COOKBOOK) {
-            let (book, nothing) = (self.label(), self.label());
-            let has = list(vec![sym("has"), sym(COOKBOOK)]);
-            self.cond(&has, false, new)?;
-            self.ops.extend([
-                Op::Ask("Cook what?", None),
-                Op::Choice("By the book", book),
-                Op::Choice("Something new", new),
-                Op::Choice("Nothing", nothing),
-            ]);
-            self.place(book);
-            self.ops.extend([Op::Cookbook, Op::Jump(end)]);
-            self.place(nothing);
-            self.run(split_else(args).1.unwrap_or_default())?;
-            self.ops.push(Op::Jump(end));
-        }
-        self.place(new);
         self.stmt(&list(pick))?;
-        self.place(end);
         Ok(())
     }
 

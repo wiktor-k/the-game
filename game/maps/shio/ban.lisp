@@ -65,7 +65,7 @@
   (shot ban)
   (pick noodles)
   (pick kelp)
-  (expect (has kelp-soba))
+  (expect (and (has kelp-soba) cooked:kelp-soba))
   (at Ban)
   (interact)
   (answer "{extras}")

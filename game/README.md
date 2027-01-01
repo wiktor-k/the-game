@@ -51,12 +51,13 @@ is for a scroll that does nothing else. `(lesson n)` after `teaches`: a
 monster can be taught it too, for n of the scroll (see Call, in Skills).
 
 A dish has `(cooked (item item) … "Text")`: the two things it's made of, each
-pair another way, and what's said the first time. A script's `(cook)` makes it
-of what's picked from the bag (`maps/pot.lisp` is for any fire or stove) and
-sets its flag, `cooked:` and its name; those set are what's in the cookbook
-(`npc::Dishes`), the item `cookbook`, a list as a shop's (`Menu::book`): at a
-fire as many of one are made at once as there's food for, of whichever pair
-there's most of (`Dish::best`); opened from the bag it's only to read.
+pair another way, and what's said the first time. Someone who cooks,
+`(cook …)`, makes it of what's picked from the bag and sets its flag, `cooked:`
+and its name; those set are what's in the cookbook (`npc::Dishes`), the item
+`cookbook`, a list as a shop's (`Menu::book`). At a fire or a stove
+(`maps/pot.lisp`), `(cook book)`, as many of one are made at once as there's
+food for, of whichever pair there's most of (`Dish::best`); opened from the bag
+it's only to read.
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
 the item back for half. Items without one can't be bought or sold. Food

@@ -95,8 +95,8 @@
 ; - (not-food): for what heals but isn't eaten, a scroll: no `food` to
 ;   scripts (pick-item, party.lisp's favorites).
 ; - (cooked (item item) … "Text"): for a dish, what it's made of, two things,
-;   each pair another way; and what's said the first time it's made, (cook)
-;   in script/README.md. The cookbook has it from then on.
+;   each pair another way; and what's said the first time it's made by someone
+;   who cooks, (cook …) in script/README.md. The cookbook has it from then on.
 ; - (size from to): for what's caught, how long one is, in cm, by chance: the
 ;   longer, the bigger its shadow and the harder it fights; the Fishing Log
 ;   has the longest. Whatever a water's `catches` has needs one.

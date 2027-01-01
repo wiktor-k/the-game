@@ -43,6 +43,8 @@
   (pick fish)
   (expect (said "Sushi"))
   (expect (and (has sushi) (not (has fish)) (not (has onigiri))))
+  ; In the cookbook for when they have it.
+  (expect cooked:sushi)
   (give egg octopus)
   (interact)
   (answer "{cook}")

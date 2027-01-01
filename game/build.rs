@@ -60,6 +60,8 @@ const FISHING_ROD: &str = "fishing-rod";
 /// What shows what was caught where, the waters' `water`.
 const FISHING_LOG: &str = "fishing-log";
 const BAIT: &str = "worms";
+/// Has what's been cooked, to cook from.
+const COOKBOOK: &str = "cookbook";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "Ui/Emote/emote20.png";
 const EMOTE_BITE: &str = "Ui/Emote/emote22.png";

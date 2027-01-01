@@ -29,8 +29,7 @@ agreed.
   that's full; the rare fish to cook with, as a fish is; how big one is shown
   as it's held up.
 - **Cooking**, what's left of it: nowhere to cook in Grod yet, and only a cold
-  pot in Tsukishiro; a galley on the Hayate (see the ship, below); dishes
-  nobody tells of, for a fire at the end of a hard way.
+  pot in Tsukishiro; a galley on the Hayate (see the ship, below).
 - **Scaring off monsters.** An item whose script is `(scare)`: all on the map
   run as weak ones do (`Game::weak`), but bosses, till it's left, as a lantern
   lasts. No clock to watch.

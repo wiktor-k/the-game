@@ -181,9 +181,6 @@ pub struct Dish {
     pub text: String,
 }
 
-/// The item that has what's been cooked, to cook from.
-pub const COOKBOOK: &str = "cookbook";
-
 /// The flag a dish cooked sets, this before its id: it's in the cookbook.
 pub const COOKED: &str = "cooked:";
 

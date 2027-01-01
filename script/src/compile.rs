@@ -18,7 +18,7 @@ pub use self::habits::{UNREAD, UNSET, backs_out, tidy};
 use self::{deeds::DEEDS, habits::Doubt};
 use crate::{
     cards::{Card, each_row},
-    items::{COOKBOOK, COOKED, Item, UNKNOWN},
+    items::{COOKED, Item, UNKNOWN},
     monsters::Monster,
     names::{Defs, EMOTES, fill, is_const, names, picture, script_consts},
     ops::{CAST_EVENT, Errand, Flags, HERE, Held, Line, Name, SPOT, Script, TOMORROW, Warning},
