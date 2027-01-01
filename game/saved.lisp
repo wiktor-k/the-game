@@ -615,3 +615,4 @@
 (item 178 iron-glaive)
 (item 179 room-key)
 (item 180 frog-medal)
+(item 181 sword-guard)

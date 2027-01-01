@@ -3,7 +3,7 @@
 (on interact
   (face player)
   (say "Kinu: Iron. It's got to be good for something.")
-  (shop sword big-sword chain-mail meat-stew roast-meat ginseng))
+  (shop sword big-sword chain-mail sword-guard meat-stew roast-meat ginseng))
 
 (on cast scan
   (think "He hit the cold side every time. I could've told him. I nearly did."))
@@ -15,4 +15,5 @@
 (test "open again, once she's back"
   (set akane-saved)
   (interact)
-  (expect (sells big-sword)))
+  (expect (sells big-sword))
+  (expect (sells sword-guard)))

@@ -433,7 +433,8 @@ a technique cuts along a line or in a zone.
 A monster's blow is parried the same way, a strike, a technique or a spell:
 A pressed in the 12 ticks before a hit lands (`Play::parry`), not after, takes
 a quarter off, golden beside the rest, whoever it's at with their weapon up
-against it; not asleep or stunned. A drain drinks as much less. As what has
+against it; not asleep or stunned. Gear that `(parry n)` gives n MP for it
+(`Battle::steady`): the Sword Guard. A drain drinks as much less. As what has
 landed can't be undone, a monster's `(hit)` comes a few ticks after it looks
 to have hit; it draws back first, to be seen coming.
 

@@ -2926,6 +2926,8 @@ fn item_list() {
     assert_eq!(deadly.unwrap()[0].kill, 5);
     let charm = super::items(r#"(item c "C" "c.png" (accessory (defense 2) (counter 25)) "")"#);
     assert_eq!(charm.unwrap()[0].counter, 25);
+    let guard = super::items(r#"(item g "G" "g.png" (accessory (defense 1) (parry 3)) "")"#);
+    assert_eq!(guard.unwrap()[0].parry, 3);
     let heavy = super::items(r#"(item m "M" "m.png" (armor (defense 4) (speed -1)) "")"#);
     assert_eq!(heavy.unwrap()[0].also, Some((Stat::Speed, -1)));
     // Not the stat it raises, nor two more.

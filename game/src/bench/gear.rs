@@ -57,6 +57,7 @@ pub(super) fn worth(stats: &Stats, item: Option<usize>, taste: Taste) -> (u8, i3
     let status = def.inflicts.map_or(0, |(_, chance)| i32::from(chance) / 4);
     let blow = i32::from(def.critical) + i32::from(def.kill) + i32::from(def.drains) / 2 + status;
     points += attack * (blow + i32::from(def.counter) / 2);
+    points += i32::from(def.parry) * 40;
     for &scroll in def.burned {
         let scroll = &ITEMS[usize::from(scroll)];
         points -= match scroll.curse {

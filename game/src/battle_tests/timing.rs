@@ -201,6 +201,46 @@ fn a_blow_parried_takes_less() {
     }
 }
 
+/// With gear that `(parry n)`, a blow parried gives n MP, up to the most they
+/// have; one that isn't gives none.
+#[test]
+fn a_parry_gives_mp() {
+    let Some(guard) = assets::ITEMS.iter().position(|item| item.parry > 0) else {
+        return;
+    };
+    let gives = u16::from(assets::ITEMS[guard].parry);
+    for (parry, left, gained) in [(true, 50, gives), (true, 1, 1), (false, 50, 0)] {
+        let mut game = sparring();
+        let stats = &mut game.party[0];
+        stats.gear[items::Slot::Accessory as usize] = Some(guard as u16);
+        (stats.max_mp, stats.mp) = (90, 90 - left);
+        stats.mp = stats.most_mp() - left;
+        let had = stats.mp;
+        let foe = MonsterDef {
+            attack: 60,
+            speed: 60,
+            attacked: None,
+            hit: None,
+            ..*doing(vec![Op::Attack(100)])
+        };
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, Box::leak(Box::new(foe)));
+        battle.set_wait(Fighter::Enemy(0), 0);
+        battle.choose(battle::Choice::Defend);
+        press_all(&mut game, &[A]);
+        let hp = game.party[0].hp;
+        for _ in 0..200 {
+            let on_time = game.battle.as_ref().unwrap().on_time() == Some(true);
+            game.update(if on_time && parry { A } else { PRESS_NONE });
+            if game.party[0].hp < hp {
+                break;
+            }
+        }
+        assert!(game.party[0].hp < hp, "never struck");
+        assert_eq!(game.party[0].mp - had, gained, "{parry}, {left} left");
+    }
+}
+
 /// Parried and on time at once, a monster's blow is less, then a quarter of
 /// that more: a number each, side by side, at the edges of the screen too.
 #[test]

@@ -93,7 +93,7 @@ Drawn or changed for this game, in the pack's style:
   other animals.
 - `Items/Gear/RingCoral.png`, `RingEmber.png`, `RingPearl.png` and
   `RingStorm.png`: `Ring.png` recoloured; `CharmGlass.png`: `Charm.png`;
-  `Spyglass.png`: drawn.
+  `Spyglass.png` and `SwordGuard.png`: drawn.
 - `Backgrounds/Tilesets/TilesetRing.png`: drawn, a ring of stones: Scan★
   here.
 - `Backgrounds/Tilesets/TilesetShio.png`: `TilesetHarbour.png`'s crane

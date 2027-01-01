@@ -50,6 +50,8 @@ pub struct ItemDef {
     pub finer: Option<(u16, u8)>,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
+    /// MP back for each blow its wearer parries.
+    pub parry: u8,
     /// For gear: another stat it changes, up or down.
     pub also: Option<(Stat, i16)>,
     /// For a weapon: how many scrolls it holds.
@@ -651,6 +653,12 @@ impl Stats {
             .flatten()
             .map(|&i| ITEMS[usize::from(i)].counter);
         chances.fold(0, u8::saturating_add).min(100)
+    }
+
+    /// MP back for each blow they parry, by their gear.
+    pub fn parry(&self) -> u16 {
+        let gear = self.gear.iter().flatten();
+        gear.map(|&i| u16::from(ITEMS[usize::from(i)].parry)).sum()
     }
 
     /// Why what's in `slot` won't come off, if it won't: it's cursed, or a bad

@@ -54,6 +54,8 @@ pub struct Item {
     pub finer: Option<(String, u8)>,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
+    /// MP back for each blow they parry, by `(parry n)`.
+    pub parry: u8,
     /// For gear: another stat it changes, up or down.
     pub also: Option<(Stat, i16)>,
     /// For a weapon: how many scrolls it holds; for an accessory, how many
@@ -439,12 +441,13 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  an accessory (burned scroll …), 1 or 2, with or without a stat of its own, \
                  or (slots 1), to purify a bad scroll in, (catches), a slot for the Empty \
                  Scroll, or (bait), a rod's, for bait, \
-                 any gear (counter n), (only character, girls or boys) \
+                 any gear (counter n), (parry n), (only character, girls or boys) \
                  and another stat, up or down, like (speed -1)",
                 effect.pos()
             )
         };
-        let (mut critical, mut kill, mut counter, mut also, mut slots) = (0, 0, 0, None, 0);
+        let (mut critical, mut kill, mut also, mut slots) = (0, 0, None, 0);
+        let (mut counter, mut parry) = (0, 0);
         let (mut catches, mut rod, mut only) = (false, false, None);
         let (mut element, mut inflicts, mut drains) = (None, None, 0);
         let mut anim = None;
@@ -579,6 +582,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                 }
                             }
                             (_, ("counter", [n], _)) => counter = int(n, 0..=100)? as u8,
+                            (_, ("parry", [n], _)) => parry = int(n, 1..=99)? as u8,
                             (_, (name, [n], _))
                                 if let Some(other) = stat(name)
                                     && other != raised
@@ -685,6 +689,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             forged,
             finer,
             counter,
+            parry,
             also,
             slots,
             teaches,

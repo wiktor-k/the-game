@@ -30,7 +30,8 @@
 ;   HP. (anim name): how its Attacks play out, one of anims.lisp's; slash
 ;   if not. Any gear may
 ;   add a hidden (counter n): n chances in a hundred of striking back when
-;   a monster hits. A weapon may hold scrolls: (slots 1) or (slots 2).
+;   a monster hits; or (parry n): n MP back for each blow its wearer parries,
+;   A pressed as it lands. A weapon may hold scrolls: (slots 1) or (slots 2).
 ;   (burned scroll …) burns scrolls into its first slots: their dots filled
 ;   from the start, there while it's worn, never coming out. A dark
 ;   one curses it: worn, it won't come off until the frog lifts it, it
@@ -765,12 +766,17 @@
   "Out of a bucket of fish."
   (price 200))
 
-; Racoon's, hidden at the auction: Steal for whoever wears them.
 ; Kurogane's own, as he falls.
 (item iron-glaive "Iron Glaive" "WeaponCharacter/Lance/Sprite.png"
   (weapon (attack 12) (critical 12) (slots 2) (burned blade-scroll) (anim heavy-cut))
   "Black iron, still warm.")
 
+; The smith's, in Kurogane: a blow met in time, as it lands, is parried.
+(item sword-guard "Sword Guard" "Gear/SwordGuard.png" (accessory (defense 1) (parry 3))
+  "A blow met in time clears the mind."
+  (price 300))
+
+; Racoon's, hidden at the auction: Steal for whoever wears them.
 (item thief-gloves "Thief Gloves" "Equipment/Hand/GlovesLeather.png" (accessory (burned thief-scroll))
   "Soft leather. They fit every pocket."
   (price 300))

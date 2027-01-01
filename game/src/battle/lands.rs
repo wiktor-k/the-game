@@ -433,6 +433,17 @@ impl Battle {
         }
     }
 
+    /// Party member `m` has parried: what MP their gear gives for it.
+    fn steady(&mut self, m: usize, party: &mut Party) {
+        let stats = &mut party[m];
+        let left = stats.most_mp().saturating_sub(stats.mp);
+        let mp = stats.parry().min(left);
+        if mp > 0 && stats.hp > 0 {
+            stats.mp += mp;
+            self.popup(self.over(Fighter::Party(m)), mp, Number::Mp);
+        }
+    }
+
     /// `mp` MP drawn out of `target` for `who`, no more than they have, nor
     /// than `who` has room for.
     pub(super) fn saps(&mut self, who: Fighter, target: Fighter, mp: u16, party: &mut Party) {
@@ -760,6 +771,7 @@ impl Battle {
                 self.popup(self.over(Fighter::Party(m)), damage, kind);
                 if parried > 0 {
                     self.popup(self.over(Fighter::Party(m)), parried, Number::Parried);
+                    self.steady(m, party);
                     if let Phase::Act(_, ticks) = self.phase {
                         self.timing.spared = Some(ticks);
                     }

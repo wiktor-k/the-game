@@ -566,7 +566,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, \
-             counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
+             counter: {}, parry: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, unknown: {:?} }},",
             item.name,
@@ -587,6 +587,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 .map_or("None".into(), |n| format!("Some({n})")),
             slash.map_or("None".into(), |fx| format!("Some(&{fx})")),
             item.counter,
+            item.parry,
             item.also
                 .map_or("None".into(), |(stat, n)| format!("Some((Stat::{stat:?}, {n}))")),
             item.slots,
