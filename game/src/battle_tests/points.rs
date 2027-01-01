@@ -98,9 +98,19 @@ fn offers_are_taken_up_once() {
     assert_eq!(rin, 1);
     press_all(&mut game, &[LEFT, A]);
     assert_eq!(battle(&game).message(), "He listens.");
+    let guard = Some(crate::items::Boost::Guard);
+    assert_eq!(battle(&game).boost(Fighter::Party(rin)), guard);
     fight_until(&mut game, &DEFEND, |game| {
         battle(game).message() == "Sorry."
     });
+    // Hers lasts, as it says.
+    for _ in 0..6 {
+        press_all(&mut game, &DEFEND);
+        fight_until(&mut game, &DEFEND, |game| {
+            battle(game).choosing() == Some(rin) && battle(game).commanding()
+        });
+    }
+    assert_eq!(battle(&game).boost(Fighter::Party(rin)), guard);
     // Anyone's, the fallen up by it too, all with all their HP and MP.
     while wait_for(&mut game, "HELP") != hero {
         press_all(&mut game, &DEFEND);

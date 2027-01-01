@@ -3,7 +3,7 @@
 
 use embedded_graphics::prelude::Point;
 
-use crate::Pose;
+use crate::{Boost, Pose};
 
 /// The event the game triggers itself, as the last monster on a map is
 /// beaten: `(on event cleared …)`.
@@ -498,6 +498,12 @@ pub enum Op {
     },
     /// What's on it goes: its Mirror, its boost.
     Dispel,
+    /// Whoever of the party last gave it something, or did what it offers,
+    /// gets a dish's boost for so many of their turns.
+    Boost {
+        boost: Boost,
+        turns: u8,
+    },
     /// From now on, on `who`'s turn (anyone's, if none), the party can do
     /// this by Left, `word` beside the arrow: pointed `at` whom it's for, for
     /// the turn. What it does then follows, an `End` after it; the script

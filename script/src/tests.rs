@@ -1600,7 +1600,7 @@ fn character_list() {
     assert!(monster_err("(on turn (sleep))").contains("monsters can't (sleep"));
     // What it offers the party to do: once, out of the way of the rest.
     let offers = r#"(monster b "B" "B" (hp 9) (speed 1) (point c) (point d secret)
-            (on turn (offer "talk" party (dispel) (heal)) (when (point c) (attack)) (defend)))
+            (on turn (offer "talk" party (dispel) (boost guard 9) (heal)) (when (point c) (attack)) (defend)))
         (monster c "C" "C" (hp 9) (speed 1)) (monster d "D" "D" (hp 9) (speed 1))"#;
     let b = &monsters_of(offers).unwrap()[0];
     assert_eq!(b.points, [("c".into(), false), ("d".into(), true)]);
@@ -1608,16 +1608,23 @@ fn character_list() {
         word: "TALK",
         who: None,
         at: defs::Offered::Party,
-        end: 4,
+        end: 5,
     };
-    assert_eq!(b.script.ops[..4], [offer, Op::Dispel, Op::Heal, Op::End]);
+    let boost = Op::Boost {
+        boost: Boost::Guard,
+        turns: 9,
+    };
+    assert_eq!(
+        b.script.ops[..5],
+        [offer, Op::Dispel, boost, Op::Heal, Op::End]
+    );
     let unless = Op::JumpIfPoint {
         monster: 1,
         value: false,
-        target: 6,
+        target: 7,
     };
     assert_eq!(
-        b.script.ops[4..],
+        b.script.ops[5..],
         [unless, Op::Attack(100), Op::Defend, Op::End]
     );
     assert!(monster_err("(point zz)").contains("no monster zz"));

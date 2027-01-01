@@ -122,7 +122,9 @@
 ; its next turn. (set self:name) and (clear
 ; self:name): its own flags, clear as the battle starts, kept as it turns into
 ; another. (heal): all the party's HP and MP back, the fallen up. (dispel),
-; not an action: its Mirror and its boost gone.
+; not an action: its Mirror and its boost gone. (boost power n), not an
+; action: whoever gave it something last, or did what it offers, gets that
+; dish's boost for n of their turns, 3 if not said.
 ; (offer "WORD" who target …), not an action: from now on, on who's turn
 ; (anyone's, left out), the party can do it by Left, WORD by the arrow, in
 ; place of what they'd do: pointed at target (party, self, or a point), what
@@ -445,10 +447,10 @@
 ; The rogue ninja hunting Hana, met on the bridge (ambush.lisp): stronger
 ; than the Cyclops, but softer, so the party's blows tell. A Mirror for
 ; three of his turns, then two without, for spells; the techniques the
-; scrolls teach; Sap now and then. He can be talked to, by each of them once:
-; goaded, he goes for Rin till he's over it; Hana gets through to him, and the
-; Mirror's down; he hesitates at the Hero's hand. Long rather than hard, so there's some
-; wind left for what he does after. Beaten, he's still on his feet: the
+; scrolls teach; Sap now and then. He can be talked to, by each of them once,
+; from the start: Rin talks herself up, and hits harder from then on; Hana
+; gets through to him, and the Mirror's down; he hesitates at the Hero's
+; hand. Long rather than hard, so there's some wind left for what he does after. Beaten, he's still on his feet: the
 ; bridge's scene goes on with him.
 (monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (mp 60) (attack 19) (defense 4) (speed 10) (ap 500) (gold 500)
   (about "Quick hands; spells bounce off his mirror.")
@@ -457,26 +459,21 @@
   (music "17 - Fight") (boss) (immune status) (point kagemaru-heart secret)
   (steal thorn-blade 15) (steal brawl-band 25) (steal mirror-scroll 40) (steal onigiri 60)
   (on turn
-    (when (= (turn) 3)
+    (when (= (turn) 1)
       (offer "TALK" rin self
-        (set self:goaded)
-        (say "Rin: That's it? Trees hit harder."))
+        (say "Rin: That's it? Trees hit harder.")
+        (boost power 99))
       (offer "TALK" hana self
         (set self:shaken)
-        (clear self:goaded)
         (dispel)
         (say "Hana: You needn't do this, you know."))
       (offer "TALK" hiro self
         (set self:torn)
-        (clear self:goaded)
         (say "He holds out a hand.")))
     (when self:torn (clear self:torn) (emote dots) (pass))
     (when (= (% (turn) 5) 1)
       (unless self:shaken (say "Mirror!") (skill mirror))
       (clear self:shaken))
-    (when self:goaded
-      (unless (chance 30) (attack giver))
-      (clear self:goaded))
     (when (chance 15) (say "I'll borrow that.") (skill sap))
     (one-of
       (skill quick-draw)

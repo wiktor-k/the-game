@@ -42,16 +42,17 @@ agreed.
   stronger, for a turn. By kinds, not by pairs, so there's no long list to
   keep: food and food, a dish of both; a scroll and a scroll, the double of
   them; food and a scroll, its boost for everyone.
-- **Somewhere to train**, a ring in the Low Tide, liked (2027-01-01); how, to
-  agree. Down a hatch in its floor, a cave with a sandbank, water all round:
-  the party jumps in, and the crowd watches from the water and the banks. Five
-  foes one after another, harder each time, no rest between, what's in the
-  bag allowed. A lamp lights for each one felled. After each, "Stay in?": out
-  with the Scales in the pot, or on, for about twice as many. Felled, the
-  pot's gone, nothing else. All five, and Ponta's the sixth, as any boss the
-  party has beaten, `(fight Ponta cyclops)`. The master sends them there:
-  "You need somebody new to hit." New: a property for those who stay to watch
-  a battle, as all but the fighters are hidden in one.
+- **Somewhere to train**, a ring under the Low Tide, liked (2027-01-01). A
+  room of its own, its way in secret, to be found by Scan★, by the ring of
+  stones on the floor. A sandbank, water all round: the party jumps in, and the
+  crowd watches from the water and the banks, grey as it fights. The player
+  says how many Scales to bet, and each round won pays as many; felled, the
+  bet's gone, and nothing else. A lamp lights for each round, five of them,
+  harder each time, no rest between, and "Stay in?" after each. No boss for
+  now. To agree: one of the party against one monster, or all of them; how the
+  bet's said, `(pick-amount scale "Your bet?")`, the shop's window for how
+  many, and `(picked-amount)` in `take` and `give`; who keeps the ring. The
+  master sends them there: "You need somebody new to hit."
 - **Skipping scenes.** B held, a ring closes round it, as long as
   (a second) it's held; then the scene goes on at eight times the speed, its
   texts by themselves, the screen dark but for a ">>", till it's over or
@@ -65,11 +66,13 @@ agreed.
   `when` it on the ship's map, so nothing new is needed: it's the rooms (the
   owner has begun them, `ship-rooms.tmx`) and the people to find.
 - **Places kept in memory.** A `(warp map point)` goes to a fixed point, so
-  one ship needs a map for each port. Instead `here` could be kept by name:
-  `(keep-place pier)` where the party boards, `(warp kept pier)` where it
-  leaves; saved, one for each name. With that the Hayate is one map: at sea,
-  a flag, its gangway's gone and a layer of deep water shows, so layers need a
-  `when`, as objects have one.
+  one ship needs a map for each port. Instead a variable could hold which, a
+  row of `SCRIPT_WARPS`: `(keep pier kurogane pier)` as the party boards,
+  `(warp kept pier village dock)` where it leaves, to the dock if nothing was
+  kept yet. In the save by a hash of the map's and the point's names, as the
+  rows shift with every build. With that the Hayate is one map: at sea, a flag,
+  its gangway's gone and a layer of deep water shows, so layers need a `when`,
+  as objects have one.
 
 ## Next
 

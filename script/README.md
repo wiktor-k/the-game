@@ -2014,6 +2014,22 @@ Battle, not an action. What's on the monster is gone: its Mirror, its boost.
 (offer "TALK" hana self (dispel) (say "Hana: You needn't do this, you know."))
 ```
 
+## `boost`
+
+```
+(boost power)
+(boost power 9)
+```
+
+Battle, not an action. Whoever of the party last gave the monster something
+(`(on item …)`), or did what it offers (`offer`), gets a dish's boost, `haste`,
+`guard`, `power`, `regen` or `focus`, for 3 of their turns, or as many as it
+says, 99 at most: the whole fight.
+
+```lisp
+(offer "TALK" rin self (say "Rin: That's it? Trees hit harder.") (boost power 99))
+```
+
 ## `offer`
 
 ```

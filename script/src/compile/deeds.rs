@@ -7,7 +7,7 @@ use super::*;
 /// What only monsters do.
 pub(super) const DEEDS: &[&str] = &[
     "attack", "skill", "defend", "drop", "flee", "pass", "become", "summon", "split", "use",
-    "retreat", "hurt", "dispel", "offer",
+    "retreat", "hurt", "dispel", "boost", "offer",
 ];
 
 /// What may be done to someone in particular, their last word.
@@ -46,7 +46,8 @@ impl Compiler<'_> {
         if !self.monster {
             return Err(format!("line {line}: ({head} …) is for monsters"));
         }
-        if self.section == "hurt" && !matches!(head, "hurt" | "drop" | "offer" | "dispel") {
+        if self.section == "hurt" && !matches!(head, "hurt" | "drop" | "offer" | "dispel" | "boost")
+        {
             return Err(format!(
                 "line {line}: ({head} …) does nothing in (on hurt …), it isn't its turn"
             ));
@@ -80,6 +81,16 @@ impl Compiler<'_> {
                     "dispel" => Op::Dispel,
                     _ => Op::Retreat,
                 });
+            }
+            // (boost power 9): for whoever did what's offered, or gave.
+            "boost" => {
+                arity(1..=2)?;
+                let boost = symbol(&args[0]).ok().and_then(Boost::named);
+                let boost = boost.ok_or_else(|| {
+                    format!("line {line}: expected haste, guard, power, regen or focus")
+                })?;
+                let turns = args.get(1).map_or(Ok(3), |n| int(n, 1..=99))? as u8;
+                self.ops.push(Op::Boost { boost, turns });
             }
             // (skill bolt): one the party could learn, or Drain.
             "skill" => {

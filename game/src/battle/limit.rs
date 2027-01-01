@@ -108,7 +108,7 @@ impl Battle {
 
     /// Animation `anim` plays over those in `at`, on `who`'s side, beside
     /// whatever else does; the sound it starts with.
-    fn aside(&mut self, anim: usize, who: Fighter, at: u8) -> Option<Sfx> {
+    pub(super) fn aside(&mut self, anim: usize, who: Fighter, at: u8) -> Option<Sfx> {
         let (phase, sound) = self.stage_at(anim, (who, who), at, Impact::Aid);
         if let Phase::Act(played, _) = phase {
             if self.asides.is_full() {

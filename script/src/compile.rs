@@ -260,6 +260,7 @@ const MONSTER_COMMANDS: &[&str] = &[
     "emote",
     "heal",
     "dispel",
+    "boost",
     "offer",
 ];
 

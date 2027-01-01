@@ -731,6 +731,7 @@ impl Npc {
                 | Op::JumpIfSelf { .. }
                 | Op::JumpIfPoint { .. }
                 | Op::Dispel
+                | Op::Boost { .. }
                 | Op::Offer { .. }
                 | Op::Pass
                 | Op::Aim(_)

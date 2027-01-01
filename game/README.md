@@ -402,6 +402,12 @@ away."), up for four seconds, as it's easy to miss while walking off.
 number of them; without any, what it may drop (not what it always does).
 Each is taken off its list once stolen.
 
+A battle is where it starts: everyone after the leader steps out to a side
+(`Game::spread_out`), the monsters near enough walk to the nearest spot in
+view. Whoever isn't in it stays where they are, in grey (`Gray`), and nobody
+steps to where they stand, if there's other room; things (`Sprite::prop`) keep
+their colours.
+
 Overkill, as in Final Fantasy X: a blow that fells a monster and does at
 least its max HP shows a small orange "OVERKILL" over the number. Its AP
 count double, as does the HP it took towards mastering the skill that did

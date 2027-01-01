@@ -181,6 +181,14 @@ impl Battle {
                     self.enemies[e].mirror = 0;
                     self.boosts[Self::slot(Fighter::Enemy(e))] = None;
                 }
+                Op::Boost { boost, turns } => {
+                    if let Some(m) = self.enemies[e].giver.map(usize::from) {
+                        let who = Fighter::Party(m);
+                        self.give_boost(who, boost, false);
+                        self.boosts[Self::slot(who)] = Some((boost, turns));
+                        self.chime = self.aside(ANIM_BOOST, who, 1 << m);
+                    }
+                }
                 // In place of what they, or anyone, could do before.
                 Op::Offer { word, who, at, end } => {
                     let offers = &mut self.enemies[e].offers;

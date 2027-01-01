@@ -88,7 +88,7 @@
       (skill mirror))
     (when (= (turn) 2)
       (offer "HELP" party (say "Help comes.") (heal))
-      (offer "TALK" rin self (dispel) (set self:moved) (say "He listens."))
+      (offer "TALK" rin self (dispel) (boost guard 50) (set self:moved) (say "He listens."))
       (become test-moved))
     (attack)))
 (monster test-moved "Moved" "NinjaDark" (hp 600) (mp 99) (attack 1) (defense 0) (speed 30) (ap 5) (gold 5)
