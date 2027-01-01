@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="15" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="11">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="15" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="12">
  <properties>
+  <property name="dark" type="int" value="30"/>
   <property name="music" value="9 - Quiet"/>
   <property name="name" value="Akane's House"/>
  </properties>
@@ -148,6 +149,11 @@
   <object id="7" name="Akane's bed" x="208" y="16" width="16" height="32">
    <properties>
     <property name="script" type="file" value="akane-bed.lisp"/>
+   </properties>
+  </object>
+  <object id="11" name="dark" x="128" y="8" width="48" height="72">
+   <properties>
+    <property name="dark" type="int" value="0"/>
    </properties>
   </object>
   <object id="8" name="window" x="144" y="0" width="16" height="16">

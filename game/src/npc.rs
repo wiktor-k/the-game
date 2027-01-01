@@ -230,6 +230,9 @@ pub struct NpcDef {
     pub reach: u8,
     /// For monsters: unseen until it attacks.
     pub ambush: bool,
+    /// For monsters: attacks the party even if it's too weak to stand a
+    /// blow, instead of running, see [`crate::Game::weak`].
+    pub brave: bool,
     /// For monsters: somewhere else on the map each time it's entered.
     pub random: bool,
     /// A block the player pushes a tile at a time, by leaning on it, on to
@@ -288,6 +291,7 @@ impl NpcDef {
         defeated: None,
         reach: 0,
         ambush: false,
+        brave: false,
         random: false,
         push: false,
         secret: false,
@@ -521,6 +525,8 @@ pub struct Npc {
     /// Lost in a song, minding their pockets less: how well it was played,
     /// 1 to 4, and ticks left of it, see [`Npc::listen`].
     pub listening: Option<(u8, u16)>,
+    /// For monsters: running from the party, for so many more ticks.
+    pub scared: u8,
     /// Caught someone in the party at their pockets: what they sell is
     /// dearer, [`WARY`], whatever song they've heard, till the map's left.
     pub wary: bool,
@@ -562,6 +568,7 @@ impl Npc {
             danced: false,
             listening: None,
             wary: false,
+            scared: 0,
             monster: def.monster,
             start: Thread::new(def, def.start),
             talk: None,

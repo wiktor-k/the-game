@@ -532,3 +532,116 @@ fn the_party_faces_where_it_fights() {
     }
     assert!(turned > 0, "it never walked to another side");
 }
+
+/// A monster the leader fells in one blow for sure doesn't attack: it runs,
+/// and is no faster than they are. Caught, it falls on the spot, no turns
+/// taken; not one that's brave, in ambush, or stands the blow.
+#[test]
+fn weak_monsters_run_off() {
+    const LEFT: Buttons = Buttons {
+        left: true,
+        ..PRESS_NONE
+    };
+    let foe = |def: NpcDef| {
+        let row = "............................";
+        let map = MapData {
+            npcs: Box::leak(Box::new([NpcDef { reach: 2, ..def }])),
+            ..crate::fixtures::drawn(&[&[row; 9]])
+        };
+        crate::fixtures::game_on(map, 20, 4)
+    };
+    let slime = || NpcDef {
+        feet: crate::fixtures::on(17, 4),
+        dir: Dir::Right,
+        ..arena(monster("Slime")).npcs[0]
+    };
+    let needed = {
+        let kind = kind_of(monster("Slime"));
+        kind.hp + kind.defense / 2 + kind.defense % 2
+    };
+    let strong = |game: &mut Game, attack: u16| {
+        let hero = &mut game.party[0];
+        (hero.gear, hero.attack) = ([None; 3], attack);
+    };
+    // Not quite a blow for sure: it's for them.
+    let mut game = foe(slime());
+    strong(&mut game, needed - 1);
+    for _ in 0..60 {
+        game.update(LEFT);
+        if game.battle.is_some() {
+            break;
+        }
+    }
+    assert!(
+        game.battle
+            .as_ref()
+            .is_some_and(|b| b.first_strike.is_none())
+    );
+    // That much, and it's off, till it's caught.
+    let mut game = foe(slime());
+    strong(&mut game, needed);
+    let gold = game.gold;
+    let at = game.npcs[0].actor.feet();
+    let mut alarmed = false;
+    for _ in 0..600 {
+        game.update(LEFT);
+        alarmed |= !game.emotes.is_empty();
+        if game.battle.is_some() {
+            break;
+        }
+    }
+    assert!(alarmed, "no alarm");
+    assert!(
+        game.npcs[0].actor.feet().x < at.x - 2 * map::TILE,
+        "never ran"
+    );
+    let battle = game.battle.as_ref().expect("never caught");
+    assert_eq!(battle.first_strike, Some(battle::Strike::Caught));
+    for _ in 0..600 {
+        game.update(Buttons::default());
+    }
+    assert!(
+        game.battle.is_none() && game.npcs[0].hidden,
+        "still standing"
+    );
+    assert!(game.gold > gold, "nothing for it");
+    // Left alone, it's over its fright.
+    let mut game = foe(slime());
+    strong(&mut game, 999);
+    for _ in 0..8 {
+        game.update(LEFT);
+    }
+    assert!(game.npcs[0].scared > 0);
+    game.player.pos += Point::new(7, 4) * map::TILE * crate::actor::SUBPX;
+    for _ in 0..120 {
+        game.update(Buttons::default());
+    }
+    assert_eq!(game.npcs[0].scared, 0);
+    // Those that stand their ground.
+    for def in [
+        NpcDef {
+            brave: true,
+            ..slime()
+        },
+        NpcDef {
+            ambush: true,
+            ..slime()
+        },
+    ] {
+        let mut game = foe(def);
+        strong(&mut game, 999);
+        assert!(!game.weak(&game.npcs[0]));
+    }
+}
+
+/// A weak one is no help to another: it isn't in the fight.
+#[test]
+fn a_weak_one_joins_nobody() {
+    let mut game = Game::with_map(
+        Map::new(arena_of(&[monster("Cyclops"), monster("Slime")])),
+        Point::new(46, 46),
+    );
+    game.party[0].attack = 100;
+    game.update(Buttons::default());
+    assert_eq!(game.battle.as_ref().unwrap().foes().count(), 1);
+}

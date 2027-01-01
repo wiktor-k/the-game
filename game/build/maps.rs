@@ -1915,6 +1915,11 @@ pub fn npc_def(
         None => false,
         _ => return Err("random must be a bool".into()),
     };
+    let brave = match object.properties.get("brave") {
+        Some(tiled::PropertyValue::BoolValue(b)) => *b,
+        None => false,
+        _ => return Err("brave must be a bool".into()),
+    };
     let glows = match object.properties.get("glows") {
         Some(tiled::PropertyValue::IntValue(n @ 1..=99)) => *n,
         None => 0,
@@ -1944,8 +1949,8 @@ pub fn npc_def(
         _ => None,
     };
     let plot = plot.map_or("None".into(), |n| format!("Some(&PLOT_{n})"));
-    if monster.is_none() && (defeated.is_some() || reach > 0 || ambush || random) {
-        return Err("only monsters can have defeated, reach, ambush or random".into());
+    if monster.is_none() && (defeated.is_some() || reach > 0 || ambush || random || brave) {
+        return Err("only monsters can have defeated, reach, ambush, brave or random".into());
     }
     let giver = Giver {
         name: capital(name),
@@ -1983,7 +1988,7 @@ pub fn npc_def(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, poses: {poses}, reflection: {reflection}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
-         when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
+         when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, brave: {brave}, random: {random}, \
          push: {push}, secret: {secret}, glows: {glows}, shows: {shows:?}, bust: {bust}, a: {interact:?} }}",
         ops.join(", "),
         script.start,
@@ -2002,7 +2007,7 @@ pub fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> Str
         "NpcDef {{ name: {name:?}, sprite: Sprite::Hidden(Size::zero()), poses: None, reflection: None, chest: None, \
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
          ops: &[{ops}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
-         unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
+         unless: None, away: None, defeated: None, reach: 0, ambush: false, brave: false, random: false, \
          push: false, secret: false, glows: 0, shows: None, bust: None, a: \"\" }}",
         script.start, script.talk, script.touch, script.events,
     )

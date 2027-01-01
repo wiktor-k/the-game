@@ -856,6 +856,8 @@ impl Game {
             };
             if npc.danced {
                 npc.dance(self.tick);
+            } else if npc.scared > 0 && !npc.asleep {
+                npc.run_off(i, &world);
             } else if !npc.asleep {
                 npc.update(i, &mut world);
             }

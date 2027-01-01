@@ -516,6 +516,15 @@ brings nobody back, till a night's sleep; what's kept of it, `Game::left`,
 isn't saved. Nor does any attack on a map just come to till the party takes
 a step (`Game::still`).
 
+A monster the leader's plain attack is sure to fell in one blow
+(`battle::fells`, `Game::weak`) doesn't attack: it sees the party from two
+tiles off at least, and is off with an alarm bubble, a little slower than
+they run, as long as they're near (`Game::scare`, `Npc::run_off`). Touched,
+it falls on the spot, as from a first strike that lands for sure
+(`Strike::Caught`), alone; nor does it join another's battle. A and Y from a
+tile off are as with any. Not so a boss, one in ambush or in a chest, one
+with a `defeated` flag, nor one that's `brave` in Tiled.
+
 Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`, and
 the column on the right shows who's next. What a party member does has a
 rank, the wait after it in thirds of their usual one: an attack and spells 3

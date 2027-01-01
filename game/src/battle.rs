@@ -1713,7 +1713,26 @@ fn blasts(item: Option<usize>) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Strike {
     Attack,
-    Skill { member: usize, skill: usize },
+    /// The same at one too weak to stand it, caught running away: it lands.
+    Caught,
+    Skill {
+        member: usize,
+        skill: usize,
+    },
+}
+
+/// Whether a plain attack of `attacker`'s fells monster `foe` in one blow,
+/// however the dice fall, see [`Battle::damage`]: not if the weapon's element
+/// does it no harm.
+pub fn fells(attacker: &Stats, foe: &MonsterDef) -> bool {
+    let weapon = attacker.worn(Slot::Weapon);
+    let element = weapon.and_then(|weapon| ITEMS[weapon].element);
+    let shrugs = (foe.element).is_some_and(|(_, own)| element == Some(own));
+    let odd = foe.defense % 2;
+    let least = attacker
+        .get(Stat::Attack)
+        .saturating_sub(foe.defense / 2 + odd);
+    !shrugs && attacker.hp > 0 && least >= foe.hp
 }
 
 /// A line of what winning brought, icons in it as characters, see

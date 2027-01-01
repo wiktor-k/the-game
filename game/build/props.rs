@@ -40,6 +40,7 @@ pub const NPC: &[&str] = &[
     "defeated",
     "reach",
     "ambush",
+    "brave",
     "random",
     "when",
     "unless",

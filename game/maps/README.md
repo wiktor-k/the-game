@@ -303,6 +303,8 @@ Properties:
 - `ambush`: for monsters, `true` keeps it unseen until it attacks; it jumps
   out in a puff of smoke. Give it a `reach` so it springs as the player
   passes.
+- `brave`: for monsters, `true` has it attack even a party it can't stand a
+  blow from, instead of running away (see Battles in `game/README.md`).
 - `random`: for monsters, `true` puts it on a free spot of the map each
   time it's entered, at least `SCATTER_AWAY` from the player, like the
   Flams roaming the Cyclops's room.

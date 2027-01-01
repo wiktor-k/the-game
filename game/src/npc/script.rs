@@ -13,6 +13,8 @@ use crate::{
 /// fast as the party runs.
 pub(super) const SPEED: i32 = 8;
 pub(super) const RUN_SPEED: i32 = 3 * SUBPX / 2;
+/// How fast a monster runs from the party: a little slower than they run.
+const SCARED: i32 = 5 * SUBPX / 4;
 /// How long someone walking to a point stands, somebody in the way, before
 /// looking for another way, in ticks.
 const STANDS: u8 = 20;
@@ -193,6 +195,24 @@ impl Npc {
             }
             _ => {}
         }
+    }
+
+    /// A tick of running from the leader: the way that leads farthest off, or
+    /// the next best with something in it. On the way it's on rather than
+    /// another about as good, so it doesn't turn about at each step.
+    pub fn run_off(&mut self, me: usize, world: &World) {
+        self.scared -= 1;
+        self.idle = None;
+        let from = self.actor.feet() - world.player.feet();
+        let mut ways = WANDER;
+        ways.sort_unstable_by_key(|way| {
+            let way_off = from.x * way.delta().x + from.y * way.delta().y;
+            -(way_off + if *way == self.actor.dir { TILE } else { 0 })
+        });
+        // Not back to them, though.
+        ways[..3]
+            .iter()
+            .any(|&way| self.walk(way, SCARED, me, world) > 0);
     }
 
     /// What `thread` waits for, a tick more of it: whether that's over.

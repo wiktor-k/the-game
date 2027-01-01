@@ -53,6 +53,24 @@ fn rings(step: i32, rings: i32) -> impl Iterator<Item = Point> {
     })
 }
 
+/// How close, in pixels, a weak monster sees the party coming at least, and
+/// how long it runs on once they're off, in ticks.
+const SHY: i32 = 2 * map::TILE;
+const RUNS: u8 = 40;
+
+/// Whether monster `npc` sees the `player`, a hitbox: within `reach` pixels,
+/// ahead of it, in the quarter of a circle it faces.
+fn sees(npc: &Npc, player: &Rectangle, reach: i32) -> bool {
+    let body = npc.actor.hitbox();
+    // Centre to centre: its reach from the edges of both.
+    let d = player.center() - body.center();
+    let ahead = npc.actor.dir.delta();
+    let along = d.x * ahead.x + d.y * ahead.y;
+    let side = (d.x * ahead.y + d.y * ahead.x).abs();
+    let r = reach + (body.size.width + player.size.width) as i32 / 2;
+    along > 0 && side <= along && along * along + side * side <= r * r
+}
+
 impl Game {
     /// Stands the party for a scene, see [`npc::Stage`]: side by side,
     /// each where they can walk to from the leader; or turned to one of
@@ -172,13 +190,7 @@ impl Game {
             let reach = 2 + npc.sight()?;
             let touching = overlaps(&body.offset(2), &player);
             let around = npc.def.ambush && overlaps(&body.offset(reach), &player);
-            // Centre to centre: its reach from the edges of both.
-            let d = player.center() - body.center();
-            let ahead = npc.actor.dir.delta();
-            let along = d.x * ahead.x + d.y * ahead.y;
-            let side = (d.x * ahead.y + d.y * ahead.x).abs();
-            let r = reach + (body.size.width + player.size.width) as i32 / 2;
-            let seen = along > 0 && side <= along && along * along + side * side <= r * r;
+            let seen = !self.weak(npc) && sees(npc, &player, reach);
             // Not while busy, like with an event, or asleep.
             let near = !npc.hidden
                 && !npc.busy()
@@ -187,6 +199,41 @@ impl Game {
                 && (touching || around || seen);
             npc.monster.filter(|_| near).map(|m| (i, m))
         })
+    }
+
+    /// Whether `npc` is a monster roaming about that the leader would fell in
+    /// one blow: it runs instead of attacking, and falls if it's caught. Not
+    /// a boss, one in ambush or in a chest, nor one that's `brave`.
+    pub(crate) fn weak(&self, npc: &Npc) -> bool {
+        let def = npc.def;
+        let stands = def.brave || def.ambush || def.chest.is_some() || def.defeated.is_some();
+        let kind = npc.monster.filter(|_| !stands).map(battle::kind_of);
+        kind.is_some_and(|kind| !kind.boss && battle::fells(&self.party[0], kind))
+    }
+
+    /// Weak monsters that see the party are off, with an alarm, and run on as
+    /// long as they're near.
+    pub(crate) fn scare(&mut self) {
+        let player = self.player.hitbox();
+        for i in 0..self.npcs.len() {
+            let npc = &self.npcs[i];
+            let Some(reach) = npc.sight().filter(|_| self.weak(npc)) else {
+                continue;
+            };
+            let here = npc.present() && !npc.busy() && !npc.asleep;
+            let (running, reach) = (npc.scared > 0, reach.max(SHY));
+            let near = overlaps(&npc.actor.hitbox().offset(reach + map::TILE), &player);
+            let level = npc.actor.level == self.player.level;
+            if !here || !level || !(running && near || sees(npc, &player, reach)) {
+                continue;
+            }
+            self.npcs[i].scared = RUNS;
+            if !running {
+                let who = npc::Bubbler::Npc(i);
+                self.emotes.retain(|&(w, _, _)| w != who);
+                let _ = self.emotes.push((who, assets::ALERT as u8, 0));
+            }
+        }
     }
 
     /// Monsters dozing within a tile of the leader wake, unless the leader
@@ -252,10 +299,14 @@ impl Game {
         let center = self.npcs[first].actor.feet();
         let mut foes: heapless::Vec<(usize, u16), MAX_ENEMIES> = heapless::Vec::new();
         let _ = foes.push((first, monster));
+        // One that's weak is on its own, and joins no one.
+        let alone = self.weak(&self.npcs[first]);
         for (i, npc) in self.npcs.iter().enumerate() {
             let d = npc.actor.feet() - center;
             if let Some(monster) = npc.monster
                 && i != first
+                && !alone
+                && !self.weak(npc)
                 && !npc.hidden
                 && !npc.busy()
                 && npc.actor.level == self.player.level

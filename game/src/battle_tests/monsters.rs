@@ -1085,7 +1085,6 @@ fn monsters_leave_cards_for_the_case() {
     for case in [0, 1] {
         let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
         game.inventory[assets::CARD_CASE] = case;
-        (game.party[0].attack, game.party[0].defense) = (999, 999);
         let right = Buttons {
             right: true,
             ..Buttons::default()
@@ -1093,6 +1092,8 @@ fn monsters_leave_cards_for_the_case() {
         while game.battle.is_none() {
             game.update(right);
         }
+        // Strong only now, or the slime would run.
+        (game.party[0].attack, game.party[0].defense) = (999, 999);
         let dropper = Box::leak(Box::new(crate::battle::MonsterDef {
             ops: &OPS,
             dead: Some(0),

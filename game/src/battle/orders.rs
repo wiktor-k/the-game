@@ -491,7 +491,7 @@ impl Battle {
             Phase::Gather(ticks) if ticks < GATHER_TICKS => self.phase = Phase::Gather(ticks + 1),
             // Struck first: then the turns as they'd have been.
             Phase::Gather(_) if let Some(strike) = self.first_strike => match strike {
-                Strike::Attack if party[0].hp > 0 => {
+                Strike::Attack | Strike::Caught if party[0].hp > 0 => {
                     (self.phase, sound) = self.plain_attack(0, 0, party);
                 }
                 Strike::Skill { member, skill } if party[member].hp > 0 => {

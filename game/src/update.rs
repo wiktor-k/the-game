@@ -274,9 +274,14 @@ impl Game {
             && !self.still
             // Not in the middle of a scene, which wouldn't go on after.
             && !self.npcs.iter().any(Npc::locks)
-            && let Some((npc, monster)) = self.monster_near()
         {
-            self.start_battle(npc, monster);
+            self.scare();
+            if let Some((npc, monster)) = self.monster_near() {
+                match self.weak(&self.npcs[npc]) {
+                    true => self.strike_first(npc, monster, Strike::Caught),
+                    false => self.start_battle(npc, monster),
+                }
+            }
         }
         self.keep_talking();
         let new_page = self.dialogue.as_ref().map(Dialogue::page_id);

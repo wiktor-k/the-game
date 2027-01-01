@@ -706,7 +706,13 @@ impl Battle {
                     _ if self.timing.adding() => Number::Timed,
                     _ if overkill => Number::Overkill,
                     _ if let Some(said) = said => said,
-                    _ if self.first_strike.is_some() => Number::Sneak,
+                    _ if matches!(
+                        self.first_strike,
+                        Some(Strike::Attack | Strike::Skill { .. })
+                    ) =>
+                    {
+                        Number::Sneak
+                    }
                     _ => Number::Damage,
                 };
                 self.popup(self.over(target), damage, kind);
