@@ -12,7 +12,7 @@ use defs::{DiceLevel, MOST_DICE};
 
 use crate::{
     Buttons,
-    assets::Sfx,
+    assets::{Sfx, Sheet},
     npc::roll,
     ui::{self, Answer},
 };
@@ -142,6 +142,7 @@ enum Phase {
 
 pub struct Dice {
     level: DiceLevel,
+    face: Option<&'static Sheet>,
     /// Both sides' dice, by [`THEM`] and [`YOU`], like all pairs here.
     hands: [Hand; 2],
     /// What each bid last this round.
@@ -170,10 +171,17 @@ pub struct Dice {
 
 impl Dice {
     /// A game against someone as good as `level`, who begins, so many dice
-    /// `each`; the first round with the cups off in a `lesson`.
-    pub fn new(level: DiceLevel, each: u8, lesson: bool, rng: &mut u32) -> Self {
+    /// `each`; the first round with the cups off in a `lesson`. Their `face`
+    /// is over the table.
+    pub fn new(
+        level: DiceLevel,
+        (each, lesson): (u8, bool),
+        face: Option<&'static Sheet>,
+        rng: &mut u32,
+    ) -> Self {
         let mut dice = Self {
             level,
+            face,
             hands: [Hand::new(), Hand::new()],
             bids: [None; 2],
             turn: THEM,
@@ -495,7 +503,7 @@ mod tests {
     }
 
     fn game(level: DiceLevel, theirs: &[u8], yours: &[u8]) -> Dice {
-        let mut game = Dice::new(level, MOST_DICE, false, &mut 1);
+        let mut game = Dice::new(level, (MOST_DICE, false), None, &mut 1);
         game.hands = [theirs, yours].map(|hand| Hand::from_slice(hand).unwrap());
         game
     }
@@ -594,7 +602,7 @@ mod tests {
     #[test]
     fn a_lesson_begins_with_a_lie() {
         for seed in 1..200 {
-            let game = Dice::new(PLAIN, 2, true, &mut seed.clone());
+            let game = Dice::new(PLAIN, (2, true), None, &mut seed.clone());
             let first = game.decide(&mut 1).unwrap();
             assert_eq!(usize::from(first.count), game.there(first.face) + 1);
         }
@@ -698,6 +706,7 @@ mod tests {
                 levels: &LEVELS,
                 each: 2,
                 lesson: false,
+                who: 0,
             };
             for _ in 0..3 {
                 game.update(Buttons::default());

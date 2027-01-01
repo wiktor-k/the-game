@@ -304,6 +304,9 @@ fn what_a_does() {
     let rest = r#"(on interact "rest" (say "A bed."))"#;
     assert_eq!(hint(rest), Some("REST".into()));
     assert_eq!(hint(r#"(on interact (say "A bed."))"#), None);
+    let hidden = r#"(on interact hidden (say "A loose brick."))"#;
+    assert_eq!(hint(hidden), Some(String::new()));
+    assert!(err(r#"(on interact secret (say "A bed."))"#).contains("line 1"));
     assert!(
         compile(
             r#"(on cast care "water" (say "Hm."))"#,

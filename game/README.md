@@ -608,9 +608,8 @@ learn or master it together, so half as fast again, and both crumble; two of
 the same gain each learn one of their own. Taking a scroll out, or changing
 the weapon, loses its progress, so both ask first once it has any. Y on a
 skill or a double, or a scroll in the Equip tab, shows all about it: its MP,
-what it does for that member (their affinity counting; a blow in a word, "A
-strong hit", `skills::strength`, a spell's damage too, `skills::force`), how
-far it's learnt or mastered, and the doubles it makes with the party (MP
+what it does, by its `"About."`, the one line battle and the Cards show too,
+how far it's learnt or mastered, and the doubles it makes with the party (MP
 aside), scrolling with up and down when taller than the menu; what mastering
 brings stays a surprise. Y on a piece of gear in the Equip tab shows all
 about it, as in the item list.
@@ -861,9 +860,10 @@ Ben's house. Its look comes in by degrees (`SCAN_RAMP`): the wave first,
 then the grey; let go, the other way round. All in, it shows over what's in
 the circle, in colour (`Game::peek`): over a chest that's still shut, a
 mimic too, the icon of what's in it, what it really is if it's unknown
-(`Npc::holds`), blinking; and over whoever listens for a song or a tune, how
-it begins, in a bubble, as the flute's staff has it (`flute::draw_opening`):
-half of its notes and three at most, one song after another.
+(`Npc::holds`), blinking; and over whoever listens for a song or a tune, a
+few notes from the middle of it, in a bubble, as the flute's staff has it
+(`flute::draw_passage`): half of its notes and three at most, one song after
+another.
 
 In battle Scan★ is in the Skill list: held (`Battle::focus`), the same
 look plays, centred halfway from the party to the weak points (or the
@@ -907,7 +907,9 @@ They fade in over `HINT_FADE` ticks, and out while neither would, or while
 something else is up. They're as round as the screen's own pixels make them;
 lit ones and their words have a black outline, one of those wide, to read on
 sand and snow (`ui::Pad`), its corners grey, but in dark places and on
-windows, where grey would stick out.
+windows, where grey would stick out. Rings spread from one not to be missed
+(`Pad::ripples`): Y where a `hint` says to use something that can be, and A
+in a battle till the first button's pressed.
 
 ## Ice on water
 

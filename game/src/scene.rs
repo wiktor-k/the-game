@@ -376,8 +376,14 @@ impl Game {
         }) {
             let _ = under.push(front.swap_remove(i));
         }
-        under.sort_unstable_by_key(|(a, _)| (a.level, a.feet().y));
-        front.sort_unstable_by_key(|(a, _)| (a.feet().y, a.level));
+        // On one spot, as they come out of somewhere, the leader's on top,
+        // then whoever's next: the way they'll walk off.
+        let rank = |who: &Option<Fighter>| match who {
+            Some(Fighter::Party(i)) => MAX_PARTY - i,
+            _ => 0,
+        };
+        under.sort_unstable_by_key(|(a, who)| (a.level, a.feet().y, rank(who)));
+        front.sort_unstable_by_key(|(a, who)| (a.feet().y, a.level, rank(who)));
         (under, front)
     }
 
@@ -546,7 +552,7 @@ impl Game {
         // In a battle every fighter glows in the dark, where they stand.
         let glowing: heapless::Vec<(Point, i32), { dark::MAX_LIGHTS }> = (under.iter())
             .chain(&front)
-            .filter(|&&(_, fighter)| self.battle.is_some() && fighter.is_some())
+            .filter(|&&(_, fighter)| self.dark() && self.battle.is_some() && fighter.is_some())
             .map(|&(actor, _)| {
                 let bounds = actor.bounds_at(actor.px());
                 (bounds.center(), bounds.size.width as i32)
@@ -572,10 +578,11 @@ impl Game {
                 let _ = carried.push(dark::Light::carried(at, reach, n, time_ms));
             }
         }
+        let leader = self.dark().then(|| self.player.feet() - Point::new(0, 6));
         let lights = dark::lights(
             torches,
             &view,
-            self.player.feet() - Point::new(0, 6),
+            leader,
             self.lantern,
             glowing.into_iter(),
             &carried,
@@ -583,7 +590,8 @@ impl Game {
         );
         let mut moved = dark::Dark {
             inner: &mut moved,
-            on: self.dark(),
+            dark: dark::shade(self.darkness()),
+            patches: &dark::near(self.map.data().patches, &view),
             lights: &lights,
         };
         // Swaying outside what Scan★ reveals, then grey but for what it
@@ -741,7 +749,7 @@ impl Game {
             let looking = still.replace(Some((head - Point::new(0, 12), 24)));
             grey.set(0);
             match peek {
-                Peek::Listens(notes) => flute::draw_opening(&mut world, &notes, head)?,
+                Peek::Listens(notes) => flute::draw_passage(&mut world, &notes, head)?,
                 Peek::Holds(icon) => {
                     let size = icon.size();
                     let over = Point::new(size.width as i32 / 2, size.height as i32 + 2);

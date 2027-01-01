@@ -8,7 +8,7 @@ use crate::{
     Game, HINT_FADE, Note, PEEK_ITEM, PEEK_SONG, REVEAL, SCAN_RAMP,
     actor::overlaps,
     assets::{self, Sfx, Sheet, Use, Warp},
-    cards,
+    cards, dark,
     fishing::Fishing,
     flute,
     items::{self, Gain, Stats},
@@ -53,8 +53,8 @@ const SPARK_GLOW: Rgb565 = Rgb565::new(31, 56, 6);
 pub(crate) enum Peek {
     /// What's in it, by its icon.
     Holds(&'static Sheet),
-    /// How a song they listen for begins.
-    Listens(flute::Opening),
+    /// How a song they listen for goes, somewhere in it.
+    Listens(flute::Passage),
 }
 
 /// What Y does here, see [`Game::y_does`].
@@ -392,11 +392,20 @@ impl Game {
         (reveal || light || flute).then_some(YDoes::Around { reveal, light })
     }
 
-    /// Whether it's dark here, seen only by lights: till the flag of the
+    /// How dark it is here, in a hundred: not at all once the flag of the
     /// map's `lit` is set, if it has one.
-    pub(crate) fn dark(&self) -> bool {
+    pub(crate) fn darkness(&self) -> u8 {
         let map = self.map.data();
-        map.dark && !map.lit.is_some_and(|flag| self.flags[usize::from(flag)])
+        match map.lit {
+            Some(flag) if self.flags[usize::from(flag)] => 0,
+            _ => map.dark,
+        }
+    }
+
+    /// Whether it's so dark that it takes a light to see: the leader gives
+    /// off a little, and Fire makes a lantern.
+    pub(crate) fn dark(&self) -> bool {
+        self.darkness() > dark::DUSK
     }
 
     /// Where Scan★'s look is centred: in a battle, where whoever holds it
@@ -410,7 +419,7 @@ impl Game {
 
     /// What Scan★ shows over `npc` on the map, its look all in, blinking as
     /// the ticks go by: what's in a chest that's still shut; or how a song
-    /// they listen for begins, one after another if there are more.
+    /// they listen for goes, one after another if there are more.
     pub(crate) fn peek(&self, npc: &Npc) -> Option<Peek> {
         let at = self.reveal.filter(|_| self.battle.is_none())?;
         if self.scan.1 < 2 * SCAN_RAMP || !npc.present() || !within(npc.actor.feet(), at, REVEAL) {
@@ -422,7 +431,7 @@ impl Game {
         let events = npc.def.events.iter().map(|&(event, _)| event);
         let mut songs: heapless::Vec<_, 8> = events
             .filter(|event| npc.first_op(event, &self.flags).is_some())
-            .filter_map(flute::opening)
+            .filter_map(flute::passage)
             .collect();
         if songs.is_empty() || self.tick % PEEK_SONG.1 >= PEEK_SONG.0 {
             return None;
@@ -499,11 +508,13 @@ impl Game {
             // A chest that's been opened: nothing in it, but to see that.
             let empty = def.opened.is_none()
                 && (def.chest).is_some_and(|open| self.flags[usize::from(open)]);
-            return Some(match def.plot {
+            let word = match def.plot {
                 Some(plot) => plot.a(&self.flags),
                 None if empty => "CHECK",
                 None => def.a,
-            });
+            };
+            // Nothing for one that's hidden, `(on interact hidden …)`.
+            return Some(word).filter(|word| !word.is_empty());
         }
         if self.place_near().is_some_and(|place| !self.hidden(place)) {
             return Some("ENTER");
@@ -669,6 +680,8 @@ impl Game {
             grey: matches!(y, Some((_, false))),
             soft: !self.dark(),
             light,
+            // Where there's something to use just here, and it can be.
+            ripples: (matches!(y, Some((_, true))) && self.hint().is_some()).then_some(1),
             ..Pad::default()
         };
         pad.draw(screen, middle)

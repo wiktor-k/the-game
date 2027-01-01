@@ -320,6 +320,20 @@ fn hints_light_up() {
         game.update(Buttons::default());
     }
     assert_eq!((game.hints.a, game.hints.fade), (None, 0));
+    // `(on interact hidden …)`: talked to all the same, but nothing says so.
+    let secret = NpcDef {
+        a: "",
+        ops: &[npc::Op::Wait(60), npc::Op::End],
+        ..npcs[0]
+    };
+    let npcs: &'static [NpcDef] = Box::leak(Box::new([secret]));
+    let map = Box::leak(Box::new(MapData { npcs, ..*first }));
+    let mut game = Game::with_map(Map::new(map), Point::new(40, 46));
+    game.player.dir = Dir::Right;
+    game.update(Buttons::default());
+    assert_eq!(game.a_does(), None);
+    game.update(PRESS_A);
+    assert!(game.npcs[0].busy());
 }
 
 /// Y lights up only at what casting would do something at: an
@@ -688,12 +702,10 @@ fn scan_star_peeks() {
     assert!(seen(&mut game, 0) == [Peek::Holds(icon)]);
     game.flags[1] = true;
     assert!(seen(&mut game, 0).is_empty(), "shown of an open one");
-    let begins = |notes: &[u8]| Peek::Listens(notes.iter().copied().collect());
-    assert!(seen(&mut game, 1) == [begins(&song.notes[..3])]);
-    assert!(
-        seen(&mut game, 2) == [begins(&[0, 1])],
-        "all of a short one"
-    );
+    let goes = |notes: &[u8]| Peek::Listens(notes.iter().copied().collect());
+    let middle = (song.notes.len() - 3) / 2;
+    assert!(seen(&mut game, 1) == [goes(&song.notes[middle..][..3])]);
+    assert!(seen(&mut game, 2) == [goes(&[0, 1])], "half of a short one");
     assert!(seen(&mut game, 3).is_empty(), "a note for any song");
 }
 

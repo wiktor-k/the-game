@@ -20,7 +20,7 @@ use std::{
 };
 
 use ui::pictures::{
-    self, GOLD, ITEM_ICONS, Image, KEY_ICONS, OWN, PACK, rgb565, tinted, to_bytes, trimmed,
+    self, GOLD, ITEM_ICONS, Image, KEY_ICONS, OWN, PACK, cut_out, rgb565, tinted, to_bytes, trimmed,
 };
 
 /// Character sprite sheets, by name of the folder. Paths below are in the

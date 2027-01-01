@@ -1002,6 +1002,7 @@ impl Npc {
                         levels,
                         each,
                         lesson,
+                        who: me,
                     };
                     thread.wait = Wait::Fight;
                 }
@@ -1130,7 +1131,10 @@ impl Npc {
                         thread.pc -= 1;
                         break;
                     }
-                    let off = world.num(off).min(100) as u8;
+                    let off = match self.wary {
+                        true => -WARY,
+                        false => world.num(off).min(100) as i8,
+                    };
                     *world.shop = Some(match op {
                         Op::ScaleShop(..) => Shop::Scales(wares, off),
                         _ => Shop::Gold(wares, off),

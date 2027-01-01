@@ -254,6 +254,10 @@ pub fn sheets(ctx: &mut Context, out: &Path) -> String {
         if name.starts_with("ICON_") {
             image = trimmed(&image).expect("an empty icon").into();
         }
+        // Whoever's across a table: out of their picture's frame.
+        if name.starts_with("BUST_") {
+            image = cut_out(&image).into();
+        }
         let bin = out.join(format!("{name}.bin"));
         fs::write(&bin, to_bytes(&image.pixels)).unwrap();
         writeln!(

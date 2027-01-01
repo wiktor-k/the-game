@@ -99,8 +99,10 @@ pub struct MapParts {
     pub faded: bool,
     /// Whether its name comes up as the party arrives.
     pub announced: bool,
-    /// Whether it's dark, seen only by lights; its torches' points.
-    pub dark: bool,
+    /// How dark it is, in a hundred, seen only by lights; where it's
+    /// another dark of its own; its torches' points.
+    pub dark: i32,
+    pub patches: Vec<((i32, i32, u32, u32), i32)>,
     /// The flag that ends that, once it's set.
     pub lit: Option<u16>,
     pub torches: Vec<(i32, i32)>,
@@ -281,10 +283,12 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             _ => fail("faded must be a bool"),
         },
         dark: match map.properties.get("dark") {
-            Some(tiled::PropertyValue::BoolValue(b)) => *b,
-            None => false,
-            _ => fail("dark must be a bool"),
+            Some(tiled::PropertyValue::BoolValue(b)) => 100 * i32::from(*b),
+            Some(&tiled::PropertyValue::IntValue(n)) if (1..=100).contains(&n) => n,
+            None => 0,
+            _ => fail("dark must be a bool, or an int, 1 to 100: how dark"),
         },
+        patches: Vec::new(),
         lit: match map.properties.get("lit") {
             Some(tiled::PropertyValue::StringValue(flag)) => {
                 let place = format!("{}, its lit", path.display());
@@ -301,7 +305,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             _ => fail("grown must be a bool"),
         },
     };
-    if parts.lit.is_some() && !parts.dark {
+    if parts.lit.is_some() && parts.dark == 0 {
         fail("lit is for a map that's dark till then");
     }
     parts.level(0);
@@ -519,6 +523,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     faded: {},
     announced: {},
     dark: {},
+    patches: &[{}],
     lit: {:?},
     torches: &[{}],
     grown: {},
@@ -558,6 +563,12 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
         parts.faded,
         parts.announced,
         parts.dark,
+        (parts.patches.iter())
+            .map(|((x, y, w, h), dark)| format!(
+                "Patch {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), dark: {dark} }}"
+            ))
+            .collect::<Vec<_>>()
+            .join(", "),
         parts.lit,
         (parts.torches.iter())
             .map(|(x, y)| format!("Point::new({x}, {y})"))
@@ -839,6 +850,17 @@ pub fn add_layer(
                         "mirror" => parts.mirrors.push(area),
                         _ => parts.ice.push(area),
                     }
+                } else if object.name == "dark" {
+                    only(&["dark"])?;
+                    let tiled::ObjectShape::Rect { width, height } = object.shape else {
+                        return Err("dark must be a rectangle".into());
+                    };
+                    let dark = match object.properties.get("dark") {
+                        Some(&tiled::PropertyValue::IntValue(n)) if (0..=100).contains(&n) => n,
+                        _ => return Err("dark needs dark, an int, 0 to 100: how dark".into()),
+                    };
+                    let (x, y) = (object.x as i32, object.y as i32);
+                    (parts.patches).push(((x, y, width as u32, height as u32), dark));
                 } else if object.name == "torch" {
                     only(&[])?;
                     let tiled::ObjectShape::Point(..) = object.shape else {
@@ -1931,6 +1953,16 @@ pub fn npc_def(
     };
     let ops = ops_code(script, ctx, &giver);
     let lines = lines_code(script, &format!("{}.tmx, {name}", ctx.map));
+    // Across the table, in a game of dice.
+    let plays = (script.ops.iter()).any(|op| matches!(op, script::Op::Dice { .. }));
+    let bust = match ctx.face(object).filter(|_| plays) {
+        Some((sheet, path)) => {
+            let sheet = sheet.replace("FACE_", "BUST_");
+            ctx.sheets.insert(sheet.clone(), path);
+            format!("Some(&{sheet})")
+        }
+        None => "None".into(),
+    };
     // What A does at it, unless its script says.
     let has = |keys: &[&str]| keys.iter().any(|&key| object.properties.contains_key(key));
     let does = |op: script::Op| script.ops.contains(&op);
@@ -1949,7 +1981,7 @@ pub fn npc_def(
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
-         push: {push}, secret: {secret}, glows: {glows}, shows: {shows:?}, a: {interact:?} }}",
+         push: {push}, secret: {secret}, glows: {glows}, shows: {shows:?}, bust: {bust}, a: {interact:?} }}",
         ops.join(", "),
         script.start,
         script.talk,
@@ -1968,7 +2000,7 @@ pub fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> Str
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
          ops: &[{ops}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
          unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
-         push: false, secret: false, glows: 0, shows: None, a: \"\" }}",
+         push: false, secret: false, glows: 0, shows: None, bust: None, a: \"\" }}",
         script.start, script.talk, script.touch, script.events,
     )
 }

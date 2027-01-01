@@ -81,18 +81,24 @@ pub enum Fight {
         levels: &'static [DiceLevel],
         each: u8,
         lesson: bool,
+        /// Against whom, by their place on the map.
+        who: usize,
     },
     /// Whether the party won (`Some(true)`) or lost: neither if it ran
     /// away, backed out of cards or drew.
     Fought(Option<bool>),
 }
 
+/// How much dearer, in a hundred, what someone sells is to those they caught
+/// stealing.
+pub const WARY: i8 = 25;
+
 /// A shop a script opened: what it sells and at what prices, for gold or
-/// for Scales, and how many in a hundred off; or a forge.
+/// for Scales, and how many in a hundred off, or on top below 0; or a forge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shop {
-    Gold(&'static [(u16, u16)], u8),
-    Scales(&'static [(u16, u16)], u8),
+    Gold(&'static [(u16, u16)], i8),
+    Scales(&'static [(u16, u16)], i8),
     /// Weapons forged from others and cards, for gold besides.
     Forge(&'static [(u16, u16)]),
 }
@@ -115,9 +121,10 @@ impl Shop {
             Shop::Scales(_, off) => (off, 1),
             Shop::Forge(_) => (0, 0),
         };
-        let left = 100 - u32::from(off.min(100));
+        let left = (100 - i32::from(off)).max(0) as u32;
         let asks = (u32::from(price) * left).div_ceil(100) as u16;
-        Some(asks.max(least).min(price))
+        // One that gives less for it than others to begin with still does.
+        Some(asks.max(least.min(price)))
     }
 }
 
@@ -237,6 +244,8 @@ pub struct NpcDef {
     /// It's whatever item this name holds, by its icon, see [`Num::Held`];
     /// gone while that's none.
     pub shows: Option<u16>,
+    /// Their picture as they play dice, if they do.
+    pub bust: Option<&'static Sheet>,
     /// What A does at it, for the buttons in the corner.
     pub a: &'static str,
 }
@@ -284,6 +293,7 @@ impl NpcDef {
         secret: false,
         glows: 0,
         shows: None,
+        bust: None,
         a: "LOOK",
     };
 }
@@ -509,6 +519,9 @@ pub struct Npc {
     /// Lost in a song, minding their pockets less: how well it was played,
     /// 1 to 4, and ticks left of it, see [`Npc::listen`].
     pub listening: Option<(u8, u16)>,
+    /// Caught someone in the party at their pockets: what they sell is
+    /// dearer, [`WARY`], whatever song they've heard, till the map's left.
+    pub wary: bool,
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
@@ -546,6 +559,7 @@ impl Npc {
             idle: None,
             danced: false,
             listening: None,
+            wary: false,
             monster: def.monster,
             start: Thread::new(def, def.start),
             talk: None,

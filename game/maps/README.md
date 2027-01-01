@@ -206,7 +206,9 @@ map. The way in, `entrance`, is for you to join to another map.
   memory, or a scene elsewhere. `faded`, a bool, fades its colours like an
   old picture. A script brings the party there and back (`(warp …)`).
 - A map property `dark`, a bool, makes it dark (`dark.rs`), as caves in
-  Link to the Past: black, battles too, but for circles of light round
+  Link to the Past; or an int, 1 to 100, only so dark, in a hundred, 100
+  being the same as the bool: up to 60 (`DUSK`) everyone sees without a
+  light, a room indoors. Dark, it's black, battles too, but for circles of light round
   its torches (point objects named `torch`, where the flame burns; a
   stick and a flame are drawn there) and a small one round the leader,
   each with a dimmer edge; no light is quite full but a small, warm
@@ -216,6 +218,10 @@ map. The way in, `entrance`, is for you to join to another map.
   first two levels are dark.
 - A map property `lit`, a flag's name, on a `dark` map: once that's set,
   it's dark no more, for good.
+- A rectangle named `dark`, with an int `dark`, 0 to 100: it's so dark in
+  there, whatever the rest of the map is, coming to it softly over a tile
+  at its edges. A dark corner in a light room; or with 0, a light one in a
+  dim room, where a window shines in. At most 8 seen at once.
 - A map property `grown`, a bool, has its floor grown anew each time it's
   entered (`game/src/grown.rs`), a cave like those painted here:
   corridors, shafts and side rooms, ledges up ladders, bridges over the

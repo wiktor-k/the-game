@@ -51,7 +51,8 @@ pub struct Script {
     pub attacked: Option<usize>,
     pub dead: Option<usize>,
     /// What A does at it, by the buttons in the corner, if it says,
-    /// `(on interact "rest" …)`.
+    /// `(on interact "rest" …)`; empty for `(on interact hidden …)`, where
+    /// nothing tells there's something.
     pub hint: Option<String>,
     /// Codes told, `(hint code up down a)`: the last op of what tells one,
     /// and its buttons, as [`Op::Key`]'s. Nothing in the game: for the

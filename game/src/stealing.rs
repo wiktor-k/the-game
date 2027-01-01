@@ -381,9 +381,9 @@ impl Game {
         skills::sway(&mut self.party, thief, LEAF, -GUILT);
         self.shed = Some(Shed::new(thief, true));
         if !works {
-            // They notice: no more listening.
+            // They notice: no more listening, and no good prices.
             if let Some(npc) = stealing.npc {
-                self.npcs[npc].listening = None;
+                (self.npcs[npc].listening, self.npcs[npc].wary) = (None, true);
             }
             (self.stealing, self.pick) = (None, Pick::Stolen(Some(false)));
             // Lit up at once.
@@ -766,6 +766,7 @@ mod tests {
         tap(&mut game, DOWN);
         take(&mut game);
         assert!(game.npcs[0].listening.is_none(), "caught, still listening");
+        assert!(game.npcs[0].wary);
         heard(&mut game);
         // Nothing left to try for.
         assert!(!game.flute_useful());

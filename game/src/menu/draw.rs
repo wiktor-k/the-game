@@ -558,8 +558,8 @@ impl Menu {
             true => draw_name(d, item, start, name, |_| false)?,
             false => ui::text(d, def.name, start, name)?,
         }
-        let color = match color == WHITE && self.cheaper(item) {
-            true => YELLOW,
+        let color = match color == WHITE {
+            true => self.bargain(item),
             false => color,
         };
         // As far right as the scrollbar allows: names are up to 12 letters.
@@ -568,6 +568,136 @@ impl Menu {
             ui::cursor(d, at + Point::new(3, 4), false)?;
         }
         Ok(())
+    }
+
+    /// The list's rows in `area`, as many as fit, and a scrollbar on its
+    /// right.
+    pub(super) fn draw_rows<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        area: &Rectangle,
+        inventory: &[u8],
+        gold: u32,
+    ) -> Result<(), D::Error> {
+        let usable = self.usable(inventory);
+        let (left, list_top) = (area.top_left.x, area.top_left.y);
+        let end = area.bottom_right().unwrap_or(area.top_left);
+        let (right, bottom) = (end.x, end.y);
+        let visible = ((bottom - list_top) / ROW).max(1) as usize;
+        let first = (self.cursor + 1).saturating_sub(visible);
+        for n in first..first + visible {
+            let y = list_top + (n - first) as i32 * ROW;
+            self.draw_row(d, n, Point::new(left, y), right, inventory, gold, usable)?;
+        }
+
+        // A triangle when there's more of the list above; below, what fits
+        // of the next row, faded.
+        let middle = (left + right) / 2;
+        if first > 0 {
+            // On the divider under the tabs.
+            ui::more(d, Point::new(middle, list_top - 4), true)?;
+        }
+        let y = list_top + visible as i32 * ROW;
+        let room = Rectangle::with_corners(Point::new(left, y), Point::new(right, bottom));
+        let mut faded = Dim {
+            inner: &mut d.clipped(&room),
+            light: 4,
+        };
+        let next = first + visible;
+        self.draw_row(
+            &mut faded,
+            next,
+            Point::new(left, y),
+            right,
+            inventory,
+            gold,
+            usable,
+        )?;
+        // And a triangle on the divider below.
+        let total = self.rows(inventory);
+        if next < total {
+            ui::more(d, Point::new(middle, bottom + 2), false)?;
+        }
+        let height = (bottom - list_top) as u32;
+        ui::scrollbar(d, right + 3, list_top, height, (first, visible, total))
+    }
+
+    /// What the item on `row` is, and under it what it does, or a message,
+    /// from `at` on. Returns the item it's about: at a forge, what's made.
+    fn draw_about<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        at: Point,
+        width: u32,
+        row: Option<usize>,
+    ) -> Result<Option<usize>, D::Error> {
+        let (shop, picking) = (
+            matches!(self.tab, Tab::Buy | Tab::Sell),
+            self.tab == Tab::Use,
+        );
+        // At a forge, what it makes with the card being chosen, its name first.
+        let made = self.made();
+        let selected = made.or(row);
+        let first_line = if self.message_ticks > 0 {
+            self.message.as_str()
+        } else if picking && row.is_none() {
+            "Nothing here fits."
+        } else if let Some(item) = made {
+            ITEMS[item].name
+        } else if let Some(item) = selected {
+            ITEMS[item].description
+        } else if shop {
+            "Nothing to sell."
+        } else {
+            "No items."
+        };
+        // A finer weapon than usual stands out.
+        let color = if made == row {
+            WHITE
+        } else {
+            made.map_or(WHITE, |_| YELLOW)
+        };
+        let below = at + Point::new(0, CHAR.height as i32);
+        ui::marquee(d, first_line, at, width, self.shown_ticks, color)?;
+        let mut s = heapless::String::<EFFECT>::new();
+        if let Some(item) = selected {
+            ITEMS[item].write_effect(&mut s);
+            // A dish's boost in battle: its icon after the effect.
+            let boost = ITEMS[item].boost.map(boost_icon);
+            let room = width.saturating_sub(boost.map_or(0, |_| ICON + 2));
+            ui::marquee(d, &s, below, room, self.shown_ticks, WHITE)?;
+            if let Some(icon) = boost {
+                let end = (s.len() as u32 * CHAR.width).min(room) as i32;
+                icon.draw_fit(d, below + Point::new(end + 2, -1), Size::new(ICON, ICON))?;
+            }
+        }
+        Ok(selected)
+    }
+
+    /// In a battle: the list in the window `list`, and what the item with the
+    /// cursor is and does in `note`.
+    pub fn draw_in_battle<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        (list, note): (&Rectangle, &Rectangle),
+        inventory: &[u8],
+    ) -> Result<(), D::Error> {
+        ui::window(d, list)?;
+        let rows = Rectangle::new(
+            list.top_left + Point::new(4, 4),
+            list.size.saturating_sub(Size::new(12, 7)),
+        );
+        self.draw_rows(d, &rows, inventory, 0)?;
+        ui::window(d, note)?;
+        let fits = self.usable(inventory) > 0;
+        let row = self.row(inventory, self.cursor).filter(|_| fits);
+        self.draw_about(
+            d,
+            note.top_left + Point::new(5, 4),
+            note.size.width - 10,
+            row,
+        )
+        .map(drop)
     }
 
     pub(super) fn draw_list<D: DrawTarget<Color = Rgb565>>(
@@ -588,97 +718,29 @@ impl Menu {
         let bottom = body.bottom_right().unwrap().y - lines * line;
         divider(d, area, bottom - 4)?;
         let at = |i: i32| Point::new(left, bottom + i * line);
-        let usable = self.usable(inventory);
-
-        let list_top = body.top_left.y;
-        let visible = ((bottom - 6 - list_top) / ROW).max(1) as usize;
-        let first = (self.cursor + 1).saturating_sub(visible);
-        for n in first..first + visible {
-            let y = list_top + (n - first) as i32 * ROW;
-            self.draw_row(d, n, Point::new(left, y), right, inventory, gold, usable)?;
-        }
-
-        // A triangle when there's more of the list above; below, what fits
-        // of the next row, faded.
-        let middle = (left + right) / 2;
-        if first > 0 {
-            // On the divider under the tabs.
-            ui::more(d, Point::new(middle, list_top - 4), true)?;
-        }
-        let y = list_top + visible as i32 * ROW;
-        let room = Rectangle::with_corners(Point::new(left, y), Point::new(right, bottom - 6));
-        let mut faded = Dim {
-            inner: &mut d.clipped(&room),
-            light: 4,
-        };
-        let next = first + visible;
-        self.draw_row(
-            &mut faded,
-            next,
-            Point::new(left, y),
-            right,
+        self.draw_rows(
+            d,
+            &Rectangle::with_corners(body.top_left, Point::new(right, bottom - 6)),
             inventory,
             gold,
-            usable,
         )?;
-        // And a triangle on the divider below.
-        let total = self.rows(inventory);
-        if next < total {
-            ui::more(d, Point::new(middle, bottom - 4), false)?;
-        }
-        let height = (bottom - 6 - list_top) as u32;
-        ui::scrollbar(d, right + 3, list_top, height, (first, visible, total))?;
-
-        let width = (right - left) as u32;
+        let usable = self.usable(inventory);
         // With nothing that fits there's no cursor, so no item to describe.
         let row = self
             .row(inventory, self.cursor)
             .filter(|_| !picking || usable > 0);
-        // At a forge, what it makes with the card being chosen, its name first.
-        let made = self.made();
-        let selected = made.or(row);
-        let first_line = if self.message_ticks > 0 {
-            self.message.as_str()
-        } else if picking && usable == 0 {
-            "Nothing here fits."
-        } else if let Some(item) = made {
-            ITEMS[item].name
-        } else if let Some(item) = selected {
-            ITEMS[item].description
-        } else if shop {
-            "Nothing to sell."
-        } else {
-            "No items."
-        };
-        // A finer weapon than usual stands out.
-        let color = if made == row {
-            WHITE
-        } else {
-            made.map_or(WHITE, |_| YELLOW)
-        };
-        ui::marquee(d, first_line, at(0), width, self.shown_ticks, color)?;
-        let mut s = heapless::String::<EFFECT>::new();
-        if let Some(item) = selected {
-            ITEMS[item].write_effect(&mut s);
-            // A dish's boost in battle: its icon after the effect.
-            let boost = ITEMS[item].boost.map(boost_icon);
-            let room = width.saturating_sub(boost.map_or(0, |_| ICON + 2));
-            ui::marquee(d, &s, at(1), room, self.shown_ticks, WHITE)?;
-            if let Some(icon) = boost {
-                let end = (s.len() as u32 * CHAR.width).min(room) as i32;
-                icon.draw_fit(d, at(1) + Point::new(end + 2, -1), Size::new(ICON, ICON))?;
-            }
-        }
+        let width = (right - left) as u32;
+        let selected = self.draw_about(d, at(0), width, row)?;
         if picking {
             return Ok(());
         }
         let y = at(2).y;
+        let mut s = heapless::String::<12>::new();
         if let Some(recipe) = selected.filter(|_| shop && self.forges().is_some())
             && let Some(recipe) = ITEMS[recipe].forged
         {
             self.draw_recipe(d, recipe, at(2), inventory)?;
         } else if let (true, Some(item)) = (shop, selected) {
-            s.clear();
             let _ = write!(s, "Have {}", inventory[item]);
             ui::text(d, &s, at(2), GREY)?;
         }

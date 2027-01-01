@@ -168,29 +168,31 @@ pub fn tune(event: &str) -> Option<&[u8]> {
     (!digits.is_empty() && digits.iter().all(u8::is_ascii_digit)).then_some(digits)
 }
 
-/// The most notes of a song [`opening`] tells.
-const OPENING: usize = 3;
+/// The most notes of a song [`passage`] tells.
+const PASSAGE: usize = 3;
 
-/// The first notes of a song or a tune, see [`opening`].
-pub type Opening = heapless::Vec<u8, OPENING>;
+/// A few notes of a song or a tune, see [`passage`].
+pub type Passage = heapless::Vec<u8, PASSAGE>;
 
-/// How what `(on song …)`'s `event` is for begins, a song or a tune: half of
-/// its notes, `OPENING` at most, buttons as [`note`] has them; none for
-/// `(on song else …)`.
-pub fn opening(event: &str) -> Option<Opening> {
+/// How what `(on song …)`'s `event` is for goes, a song or a tune, somewhere
+/// in the middle: how it begins would be too easy. Half of its notes,
+/// `PASSAGE` at most, buttons as [`note`] has them; none for `(on song else
+/// …)`.
+pub fn passage(event: &str) -> Option<Passage> {
     let (notes, first) = match SONGS.iter().find(|song| song.event == event) {
         Some(song) => (song.notes, 0),
         None => (tune(event)?, b'0'),
     };
-    let told = notes.iter().take(notes.len().div_ceil(2).min(OPENING));
-    Some(told.map(|&n| n - first).collect())
+    let told = notes.len().div_ceil(2).min(PASSAGE);
+    let from = (notes.len() - told) / 2;
+    Some(notes[from..][..told].iter().map(|&n| n - first).collect())
 }
 
 /// Draws `notes` in a bubble, the tip of its tail at `tip`, as they're
 /// written on the staff: the higher, the higher up.
-pub fn draw_opening<D: DrawTarget<Color = Rgb565>>(
+pub fn draw_passage<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    notes: &Opening,
+    notes: &Passage,
     tip: Point,
 ) -> Result<(), D::Error> {
     // A note's room, and how much higher the next one up is.

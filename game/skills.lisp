@@ -185,60 +185,60 @@
 ; Mastering: a long grind, a few thousand HP of uses.
 (spell fire "Fire" (fire 40) (mp 4) (learn 150) (master 4000 (zone) (mp 8) (power 120) (anim fire-star))
   (map light)
-  "A burst of flame.")
+  "Burns a foe.")
 (spell ice "Ice" (ice 50) (mp 5) (learn 160) (master 4000 (line) (mp 9) (anim ice-star)) (map freeze)
-  "A blast of frost.")
+  "Freezes a foe.")
 (spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) (master 5000 (all) (mp 14))
-  "A crack of lightning.")
+  "Lightning strikes a foe.")
 (spell rock "Rock" (rock 45) (mp 5) (learn 160) (master 4000 (power 150))
-  "A falling boulder.")
+  "Drops a boulder on a foe.")
 ; Care: leaf magic. Its id stays heal, for saves.
 (spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (map ripen) (cures)
-  "Leaf magic that heals.")
+  "Heals someone, and what ails them.")
 ; The Lotus Wand's.
 (spread tend "Tend" (of heal) (all) (power 50) (mp 3)
-  "A little leaf magic for everyone.")
+  "Heals everyone a little.")
 (spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
-  "A barrier of ice that sends spells back.")
+  "Sends spells back for a while.")
 ; From bad scrolls purified: free MP for a turn, and a quicker ally.
-(spell sap "Sap" (sap 4) (mp 0) (learn 120) "Ice that draws MP out of a foe.")
-(spell haste "Haste" (boost haste) (mp 6) (learn 150) "Leaf magic that hurries an ally.")
+(spell sap "Sap" (sap 4) (mp 0) (learn 120) "Draws MP out of a foe.")
+(spell haste "Haste" (boost haste) (mp 6) (learn 150) "Hurries someone for a while.")
 
 ; The master's, for Rin: quicker than a plain attack, and harder.
 ; Not to be mastered, quick as it is.
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2)
   (anim quick-draw)
-  "A cut faster than the eye.")
+  "A quick cut, harder than most.")
 ; A trickster's: hardly a scratch, but its turn can wait.
 (tech trip "Trip" (hit 80) (later 50) (mp 2) (learn 140) (master 2000 (rank 2)) (anim trip)
-  "A foot in the way. It takes a while to get up.")
+  "Trips a foe. Its turn comes later.")
 ; At more than one foe: harder than a plain attack too, as they cost MP and
 ; a longer wait.
 (tech passing-cut "Passing Cut" (hit 160) (line dash) (mp 3) (learn 180) (rank 4)
-  (master 4000 (power 150)) "A dash through a line of foes, cutting each.")
+  (master 4000 (power 150)) "Cuts through a line of foes.")
 (tech stone-skip "Stone Skip" (hit 130) (line stone) (mp 2) (learn 150)
-  (master 4000 (power 150)) "A stone skipped down a line of foes.")
+  (master 4000 (power 150)) "Skips a stone down a line of foes.")
 (tech pinwheel "Pinwheel" (hit 150) (zone shuriken) (mp 3) (learn 180) (rank 4)
-  (master 4000 (power 150)) "A big shuriken flung round a foe and those near.")
+  (master 4000 (power 150)) "A shuriken round a foe and those near.")
 (tech falling-petals "Falling Petals" (hit 220) (zone spin) (mp 4) (learn 240) (rank 5)
-  (master 4000 (rank 3)) "A spinning cut in a swirl of petals.")
+  (master 4000 (rank 3)) "A spinning cut at a foe and those near.")
 ; Doubles: `just doubles` says what they do in the time they take, beside the
 ; two apart: about as much at two foes, a little more at three or four, less
 ; at one, as whoever joins in needn't be ready.
 (double flame-cut "Flame Cut" (of passing-cut fire) (hit 280) (rank 4) (anim flame-cut)
-  "Passing Cut through a trail of fire.")
+  "Cuts and burns a line of foes.")
 (double frost-skip "Frost Skip" (of stone-skip ice) (hit 250) (anim frost-skip)
-  "Stone Skip with a stone of ice.")
+  "Skips ice down a line of foes.")
 (double storm-wheel "Storm Wheel" (of pinwheel bolt) (hit 290) (rank 4) (anim storm-wheel)
-  "Lightning goes where the shuriken went.")
+  "Lightning on a foe and those near.")
 (double landslide "Landslide" (of stone-skip rock) (hit 250) (anim landslide)
-  "One stone skipped, and the hill follows.")
+  "Rocks roll down a line of foes.")
 (double first-snow "First Snow" (of falling-petals ice) (hit 400) (rank 5) (anim first-snow)
-  "Petals that turn to snow.")
+  "Ice on a foe and those near.")
 ; Healing: the shuriken round the party instead, everyone healed by 130 in a
 ; hundred of the partner's Care.
 (double leaf-wheel "Leaf Wheel" (of pinwheel heal) (heal 130) (rank 4) (anim leaf-wheel) (cures)
-  "Pinwheel flung round the party in a whirl of leaves that heal.")
+  "Heals everyone, and what ails them.")
 
 (steal steal "Steal" (mp 2) (learn 120) (master 100)
   "Takes something a foe has.")
@@ -246,42 +246,42 @@
 ; Rin's: a scratch, and it's gone.
 (charge still-blade "Still Blade" (hit 500) (broken 1) (mp 8) (learn 240)
   (master 4000 (rank 2)) (anim still-blade)
-  "Sheathed and still, then one cut. A scratch breaks it.")
+  "One great cut, next turn. A scratch breaks it.")
 
 ; Two spells, a blow hurried, and what a Mirror's good for.
 (double steam "Steam" (of fire ice) (hit 90) (anim steam)
-  "Fire and ice at once. No armor likes that.")
+  "Scalds every foe. No armor helps.")
 (double one-breath "One Breath" (of still-blade haste) (hit 400) (anim one-breath)
-  "All that waiting, in one breath.")
+  "One great cut, right now.")
 (double second-wind "Second Wind" (of heal mirror) (heal 150) (anim second-wind)
-  "Care, kept in a Mirror till someone falls.")
+  "The next to fall gets back up.")
 (double mirror-bolt "Mirror Bolt" (of mirror bolt) (hit 65) (anim mirror-bolt)
-  "Lightning off a Mirror, and off again, in time.")
+  "Lightning, and again with A in time.")
 
 ; Monsters'.
 (charge slam "Slam" (hit 250) (broken rock 8) (mp 5)
-  "Up, and then down. Rock breaks it, or a hard blow.")
+  "A great blow, next turn. Rock breaks it, or a hard hit.")
 (charge two-fists "Two Fists" (hit 300) (broken fire) (mp 6) (rank 4)
-  "Both of them, at once. Fire breaks it.")
+  "A great blow, next turn. Fire breaks it.")
 ; A card's, too: the Rock's.
 (spell rockfall "Rockfall" (rock 140) (mp 12) (anim rockfall)
-  "Rocks, on everyone over there.")
+  "Rocks on everyone over there.")
 ; The Mimic's, and Ponta's.
 (mime mime "Mime" (of anyone) (mp 0)
-  "Whatever was done last, done again.")
+  "Does what was done last, again.")
 (mime me-too "Me Too" (of allies) (mp 0)
-  "Whatever your side did last, done again.")
+  "Does what your side did last, again.")
 (stance coil "Coil" (answer 150) (mp 1) (rank 2)
-  "Braces, and strikes back at the first blow.")
+  "Defends, and strikes back once.")
 (charge crush "Crush" (hit 350) (broken thunder) (mp 7) (rank 5)
-  "Swells up, and drops. Lightning breaks it.")
+  "A great blow, next turn. Lightning breaks it.")
 ; Kurogane's, and his glaive's; and his alone, once he's hot.
 (charge high-blade "High Blade" (hit 220) (broken thunder) (mp 5) (rank 4) (anim high-blade)
-  "One blade, held up high. Lightning finds it.")
+  "A great blow, next turn. Lightning breaks it.")
 (tech both-blades "Both Blades" (hit 90) (zone spin) (mp 3) (anim both-blades)
-  "Around, and around again.")
+  "Cuts a foe and those near.")
 (drain drain "Drain" (hit 50) (mp 1)
-  "A bite that heals the biter.")
+  "Bites a foe, and heals the biter.")
 
 (scan scan "Scan" (mp 1) (learn 100) (master 60)
   "Sees into a foe, or into a mind.")
@@ -303,21 +303,21 @@
 (recall fire-call "Call" (of fire) (mp 8) (anim fire-call)
   "Calls its own again, out of the fire.")
 (cover cover "Cover" (mp 3) (rank 2)
-  "Steps in when the others are struck at.")
+  "Takes the blows meant for the others.")
 
 ; Weapons' own, burned into them (items.lisp): there while they're held, and
 ; cheap, as the weapon does half of it; what's no harder than a plain attack,
 ; free.
 (tech skewer "Skewer" (hit 90) (line dash) (mp 0)
-  "Through the first, and on into whoever's behind.")
+  "Runs through a line of foes.")
 (spread blaze "Blaze" (of fire) (line) (power 75) (mp 3) (anim fire-star)
-  "Fire that runs on down the line.")
+  "Burns a line of foes.")
 (tech eight-arms "Eight Arms" (hit 110) (later 30) (zone spin) (mp 2) (rank 4) (anim eight-arms)
-  "One blade, and it's everywhere. It clings.")
+  "Cuts a foe and those near. Their turns come later.")
 (drain feast "Feast" (hit 100) (mp 2) (anim bite)
-  "All it takes, it hands over.")
+  "Strikes a foe, and heals the striker.")
 (charge last-laugh "Last Laugh" (hit 420) (broken 10) (mp 3) (rank 5) (anim last-laugh)
-  "Hold it in. Hold it in. Then let it out.")
+  "One great blow, next turn. A hard hit breaks it.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits.")

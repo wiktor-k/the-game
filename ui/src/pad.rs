@@ -1,5 +1,7 @@
 //! The action buttons, as on the pad, with what each does.
 
+use core::sync::atomic::Ordering;
+
 use embedded_graphics::{
     mono_font::{MonoFont, MonoTextStyle, ascii::FONT_5X7},
     pixelcolor::Rgb565,
@@ -9,7 +11,7 @@ use embedded_graphics::{
 };
 
 use crate::{
-    GREY, WHITE,
+    CLOCK, GREY, WHITE,
     scaled::{self, Dim, Scaled},
 };
 
@@ -34,7 +36,16 @@ pub struct Pad<'a> {
     pub soft: bool,
     /// How bright they are, in eighths.
     pub light: u8,
+    /// Which of them, by its place in `words`, rings spread from, like on
+    /// water, to draw the eye.
+    pub ripples: Option<usize>,
 }
+
+/// How often a ring spreads, how long it does, in ticks, and how far, past
+/// the button's edge, in the game's pixels.
+const RIPPLE_EVERY: u32 = 50;
+const RIPPLE: u32 = 34;
+const RIPPLE_FAR: u32 = 6;
 
 impl Default for Pad<'_> {
     fn default() -> Self {
@@ -44,6 +55,7 @@ impl Default for Pad<'_> {
             grey: false,
             soft: false,
             light: 8,
+            ripples: None,
         }
     }
 }
@@ -70,6 +82,31 @@ impl Pad<'_> {
             (7, 0, a, [2, 5, 7, 5, 5]),
             (0, 7, b, [6, 5, 6, 5, 6]),
         ];
+        // Under the buttons and their words: white, edged in black.
+        let t = CLOCK.load(Ordering::Relaxed) % RIPPLE_EVERY;
+        if let Some(&(dx, dy, Some(_), _)) = self.ripples.and_then(|n| buttons.get(n))
+            && t < RIPPLE
+        {
+            let scale = screen.scale();
+            let wide = 7 * scale + 2 * RIPPLE_FAR * scale * t / RIPPLE;
+            let centre = (middle + Point::new(dx, dy)) * scale as i32;
+            // Thinner the further it's got.
+            let thick = (scale * (RIPPLE - t) / RIPPLE).max(1);
+            for (out, thick, color) in [(1, thick + 2, Rgb565::BLACK), (0, thick, WHITE)] {
+                let across = wide + 2 * out;
+                let corner = centre - Point::new_equal(across as i32 / 2 - scale as i32 / 2);
+                let ring = PrimitiveStyleBuilder::new()
+                    .stroke_color(color)
+                    .stroke_width(thick)
+                    .stroke_alignment(StrokeAlignment::Inside)
+                    .build();
+                let mut d = Dim {
+                    inner: screen.inner(),
+                    light,
+                };
+                Circle::new(corner, across).into_styled(ring).draw(&mut d)?;
+            }
+        }
         for (dx, dy, does, letters) in buttons {
             let centre = middle + Point::new(dx, dy);
             // As round as the screen's own pixels make it.

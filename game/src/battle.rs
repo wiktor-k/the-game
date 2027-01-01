@@ -308,11 +308,9 @@ const STEP_IN_TICKS: u16 = 6;
 pub(crate) const FLEE_TICKS: u16 = 16;
 /// How long a battle a monster ended takes to be over, after what it said.
 const ENDING_TICKS: u16 = 60;
-/// Skills shown at once in the battle's picker, a row each this tall.
-/// Skills shown at once: fewer at the bottom, where the window is the
-/// whole width, so it clears the turn order column.
-const SKILL_ROWS: usize = 4;
-const SKILL_ROWS_WIDE: usize = 3;
+/// Skills or items shown at once in the battle's lists, and how tall a
+/// skill's row is.
+const ROWS: usize = 3;
 const SKILL_ROW: i32 = 13;
 /// An overkill, as in Final Fantasy X: a blow felling a monster that does
 /// at least this many in a hundred of its max HP...
@@ -1048,6 +1046,9 @@ pub struct Battle {
     /// Whether the menu and messages are at the top, not the bottom; Y
     /// moves them.
     pub panel_top: bool,
+    /// Whether the player's pressed one of the buttons: till then A's shows
+    /// it's there to be pressed.
+    begun: bool,
     /// The party member using a skill this turn, and which: what it takes
     /// off foes or heals goes towards mastering it.
     practising: Option<(usize, usize)>,
@@ -1168,6 +1169,7 @@ impl Battle {
             hearts: [0; MAX_PARTY],
             gauges: [gauges::Gauge::NEW; MAX_PARTY],
             panel_top: false,
+            begun: false,
             practising: None,
             #[cfg(test)]
             sure_statuses: false,

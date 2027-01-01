@@ -58,15 +58,6 @@ impl SkillDef {
                 | Kind::Wake { .. }
         )
     }
-
-    /// The element it moves and draws on, if any.
-    pub fn element(&self) -> Option<Spell> {
-        match self.kind {
-            Kind::Spell(spell, _) => Some(spell),
-            Kind::Mirror(_) | Kind::Sap(_) | Kind::Mime { .. } => Some(Spell::Ice),
-            _ => None,
-        }
-    }
 }
 
 /// Most scrolls a weapon holds.

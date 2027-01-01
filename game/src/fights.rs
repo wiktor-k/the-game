@@ -660,10 +660,22 @@ impl Game {
                             self.flags[usize::from(flag)] = true;
                         }
                     }
+                    self.maybe_cleared();
                 }
                 if let Some(track) = self.music {
                     let _ = self.audio.push(AudioEvent::Music(track));
                 }
+            }
+        }
+    }
+
+    /// With the last monster on the map just beaten, tells everyone there:
+    /// `(on event cleared …)`.
+    fn maybe_cleared(&mut self) {
+        let left = |npc: &Npc| npc.monster.is_some() && (npc.present() || npc.lurking);
+        if !self.npcs.iter().any(left) {
+            for npc in self.npcs.iter_mut() {
+                npc.trigger(defs::CLEARED);
             }
         }
     }

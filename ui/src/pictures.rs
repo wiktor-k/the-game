@@ -142,7 +142,102 @@ pub fn trimmed(image: &Image) -> Option<Image> {
     })
 }
 
+/// A face out of the plain square it's on, edged in the square's colour. The
+/// outline of it is that colour too: what's in the face but a pixel's width
+/// from outside stays closed.
+pub fn cut_out(image: &Image) -> Image {
+    let (width, height) = (
+        image.width as i32,
+        image.pixels.len() as i32 / image.width as i32,
+    );
+    let ground = image.pixels[0];
+    let inside = |x: i32, y: i32| (0..width).contains(&x) && (0..height).contains(&y);
+    let at = |x: i32, y: i32| (y * width + x) as usize;
+    const BESIDE: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+    // All that's the ground's colour, from the edges in.
+    let mut out = vec![false; image.pixels.len()];
+    let edges = (0..width).flat_map(|x| [(x, 0), (x, height - 1)]);
+    let mut next: Vec<(i32, i32)> = (edges)
+        .chain((0..height).flat_map(|y| [(0, y), (width - 1, y)]))
+        .collect();
+    while let Some((x, y)) = next.pop() {
+        if inside(x, y) && !out[at(x, y)] && image.pixels[at(x, y)] == ground {
+            out[at(x, y)] = true;
+            next.extend(BESIDE.map(|(dx, dy)| (x + dx, y + dy)));
+        }
+    }
+    // Only where it's two wide, and not the edge.
+    let is_out = |x: i32, y: i32| !inside(x, y) || out[at(x, y)];
+    let wide = |x: i32, y: i32| {
+        (-1..=0).any(|l| {
+            (-1..=0).any(|t| (0..2).all(|dx| (0..2).all(|dy| is_out(x + l + dx, y + t + dy))))
+        })
+    };
+    let pixels = (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let clear = wide(x, y) && BESIDE.iter().all(|(dx, dy)| is_out(x + dx, y + dy));
+            match out[at(x, y)] && clear {
+                true => TRANSPARENT,
+                false => image.pixels[at(x, y)],
+            }
+        })
+        .collect();
+    Image {
+        width: image.width,
+        pixels,
+    }
+}
+
 /// Pixels as a [`Sheet`](crate::Sheet) has them.
 pub fn to_bytes(pixels: &[u16]) -> Vec<u8> {
     pixels.iter().flat_map(|p| p.to_le_bytes()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The square's gone but for an edge round the face; a crack in the
+    /// face's own outline, a pixel wide, lets nothing out.
+    #[test]
+    fn a_face_is_cut_out() {
+        let rows = [
+            "..........",
+            "..........",
+            "...#.##...",
+            "..##.##...",
+            "..######..",
+            "..######..",
+            "..######..",
+            "..........",
+        ];
+        let pixels = (rows.iter())
+            .flat_map(|row| row.bytes().map(|b| u16::from(b == b'#')))
+            .collect();
+        let cut = cut_out(&Image { width: 10, pixels });
+        let shown: Vec<String> = (cut.pixels.chunks(10))
+            .map(|row| {
+                let letter = |&c: &u16| match c {
+                    TRANSPARENT => ' ',
+                    0 => '.',
+                    _ => '#',
+                };
+                row.iter().map(letter).collect()
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                "          ",
+                "   . ..   ",
+                "  .#.##.  ",
+                " .##.##.  ",
+                " .######. ",
+                " .######. ",
+                " .######. ",
+                "  ......  ",
+            ]
+        );
+    }
 }

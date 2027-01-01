@@ -496,22 +496,13 @@ fn no_price_for_whats_free() {
     assert_eq!(shown(Price::Hp(8)), "8HP");
 }
 
-/// What a skill does is told in words, "A strong hit": no share of a plain
-/// attack to work out. The harder it hits, the stronger the word.
+/// How much a spell does is told in words, not numbers: the more, the
+/// stronger the word.
 #[test]
-fn no_percentages() {
-    for skill in 0..SKILL_COUNT {
-        for power in [50, 100, 150, 250, 400] {
-            let mut line = heapless::String::<96>::new();
-            does(&mut line, skill, power).unwrap();
-            assert!(!line.contains('%'), "{line}");
-        }
-    }
-    for word in [strength, force] {
-        let mut told: Vec<_> = (0..50).map(|n| word(n * 10)).collect();
-        told.dedup();
-        assert_eq!(told, ["weak", "fair", "strong", "fierce", "mighty"]);
-    }
+fn damage_in_words() {
+    let mut told: Vec<_> = (0..50).map(|n| force(n * 10)).collect();
+    told.dedup();
+    assert_eq!(told, ["weak", "fair", "strong", "fierce", "mighty"]);
 }
 
 /// A scroll looks like the skill it teaches does in lists.

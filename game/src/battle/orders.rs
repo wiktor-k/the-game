@@ -169,6 +169,7 @@ impl Battle {
                     _ => Phase::Command,
                 };
                 if self.phase != Phase::Command {
+                    self.begun = true;
                     sound = Some(Sfx::Cursor);
                 } else if pressed.y {
                     sound = Some(Sfx::Denied);

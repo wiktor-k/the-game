@@ -673,8 +673,13 @@ impl<'a> Compiler<'a> {
                 1
             }
         };
-        // What A does there, in a word: (on interact "rest" …).
+        // What A does there, in a word: (on interact "rest" …); or nothing
+        // that says so: (on interact hidden …).
         let body = match (section, args.get(body)) {
+            (Some("interact"), Some(Expr::Symbol(word, _))) if word == "hidden" => {
+                script.hint = Some(String::new());
+                body + 1
+            }
             (Some("interact"), Some(Expr::Str(word, at))) => {
                 script.hint = Some(button_word(word, *at)?);
                 body + 1

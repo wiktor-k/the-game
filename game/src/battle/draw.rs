@@ -99,6 +99,14 @@ pub(super) fn message_window(size: Size, rows: usize, top: bool) -> Rectangle {
     )
 }
 
+/// A list `height` tall, all across the bottom.
+fn list_window(size: Size, height: i32) -> Rectangle {
+    Rectangle::new(
+        Point::new(2, edge(size, height as u32, false)),
+        Size::new(size.width.saturating_sub(4), height as u32),
+    )
+}
+
 /// Party members an item for everyone points at, those standing; none for
 /// an item for one.
 pub(super) fn pointed_at(item: usize, party: &Party) -> heapless::Vec<usize, MAX_PARTY> {
@@ -126,10 +134,9 @@ pub(super) fn draw_face<D: DrawTarget<Color = Rgb565>>(
 }
 
 impl Battle {
-    /// The skill picker, where the commands go: whose MP on top, their
-    /// spells, a few at a time (as wide as the screen at the bottom, beside
-    /// the turn order at the top); what the one with the `cursor` does in a
-    /// note at the other edge.
+    /// The skill picker, all across the bottom: whose MP on top, their
+    /// spells, a few at a time; what the one with the `cursor` does in a note
+    /// at the top.
     pub(super) fn draw_skills<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -140,18 +147,12 @@ impl Battle {
             return Ok(());
         };
         let size = d.bounding_box().size;
-        let (top, stats) = (self.panel_top, &party[member]);
+        let stats = &party[member];
         let spells = skill_list(party, member);
         let line = CHAR.height as i32;
-        let (rows, width) = match top {
-            true => (SKILL_ROWS, size.width.saturating_sub(COLUMN_MAX + 6)),
-            false => (SKILL_ROWS_WIDE, size.width.saturating_sub(4)),
-        };
-        let height = 4 + line + 3 + rows as i32 * SKILL_ROW + 2;
-        let area = Rectangle::new(
-            Point::new(2, edge(size, height as u32, top)),
-            Size::new(width, height as u32),
-        );
+        let rows = ROWS;
+        let area = list_window(size, 4 + line + 3 + rows as i32 * SKILL_ROW + 2);
+        let width = area.size.width;
         ui::window(d, &area)?;
         let (left, right) = (area.top_left.x + 6, area.top_left.x + width as i32 - 8);
         let y = area.top_left.y + 4;
@@ -200,82 +201,43 @@ impl Battle {
         }
         let shown = (rows * SKILL_ROW as usize) as u32;
         ui::scrollbar(d, right + 4, list_top, shown, (first, rows, spells.len()))?;
-        // What it does, in a note on the other side: the whole width at the
-        // bottom, beside the turns at the top.
+        // What it does, in a note at the top, or why it can't be done now.
         let Some(&(skill, progress, with)) = spells.get(cursor) else {
             return Ok(());
         };
-        let note = message_window(size, 2, !top);
+        let note = message_window(size, 1, true);
         ui::window(d, &note)?;
         let at = note.top_left + Point::new(5, 4);
-        let width = note.size.width - 10;
-        let ticks = u32::from(self.tick);
-        ui::marquee(d, SKILLS[skill].about, at, width, ticks, WHITE)?;
-        let mut second = heapless::String::<48>::new();
+        let mut text = heapless::String::<128>::new();
         let partner = skills::shares(party, member, skill, with);
-        let color = match (affordable(party, member, (skill, progress, with)), progress) {
-            _ if !self.allows(skill, party) => {
-                let _ = second.push_str(match SKILLS[skill].kind {
-                    Kind::Double { .. } => "It's blowing already",
-                    Kind::Recall { .. } => "Nobody has fallen",
-                    Kind::Mime { .. } => "Nothing to copy",
-                    _ => "Needs the Cards",
-                });
-                GREY
+        let kind = SKILLS[skill].kind;
+        let (allowed, affordable) = (
+            self.allows(skill, party),
+            affordable(party, member, (skill, progress, with)),
+        );
+        let _ = match (kind, partner) {
+            (Kind::Double { .. }, _) if !allowed => write!(text, "It's blowing already"),
+            (Kind::Recall { .. }, _) if !allowed => write!(text, "Nobody has fallen"),
+            (Kind::Mime { .. }, _) if !allowed => write!(text, "Nothing to copy"),
+            _ if !allowed => write!(text, "Needs the Cards"),
+            (_, Some((mine, p, theirs))) if !affordable && stats.affords(mine) => {
+                write!(text, "{} lacks {}", party[p].name, theirs.unit())
             }
-            (false, _) => {
-                let mine = match partner {
-                    Some((mine, ..)) => mine,
-                    None => stats.price(skill, progress),
-                };
-                let _ = match partner {
-                    Some((_, p, theirs)) if stats.affords(mine) => {
-                        write!(second, "{} lacks {}", party[p].name, theirs.unit())
-                    }
-                    _ => write!(second, "Not enough {}", mine.unit()),
-                };
-                GREY
+            _ if !affordable => {
+                let mine = partner.map_or_else(|| stats.price(skill, progress), |p| p.0);
+                write!(text, "Not enough {}", mine.unit())
             }
-            (_, Some(_)) => {
-                let _ = second.push_str("Still learning");
-                GREY
+            (Kind::Mime { .. }, _) => {
+                let what = self.mimed(Fighter::Party(member), skill);
+                write!(text, "Now: {}", what.map_or("", Did::name))
             }
-            _ => {
-                let power = stats.power(skill, progress);
-                let _ = match (SKILLS[skill].kind, partner) {
-                    (Kind::Double { .. }, Some((_, p, _))) => {
-                        let n = skills::duet_power(party, member, skill, with).unwrap_or(power);
-                        let _ = match skills::duet(skill) {
-                            Some(Duet::Element(_, spell)) => {
-                                write!(second, "A {} {} hit", skills::strength(n), spell.name())
-                            }
-                            Some(Duet::Heal) => write!(second, "Heals {} HP each", skills::much(n)),
-                            Some(Duet::Steam(_)) => {
-                                write!(second, "Does {} damage, shocks", skills::force(n))
-                            }
-                            Some(Duet::Hurry) => {
-                                write!(second, "A {} hit, now", skills::strength(n))
-                            }
-                            Some(Duet::Wind) => second
-                                .push_str("The next to fall gets up")
-                                .map_err(|_| core::fmt::Error),
-                            Some(Duet::Bounce(_)) => {
-                                write!(second, "A {} hit, and on", skills::force(n))
-                            }
-                            None => Ok(()),
-                        };
-                        write!(second, ", with {}", party[p].name)
-                    }
-                    (Kind::Mime { .. }, _) => {
-                        let what = self.mimed(Fighter::Party(member), skill);
-                        write!(second, "Now: {}", what.map_or("", Did::name))
-                    }
-                    _ => skills::does(&mut second, skill, power),
-                };
-                WHITE
+            (_, Some((_, p, _))) => {
+                write!(text, "With {}: {}", party[p].name, SKILLS[skill].about)
             }
+            _ => text.write_str(SKILLS[skill].about),
         };
-        ui::marquee(d, &second, at + Point::new(0, line), width, ticks, color)
+        let color = if allowed && affordable { WHITE } else { GREY };
+        ui::marquee(d, &text, at, note.size.width - 10, self.tick.into(), color)
     }
 
     /// The party's health bars, effects and bubbles over heads, in map
@@ -544,6 +506,8 @@ impl Battle {
             words,
             // Nothing sticking out of a window for what isn't there.
             rings: self.phase == Phase::Command,
+            // A's, till the player's found it.
+            ripples: (!self.begun && self.phase == Phase::Command).then_some(2),
             soft: lit && !on_window,
             ..ui::Pad::default()
         };
@@ -695,13 +659,13 @@ impl Battle {
         match self.phase {
             Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
             Phase::Scan(e) => self.scan_box(d, e)?,
-            // The item picker over everything; it's out of the way while
+            // The bag's list goes where the skills do; out of the way while
             // choosing who gets the item.
             Phase::Item => {
                 if let Some(items) = &self.items {
-                    let no_saves = core::array::from_fn(|_| None);
-                    let no_cards = cards::Collection::default();
-                    items.draw(d, inventory, &no_cards, party, 0, &no_saves)?;
+                    let list = list_window(size, 7 + ROWS as i32 * crate::menu::ROW + 2);
+                    let note = message_window(size, 2, true);
+                    items.draw_in_battle(d, (&list, &note), inventory)?;
                 }
             }
             // Over everything, as from the menu.

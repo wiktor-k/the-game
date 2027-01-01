@@ -13,11 +13,16 @@ impl Menu {
         }
     }
 
-    /// Whether the shop asks less for `item` than it would with nothing off.
-    pub(super) fn cheaper(&self, item: usize) -> bool {
+    /// The colour of what the shop asks for `item`: whether that's less than
+    /// with nothing off, or more.
+    pub(super) fn bargain(&self, item: usize) -> Rgb565 {
         let wares = self.wares.map_or(&[][..], Shop::wares);
         let usual = wares.iter().find(|&&(ware, _)| usize::from(ware) == item);
-        self.tab == Tab::Buy && usual.is_some_and(|&(_, price)| self.each(item) < Some(price))
+        match (self.tab, self.each(item), usual) {
+            (Tab::Buy, Some(asked), Some(&(_, price))) if asked < price => YELLOW,
+            (Tab::Buy, Some(asked), Some(&(_, price))) if asked > price => ui::RED,
+            _ => WHITE,
+        }
     }
 
     /// What the shop takes: a coin, or the snake's Scales.

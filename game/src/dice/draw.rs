@@ -44,9 +44,10 @@ const DIE: i32 = 15;
 const WHITE_DICE: i32 = 0;
 const RED_DICE: i32 = 1;
 const BLUE_DICE: i32 = 3;
-const FACE: Rectangle = Rectangle::new(Point::new(0, 75), Size::new(38, 38));
 const CUP: Rectangle = Rectangle::new(Point::new(38, 75), Size::new(25, 21));
 const MINI: Rectangle = Rectangle::new(Point::new(38, 99), Size::new(7, 7));
+/// Where who plays is, behind the table.
+const FACE: Point = Point::new(41, -1);
 /// Bubbles beside who plays: thinking, surprised, more so.
 const BUBBLES: [Rectangle; 3] = [
     Rectangle::new(Point::new(66, 75), Size::new(14, 13)),
@@ -216,7 +217,9 @@ impl Dice {
         let below = size.height as i32 * (64 - self.up()) / 64;
         let corner = Point::new(side, size.height as i32 - SIDE + below);
         let d = &mut screen.translated(corner);
-        DICE.draw(d, FACE, Point::new(41, -1))?;
+        if let Some(face) = self.face {
+            face.draw(d, Rectangle::new(Point::zero(), face.size()), FACE)?;
+        }
         self.draw_sweat(d)?;
         draw_table(d, side)?;
 
@@ -588,7 +591,7 @@ mod tests {
         };
         for (each, scale) in [(1, 1), (2, 2), (3, 2)] {
             let (mut rng, mut won) = (each.into(), None);
-            let mut dice = Dice::new(level, each, true, &mut rng);
+            let mut dice = Dice::new(level, (each, true), None, &mut rng);
             for t in 0..60 * 600 {
                 let press = Buttons {
                     up: t % 5 == 1,

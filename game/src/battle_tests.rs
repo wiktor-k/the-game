@@ -939,3 +939,42 @@ fn no_battle_before_the_first_step() {
     }
     assert!(game.battle.is_some());
 }
+
+/// The last monster on the map beaten, whoever waits for it hears: not
+/// while another's left, be it in ambush; one that's away doesn't count.
+#[test]
+fn the_last_one_beaten_is_told() {
+    let heard = |other: NpcDef, away: bool| {
+        let waits = NpcDef {
+            events: &[(defs::CLEARED, 0)],
+            ops: &[npc::Op::Set(0), npc::Op::End],
+            ..NpcDef::PROBE
+        };
+        let first = arena(monster("Slime"));
+        let npcs = Box::leak(Box::new([NpcDef { ..first.npcs[0] }, other, waits]));
+        let map = Box::leak(Box::new(MapData { npcs, ..*first }));
+        let mut game = Game::with_map(Map::new(map), Point::new(46, 46));
+        game.npcs[1].hidden = away;
+        for hero in game.party.iter_mut() {
+            hero.attack = 999;
+        }
+        game.update(Buttons::default());
+        gather(&mut game);
+        fight_until(&mut game, &[A, A], |game| game.battle.is_none());
+        for _ in 0..10 {
+            game.update(Buttons::default());
+        }
+        game.flags[0]
+    };
+    let far = NpcDef {
+        feet: Point::new(120, 120),
+        ..arena(monster("Slime")).npcs[0]
+    };
+    let hides = NpcDef {
+        ambush: true,
+        ..far
+    };
+    assert!(!heard(hides, false), "one's in ambush");
+    assert!(!heard(NpcDef { ..far }, false), "one's left");
+    assert!(heard(far, true));
+}

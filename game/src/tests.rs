@@ -601,7 +601,7 @@ fn ice_freezes_water_to_slide_on() {
 #[test]
 fn fire_lights_the_dark() {
     let map = MapData {
-        dark: true,
+        dark: 100,
         warps: leak([door(0, 0)]),
         ..drawn(&[&["......"; 6]])
     };
@@ -633,7 +633,7 @@ fn fire_lights_the_dark() {
 #[test]
 fn a_flag_lights_the_dark() {
     let map = MapData {
-        dark: true,
+        dark: 100,
         lit: Some(0),
         ..drawn(&[&["......"; 6]])
     };
@@ -655,7 +655,7 @@ fn with_scan_star_on_fire_still_costs() {
     // The leader's MP after casting `chosen`, and whether that did it.
     let cast = |chosen: usize, mp: u16| {
         let map = MapData {
-            dark: true,
+            dark: 100,
             ..drawn(&[&["......"; 6]])
         };
         let mut game = game_on(map, 3, 3);

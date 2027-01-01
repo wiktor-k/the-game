@@ -5,6 +5,10 @@ use embedded_graphics::prelude::Point;
 
 use crate::Pose;
 
+/// The event the game triggers itself, as the last monster on a map is
+/// beaten: `(on event cleared …)`.
+pub const CLEARED: &str = "cleared";
+
 /// A script's command, one of a list that jumps go about in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]

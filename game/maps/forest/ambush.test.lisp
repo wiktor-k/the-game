@@ -1,5 +1,25 @@
 ; Tests of ambush.lisp, included at its end.
 
+(test "skills and items in a battle, listed across the bottom"
+  (join rin)
+  (give amulet onigiri apple shrimp noodles)
+  (set got-amulet)
+  (wear amulet)
+  (learn fire)
+  (learn ice)
+  (learn passing-cut)
+  (learn pinwheel)
+  (at 37 7)
+  (press left 40)
+  (interact)
+  (expect (up fight))
+  (press y)
+  (shot battle-skills)
+  (press b)
+  (press x)
+  (shot battle-items)
+  (press b))
+
 (test "Hana chased by Kagemaru, fought off beside her; he takes the Amulet; she joins, once"
   (join rin)
   (give amulet)

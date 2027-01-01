@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::skills::Price;
-use defs::Duet;
 
 /// The spells to cast, in `body`: for each one in the party who knows any,
 /// a line with their name, dots, and their MP; their spells under it as in
@@ -355,89 +354,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     let width = area.size.width - 6;
     let columns = ((width - 12) / CHAR.width) as usize;
     let about = || dialogue::lines(def.about, columns);
-    // What it does for them, in words: no numbers but what a gain adds.
-    let mut does = heapless::String::<64>::new();
     let learning = progress.filter(|p| !p.mastery);
-    let power = stats.power(skill, learning);
-    let (strength, force) = (skills::strength(power), skills::force(power));
-    let _ = match def.kind {
-        Kind::Spell(spell, _) => write!(does, "Does {force} {} damage", spell.name()),
-        Kind::Heal(_) => write!(does, "Heals {} HP", skills::much(power)),
-        Kind::Mirror(_) => write!(does, "Sends spells back for a while"),
-        Kind::Sap(_) => write!(does, "Draws {} MP", skills::much_mp(power)),
-        Kind::Boost(boost) => write!(does, "{} for a while", boost.name()),
-        Kind::Steal => match stats.goes(skill) {
-            0 | 1 => write!(does, "Takes an item a foe has"),
-            _ => write!(does, "Takes an item a foe has, the rarest likelier"),
-        },
-        Kind::Charge { .. } => write!(does, "A {strength} hit, next turn"),
-        Kind::Stance(_) => write!(does, "Defends, a {strength} hit back"),
-        Kind::Drain(_) => write!(does, "A {strength} hit, as HP"),
-        Kind::Card => write!(does, "A foe's card, likelier weak"),
-        Kind::Call => write!(does, "A monster by its card"),
-        Kind::Wake { .. } => write!(does, "Who's one of a kind"),
-        Kind::Recall { .. } => write!(does, "The fallen, again"),
-        Kind::Mime { .. } => write!(does, "The last thing done, again"),
-        Kind::Cover => write!(does, "Struck in their place"),
-        Kind::Scan => write!(does, "Sees into a foe, a mind"),
-        Kind::Redeem { .. } => write!(does, "A card for its two items"),
-        Kind::Reveal { .. } => write!(does, "Shows what's hidden"),
-        Kind::Tech(_, reach) => {
-            let reach = match () {
-                _ if reach.line() => " in a line",
-                _ if reach.zone() => " all round",
-                _ => "",
-            };
-            let _ = write!(does, "A {strength} hit{reach}");
-            match SKILLS[skill].later {
-                0 => Ok(()),
-                _ => write!(does, ", its next turn later"),
-            }
-        }
-        Kind::Star { .. } if skills::heals(skill) => {
-            write!(does, "Heals {} HP each", skills::much(power))
-        }
-        Kind::Star { of, .. } => {
-            let element = SKILLS[of].element().map_or("", items::Spell::name);
-            write!(does, "Does {force} {element} damage to each")
-        }
-        // Learnt, it's for good; lent, while it's worn.
-        Kind::Gain(growth, n) if matches!(shown, About::Lent(_)) => {
-            write!(does, "{} +{n}", growth.short())
-        }
-        Kind::Gain(growth, n) => write!(does, "Learn {} +{n}", growth.short()),
-        // How much, as those doing it are.
-        Kind::Double { .. } => {
-            let n = skills::duet_power(party, member, skill, with).unwrap_or(power);
-            let _ = match skills::duet(skill) {
-                Some(Duet::Element(_, spell)) => {
-                    write!(does, "A {} {} hit", skills::strength(n), spell.name())
-                }
-                Some(Duet::Heal) => write!(does, "Heals {} HP each", skills::much(n)),
-                Some(Duet::Steam(_)) => write!(
-                    does,
-                    "Does {} damage no element stops, shocks",
-                    skills::force(n)
-                ),
-                Some(Duet::Hurry) => write!(does, "A {} hit, now", skills::strength(n)),
-                Some(Duet::Wind) => write!(does, "The next to fall gets back up"),
-                Some(Duet::Bounce(spell)) => {
-                    let force = skills::force(n);
-                    write!(
-                        does,
-                        "A {force} {} hit, and on, with A on time",
-                        spell.name()
-                    )
-                }
-                None => Ok(()),
-            };
-            match shares {
-                Some((_, partner, _)) => write!(does, ", with {}", party[partner].name),
-                None => Ok(()),
-            }
-        }
-    };
-    let does = || dialogue::lines(&does, columns);
     // How far along: learning or mastering, the numbers beside the bar;
     // or mastered.
     let along = match progress {
@@ -457,10 +374,16 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         })
         .flat_map(|double| skills::partners(party, member, double).map(move |p| (double, p)))
         .collect();
+    let mut whom = heapless::String::<20>::new();
+    if let Some((_, partner, _)) = shares {
+        let _ = write!(whom, "With {}", party[partner].name);
+    }
     // Under the name, a line at a time, to scroll through.
     let mut body: heapless::Vec<Detail, 48> = heapless::Vec::new();
-    let texts = about().map(|t| (t, WHITE)).chain(does().map(|t| (t, GREY)));
-    body.extend(texts.map(|(text, color)| Detail::Text(text, color)));
+    body.extend(about().map(|text| Detail::Text(text, WHITE)));
+    if !whom.is_empty() {
+        let _ = body.push(Detail::Text(&whom, GREY));
+    }
     match progress {
         Some(p) => {
             let _ = body.push(Detail::Text(along, WHITE));

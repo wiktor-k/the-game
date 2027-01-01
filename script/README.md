@@ -120,10 +120,16 @@ Sections:
   A word first, `(on interact "rest" …)`, is what the button does, shown
   beside it in the corner, 5 letters at most; without one, it goes by
   kind (see Action hints in [`game/README.md`](../game/README.md)).
+  `hidden` instead of the word, `(on interact hidden …)`: nothing's shown by
+  the button, for a secret to be found by trying; it works all the same.
 - `(on touch …)`: when the player walks into it.
 - `(on cast spell …)`: when a spell is cast at it, see `take-spell`.
 - `(on event name …)`: when a script triggers `name`, see `trigger`; it
   runs instead of what was running, as talking does.
+- `(on event cleared …)`: the game triggers this one itself, as the last
+  monster on the map is beaten, those in ambush too, not those a `when`
+  keeps away. They're back another day: set a flag for what's to stay,
+  `(on event cleared (set vault-open) (sound door) (hide))`.
 - `(on song id …)`: when a song from `songs.lisp` is played on the Pan
   Flute nearby, see `teach-song`; as an event. `(on song else …)`: any
   song without a section of its own, one of the player's own too, over
@@ -1095,7 +1101,9 @@ of its own, at half.
 `(off n)` takes `n` in a hundred off, any number (see Numbers): a `here:`
 name set by a song played nearby, say, a different one for each, or 0 till
 then. It's rounded up, and never less than shops give for the item; prices
-that are down show in yellow.
+that are down show in yellow. To a party they caught stealing (see `steals`)
+they ask a quarter more instead, in red, till the map's left, whatever's
+off.
 
 ```lisp
 (on interact

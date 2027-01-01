@@ -30,4 +30,5 @@
   (interact)
   (expect (said "five moons"))
   (answer "Yes")
-  (expect (up dice)))
+  (expect (up dice))
+  (shot dice-miner))

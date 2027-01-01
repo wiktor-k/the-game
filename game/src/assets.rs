@@ -42,6 +42,14 @@ pub enum Use {
     Spell(usize),
 }
 
+/// A place on a map as dark as it says, in a hundred, whatever the rest is,
+/// changing softly at its edges: from a rectangle named `dark`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Patch {
+    pub area: Rectangle,
+    pub dark: u8,
+}
+
 /// A Tiled map. Tiles index [`TILES`], 0 is empty.
 pub struct MapData {
     pub width: u32,
@@ -103,9 +111,11 @@ pub struct MapData {
     /// Whether its name comes up as the party arrives, from `announced`:
     /// a town's, not its houses'.
     pub announced: bool,
-    /// Whether it's dark, from `dark`: black but around lights, its
-    /// `torches` (where their flames are) and the party.
-    pub dark: bool,
+    /// How dark it is, in a hundred, from `dark`: all of it is black but
+    /// around lights, its `torches` (where their flames are) and the party.
+    pub dark: u8,
+    /// Where it's darker or lighter than that.
+    pub patches: &'static [Patch],
     /// The flag that ends that, once it's set, from `lit`.
     pub lit: Option<u16>,
     pub torches: &'static [Point],

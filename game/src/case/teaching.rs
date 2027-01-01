@@ -274,9 +274,8 @@ impl Teaching {
             Stats::called(caster, best, old),
             Stats::called(caster, best, Some(skill)),
         ) {
-            let _ = skills::does(&mut line, skill, then.power(skill, None));
-            ui::marquee(d, &line, Point::new(left, bottom + 4), width, ticks, WHITE)?;
-            line.clear();
+            let about = SKILLS[skill].about;
+            ui::marquee(d, about, Point::new(left, bottom + 4), width, ticks, WHITE)?;
             let _ = match SKILLS[skill].mp {
                 0 => line.push_str("No MP"),
                 mp => write!(line, "{mp} of its {}-{} MP", def.mp / 2, def.mp)

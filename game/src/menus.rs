@@ -391,13 +391,15 @@ impl Game {
             levels,
             each,
             lesson,
+            who,
         } = self.fight
             && self.dice.is_none()
         {
             // The best there is, if the player's beaten better ones.
             let level = levels.get(usize::from(self.dice_level)).or(levels.last());
             if let Some(&level) = level {
-                self.dice = Some(crate::Dice::new(level, each, lesson, &mut self.rng));
+                let face = self.npcs.get(who).and_then(|npc| npc.def.bust);
+                self.dice = Some(crate::Dice::new(level, (each, lesson), face, &mut self.rng));
                 self.play(Sfx::Open);
             }
             return;

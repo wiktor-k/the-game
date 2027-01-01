@@ -895,6 +895,9 @@ fn cheaper_but_never_for_profit() {
     let least = ITEMS[item].sell_price();
     assert_eq!(asks(price, 100), (least, Some(1)));
     assert_eq!(asks(1, 50), (Some(1), Some(1)));
+    // Dearer, to a thief.
+    let more = (price * 5).div_ceil(4);
+    assert_eq!(asks(price, -crate::npc::WARY), (Some(more), Some(more)));
     assert_eq!(Shop::Gold(&[], 0).asks(item), None);
 }
 
