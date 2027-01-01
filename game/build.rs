@@ -77,6 +77,8 @@ const EMOTE_BATTLE: [(&str, &str); 6] = [
 const START_SCRIPT: &str = "start.lisp";
 const CHEST: &str = "Items/Treasure/BigTreasureChest.png";
 /// The snake's money, a scale.
+/// A limit break's, to ring.
+const BELL: &str = "Items/Gear/Bell.png";
 /// Icons for dishes' boosts in battle.
 const BOOST_ICONS: [(&str, &str); 5] = [
     ("BOOST_HASTE", "Ui/Boost/Haste.png"),

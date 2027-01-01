@@ -417,6 +417,9 @@ pub struct Game {
     /// Just come to the map, not a step taken: no monster attacks yet, there's
     /// time for the menu.
     still: bool,
+    /// How far the party's walked since their limit breaks' gauges last
+    /// dropped, in sub-pixels, see [`Game::calm_down`].
+    calm: i32,
     /// The maps left last, the latest first, and who was beaten on each, a
     /// bit an NPC: they stay so for who's soon back.
     left: heapless::Vec<(&'static assets::MapData, u128), { days::LEFT }>,
@@ -643,6 +646,7 @@ impl Game {
             leaning: None,
             pushing: None,
             still: false,
+            calm: 0,
             left: heapless::Vec::new(),
             arrived: None,
             saves: Default::default(),
@@ -765,6 +769,7 @@ impl Game {
             let _ = actors.push(presence(npc));
         }
         let (mut warp, mut wake, mut healed, mut news) = (None, None, false, None);
+        let mut learner = None;
         let mut events = heapless::Vec::new();
         let acting: heapless::Vec<&'static str, MAX_NPCS> =
             self.npcs.iter().filter_map(Npc::acting).collect();
@@ -848,6 +853,7 @@ impl Game {
                 offered: &mut self.offered,
                 dice_level: self.dice_level,
                 news: &mut news,
+                learner: &mut learner,
                 flute,
                 raining,
                 locked,
@@ -926,6 +932,14 @@ impl Game {
             let title = assets::ERRANDS[usize::from(n)].title;
             let _ = write!(line, "{}{title}", rich::JOURNAL_GLYPH);
             let _ = (self.notes).push_back(Note::Line(line, false, Some(Opens::Errand(n))));
+        }
+        if let Some(stats) = learner.map(|m| &self.party[m])
+            && let Some(limit) = stats.limit_break()
+        {
+            let mut line = battle::Line::new();
+            let _ = write!(line, "{} learnt {}!", stats.name, limit.name);
+            let _ = self.notes.push_back(Note::Line(line, true, None));
+            self.play(Sfx::LevelUp);
         }
         if let Some(warp) = warp {
             self.player.walk = 0;

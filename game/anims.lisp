@@ -64,7 +64,8 @@
 ; gone at the (hit) of vanish; one changed or come is there from the (hit)
 ; of appear; one called by its card and who called it trade places at that
 ; of call; stare is a monster's (skill scan), at someone, and
-; charge a blow held back till their next turn. On the map, a spell shows its first effect, with its first
+; charge a blow held back till their next turn; limit, fist, step and bell are
+; limit breaks', over whoever they're at while the rest goes on. On the map, a spell shows its first effect, with its first
 ; sound.
 
 (effect slash "Attack/Cut/SpriteSheet.png" 32)
@@ -163,6 +164,12 @@
 (anim fire-call (pose cheer) (sound revive) (effect ring) (wait 24) (sound fire) (effect fire) (wait 12) (hit) (wait))
 
 (anim charge (sound revive) (effect ring 5) (wait 24))
+; Limit breaks: their gauge full, or theirs begun; and a part each time it's
+; done right, a fist, a step's cut, a bell.
+(anim limit (sound revive) (effect ring 2) (effect spark 3) (wait))
+(anim fist (sound hit) (effect star 2) (wait))
+(anim step (sound slash) (effect cuts 2) (wait))
+(anim bell (sound ding) (effect spark 3) (wait))
 (anim stare (pose cheer) (sound encounter) (effect ring 6) (wait 40))
 
 ; Techniques at a line or a zone.

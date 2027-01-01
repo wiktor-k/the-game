@@ -144,6 +144,9 @@ pub enum Op {
     },
     /// Takes off anything cursed the party wears, into the bag.
     LiftCurse,
+    /// A character in the party learns their limit break, its gauge full; or
+    /// has it full again.
+    LearnLimit(u16),
     /// Jump to `target` if a roll coming in under `percent` in a hundred
     /// equals `value`.
     JumpIfChance {

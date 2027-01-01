@@ -126,7 +126,15 @@ impl Battle {
         };
         let (hp, to) = shown(gauge.hp, stats.hp, after);
         let most = stats.most_hp();
-        draw_bar(d, at, (hp, to, most), health_colors(hp, to, most))?;
+        match stats.at_limit() {
+            // All the colours, darker where it's empty.
+            true => {
+                let mut d = ui::Rainbow::new(d, 14);
+                let inside = (WHITE, scaled::mix(WHITE, Rgb565::BLACK, 6));
+                draw_bar_on(&mut d, at, (hp, to, most), inside, DARK)?;
+            }
+            false => draw_bar(d, at, (hp, to, most), health_colors(hp, to, most))?,
+        }
         if let Some(Coming::Mp(after)) = gauge.coming {
             let (mp, to) = shown(gauge.mp, stats.mp, after);
             let below = at + Point::new(0, BAR.height as i32 - 1);
@@ -182,14 +190,28 @@ pub(super) fn draw_health<D: DrawTarget<Color = Rgb565>>(
     draw_bar(d, at, (hp, hp, max), health_colors(hp, hp, max))
 }
 
+/// Where there's nothing in a bar that's a rainbow.
+const DARK: Rgb565 = Rgb565::new(11, 22, 11);
+
 /// A bar centred on `at`, its top, filled as far as `now` in the first
 /// colour, then as far as `to` in the second, a pixel at least; full, it's
 /// `most`.
 fn draw_bar<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
+    filled: (u16, u16, u16),
+    colors: (Rgb565, Rgb565),
+) -> Result<(), D::Error> {
+    draw_bar_on(d, at, filled, colors, Rgb565::BLACK)
+}
+
+/// The same, `empty` where there's nothing in it.
+fn draw_bar_on<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
     (now, to, most): (u16, u16, u16),
     (color, coming): (Rgb565, Rgb565),
+    empty: Rgb565,
 ) -> Result<(), D::Error> {
     let frame = Rectangle::new(at - Point::new(BAR.width as i32 / 2, 0), BAR);
     d.fill_solid(&frame, Rgb565::BLACK)?;
@@ -205,5 +227,6 @@ fn draw_bar<D: DrawTarget<Color = Rgb565>>(
         Rectangle::new(corner, Size::new(to - from, inside.height))
     };
     d.fill_solid(&part(0, start), color)?;
-    d.fill_solid(&part(start, end), coming)
+    d.fill_solid(&part(start, end), coming)?;
+    d.fill_solid(&part(end, inside.width), empty)
 }

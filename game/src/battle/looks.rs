@@ -125,6 +125,9 @@ impl Battle {
             look.offset += (was - look.offset) * to_go / i32::from(STEP_IN_TICKS);
             look.walk = if to_go > 0 { u32::from(self.tick) } else { 0 };
         }
+        if let Phase::Limit(t) = self.phase {
+            self.look_limit(&mut look, who, t, self.kind(who, party));
+        }
         if let Phase::Act(played, t) = self.phase {
             self.look_playing(&mut look, who, (&played, t), self.kind(who, party));
             // Monsters have no arms to raise: standing still, they hop.
@@ -249,6 +252,7 @@ impl Battle {
     pub fn wash(&self) -> Option<Wash> {
         match self.phase {
             Phase::Act(played, t) => self.play(&played).wash(t),
+            Phase::Limit(t) => self.limit_wash(t),
             _ => None,
         }
     }

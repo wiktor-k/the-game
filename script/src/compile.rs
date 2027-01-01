@@ -1316,6 +1316,17 @@ impl<'a> Compiler<'a> {
                 arity(0..=0)?;
                 self.ops.push(Op::Heal);
             }
+            "learn-limit" if !self.monster => {
+                arity(1..=1)?;
+                let who = self.character(&args[0])?;
+                if self.characters[usize::from(who)].limit.is_none() {
+                    return Err(format!(
+                        "line {line}: {} has no (limit …) in party.lisp",
+                        args[0]
+                    ));
+                }
+                self.ops.push(Op::LearnLimit(who));
+            }
             "lift-curse" => {
                 arity(0..=0)?;
                 self.ops.push(Op::LiftCurse);

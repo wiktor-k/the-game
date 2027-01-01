@@ -391,6 +391,8 @@ pub struct World<'a> {
     /// The journal, and what in it is news, of `ERRANDS`.
     pub journal: &'a mut Journal,
     pub news: &'a mut Option<u8>,
+    /// Who of the party has just learnt their limit break.
+    pub learner: &'a mut Option<usize>,
     /// A spark on its way, see [`Op::Spark`].
     pub spark: &'a mut Option<crate::field::Spark>,
     /// A song being taught, see [`Op::Teach`].

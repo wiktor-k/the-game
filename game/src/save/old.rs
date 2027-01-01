@@ -401,8 +401,9 @@ mod tests {
 
     /// `save` as the second version wrote it: today's, but for the flags and
     /// items, and the marks of what's new, by name; and without how good
-    /// the one playing dice is, that no cards rest, no monsters were taught
-    /// and nobody was stolen from, a byte each at the end.
+    /// the one playing dice is, that no cards rest, no monsters were taught,
+    /// nobody was stolen from and no limit breaks were learnt, a byte each at
+    /// the end.
     fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let now = save.encode();
         let mut w = Writer(heapless::Vec::new());
@@ -412,12 +413,12 @@ mod tests {
         w.named(save);
         let numbered = 2 + FLAG_NUMBERS_END.div_ceil(8) + 2 + ITEM_NUMBERS_END;
         let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
-        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 4;
+        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 4;
         let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
         w.put(&now[start + numbered..now.len() - after - marks]);
         let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
         w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
-        w.put(&now[now.len() - after..now.len() - 4 - 4]);
+        w.put(&now[now.len() - after..now.len() - 5 - 4]);
         w.seal()
     }
 
@@ -429,6 +430,7 @@ mod tests {
         save.cards.resting.clear();
         save.cards.taught.clear();
         save.robbed.clear();
+        save.party[1].limit = None;
         let old = encode_named(&save);
         assert_ne!(old, save.encode());
         let back = Save::decode(&old).expect("didn't load");
@@ -467,6 +469,7 @@ mod tests {
         save.cards.resting.clear();
         save.cards.taught.clear();
         save.robbed.clear();
+        save.party[1].limit = None;
         save.inventory = [0; ITEM_COUNT];
         let [a, b, c, other, more] = items_then()[..5].try_into().unwrap();
         (save.inventory[a], save.inventory[b], save.inventory[c]) = (1, 2, 1);
@@ -600,6 +603,7 @@ mod tests {
         save.cards.resting.clear();
         save.cards.taught.clear();
         save.robbed.clear();
+        save.party[1].limit = None;
         let back = Save::decode(&encode(&save)).expect("didn't load");
         assert_eq!(back.encode(), save.encode());
     }

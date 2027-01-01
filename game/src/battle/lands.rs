@@ -752,6 +752,7 @@ impl Battle {
             }
             Fighter::Party(m) => {
                 party[m].hp = party[m].hp.saturating_sub(damage);
+                self.strain(m, damage, party);
                 let kind = match self.timing.adding() {
                     true => Number::Timed,
                     false => said.unwrap_or(Number::Damage),

@@ -492,6 +492,13 @@ impl Save {
             w.put(&[used]);
             w.put(&gone.to_le_bytes());
         }
+        // Who's learnt their limit break, and how full its gauge is.
+        let learnt = || (self.party.iter().chain(&self.bench)).filter(|s| s.limit.is_some());
+        w.put(&[learnt().count() as u8]);
+        for stats in learnt() {
+            w.name(CHARACTER_IDS[usize::from(stats.character)]);
+            w.put(&[stats.limit.unwrap_or(0)]);
+        }
         w.seal()
     }
 
@@ -523,7 +530,7 @@ impl Save {
             true => (r.named_flags()?, r.named_bag()?),
             false => (r.bits(&FLAG_NUMBERS)?, (r.bag()?, Listed::new())),
         };
-        let (party, bench) = (r.party()?, r.party()?);
+        let (mut party, mut bench) = (r.party()?, r.party()?);
         let (mut cards, taken, kinds) = r.cards()?;
         let mut hand = heapless::Vec::new();
         for _ in 0..r.u8()? {
@@ -562,6 +569,13 @@ impl Save {
         let mut robbed = Robbed::new();
         for _ in 0..r.u8().unwrap_or(0) {
             let _ = robbed.push((r.u32()?, r.u8()?, r.u16()?));
+        }
+        for _ in 0..r.u8().unwrap_or(0) {
+            let (who, full) = (find(CHARACTER_IDS.iter().copied(), r.u32()?), r.u8()?);
+            let mut all = party.iter_mut().chain(&mut bench);
+            if let Some(stats) = all.find(|s| who == Some(s.character.into())) {
+                stats.limit = Some(full.min(items::LIMIT_FULL));
+            }
         }
         Some(Self {
             ticks,
@@ -894,6 +908,7 @@ pub(super) mod tests {
         let mut learnt = [0; SKILL_COUNT];
         learnt[SKILL_COUNT - 1] = 3;
         let _ = party.push(Stats {
+            limit: Some(42),
             hp: 33,
             gear: [None; items::SLOTS.len()],
             scrolls: [
@@ -1014,6 +1029,7 @@ pub(super) mod tests {
             (2, Point::new(100, -3), Dir::Left)
         );
         assert_eq!((back.party[1].hp, back.dice_level), (33, 2));
+        assert_eq!((back.party[0].limit, back.party[1].limit), (None, Some(42)));
         assert_eq!(back.robbed, save.robbed);
         assert!(back.unseen.is_new(Gain::Item(oldest_item())) && back.unseen.is_new(Gain::Card(1)));
         assert!(!back.unseen.is_new(Gain::Card(2)));

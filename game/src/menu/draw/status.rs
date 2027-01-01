@@ -92,5 +92,23 @@ pub(super) fn draw_status<D: DrawTarget<Color = Rgb565>>(
         let _ = write!(value, "{}", stats.get(stat));
         ui::text_right(d, &value, Point::new(right, y), WHITE)?;
     }
-    Ok(())
+    // Their limit break, once it's learnt, and how full its gauge is: in a
+    // rainbow once it is.
+    let Some((limit, full)) = stats.limit_break().zip(stats.limit) else {
+        return Ok(());
+    };
+    let at = Point::new(left, top + 6 * line + 4);
+    let wide = Size::new((right - left) as u32, 4);
+    let bar = Rectangle::new(at + Point::new(0, line), wide);
+    let inside = bar.offset(-1);
+    let share = inside.size.width * u32::from(full) / u32::from(crate::items::LIMIT_FULL);
+    let filled = Rectangle::new(inside.top_left, Size::new(share, inside.size.height));
+    d.fill_solid(&bar, Rgb565::BLACK)?;
+    if stats.at_limit() {
+        let mut d = ui::Rainbow::new(d, 28);
+        ui::text(&mut d, limit.name, at, WHITE)?;
+        return d.fill_solid(&filled, WHITE);
+    }
+    ui::text(d, limit.name, at, WHITE)?;
+    d.fill_solid(&filled, ui::YELLOW)
 }

@@ -298,6 +298,9 @@ impl Battle {
         for (fx, at, t) in effects {
             fx.draw(d, at, t)?;
         }
+        for (played, since) in &self.asides {
+            self.play(played).draw(d, self.tick.wrapping_sub(*since))?;
+        }
         // Bubbles, on the right of the head, out of the numbers' way. A
         // status's, or a monster's own.
         for (e, enemy) in self.enemies.iter().enumerate() {
@@ -382,6 +385,14 @@ impl Battle {
                 }
             }
             Phase::SkillTarget { member, .. } => mark(d, Fighter::Party(member), WHITE)?,
+            Phase::LimitTarget(_) if self.limit_helps(party) => {
+                if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
+                    for m in 0..party.len() {
+                        mark(d, Fighter::Party(m), WHITE)?;
+                    }
+                }
+            }
+            Phase::LimitTarget(foe) => mark(d, Fighter::Enemy(foe), WHITE)?,
             // The party all at once, or whoever it is.
             Phase::Offer(e, n) => {
                 let mut all = (0..party.len()).map(Fighter::Party);
@@ -501,7 +512,11 @@ impl Battle {
                 skill: None,
                 ..
             } => "ATTACK",
-            Phase::Target { .. } | Phase::SkillTarget { .. } | Phase::ItemTarget { .. } => "USE",
+            Phase::Target { .. }
+            | Phase::SkillTarget { .. }
+            | Phase::ItemTarget { .. }
+            | Phase::LimitTarget(_) => "USE",
+            Phase::Limit(_) => return Some([None, None, Some(self.limit_word()?), None]),
             _ => return None,
         };
         Some([None, None, Some(does), Some("BACK")])
@@ -515,6 +530,7 @@ impl Battle {
         party: &Party,
         lit: bool,
     ) -> Result<(), D::Error> {
+        self.draw_limit(screen)?;
         let Some(words) = self.buttons(party) else {
             return Ok(());
         };
@@ -524,17 +540,27 @@ impl Battle {
             // Nothing sticking out of a window for what isn't there.
             rings: self.phase == Phase::Command,
             // A's, till the player's found it.
-            ripples: (!self.begun && self.phase == Phase::Command).then_some(2),
-            soft: lit && !on_window,
+            ripples: (!self.begun && self.phase == Phase::Command
+                || self.limit_word() == Some("HIT"))
+            .then_some(2),
+            soft: lit && !on_window && !matches!(self.phase, Phase::Limit(_)),
             ..ui::Pad::default()
         };
         pad.draw(screen, pad_area(screen.size()).center())?;
         // And what's there to do by the d-pad, in its corner.
         if self.phase == Phase::Command {
             let offer = self.offered(party);
+            let mut limit = heapless::String::<12>::new();
+            if let Fighter::Party(m) = self.turn
+                && party[m].at_limit()
+                && let Some(def) = party[m].limit_break()
+            {
+                let _ = limit.push_str(def.name);
+                limit.make_ascii_uppercase();
+            }
             let cross = ui::Cross {
                 left: offer.map(|(e, n)| self.enemies[e].offers[n].word),
-                up: None,
+                up: (!limit.is_empty()).then_some(&limit),
                 soft: lit && !on_window,
             };
             let corner = Point::new(4, screen.size().height as i32 - 4);

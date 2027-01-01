@@ -538,6 +538,29 @@ Fantasy X's trigger commands, is in the lower left corner on the turn of
 whoever can do it: a word by a left arrow (`ui::Cross`). Left points at whom
 it's for, A does it, B goes back (`Phase::Offer`, `Battle::take_up`).
 
+Each character has a limit break, the `(limit …)` of `party.lisp`, once a
+script has them learn it, `(learn-limit who)`. Its gauge (`Stats::limit`)
+fills as they're hurt, as the others are (`Battle::strain`), or by the MP they
+spend (`Battle::strive`), by what `party.lisp` says: about as much as they
+have, or twice their MP. Full, their HP bar is a rainbow, a dark one where
+there's none, with a sound and a sparkle. Then Up, on their turn, its name in
+the lower left corner over what Left does, points at whom it's for; A begins it
+and empties the gauge (`battle/limit.rs`, `Phase::Limit`), and it's done by an
+input of its own, along the bottom:
+
+- `mash`: A as often as it's pressed in three seconds, a blow each.
+- `steps`: eight arrows to copy in five seconds, a cut for each right one, a
+  wrong one only lost; all right, one more at every foe.
+- `bells`: A as a line comes to each of six bells, as early or late as 9 ticks
+  (`IN_TIME`), HP and MP for everyone standing each time; earlier, that one's
+  missed, so mashing rings none. All rung, the fallen get up and everyone has
+  Regen.
+
+No monster answers it, and nobody mimes it.
+The gauge is kept between battles, in the save too, and is on the Status tab.
+It drops with every tile walked where there are no monsters (`Map::safe`,
+`Game::calm_down`), and a night's sleep empties it.
+
 Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`, and
 the column on the right shows who's next. What a party member does has a
 rank, the wait after it in thirds of their usual one: an attack and spells 3

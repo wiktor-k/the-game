@@ -978,6 +978,22 @@ hides it in a puff of smoke.
 For a flag, the object's `unless` or `when` property does it at any time
 (`game/maps/README.md`).
 
+## `learn-limit`
+
+```
+(learn-limit who)
+```
+
+Map. `who`, in the party, learns their limit break, the `(limit …)` of
+`party.lisp`, with its gauge full, and a note says so; one who knows it has
+the gauge full again. Learnt in a scene, it can be used in the fight after.
+
+```lisp
+(say "Hana: Stand aside.")
+(walk left 1)
+(learn-limit hana)
+```
+
 ## `lift-curse`
 
 ```

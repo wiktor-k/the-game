@@ -15,7 +15,8 @@ use crate::{
     flute::{OnMap, SongDef, SongEffect},
     grown::Look,
     items::{
-        Bad, Bait, Boost, CharacterDef, Curse, Gain, ItemDef, Only, Poses, Recipe, Spell, Stat,
+        Bad, Bait, Boost, CharacterDef, Curse, Gain, ItemDef, LimitDef, Only, Poses, Recipe, Spell,
+        Stat,
     },
     journal::ErrandDef,
     npc::{NpcDef, Op, Plot},

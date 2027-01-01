@@ -700,6 +700,15 @@ impl Npc {
                 Op::Snatch(item) => {
                     crate::items::lose(item.into(), world.party, world.inventory);
                 }
+                Op::LearnLimit(who) => {
+                    let learner = world.party.iter().position(|s| s.character == who);
+                    if let Some(m) = learner {
+                        if world.party[m].limit.is_none() {
+                            *world.learner = Some(m);
+                        }
+                        world.party[m].limit = Some(crate::items::LIMIT_FULL);
+                    }
+                }
                 Op::LiftCurse => {
                     for stats in world.party.iter_mut() {
                         stats.lift_curse(world.inventory);

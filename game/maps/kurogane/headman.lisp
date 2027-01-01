@@ -46,6 +46,7 @@
   (wait 80)
   (walk left 1)
   (face right)
+  (learn-limit hana)
   (goal "The mine" "Akane's in there. Bring her back.")
   (set mine-open))
 

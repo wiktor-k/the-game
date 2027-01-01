@@ -167,6 +167,9 @@ fn member_text(head: &str, s: &Stats) -> String {
     let homes = HOMES.iter().zip(s.affinity);
     let homes: Vec<String> = homes.map(|(home, n)| format!("({home} {n})")).collect();
     line("affinity", homes.join(" "));
+    if let Some(full) = s.limit {
+        line("limit", full.to_string());
+    }
     lines.join("\n") + ")"
 }
 
@@ -409,6 +412,7 @@ fn member(name: &Expr, about: &[Expr]) -> Read<Stats> {
                     stats.affinity[one_of(id, "element", &HOMES)?] = n;
                 }
             }
+            ("limit", [n]) => stats.limit = Some(number(n)?),
             (slot, [item]) => {
                 let slots = items::SLOTS.iter();
                 let found = slots.zip(&mut stats.gear);

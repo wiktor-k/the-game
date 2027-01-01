@@ -218,9 +218,10 @@ impl Battle {
     }
 
     /// Whether the column of turns shows: not while a first strike plays
-    /// out, so a monster felled by it never sees it, nor once it's won.
+    /// out, so a monster felled by it never sees it, nor in a limit break, nor
+    /// once it's won.
     pub(crate) fn shows_turns(&self) -> bool {
-        self.first_strike.is_none() && !matches!(self.phase, Phase::Won(_))
+        self.first_strike.is_none() && !matches!(self.phase, Phase::Won(_) | Phase::Limit(_))
     }
 
     /// The rank of what the party member whose turn it is would do, while

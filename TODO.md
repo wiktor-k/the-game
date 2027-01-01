@@ -11,37 +11,6 @@
 
 Well defined: each is built once the owner says go.
 
-- **Limit breaks.** One for each of the party, done by an input of its own,
-  once their gauge is full.
-  - Up, on their turn, beside an offer's left, so either can be chosen: the
-    hint shows its name by an up arrow, small as the left one, a rainbow
-    running through it. Then the cursor, for whom (the whole party, for
-    Hana's); A begins the input, and that's their turn and the gauge; B,
-    before it, goes back.
-  - "Left Hand", Rin's: mashing A, a blow for each press, at one foe. Fills
-    as she's hit.
-  - "Eight Steps", the Hero's: a row of arrows to copy in time, as the row of
-    keys `(code …)` draws, a cut at one foe for each right one; all right,
-    one more at every foe. Fills as the others are hurt.
-  - "Supper Bells", Hana's: A as each bell rings, timed as hits are: some HP
-    and MP for everyone each time; all of them, the fallen get up and
-    everyone has Regen (in place of the boost they have, as ever). Fills by
-    the MP she spends, and gives back less than that.
-  - The gauge isn't drawn in battle: once it's full, their HP bar is a
-    rainbow, a dark one where HP's missing, and there's a sound and a sparkle
-    as it fills. On the Status tab it's shown, once their limit's learnt.
-  - It's kept between battles, and saved (a byte each, and which are learnt).
-    On a map without monsters (`Map::safe`) it drops with every step, from
-    full to empty in about a walk round the village; a night's sleep empties
-    it. Where there are monsters it never drops by itself.
-  - Each is learnt in a scene: Hana's before Kurogane's hall ("Stand
-    aside"); Rin's and the Hero's, the owner to place.
-  - New in the data: `(limit id "Name" input what …)` in `skills.lisp`; in
-    `party.lisp`, whose it is and what fills it; a script's
-    `(learn-limit who)`, as a skill is learnt from a scroll and AP, not from
-    a script.
-  - For testing: a way to learn all of them, and fill the gauges, in the cave
-    behind the waterfall (`clearing-cave.tmx`), by its mailboxes.
 - **A song that calls a shop.** Hako, a mimic in the Low Tide Club, sells
   what he's swallowed.
   - Won over: he's a chest there with the hiccups, his wares all over the

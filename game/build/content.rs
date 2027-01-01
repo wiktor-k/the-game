@@ -83,12 +83,21 @@ pub fn characters(ctx: &mut Context) -> String {
                 (item as u16, *ap)
             })
             .collect();
+        let limit = c.limit.as_ref().map_or("None".into(), |l| {
+            format!(
+                "Some(LimitDef {{ name: {:?}, input: {}, power: {}, by: {} }})",
+                l.name,
+                script::rust(&l.input),
+                l.power,
+                script::rust(&l.by)
+            )
+        });
         writeln!(
             code,
             "    CharacterDef {{ name: {:?}, sprite: &{sprite}, \
              poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer}, jump: &{jump} }}, hp: {}, max_hp: {}, \
              mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, luck: {}, gear: {gear:?}, favorite: {favorite:?}, \
-             refuses: &{:?}, affinity: {:?}, scrolls: &{scrolls:?} }},",
+             refuses: &{:?}, affinity: {:?}, scrolls: &{scrolls:?}, limit: {limit} }},",
             c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed, c.luck, c.refuses, c.affinity
         )
         .unwrap();
@@ -234,7 +243,7 @@ pub fn anims_code(anims: &script::Anims) -> String {
     let n = |name: &str| anims.named(name).unwrap();
     for name in [
         "slash", "steal", "blast", "heal", "boost", "revive", "reflect", "vanish", "appear",
-        "call", "stare", "charge", "rise", "bounce",
+        "call", "stare", "charge", "rise", "bounce", "limit", "fist", "step", "bell",
     ] {
         let upper = name.to_uppercase();
         writeln!(code, "pub const ANIM_{upper}: usize = {};", n(name)).unwrap();

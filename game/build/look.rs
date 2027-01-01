@@ -8,6 +8,7 @@ pub fn pictures(ctx: &mut Context) {
         ("CHEST", CHEST),
         ("GOLD", GOLD),
         ("ROCK", ROCK),
+        ("BELL", BELL),
         ("DICE", DICE),
         ("LEAF", LEAF),
         ("RAIN", RAIN),

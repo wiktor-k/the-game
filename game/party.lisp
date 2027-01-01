@@ -24,11 +24,23 @@
 ;   element, -50 to 50: spells in it learn faster and hit harder, up to
 ;   twice as hard at 50, half as hard at -50. (leaf n): the same for leaf
 ;   magic, healing, which has no opposite.
+; - (limit "Name" input (hit n) what): optional, their limit break, once a
+;   script has them learn it, (learn-limit id): done by Up on their turn in
+;   battle, once its gauge is full. Input: mash, A as often as it's pressed, a
+;   blow each at one foe; steps, a row of arrows to copy, a cut each, and one
+;   at every foe if all are right, n in a hundred of a plain attack's damage
+;   each; or bells, (heal n), A as each rings, n in a hundred of everyone's
+;   most HP and MP each, and if all are in time, the fallen up and Regen.
+;   What fills its gauge: hurt, being hurt; others, the others being hurt; or
+;   magic, the MP they spend.
 
-(character hiro "Hero" "Boy" (hp 100 100) (mp 10 10) (attack 9) (defense 8) (speed 10) (gear ninjaku) (boy) (favorite okonomiyaki) (affinity (fire 10) (ice -10)))
+(character hiro "Hero" "Boy" (hp 100 100) (mp 10 10) (attack 9) (defense 8) (speed 10) (gear ninjaku) (boy) (favorite okonomiyaki) (affinity (fire 10) (ice -10))
+  (limit "Eight Steps" steps (hit 60) others))
 (character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana) (girl) (favorite takoyaki) (affinity (thunder 10) (rock -10))
-  (refuses "This stinks!" "No honour in that." "Not in my hands!"))
+  (refuses "This stinks!" "No honour in that." "Not in my hands!")
+  (limit "Left Hand" mash (hit 25) hurt))
 (character MIKSEN "MIKSEN" "NinjaBlue" (hp 200 200) (mp 20 20) (attack 20) (defense 16) (speed 18) (gear big-sword) (boy) (favorite sushi))
 (character hana "Hana" "Princess" (hp 14 72) (mp 30 30) (attack 4) (defense 5) (speed 11) (gear prayer-wand) (scrolls (heal-scroll 60)) (girl) (favorite apple) (affinity (leaf 20))
-  (refuses "I don't want this!" "It feels wrong..." "Take it away!"))
+  (refuses "I don't want this!" "It feels wrong..." "Take it away!")
+  (limit "Supper Bells" bells (heal 8) magic))
 (character Knight "slimey" "slime2" (hp 64 101) (mp 10 10) (attack 9) (defense 8) (speed 9) (gear katana) (favorite apple))

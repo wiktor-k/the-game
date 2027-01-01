@@ -11,6 +11,7 @@ mod draw;
 mod foes;
 mod gauges;
 mod lands;
+mod limit;
 mod looks;
 mod mime;
 mod orders;
@@ -36,12 +37,12 @@ use crate::{
     actor::{Dir, Sprite},
     anim::{Beat, Fx, Part, Play},
     assets::{
-        ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_BOUNCE, ANIM_CALL, ANIM_CHARGE, ANIM_HEAL,
-        ANIM_REFLECT, ANIM_REVIVE, ANIM_RISE, ANIM_SLASH, ANIM_STARE, ANIM_STEAL, ANIM_VANISH,
-        CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, DIZZY, EMOTE_BURN, EMOTE_HEART, EMOTE_POISON,
-        EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS,
-        PAN_FLUTE, SCROLL_ANIMS, SFX_ALL, SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx,
-        Sheet,
+        ANIM_APPEAR, ANIM_BELL, ANIM_BLAST, ANIM_BOOST, ANIM_BOUNCE, ANIM_CALL, ANIM_CHARGE,
+        ANIM_FIST, ANIM_HEAL, ANIM_LIMIT, ANIM_REFLECT, ANIM_REVIVE, ANIM_RISE, ANIM_SLASH,
+        ANIM_STARE, ANIM_STEAL, ANIM_STEP, ANIM_VANISH, BELL, CARD_COUNT, CARDS, CHARACTERS,
+        CONSUMABLES, DIZZY, EMOTE_BURN, EMOTE_HEART, EMOTE_POISON, EMOTE_SHOCK, EMOTE_SLOW,
+        EMOTE_STUN, EMOTES, FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS,
+        SFX_ALL, SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
@@ -881,6 +882,10 @@ enum Phase {
     /// Doing the nth thing monster `.0` offers, pointed at whom it's for, to
     /// confirm.
     Offer(usize, usize),
+    /// Choosing whom a limit break's at, or for everyone, to confirm.
+    LimitTarget(usize),
+    /// A limit break being done, `Battle::limit`, and ticks since it began.
+    Limit(u16),
     /// Defending, or a monster called going home, pointed at the one whose
     /// turn it is, to confirm.
     Confirm(Sure),
@@ -1035,6 +1040,13 @@ pub struct Battle {
     /// fight, the monster (an index into `enemies`) and the item, picked
     /// when it's first held.
     hint: Option<(usize, u16)>,
+    /// The limit break being done.
+    limit: Option<limit::Doing>,
+    /// What plays beside all else, and when it began, by `tick`, see
+    /// [`Battle::aside`].
+    asides: heapless::Vec<(Played, u16), 8>,
+    /// A sound for it, once there's no other.
+    chime: Option<Sfx>,
     rng: u32,
     /// Ticks left of a critical hit's flash.
     flash: u16,
@@ -1245,6 +1257,9 @@ impl Battle {
             dying: None,
             focus: None,
             hint: None,
+            limit: None,
+            asides: heapless::Vec::new(),
+            chime: None,
             rng: seed | 1,
         };
         // No two quite alike.
@@ -1411,8 +1426,9 @@ impl Battle {
     /// Party member `m` pays `price`: HP lost shows.
     fn pay(&mut self, party: &mut Party, m: usize, price: Price) {
         party[m].pay(price);
-        if let Price::Hp(hp) = price {
-            self.popup(self.at(Fighter::Party(m)), hp, Number::Damage);
+        match price {
+            Price::Hp(hp) => self.popup(self.at(Fighter::Party(m)), hp, Number::Damage),
+            Price::Mp(mp) => self.strive(m, mp, party),
         }
     }
 
@@ -1605,6 +1621,9 @@ impl Battle {
         self.flash = self.flash.saturating_sub(1);
         self.shake = self.shake.saturating_sub(1);
         self.tick = self.tick.wrapping_add(1);
+        let (tick, asides) = (self.tick, core::mem::take(&mut self.asides));
+        let goes_on = |(played, since): &(Played, u16)| tick.wrapping_sub(*since) <= played.end;
+        self.asides = asides.into_iter().filter(goes_on).collect();
         // Caught by an Empty Scroll: the scroll of it in the bag, noted
         // after the battle; the slot empty.
         for (m, scroll) in core::mem::take(&mut self.caught) {
@@ -1633,7 +1652,8 @@ impl Battle {
             self.wait[Self::slot(turn)] = self.delay(turn, party) * rank / NORMAL_RANK;
         }
         self.fill_gauges(party);
-        result
+        let (outcome, sound) = result;
+        (outcome, sound.or_else(|| self.chime.take()))
     }
 
     /// Got away, and running.

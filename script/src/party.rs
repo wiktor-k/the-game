@@ -1,8 +1,8 @@
 //! `party.lisp`: who can be in the party.
 
-use defs::{MESSAGE, Spell};
+use defs::{FilledBy, Input, MESSAGE, Spell};
 
-use crate::read::{Expr, ascii, form, int, once_each, read, string, symbol};
+use crate::read::{Expr, Pos, ascii, form, int, once_each, read, string, symbol};
 
 /// A character who can be in the party.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +40,19 @@ pub struct Character {
     /// [`Spell`], then leaf magic (healing): faster to learn, stronger to
     /// cast.
     pub affinity: [i8; 5],
+    /// Their limit break, once a script has them learn it.
+    pub limit: Option<Limit>,
+}
+
+/// A limit break: `(limit "Name" input (hit n) what)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Limit {
+    pub name: String,
+    pub input: Input,
+    /// What each part of it that's done right does: so many in a hundred of a
+    /// plain attack's damage, or of everyone's most HP and MP.
+    pub power: u16,
+    pub by: FilledBy,
 }
 
 /// Reads the character list; a character's number is its position in it.
@@ -78,6 +91,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             girl: None,
             refuses: Vec::new(),
             affinity: [0; 5],
+            limit: None,
         };
         once_each(stats, &[])?;
         let stat = |e: &Expr| int(e, 0..=9999).map(|n| n as u16);
@@ -119,6 +133,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                     }
                 }
                 ("affinity", elements, _) => c.affinity = affinity(elements)?,
+                ("limit", args, line) => c.limit = Some(limit(args, line)?),
                 (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
             }
         }
@@ -136,6 +151,50 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
         return Err("no characters; the first one starts in the party".into());
     }
     Ok(characters)
+}
+
+/// Someone's limit break, from what's in `(limit …)`.
+fn limit(args: &[Expr], line: Pos) -> Result<Limit, String> {
+    let expected = || {
+        format!(
+            "line {line}: expected (limit \"Name\" mash (hit n) what), or steps, or bells with \
+             (heal n); what fills it: hurt, others or magic"
+        )
+    };
+    let [name, input, power, by] = args else {
+        return Err(expected());
+    };
+    let at = name.pos();
+    let name = ascii(string(name)?, at)?;
+    if name.len() > LIMIT_NAME {
+        return Err(format!(
+            "line {at}: \"{name}\" is over {LIMIT_NAME} letters"
+        ));
+    }
+    let (input, does) = match symbol(input)? {
+        "mash" => (Input::Mash, "hit"),
+        "steps" => (Input::Steps, "hit"),
+        "bells" => (Input::Bells, "heal"),
+        _ => return Err(expected()),
+    };
+    let (head, [power], _) = form(power)? else {
+        return Err(expected());
+    };
+    let by = match symbol(by)? {
+        "hurt" => FilledBy::Hurt,
+        "others" => FilledBy::Others,
+        "magic" => FilledBy::Magic,
+        _ => return Err(expected()),
+    };
+    if head != does {
+        return Err(expected());
+    }
+    Ok(Limit {
+        name: name.to_owned(),
+        input,
+        power: int(power, 1..=999)? as u16,
+        by,
+    })
 }
 
 /// How at home someone is in each element, by [`Spell`], then in leaf magic,
@@ -156,6 +215,9 @@ pub(crate) fn affinity(elements: &[Expr]) -> Result<[i8; 5], String> {
     }
     Ok(affinity)
 }
+
+/// The most letters of a limit break's name: what fits on the Status tab.
+const LIMIT_NAME: usize = 12;
 
 /// Luck, of characters and monsters, unless given.
 pub const LUCK: u16 = 10;

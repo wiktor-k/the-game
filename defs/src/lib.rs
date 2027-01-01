@@ -13,6 +13,7 @@ use std::string::{String, ToString as _};
 
 mod affinity;
 mod anims;
+mod breaks;
 mod items;
 mod limits;
 mod ops;
@@ -22,6 +23,7 @@ mod text;
 
 pub use affinity::*;
 pub use anims::*;
+pub use breaks::*;
 pub use items::*;
 pub use limits::*;
 pub use ops::*;

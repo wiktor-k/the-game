@@ -205,6 +205,21 @@ impl Game {
         }
     }
 
+    /// The party walked on by `way`: where there are no monsters, their limit
+    /// breaks' gauges drop a little every tile.
+    pub(crate) fn calm_down(&mut self, way: Point) {
+        if !self.map.safe() {
+            return;
+        }
+        self.calm += way.x.abs().max(way.y.abs());
+        if self.calm >= map::TILE * SUBPX {
+            self.calm = 0;
+            for stats in &mut self.party {
+                stats.limit = stats.limit.map(|full| full.saturating_sub(1));
+            }
+        }
+    }
+
     pub(crate) fn record_step(&mut self) {
         if self.trail.is_full() {
             self.trail.pop_back();

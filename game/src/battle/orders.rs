@@ -154,6 +154,9 @@ impl Battle {
                 let offered = self.offered(party).filter(|_| pressed.left);
                 self.phase = match () {
                     _ if let Some((e, n)) = offered => Phase::Offer(e, n),
+                    _ if pressed.up && party[member].at_limit() => {
+                        Phase::LimitTarget(self.targets().next().unwrap_or(0))
+                    }
                     _ if pressed.a => Phase::Target {
                         enemy: self.targets().next().unwrap_or(0),
                         item: None,
@@ -229,6 +232,26 @@ impl Battle {
                 (self.phase, sound) = self.take_up((e, n), member, party, npcs);
             }
             Phase::Offer(..) => {}
+            Phase::LimitTarget(_) if pressed.b => self.phase = Phase::Command,
+            Phase::LimitTarget(foe) if pressed.a => {
+                sound = self.begin_limit(member, foe, party);
+            }
+            Phase::LimitTarget(foe) => {
+                let foes: heapless::Vec<usize, MAX_ENEMIES> = self.targets().collect();
+                let at = foes.iter().position(|&f| f == foe).unwrap_or(0);
+                let arrows = Buttons {
+                    up: pressed.up || pressed.left,
+                    down: pressed.down || pressed.right,
+                    ..Buttons::default()
+                };
+                let next = foes.get(ui::step(at, arrows, foes.len())).copied();
+                let next = next.filter(|_| !self.limit_helps(party)).unwrap_or(foe);
+                if next != foe {
+                    sound = Some(Sfx::Cursor);
+                }
+                self.phase = Phase::LimitTarget(next);
+            }
+            Phase::Limit(t) => sound = self.limit_on(t + 1, pressed, party, npcs),
             Phase::Confirm(Sure::Return) if pressed.a => {
                 sound = Some(self.send_home(member));
             }

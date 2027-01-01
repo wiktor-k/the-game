@@ -89,6 +89,10 @@ impl Game {
             if let Some(init) = self.npcs.iter_mut().find(|n| n.def.name == ":init") {
                 init.restart();
             }
+            // Calm again: their limit breaks' gauges are empty.
+            for stats in self.party.iter_mut().chain(&mut self.bench) {
+                stats.limit = stats.limit.map(|_| 0);
+            }
             // Who Call★ woke is rested.
             self.cards.resting.clear();
             // So are all those beaten, wherever; here, next time.

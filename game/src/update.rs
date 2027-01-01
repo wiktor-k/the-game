@@ -233,6 +233,7 @@ impl Game {
         let walking = self.player.pos != before;
         if walking {
             self.still = false;
+            self.calm_down(self.player.pos - before);
             self.dialogue_top = None;
             // In the snow, not on its ice, nor in the air.
             if self.map.snow() && !self.on_ice() && self.airborne(&self.player).is_none() {

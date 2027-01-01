@@ -67,6 +67,7 @@ impl Stats {
         Self {
             character: caster.character,
             called: Some(monster),
+            limit: None,
             name: def.name,
             hp,
             max_hp: hp,

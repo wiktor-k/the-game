@@ -100,9 +100,11 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
             _,
         ) => Arg::Flag,
         ("once" | "lesson", 0) => Arg::Flag,
-        ("join" | "leave" | "in-party" | "turn-to", 0) | ("emote", 1) => Arg::Character,
+        ("join" | "leave" | "in-party" | "turn-to" | "learn-limit", 0) | ("emote" | "offer", 1) => {
+            Arg::Character
+        }
         ("emote", 0) => Arg::Emote,
-        ("fight", 1) | ("summon" | "become" | "hurt", 0) => Arg::Monster,
+        ("fight", 1) | ("summon" | "become" | "hurt" | "point", 0) | ("offer", 2) => Arg::Monster,
         ("cast" | "can-cast" | "skill", 0) => Arg::Skill,
         ("sound", 0) => Arg::Sound,
         ("music", 0) => Arg::Music,

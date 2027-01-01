@@ -1,6 +1,9 @@
 //! Items (defined in `items.lisp`) and the player's stats.
 
-pub use defs::{Bad, Bait, Boost, Curse, Effect, Gain, Growth, Passive, Slot, Spell, Stat, Status};
+pub use defs::{
+    Bad, Bait, Boost, Curse, Effect, FilledBy, Gain, Growth, Input, LIMIT_FULL, Passive, Slot,
+    Spell, Stat, Status,
+};
 
 use core::fmt::Write;
 
@@ -394,6 +397,18 @@ pub struct CharacterDef {
     pub affinity: [i8; 5],
     /// Scrolls they start with in their weapon's free slots, and AP each.
     pub scrolls: &'static [(u16, u16)],
+    /// Their limit break, once it's learnt, see [`Stats::limit`].
+    pub limit: Option<LimitDef>,
+}
+
+/// A limit break, see `battle/limit.rs`.
+pub struct LimitDef {
+    pub name: &'static str,
+    pub input: Input,
+    /// What each part of it that's done right does: so many in a hundred of a
+    /// plain attack's damage, or of everyone's most HP and MP.
+    pub power: u16,
+    pub by: FilledBy,
 }
 
 /// Whom a piece of gear is for, if not for everyone.
@@ -462,6 +477,9 @@ pub struct Stats {
     /// opposite): spells learn faster and are stronger. Learning one, and
     /// casting it, moves it.
     pub affinity: [i8; 5],
+    /// How full their limit break's gauge is, up to [`LIMIT_FULL`], once
+    /// they've learnt it.
+    pub limit: Option<u8>,
 }
 
 impl Stats {
@@ -484,6 +502,7 @@ impl Stats {
             charm: None,
             learnt: [0; SKILL_COUNT],
             affinity: def.affinity,
+            limit: None,
         };
         stats.burn_in();
         // Then theirs in the free slots, with what they've learnt so far.
@@ -496,6 +515,27 @@ impl Stats {
             });
         }
         stats
+    }
+
+    /// Their limit break, if they've learnt it; not a monster called.
+    pub fn limit_break(&self) -> Option<&'static LimitDef> {
+        let def = CHARACTERS[usize::from(self.character)].limit.as_ref()?;
+        (self.limit.is_some() && self.called.is_none()).then_some(def)
+    }
+
+    /// Whether its gauge is full.
+    pub fn at_limit(&self) -> bool {
+        self.limit_break().is_some() && self.limit == Some(LIMIT_FULL)
+    }
+
+    /// Its gauge `by` fuller, if they've learnt it; whether that fills it.
+    pub fn fill_limit(&mut self, by: u32) -> bool {
+        let (Some(_), Some(had)) = (self.limit_break(), self.limit) else {
+            return false;
+        };
+        let now = (u32::from(had) + by).min(LIMIT_FULL.into()) as u8;
+        self.limit = Some(now);
+        had < LIMIT_FULL && now == LIMIT_FULL
     }
 
     /// A stat with what the gear adds.
