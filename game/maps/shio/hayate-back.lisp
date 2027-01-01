@@ -1,5 +1,7 @@
-; The Hayate off Kurogane, there only as it sails back to Shio with the
-; party in it (sailing-back), as hayate-out.lisp is on the way out.
+; The Hayate off Kurogane, there instead of at Shio's pier while that's where
+; it is (here:hayate-away, in the overworld's init), till they're off this map:
+; and back to Shio with the party in it (sailing-back), as hayate-out.lisp is
+; on the way out.
 (on start
   (when sailing-back
     (music "39 - Boat")

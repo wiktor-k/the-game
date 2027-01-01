@@ -2094,6 +2094,62 @@ fn steering() {
     assert!(game.ride.is_none(), "it's waiting for them");
 }
 
+/// What they get into as they come is there by what the map's `init` has just
+/// set, and stays, whatever becomes of that; what else goes by it doesn't.
+#[test]
+fn a_ride_is_there_by_the_maps_init() {
+    use crate::fixtures::{drawn, leak, on, room};
+    use crate::tests::press;
+    static INIT: [Op; 2] = [Op::Set(0), Op::End];
+    static RIDE: [Op; 4] = [
+        Op::Ride(Some("raft"), true),
+        Op::Wait(5),
+        Op::Clear(0),
+        Op::End,
+    ];
+    let init = NpcDef {
+        name: ":init",
+        sprite: Sprite::Hidden(Size::zero()),
+        feet: Point::new(-64, -64),
+        ops: &INIT,
+        start: Some(0),
+        ..NpcDef::PROBE
+    };
+    let raft = NpcDef {
+        name: "raft",
+        sprite: Sprite::Character(NINJA),
+        feet: on(1, 1),
+        ops: &RIDE,
+        start: Some(0),
+        when: Some(0),
+        ..NpcDef::PROBE
+    };
+    let other = NpcDef {
+        name: "other",
+        feet: on(4, 1),
+        ops: &[],
+        start: None,
+        when: None,
+        unless: Some(0),
+        ..raft
+    };
+    let mut game = room();
+    let lake = MapData {
+        npcs: leak([init, raft, other]),
+        ..drawn(&[&["......", "######", "......"]])
+    };
+    let bank = Warp {
+        to: on(0, 0),
+        ..crate::fixtures::door(0, 0)
+    };
+    game.arrive(Map::new(leak(lake)), &bank);
+    press(&mut game, NONE, 3);
+    let there = |game: &Game| [1, 2].map(|n| game.npcs[n].present());
+    assert_eq!((game.riding(), there(&game)), (Some(1), [true, false]));
+    press(&mut game, NONE, 10);
+    assert_eq!((game.flags[0], there(&game)), (false, [true, true]));
+}
+
 /// A shop's `(some n …)`: so many of them, the same all day, after its usual
 /// ones; others another day, and each of them on some day.
 #[test]

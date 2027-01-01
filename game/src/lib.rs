@@ -1043,7 +1043,7 @@ impl Game {
 
     /// Some NPCs are only there while a flag is set, some gone once it is,
     /// but never with the party in them.
-    fn hide_by_flags(&mut self) {
+    pub(crate) fn hide_by_flags(&mut self) {
         let ride = self.riding();
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             if Some(i) == ride {

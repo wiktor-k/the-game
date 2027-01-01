@@ -98,6 +98,9 @@ impl Game {
     /// Gets the party into the NPC called `ride`, for the player to steer
     /// or not, or, `None`, out of what they ride, where it is.
     pub(crate) fn board(&mut self, ride: Option<(&'static str, bool)>) {
+        // There or not by the flags as they are now, maybe set only this tick,
+        // by the map's init: from here on it stays as it is.
+        self.hide_by_flags();
         self.ride = ride.map(|(name, steered)| Ride {
             name,
             map: self.map.data(),

@@ -25,9 +25,6 @@
 (allow way-around shio-passage shio-seal-gone)
 (allow way-around shiohama tomorrow:shio-iced)
 
-; Mizuki, on deck or on the pier.
-(allow way-around shio-ship mizuki-ashore)
-
 ; The auction's: a cushion's for sitting down on.
 (allow way-around shio-auction here:sat)
 
