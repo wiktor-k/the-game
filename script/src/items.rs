@@ -18,8 +18,11 @@ pub struct Item {
     /// Image file.
     pub icon: String,
     pub effect: Effect,
-    /// What a seed grows and how many.
-    pub gives: Vec<(String, u8)>,
+    /// What grows of it, by id, `(grows turnip)`, and how many, `(yield n)`.
+    pub grows: Option<String>,
+    pub yields: Option<u8>,
+    /// The kinds it says it's of, `(kind food)`, see [`Item::is`].
+    pub kinds: Vec<String>,
     /// Its script, `(on interact …)`, for one that does as it says: see
     /// [`item_script`](crate::item_script).
     pub script: Option<Expr>,
@@ -82,8 +85,6 @@ pub struct Item {
     /// An accessory whose slot takes only the Empty Scroll, `(accessory
     /// (catches))`.
     pub catches: bool,
-    /// It heals, but isn't eaten, `(not-food)`: a scroll.
-    pub not_food: bool,
     /// How big one caught is, in cm, `(size from to)`.
     pub size: Option<(u8, u8)>,
     /// Bait for fishing, `(bait)`, and which fish go for it.
@@ -159,9 +160,30 @@ pub fn unknown_in(src: &str) -> impl Iterator<Item = &str> {
 }
 
 impl Item {
-    /// Whether it's food to scripts.
-    pub fn food(&self) -> bool {
-        self.effect.edible() && !self.not_food
+    /// What kind of thing it is: the word it has after its icon, `key`,
+    /// `scroll`, `seed`, `(weapon …)`, `(armor …)` or `(accessory …)`.
+    fn kind(&self) -> Option<&'static str> {
+        Some(match self.effect {
+            Effect::Key => "key",
+            Effect::Scroll => "scroll",
+            Effect::Seed => "seed",
+            Effect::Equip(Slot::Weapon, ..) => "weapon",
+            Effect::Equip(Slot::Armor, ..) => "armor",
+            Effect::Equip(Slot::Accessory, ..) => "accessory",
+            _ => return None,
+        })
+    }
+
+    /// Whether it's of this kind, by that word or its `(kind …)`.
+    pub fn is(&self, kind: &str) -> bool {
+        self.kind() == Some(kind) || self.kinds.iter().any(|k| k == kind)
+    }
+
+    /// Every kind it's of.
+    pub fn all_kinds(&self) -> impl Iterator<Item = &str> {
+        self.kind()
+            .into_iter()
+            .chain(self.kinds.iter().map(String::as_str))
     }
 }
 
@@ -330,7 +352,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  that teaches, what it gives in an accessory, (passive what), hp n, mp n, \
                  resist element, mirror n, boost name or scan, for one only some can learn \
                  from, (only character, girls or boys), for what heals, \
-                 (boost haste|guard|power|regen|focus) or (not-food), and for bait, (bait) or (bait big); \
+                 (boost haste|guard|power|regen|focus), for a seed, (grows item) and (yield n), \
+                 for any, (kind food) and the like, and for bait, (bait) or (bait big); \
                  for what's caught, (size from to), in cm; \
                  for a dish, (cooked (item item) …); \
                  for a weapon, (tint \"light\" \"middle\" \"dark\"), each like \"ffecaa\", \
@@ -342,17 +365,20 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             return Err(usage());
         };
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
-        let (mut most, mut gives) = (99, Vec::new());
+        let mut most = 99;
+        let (mut grows, mut yields, mut kinds) = (None, None, Vec::new());
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
         let mut lesson = None;
         let (mut empty, mut bait, mut only_scroll) = (false, None, None);
-        let (mut not_food, mut size) = (false, None);
+        let mut size = None;
         let (mut tint, mut forged, mut finer) = (None, None, None);
         let mut cooked = Vec::new();
-        once_each(rest, &[])?;
+        once_each(rest, &["kind"])?;
         for option in rest {
             match form(option)? {
-                ("not-food", [], _) => not_food = true,
+                ("kind", [kind], _) => kinds.push(symbol(kind)?.to_owned()),
+                ("grows", [crop], _) => grows = Some(symbol(crop)?.to_owned()),
+                ("yield", [n], _) => yields = Some(int(n, 1..=99)? as u8),
                 ("bait", [], _) if bait.is_none() => bait = Some(Bait::Any),
                 ("bait", [which], _) if bait.is_none() && symbol(which)? == "big" => {
                     bait = Some(Bait::Big);
@@ -456,7 +482,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let wrong = || {
             format!(
                 "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, scroll, \
-                 (seed item n), (on interact command …), (grow max-hp|max-mp|attack|defense|speed n), \
+                 seed, (on interact command …), (grow max-hp|max-mp|attack|defense|speed n), \
                  or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed \
                  (and luck for an accessory); \
@@ -481,6 +507,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             Expr::Symbol(scroll, _) if scroll == "scroll" => Effect::Scroll,
+            Expr::Symbol(seed, _) if seed == "seed" => Effect::Seed,
             Expr::Symbol(flee, _) if flee == "flee" => Effect::Flee,
             _ => match form(effect)? {
                 ("heal", [Expr::Symbol(full, _)], _) if full == "full" => Effect::HealFull,
@@ -499,11 +526,6 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                         _ => return Err(wrong()),
                     };
                     Effect::Grow(growth, int(n, 1..=99)? as u16)
-                }
-                ("seed", [crop, n], _) => {
-                    let n = int(n, 1..=99)? as u8;
-                    gives.push((symbol(crop)?.to_owned(), n));
-                    Effect::Seed(0, n)
                 }
                 ("on", [what, ..], _) if symbol(what) == Ok("interact") => {
                     script = Some(effect.clone());
@@ -646,14 +668,14 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 "line {line}: (finer …) is forged as the weapon it names is"
             ));
         }
-        let kinds = [
+        let does = [
             teaches.is_some(),
             cursed.is_some(),
             bad.is_some(),
             ap_times.is_some(),
             empty,
         ];
-        let one = kinds.iter().filter(|&&k| k).count() == 1;
+        let one = does.iter().filter(|&&k| k).count() == 1;
         if effect == Effect::Scroll && (!one || price.is_some()) {
             return Err(format!(
                 "line {line}: a scroll needs (teaches skill) or, a dark one, (curse …), \
@@ -702,7 +724,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             description: text(description)?.to_owned(),
             price,
             most,
-            gives,
+            grows,
+            yields,
+            kinds,
             script,
             critical,
             kill,
@@ -725,7 +749,6 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             passive,
             empty,
             catches,
-            not_food,
             size,
             bait,
             rod,
@@ -737,20 +760,16 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             unknown: None,
         });
     }
-    // Nobody eats a scroll, though it heals.
+    // A seed grows into something; nothing else does.
     for item in &items {
-        let heals = item.effect.edible();
-        if heals && item.teaches.is_some() && !item.not_food {
-            return Err(format!(
-                "{}: a scroll that heals would be food to scripts: add (not-food)",
-                item.id
-            ));
+        let grown = item.grows.as_ref();
+        if (item.effect == Effect::Seed) != grown.is_some()
+            || item.yields.is_some() && grown.is_none()
+        {
+            return Err(format!("{}: a seed, and only one, (grows item)", item.id));
         }
-        if item.not_food && !heals {
-            return Err(format!(
-                "{}: (not-food) is for what heals, which is food else",
-                item.id
-            ));
+        if let Some(crop) = grown.filter(|crop| !items.iter().any(|i| i.id == **crop)) {
+            return Err(format!("{}: grows {crop}, which isn't an item", item.id));
         }
     }
     // A bad scroll purifies into one that teaches.
@@ -826,21 +845,6 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
     }
     if items.len() > usize::from(u16::MAX) {
         return Err("too many items".into());
-    }
-    // What seeds grow must be items, and not seeds themselves.
-    let grown: Vec<Option<u16>> = (items.iter())
-        .map(|item| {
-            let (crop, _) = item.gives.first()?;
-            let crop = items.iter().position(|i| i.id == *crop)?;
-            (!matches!(items[crop].effect, Effect::Seed(..))).then_some(crop as u16)
-        })
-        .collect();
-    for (item, grown) in items.iter_mut().zip(grown) {
-        if let Effect::Seed(crop, _) = &mut item.effect {
-            let (id, (name, _)) = (&item.id, &item.gives[0]);
-            *crop = grown
-                .ok_or_else(|| format!("{id}: grows {name}, which isn't an item to eat or use"))?;
-        }
     }
     Ok(items)
 }

@@ -29,28 +29,13 @@ pub enum Effect {
     /// In battle, so much damage to every monster, whatever its defense
     /// and element.
     Blast(u16),
-    /// Planted in a garden, grows so many of an item overnight.
-    Seed(u16, u8),
+    /// To be sown, where a script has it.
+    Seed,
     /// Used from the menu, its script's `(on interact …)` runs.
     Script,
     /// Eaten, raises max HP or a stat by so much, for good: like gear, but
     /// it stays, in battle too.
     Grow(Growth, u16),
-}
-
-impl Effect {
-    /// Whether it's eaten, unless the item says `(not-food)`: anything that
-    /// heals or revives.
-    pub fn edible(&self) -> bool {
-        matches!(
-            self,
-            Effect::Heal(_)
-                | Effect::HealFull
-                | Effect::HealAll(_)
-                | Effect::Revive(_)
-                | Effect::Grow(..)
-        )
-    }
 }
 
 /// Something gained, for a note: "Got Potion", "Got Slime card".

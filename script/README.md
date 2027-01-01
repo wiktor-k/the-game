@@ -519,7 +519,7 @@ written.
 
 On the map, a `here:` name may hold something instead, till the player
 leaves the map: a number (see Numbers), 0 to begin with, and used as one
-from then on; or an item, for `give`, `describe` and `(price …)`, none to
+from then on; or an item, for wherever one is taken (see Items), none to
 begin with, and none once it's `clear`ed. A name holds one kind of thing,
 and is no flag, in every script; the build checks.
 
@@ -528,7 +528,7 @@ in saves, till it's set again. Map.
 
 ```lisp
 (set here:lot honey)
-(set here:bid (/ (price here:lot) 3))
+(set here:bid (/ (get here:lot price) 3))
 (set here:bid (+ here:bid 5))
 ```
 
@@ -600,19 +600,16 @@ flute, NPCs within `SONG_REACH` run their `(on song id …)`.
 ```
 (give item …)
 (give (item n) …)
-(give here:name)
 (take item n)
-(take picked)
 ```
 
 Map. `give` gives one of each item or card named, or `n` of one named
 with its count, up to 8 at once: the items first, then the cards. The
 last item is held up. `take`'s `n` is optional, 1 by default. Either `n` may
-be worked out, `(take scale (offered-amount))`, see Numbers. `(take
-picked)` takes one of what the last `pick-item` got. A card is given only
-if the player has the Cards (`card-case`), so the Cards and cards can
-come together. `(give here:name)` gives one of the item the name holds, see
-`set`.
+be worked out, `(take scale (offered-amount))`, see Numbers, and the item be
+what a name holds or what was picked, `(take (picked))`, see Items. A card
+is given only if the player has the Cards (`card-case`), so the Cards and
+cards can come together.
 
 ```lisp
 (give (turnip-seeds 3) carrot-seeds)
@@ -852,8 +849,8 @@ are greyed out and can't be picked.
   something in the bag to go with it; an item can't be both alone and in a
   pair.
 - A string first asks with it instead of "Use what?".
-- `food` stands for anything eaten: what heals or revives, but for what's
-  marked `(not-food)` in `items.lisp`, a scroll.
+- `(kind food)` stands for every item of that kind, see Items; `(picked)` is
+  the one picked.
 - A branch may be guarded with `when` or `unless`, as in `ask` (not a
   pair).
 
@@ -2215,7 +2212,8 @@ Both:
 
 Map:
 
-- `(has item n)`: at least `n` (1 if left out) in the bag.
+- `(has item n)`: at least `n` (1 if left out) in the bag; `(has (kind
+  seed))`: any of that kind, see Items.
 - `(in-party character)`.
 - `(party-full)`.
 - `(over event)`: nobody's acting on `event` any more, which this script
@@ -2280,8 +2278,8 @@ Where a number is compared or given:
   first. Map.
 - `(count item)`: how many are in the bag. Map.
 - `here:name`: what it holds, see `set`. Map.
-- `(price item)`, `(price here:name)`: what a shop asks for it, `(price n)`
-  in `items.lisp`; 0 for one no shop sells, or none. Map.
+- `(get item property default)`: what `items.lisp` says of it, `price` or
+  `yield`; where it says nothing, `default`, 0 if left out. See Items. Map.
 - `(grade)`: how well the last song on the Pan Flute was played, 0 to 4,
   the letters D to S (see the flute in
   [`game/README.md`](../game/README.md)). Map.
@@ -2294,6 +2292,29 @@ Where a number is compared or given:
 
 ```lisp
 (when (>= (money) (* 2 (count apple))) …)
+```
+
+## Items
+
+Where an item is taken, given or held (`take`, `give`, `set`, `describe`,
+`get`), it may be one only known as the script runs. Map.
+
+- `apple`: this one.
+- `here:name`: the one the name holds, see `set`.
+- `(picked)`: the one the last `pick-item` got.
+- `(get item grows default)`: what grows of it, a seed, `(grows …)` in
+  `items.lisp`; `default`, or none, where that says nothing.
+
+In `has` and `pick-item`, `(kind what)` is every item of a kind: what it
+says after its icon in `items.lisp` (`key`, `scroll`, `seed`, `weapon`, `armor`
+or `accessory`), or its `(kind …)`, like `(kind food)`.
+
+```lisp
+(unless (has (kind seed)) (say "You could grow something here.") (end))
+(pick-item "What to plant?" (kind seed))
+(take (picked))
+(set here:crop (get (picked) grows))
+(set here:many (get (picked) yield 1))
 ```
 
 ## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `exit`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`, `pick`, `wear`, `wound`, `sleep`, `fight`

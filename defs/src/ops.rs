@@ -33,14 +33,15 @@ pub enum Op {
     /// A `here:` name holds this number from now on, or this item, see
     /// [`Num::Held`].
     Hold(u16, Num),
-    HoldItem(u16, u16),
+    HoldItem(u16, Thing),
     /// Item and count.
     Give(u16, Num),
-    /// The item a `here:` name holds.
-    GiveHeld(u16),
+    /// The same of one only known as it's played.
+    GiveThing(Thing, Num),
     /// What's written of it in `items.lisp`, said.
     Describe(u16),
     Take(u16, Num),
+    TakeThing(Thing, Num),
     /// A card and how many; only taken in with the Cards (`card-case`).
     GiveCard(u16, Num),
     /// Jump to `target` if the flag equals `value`.
@@ -450,8 +451,6 @@ pub enum Op {
     /// NPC's map, as far as a plate that's not pressed; waits until it's
     /// done.
     Spark(u16),
-    /// Takes one of the item picked by the last `Use`.
-    TakePicked,
     /// A battle against the NPC with this name on the map, as this monster;
     /// losing it isn't the end of the game, unless it's `deadly`; with
     /// `one`, for one of the party alone, whom the player picks.
@@ -572,14 +571,36 @@ pub enum Num {
     /// What a `here:` name holds: a number, 0 to begin with; an item's is
     /// one more than its place in the list, 0 for none.
     Held(u16),
-    /// What a shop asks for the item a `here:` name holds; 0 for none, or
-    /// one no shop sells.
-    Price(u16),
+    /// What `items.lisp` has of an item, or this for one without, or none.
+    Of(Property, Thing, u32),
     /// A monster's: its turn, from 1.
     Turn,
     /// A monster's, in `(on hit …)`: the damage of the blow that hit it.
     Damage,
     Calc(Calc, &'static Num, &'static Num),
+}
+
+/// A number `items.lisp` may have of an item, for `(get item property)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub enum Property {
+    /// What shops ask for it.
+    Price,
+    /// How many of what it grows come of it.
+    Yield,
+}
+
+/// An item: one by its number, one only known as it's played, or none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub enum Thing {
+    Item(u16),
+    /// What a name holds, see [`Num::Held`].
+    Held(u16),
+    /// What the player picked last, see [`Op::Use`].
+    Picked,
+    /// What grows of it, or this of one nothing grows of.
+    Grows(&'static Thing, Option<u16>),
 }
 
 impl Op {

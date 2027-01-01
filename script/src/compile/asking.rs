@@ -308,9 +308,10 @@ impl<'a> Compiler<'a> {
         }
         // The items, for (picked …) to check after, or a branch for
         // each: (pick-item (apple commands…) (cookie commands…)).
-        // `food` is anything edible. take-items takes what's picked
+        // `(kind food)` is any of them. take-items takes what's picked
         // from the bag first.
-        if !args.iter().all(|arg| matches!(arg, Expr::List(..))) {
+        let branch = |arg: &Expr| matches!(arg, Expr::List(..)) && kind(arg).is_none();
+        if !args.iter().all(branch) {
             let mut items = Vec::new();
             for arg in args {
                 items.extend(self.items_of(arg)?);
@@ -322,7 +323,7 @@ impl<'a> Compiler<'a> {
                 pairs: &[],
             });
             if take {
-                self.ops.push(Op::TakePicked);
+                self.ops.push(Op::TakeThing(Thing::Picked, Num::Int(1)));
             }
             return Ok(());
         }
@@ -341,11 +342,11 @@ impl<'a> Compiler<'a> {
                 Some((head, _)) if guard.is_some() && symbol(head) == Ok("else") => {
                     return Err(format!("line {line}: (else …) can't be guarded"));
                 }
-                Some((Expr::List(..), _)) if guard.is_some() => {
+                Some((pair @ Expr::List(..), _)) if guard.is_some() && kind(pair).is_none() => {
                     return Err(format!("line {line}: a pair can't be guarded"));
                 }
                 Some((head, body)) if symbol(head) == Ok("else") => otherwise = Some(body),
-                Some((Expr::List(pair, _), body)) => {
+                Some((head @ Expr::List(pair, _), body)) if kind(head).is_none() => {
                     let [a, b] = pair.as_slice() else {
                         return Err(format!("line {line}: a pair is two items"));
                     };
@@ -438,7 +439,7 @@ impl<'a> Compiler<'a> {
             });
             self.place(run);
             if take {
-                self.ops.push(Op::TakePicked);
+                self.ops.push(Op::TakeThing(Thing::Picked, Num::Int(1)));
             }
             self.run(body)?;
             self.ops.push(Op::Jump(end));

@@ -3,8 +3,9 @@
 use super::*;
 
 const ITEMS: &str = r#"
-        (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
-        (item medipack "Medipack" "Potion/Medipack.png" (heal full) "Restores all HP.")
+        (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (kind food) (price 30))
+        (item medipack "Medipack" "Potion/Medipack.png" (heal full) "Restores all HP."
+          (kind food))
         (item key "Key" "Other/Key.png" key "Opens a door.")
         (item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35) "Rocks." (teaches rock))
         (item fury-scroll "Fury Scroll" "Scroll/Scroll.png" scroll "Hot." (teaches fury))
@@ -171,8 +172,8 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
                 None
             }
             Op::OneOf(n) => Some((pc + 1 + state.one_of.min(usize::from(*n) - 1)) as u16),
-            Op::TakePicked => {
-                state.items[state.picked as usize] -= 1;
+            Op::TakeThing(defs::Thing::Picked, count) => {
+                state.items[state.picked as usize] -= num(count, state) as u8;
                 None
             }
             Op::Fight { npc, .. } => {
@@ -588,10 +589,22 @@ fn args_are_what_the_compiler_takes() {
             "potion",
         ),
         (
-            (Some("price"), 0, None),
+            (Some("get"), 0, None),
             Arg::Item,
-            "(give-money (price {}))",
+            "(give-money (get {} price))",
             "potion",
+        ),
+        (
+            (Some("get"), 1, None),
+            Arg::Property,
+            "(give-money (get potion {}))",
+            "price",
+        ),
+        (
+            (Some("kind"), 0, None),
+            Arg::Kind,
+            "(when (has (kind {})) (say \"a\"))",
+            "food",
         ),
         (
             (Some("has"), 0, None),
@@ -731,19 +744,20 @@ fn names_that_hold_something() {
     let mut flags = Flags::default();
     let mut ops = |src: &str| compile(src, &mut flags, defs()).map(|script| script.ops);
     let lot = r#"(on interact (clear here:lot) (set here:lot key) (describe here:lot)
-            (give here:lot) (give-money (price here:lot)))"#;
+            (give here:lot) (give-money (get here:lot price)))"#;
     let held = [
         Op::Hold(0, Num::Int(0)),
-        Op::HoldItem(0, 2),
+        Op::HoldItem(0, Thing::Item(2)),
         Op::Describe(0),
-        Op::GiveHeld(0),
-        Op::GiveGold(Num::Price(0)),
+        Op::GiveThing(Thing::Held(0), Num::Int(1)),
+        Op::GiveGold(Num::Of(defs::Property::Price, Thing::Held(0), 0)),
         Op::End,
     ];
     assert_eq!(ops(lot).unwrap(), held);
     // One written out is known already; without a price it's 0.
-    let known =
-        ops("(on interact (describe key) (give-money (price potion)) (give-money (price key)))");
+    let known = ops(
+        "(on interact (describe key) (give-money (get potion price)) (give-money (get key price)))",
+    );
     let known = known.unwrap();
     assert_eq!(known[0], Op::Say("Opens a door."));
     assert_eq!(known[1..3], [30, 0].map(|n| Op::GiveGold(Num::Int(n))));
@@ -881,7 +895,7 @@ fn burned_into_accessories() {
             (item rock-scroll "R" "r.png" scroll "" (teaches rock))
             (item dark-scroll "D" "d.png" scroll "" (curse (blood 2)))
             (item twice-scroll "T" "t.png" scroll "" (ap-times 2))
-            (item heal-scroll "H" "h.png" (heal 40) "" (teaches rock) (passive (hp 10)) (not-food))
+            (item heal-scroll "H" "h.png" (heal 40) "" (teaches rock) (passive (hp 10)))
             (item leak-scroll "Lk" "l.png" scroll "" (bad (leak 3)) (purifies rock-scroll))
             (item sloth-scroll "S" "s.png" scroll "" (bad (speed -3)) (purifies rock-scroll))"#;
     let gear = |gear: &str| {
@@ -2434,11 +2448,10 @@ fn offering_an_item_runs_its_branch() {
     assert!(err("(on interact (pick-item ()))").contains("expected (item commands…)"));
 }
 
-/// A title instead of "Use what?", and `food` for anything edible: what
-/// heals or revives, not keys.
+/// A title instead of "Use what?", and a kind of item for anything that is.
 #[test]
 fn offering_food_by_another_name() {
-    let src = r#"(on interact (pick-item "Give what?" (food (say "Yum."))) (say "Bye."))"#;
+    let src = r#"(on interact (pick-item "Give what?" ((kind food) (say "Yum."))) (say "Bye."))"#;
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
     assert_eq!(
         script.ops[0],
@@ -2462,7 +2475,7 @@ fn offering_food_by_another_name() {
         assert_eq!(talk(src, &mut state), said, "picked {picked}");
     }
     let script = compile(
-        "(on interact (pick-item food))",
+        "(on interact (pick-item (kind food)))",
         &mut Flags::default(),
         defs(),
     )
@@ -2520,7 +2533,7 @@ fn offering_food_by_another_name() {
 fn fights_one_of_and_taking_what_was_picked() {
     let src = r#"(on interact
             (pick-item potion medipack)
-            (take picked)
+            (take (picked))
             (fight sensei slime)
             (if (success) (say "You win.") (one-of (say "Ha!") (say "Weak!"))))"#;
     let mut state = State {
@@ -3717,17 +3730,77 @@ fn asking_for_items() {
     assert!(err(r#"(on interact (ask-item potion 1 2 3))"#).contains("ask-item item"));
 }
 
-/// A scroll that heals is no food, and has to say so; nothing else does
-/// but what heals.
+/// An item's of the kinds it says, and of the one it's by what it does:
+/// healing alone makes no food. A kind nothing's of is an error.
 #[test]
-fn a_healing_scroll_is_no_food() {
-    let read = |rest: &str| items(&format!(r#"(item care "Care" "c.png" {rest})"#));
-    let food = |rest: &str| read(rest).unwrap()[0].food();
-    assert!(food(r#"(heal 9) "Rice.""#));
-    assert!(!food(r#"(heal 9) "A bandage." (not-food)"#));
-    assert!(!food(r#"(heal 9) "A scroll." (teaches care) (not-food)"#));
-    assert!(!food(r#"key "A key.""#));
-    let wrong = |rest: &str| read(rest).unwrap_err();
-    assert!(wrong(r#"(heal 9) "A scroll." (teaches care)"#).contains("add (not-food)"));
-    assert!(wrong(r#"key "A key." (not-food)"#).contains("what heals"));
+fn kinds_of_items() {
+    let kinds = |rest: &str| {
+        let item = items(&format!(r#"(item care "Care" "c.png" {rest})"#)).unwrap();
+        let kinds: Vec<_> = item[0].all_kinds().map(str::to_owned).collect();
+        kinds.join(" ")
+    };
+    assert_eq!(kinds(r#"(heal 9) "Rice." (kind food)"#), "food");
+    assert_eq!(kinds(r#"(heal 9) "A scroll." (teaches care)"#), "");
+    assert_eq!(kinds(r#"key "A key.""#), "key");
+    assert_eq!(
+        kinds(r#"(armor (defense 1)) "Silk." (kind gift) (kind old)"#),
+        "armor gift old"
+    );
+    // Any of a kind, asked after.
+    let any = r#"(on interact (when (has (kind food)) (say "Yum!")))"#;
+    for (items, said) in [([0, 0], None), ([0, 1], Some("Yum!"))] {
+        let mut state = State {
+            items,
+            ..State::default()
+        };
+        assert_eq!(talk(any, &mut state).first().map(String::as_str), said);
+    }
+    assert!(err("(on interact (pick-item (kind hat)))").contains("no item is of the kind hat"));
+}
+
+/// What an item's own line says, for one written out and one only known
+/// later: what was picked, or what a name holds.
+#[test]
+fn what_an_item_has() {
+    let seeds = r#"
+        (item potion "Potion" "a.png" (heal 30) "Restores 30 HP." (price 30))
+        (item bean "Bean" "a.png" seed "Plant it." (price 2) (grows potion) (yield 3))
+        (item pip "Pip" "a.png" seed "Odd." (grows bean))"#;
+    let items_of = items(seeds).unwrap();
+    let defs = Defs {
+        items: &items_of,
+        ..defs()
+    };
+    let ops = |src: &str| compile(src, &mut Flags::default(), defs).map(|script| script.ops);
+    let held = ops(
+        "(on interact (pick-item (kind seed)) (take (picked)) (set here:crop (get (picked) grows))
+           (set here:many (get (picked) yield 1)) (give (here:crop here:many)))",
+    );
+    let grown = Thing::Grows(&Thing::Picked, None);
+    assert_eq!(
+        held.unwrap()[1..],
+        [
+            Op::TakeThing(Thing::Picked, Num::Int(1)),
+            Op::HoldItem(0, grown),
+            Op::Hold(1, Num::Of(defs::Property::Yield, Thing::Picked, 1)),
+            Op::GiveThing(Thing::Held(0), Num::Held(1)),
+            Op::End
+        ]
+    );
+    // Written out, it's known: the default's for what isn't said.
+    let known = ops(
+        "(on interact (give ((get bean grows) (get bean yield))) (give (potion (get potion yield 1))))",
+    );
+    assert_eq!(
+        known.unwrap()[..2],
+        [Op::Give(0, Num::Int(3)), Op::Give(0, Num::Int(1))]
+    );
+    let wrong = |src: &str| ops(src).unwrap_err();
+    assert!(wrong("(on interact (give (get potion grows)))").contains("nothing grows of it"));
+    assert!(wrong("(on interact (give-money (get bean grows)))").contains("is an item"));
+    assert!(wrong("(on interact (give-money (get bean colour)))").contains("price, grows, yield"));
+    let item = |rest: &str| items(&format!(r#"(item a "A" "a.png" {rest})"#)).unwrap_err();
+    assert!(item(r#"seed "A seed.""#).contains("a seed, and only one, (grows item)"));
+    assert!(item(r#"key "A key." (grows a)"#).contains("a seed, and only one"));
+    assert!(item(r#"seed "A seed." (grows b)"#).contains("isn't an item"));
 }

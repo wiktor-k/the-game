@@ -48,6 +48,9 @@ pub struct ItemDef {
     /// from a card at this level or up, an index into `ITEMS`.
     pub forged: Option<Recipe>,
     pub finer: Option<(u16, u8)>,
+    /// What grows of it, and how many.
+    pub grows: Option<u16>,
+    pub yields: Option<u8>,
     /// For a dish: what it's made of.
     pub cooked: Option<Dish>,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
@@ -220,7 +223,7 @@ impl ItemDef {
                 | Effect::Flee
                 | Effect::Spell(..)
                 | Effect::Blast(_)
-                | Effect::Seed(..)
+                | Effect::Seed
                 | Effect::Script
         )
     }
@@ -261,7 +264,7 @@ impl ItemDef {
                 write!(w, "Does {} {} damage", force(n), spell.name())
             }
             Effect::Blast(n) => write!(w, "Does {} damage to all foes", force(n)),
-            Effect::Seed(..) => w.write_str("Plant it in soil"),
+            Effect::Seed => w.write_str("Plant it in soil"),
             Effect::Script => Ok(()),
             // An accessory might raise anything.
             Effect::Equip(slot, stat, _) if self.unknown.is_some() => match slot {
@@ -828,7 +831,7 @@ impl Stats {
             | Effect::Flee
             | Effect::Spell(..)
             | Effect::Blast(_)
-            | Effect::Seed(..)
+            | Effect::Seed
             | Effect::Script => return None,
         };
         // The fallen need reviving first.

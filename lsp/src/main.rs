@@ -1895,6 +1895,11 @@ mod tests {
             labels.contains(&"apple") && labels.contains(&"spring-water"),
             "{labels:?}"
         );
+        for (src, label) in [("(kind ", "key"), ("(get apple ", "price")] {
+            let end = Position::new(0, src.len() as u32);
+            let found = completions(&path, src, end, &HashMap::new());
+            assert!(found.iter().any(|c| c.label == label), "{src}: {found:?}");
+        }
         let found = completions(
             &path,
             "(on touch (set ",

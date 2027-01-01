@@ -833,6 +833,14 @@ pub fn candidates(kind: script::Arg, data: &Data) -> Vec<CompletionItem> {
             .filter(|i| i.unknown.is_none())
             .map(|i| item(&i.id, &i.name, &i.description, K::CONSTANT))
             .collect(),
+        script::Arg::Kind => (data.items.iter().flat_map(script::Item::all_kinds))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .map(|kind| item(kind, "kind of item", "", K::ENUM_MEMBER))
+            .collect(),
+        script::Arg::Property => (script::PROPERTIES.iter())
+            .map(|(name, doc)| item(name, "of an item", doc, K::PROPERTY))
+            .collect(),
         script::Arg::Flag => (data.flags.iter())
             .map(|f| item(f, "flag", about_flag(f, data).unwrap_or(""), K::VARIABLE))
             .collect(),

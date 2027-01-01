@@ -28,7 +28,7 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 use std::{format, vec};
 
-use defs::{Loot, Pockets};
+use defs::{Loot, Pockets, Thing};
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::Rectangle;
 

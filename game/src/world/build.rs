@@ -33,6 +33,19 @@ fn at_least(n: crate::npc::Num) -> usize {
     }
 }
 
+/// The item `thing` is with this one `picked`, if that says; not what a name
+/// holds.
+fn which(thing: Thing, picked: Option<u16>) -> Option<u16> {
+    match thing {
+        Thing::Item(item) => Some(item),
+        Thing::Held(_) => None,
+        Thing::Picked => picked,
+        Thing::Grows(of, default) => which(*of, picked)
+            .and_then(|item| assets::ITEMS[usize::from(item)].grows)
+            .or(default),
+    }
+}
+
 /// The places any script has the `spot:` name `spot` hold.
 fn held_by(spot: u16) -> impl Iterator<Item = u16> {
     let ops = (assets::MAPS.iter().flat_map(|m| m.npcs)).flat_map(|npc| npc.ops);
@@ -324,7 +337,13 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                         .extend(std::iter::repeat_n(Gain::Item(item), at_least(n)));
                 }
                 // Held out, by name, and given somewhere later.
-                Op::HoldItem(_, item) => path.gains.push(Gain::Item(item)),
+                Op::HoldItem(_, thing) => path.gains.extend(which(thing, picked).map(Gain::Item)),
+                // Gained as it was held.
+                Op::GiveThing(Thing::Held(_), _) => {}
+                Op::GiveThing(thing, n) => {
+                    let given = which(thing, picked).into_iter().cycle();
+                    path.gains.extend(given.take(at_least(n)).map(Gain::Item));
+                }
                 Op::GiveCard(card, _) => path.gains.push(Gain::Card(card)),
                 Op::Cards { who, rules, .. } => {
                     path.gains.push(Gain::Duel(who, rules));
@@ -368,9 +387,10 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                     path.takes = true;
                     path.taken.extend(std::iter::repeat_n(item, at_least(n)));
                 }
-                Op::TakePicked => {
+                Op::TakeThing(thing, n) => {
                     path.takes = true;
-                    path.taken.extend(picked);
+                    path.taken
+                        .extend(which(thing, picked).into_iter().cycle().take(at_least(n)));
                 }
                 Op::TakeGold(_) => path.takes = true,
                 Op::LiftCurse => path.lifts = true,

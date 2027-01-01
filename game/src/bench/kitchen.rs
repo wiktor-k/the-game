@@ -213,7 +213,7 @@ fn gain(kit: &mut Kit, items: &[u16]) {
 #[test]
 fn cooks_cook_and_gardens_grow() {
     let of = |wanted: fn(usize) -> bool| (0..ITEM_COUNT).filter(move |&i| wanted(i));
-    let seed = of(|i| matches!(ITEMS[i].effect, Effect::Seed(..)))
+    let seed = of(|i| matches!(ITEMS[i].effect, Effect::Seed))
         .next()
         .unwrap() as u16;
     let mut foods = of(food).map(|i| i as u16);

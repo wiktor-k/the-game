@@ -56,7 +56,7 @@ pub fn characters(ctx: &mut Context) -> String {
         }
         let favorite = c.favorite.as_ref().map(|id| {
             let item = ctx.items.iter().position(|i| i.id == *id);
-            let edible = item.filter(|&n| ctx.items[n].food());
+            let edible = item.filter(|&n| ctx.items[n].is("food"));
             edible.unwrap_or_else(|| panic!("party.lisp: {}'s favorite {id} isn't food", c.id))
         });
         // Scrolls in their weapon's free slots, each one that teaches.
@@ -561,6 +561,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             let (weapon, gold) = (ctx.item_index(&recipe.weapon), recipe.gold);
             format!("Some(Recipe {{ weapon: {weapon}, card: {card}, gold: {gold} }})")
         });
+        let grows = item.grows.as_ref().map(|id| ctx.item_index(id));
         let cooked = (!item.cooked.is_empty()).then(|| {
             let pairs = item.cooked.iter();
             let pairs: Vec<(usize, usize)> = pairs
@@ -580,7 +581,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, cooked: {cooked}, \
+             price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, grows: {grows:?}, yields: {:?}, cooked: {cooked}, \
              counter: {}, parry: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, size: {:?}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, unknown: {:?} }},",
@@ -601,6 +602,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 .and_then(|name| ctx.anims.named(name))
                 .map_or("None".into(), |n| format!("Some({n})")),
             slash.map_or("None".into(), |fx| format!("Some(&{fx})")),
+            item.yields,
             item.counter,
             item.parry,
             item.also
@@ -614,7 +616,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 .map_or("None".into(), |p| format!("Some({})", script::rust(&p))),
             item.empty,
             item.catches,
-            item.food(),
+            item.is("food"),
             item.size,
             item.rod,
             item.bad.map_or("None".into(), |bad| match bad {
@@ -648,7 +650,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                     i.effect,
                     script::Effect::Key
                         | script::Effect::Equip(..)
-                        | script::Effect::Seed(..)
+                        | script::Effect::Seed
                         | script::Effect::Script
                         | script::Effect::Scroll
                 )

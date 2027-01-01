@@ -11,7 +11,7 @@ use std::{collections::BTreeSet, sync::Mutex};
 use defs::{
     Amounts, Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HIGHLIGHT, HINT, Idle, Kind, Loot,
     MAX_CODE, MAX_LOOT, MAX_NOTES, MAX_SELF_FLAGS, MAX_SOME, MAX_WARES, MESSAGE, MOST_DICE, Num,
-    Op, PAGE_COLUMNS, PAGE_LINES, Pockets, Pose, Rules, Spell, TRIES, columns,
+    Op, PAGE_COLUMNS, PAGE_LINES, Pockets, Pose, Property, Rules, Spell, TRIES, Thing, columns,
 };
 
 pub use self::habits::{UNREAD, UNSET, backs_out, tidy};
@@ -28,6 +28,17 @@ use crate::{
     songs::{HUM_TICKS, NOTES, SONG_FLAG, Song, buttons, notes, tune_event},
     uses::{Does, Use},
 };
+
+/// What an item may have another of, for `(get item grows)`.
+const GROWS: &str = "grows";
+
+/// The kind `expr` asks for, if it's a `(kind …)`, and where it says which.
+fn kind(expr: &Expr) -> Option<(&str, Pos)> {
+    match form(expr) {
+        Ok(("kind", [Expr::Symbol(kind, pos)], _)) => Some((kind, *pos)),
+        _ => None,
+    }
+}
 
 /// Most things one `(give …)` gives.
 const MAX_GIVEN: usize = 8;
@@ -343,17 +354,72 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// Number of the item named by `expr`.
-    /// An item, or with `food` every one that's eaten.
+    /// An item, or every one of a kind, `(kind food)`.
     fn items_of(&self, expr: &Expr) -> Result<Vec<u16>, String> {
-        if symbol(expr) != Ok("food") {
+        let Some((kind, pos)) = kind(expr) else {
             return Ok(vec![self.item(expr)?]);
+        };
+        let items = self.items.iter().zip(0..);
+        let of: Vec<u16> = items
+            .filter(|(item, _)| item.is(kind))
+            .map(|(_, n)| n)
+            .collect();
+        if of.is_empty() {
+            let kinds = self.items.iter().flat_map(|item| item.all_kinds());
+            let kinds: BTreeSet<&str> = kinds.collect();
+            let kinds: Vec<&str> = kinds.into_iter().collect();
+            return Err(format!(
+                "line {pos}: no item is of the kind {kind} (kinds: {})",
+                kinds.join(", ")
+            ));
         }
-        let items = self.items.iter().enumerate();
-        Ok(items
-            .filter(|(_, item)| item.food())
-            .map(|(n, _)| n as u16)
-            .collect())
+        Ok(of)
+    }
+
+    /// The item `expr` is, if it's one only known as it's played: what a
+    /// name holds, `(picked)`, or what grows of one; else the number of the
+    /// one it names.
+    fn thing(&mut self, expr: &Expr) -> Result<Thing, String> {
+        if let Some(name) = self.item_held(expr)? {
+            return Ok(Thing::Held(name));
+        }
+        let Ok((head, args, line)) = form(expr) else {
+            return Ok(Thing::Item(self.item(expr)?));
+        };
+        match (head, args) {
+            ("picked", []) if !self.monster => Ok(Thing::Picked),
+            ("get", [item, of, default @ ..]) if symbol(of) == Ok(GROWS) && default.len() < 2 => {
+                let default = default.first().map(|d| self.item(d)).transpose()?;
+                Ok(match self.thing(item)? {
+                    Thing::Item(item) => {
+                        let grown = self.items[usize::from(item)].grows.as_ref();
+                        let grown =
+                            grown.and_then(|id| self.items.iter().position(|i| i.id == *id));
+                        match grown.map(|n| n as u16).or(default) {
+                            Some(item) => Thing::Item(item),
+                            None => return Err(format!("line {line}: nothing {GROWS} of it")),
+                        }
+                    }
+                    item => Thing::Grows(&keep_all([item])[0], default),
+                })
+            }
+            _ => Err(format!(
+                "line {line}: expected an item, a name holding one, (picked) or (get item {GROWS})"
+            )),
+        }
+    }
+
+    /// Whether `expr` says an item, not a number.
+    fn says_item(&self, expr: &Expr) -> bool {
+        match form(expr) {
+            Ok(("picked", ..)) => true,
+            Ok(("get", [_, of, ..], _)) => symbol(of) == Ok(GROWS),
+            Ok(_) => false,
+            Err(_) => {
+                let held = symbol(expr).ok().and_then(|name| self.flags.holds(name));
+                held == Some(Held::Item) || self.item(expr).is_ok()
+            }
+        }
     }
 
     /// Number of the spell named by `expr`, from skills.lisp: one cast on
@@ -425,9 +491,9 @@ impl<'a> Compiler<'a> {
 
     /// An item and how many of it are given or taken, no more than the bag
     /// holds.
-    fn some_of(&mut self, id: &Expr, count: Option<&Expr>) -> Result<(u16, Num), String> {
-        let (count, item) = (self.how_many(count)?, self.item(id)?);
-        if let Num::Int(n) = count {
+    fn some_of(&mut self, id: &Expr, count: Option<&Expr>) -> Result<(Thing, Num), String> {
+        let (count, item) = (self.how_many(count)?, self.thing(id)?);
+        if let (Num::Int(n), Thing::Item(item)) = (count, item) {
             self.fits(item, n as u8, id.pos())?;
         }
         Ok((item, count))
@@ -536,12 +602,25 @@ impl<'a> Compiler<'a> {
             && name.starts_with(HERE)
         {
             let item = match (head.as_str(), rest) {
-                ("set", [value]) => self.item(value).is_ok(),
-                ("give" | "describe" | "price", _) => true,
+                ("set", [value]) => self.says_item(value),
+                ("give" | "take" | "describe" | "get", _) => true,
                 _ => false,
             };
             if item {
                 self.held(name, Held::Item, *at)?;
+            }
+        }
+        // So many of one, `(give (here:lot 2))`.
+        if let [Expr::Symbol(head, _), given @ ..] = list.as_slice()
+            && head == "give"
+        {
+            for arg in given {
+                if let Expr::List(pair, _) = arg
+                    && let [Expr::Symbol(name, at), _] = pair.as_slice()
+                    && name.starts_with(HERE)
+                {
+                    self.held(name, Held::Item, *at)?;
+                }
             }
         }
         list.iter().try_for_each(|e| self.items_held(e))
@@ -1126,9 +1205,12 @@ impl<'a> Compiler<'a> {
             "set" if args.len() == 2 => {
                 let (name, at) = (symbol(&args[0])?, args[0].pos());
                 self.used(name, at, Does::Sets);
-                let op = match self.item(&args[1]) {
-                    Ok(item) => Op::HoldItem(self.held(name, Held::Item, at)?, item),
-                    Err(_) => {
+                let op = match self.says_item(&args[1]) {
+                    true => {
+                        let item = self.thing(&args[1])?;
+                        Op::HoldItem(self.held(name, Held::Item, at)?, item)
+                    }
+                    false => {
                         let number = self.num(&args[1])?;
                         Op::Hold(self.held(name, Held::Number, at)?, number)
                     }
@@ -1171,9 +1253,6 @@ impl<'a> Compiler<'a> {
                     Flag::Own(flag) => Op::ClearSelf(flag),
                 });
             }
-            "take" if args.len() == 1 && symbol(&args[0]) == Ok("picked") => {
-                self.ops.push(Op::TakePicked);
-            }
             "give-money" | "take-money" => {
                 arity(1..=1)?;
                 let gold = self.num(&args[0])?;
@@ -1194,11 +1273,8 @@ impl<'a> Compiler<'a> {
                 // them.
                 let (mut items, mut cards) = (Vec::new(), Vec::new());
                 for arg in args {
-                    if let Some(name) = self.item_held(arg)? {
-                        items.push(Op::GiveHeld(name));
-                        continue;
-                    }
                     let (id, count) = match arg {
+                        _ if self.says_item(arg) => (arg, None),
                         Expr::List(pair, _) if let [id, n] = pair.as_slice() => (id, Some(n)),
                         _ => (arg, None),
                     };
@@ -1206,7 +1282,10 @@ impl<'a> Compiler<'a> {
                         Some(card) => cards.push(Op::GiveCard(card, self.how_many(count)?)),
                         None => {
                             let (item, count) = self.some_of(id, count)?;
-                            items.push(Op::Give(item, count));
+                            items.push(match item {
+                                Thing::Item(item) => Op::Give(item, count),
+                                item => Op::GiveThing(item, count),
+                            });
                         }
                     }
                 }
@@ -1237,7 +1316,10 @@ impl<'a> Compiler<'a> {
             "take" => {
                 arity(1..=2)?;
                 let (item, count) = self.some_of(&args[0], args.get(1))?;
-                self.ops.push(Op::Take(item, count));
+                self.ops.push(match item {
+                    Thing::Item(item) => Op::Take(item, count),
+                    item => Op::TakeThing(item, count),
+                });
             }
             // Someone else on the map does it; it's a script of its own to
             // them, so nothing in it leaves it.
@@ -2129,7 +2211,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// A number: `5`, `here:bid`, `(money)`, `(offered-amount)`,
-    /// `(dice-level)`, `(count item)`, `(price item)`, or `+`, `-`, `*` or `/` of two or more of
+    /// `(dice-level)`, `(count item)`, `(get item property)`, or `+`, `-`, `*` or `/` of two or more of
     /// them, from the left: `(- (money) 5)`. In a monster's script, `(turn)`
     /// and no money or items.
     fn num(&mut self, expr: &Expr) -> Result<Num, String> {
@@ -2154,7 +2236,7 @@ impl<'a> Compiler<'a> {
             ("damage", [], _) if self.monster => Ok(Num::Damage),
             ("damage", [], line) => Err(format!("line {line}: (damage) is a monster's")),
             (
-                head @ ("money" | "offered-amount" | "dice-level" | "count" | "grade" | "price"),
+                head @ ("money" | "offered-amount" | "dice-level" | "count" | "grade" | "get"),
                 _,
                 line,
             ) if self.monster => Err(format!("line {line}: battles don't see ({head} …)")),
@@ -2164,14 +2246,32 @@ impl<'a> Compiler<'a> {
             ("dice-level", [], _) => Ok(Num::DiceLevel),
             ("grade", [], _) => Ok(Num::Grade),
             ("count", [item], _) => Ok(Num::Count(self.item(item)?)),
-            ("price", [item], _) => Ok(match self.item_held(item)? {
-                Some(name) => Num::Price(name),
-                None => {
-                    let item = self.item(item)?;
-                    let price = self.items[usize::from(item)].price;
-                    Num::Int(price.unwrap_or_default().into())
-                }
-            }),
+            ("get", [item, of, default @ ..], line) if default.len() < 2 => {
+                let default = default.first().map(|n| int(n, 0..=9999));
+                let default = default.transpose()?.unwrap_or(0) as u32;
+                let item = self.thing(item)?;
+                let property = match symbol(of)? {
+                    "price" => Property::Price,
+                    "yield" => Property::Yield,
+                    GROWS => return Err(format!("line {line}: (get item {GROWS}) is an item")),
+                    other => {
+                        let known = crate::PROPERTIES.map(|(name, _)| name).join(", ");
+                        let at = of.pos();
+                        return Err(format!("line {at}: no property {other} ({known})"));
+                    }
+                };
+                Ok(match item {
+                    Thing::Item(item) => {
+                        let item = &self.items[usize::from(item)];
+                        let number = match property {
+                            Property::Price => item.price.map(u32::from),
+                            Property::Yield => item.yields.map(u32::from),
+                        };
+                        Num::Int(number.unwrap_or(default))
+                    }
+                    item => Num::Of(property, item, default),
+                })
+            }
             (op, [first, rest @ ..], _)
                 if !rest.is_empty()
                     && let Some(calc) = calc(op) =>
@@ -2185,7 +2285,7 @@ impl<'a> Compiler<'a> {
             }
             (_, _, line) => Err(format!(
                 "line {line}: expected a number, a here: name holding one, (money), \
-                 (offered-amount), (dice-level), (count item), (price item), (grade), or \
+                 (offered-amount), (dice-level), (count item), (get item property), (grade), or \
                  (+ a b), (- a b), (* a b), (/ a b) or (% a b)"
             )),
         }
@@ -2245,6 +2345,17 @@ impl<'a> Compiler<'a> {
                     target,
                 });
                 Ok(())
+            }
+            // One of a kind: any of those.
+            ("has", [of]) if kind(of).is_some() => {
+                let word = |word: &str| Expr::Symbol(word.into(), line);
+                let one = |n| {
+                    let id = word(&self.items[usize::from(n)].id);
+                    Expr::List(vec![word(head), id], line)
+                };
+                let any = self.items_of(of)?.into_iter().map(one);
+                let any = [word("or")].into_iter().chain(any).collect();
+                self.cond(&Expr::List(any, line), when, target)
             }
             ("has", [_] | [_, _]) => {
                 let (item, count) = self.item_count(args)?;

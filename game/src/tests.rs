@@ -1466,7 +1466,7 @@ fn money_worked_out() {
 /// it's nothing again.
 #[test]
 fn a_name_holds_a_number_or_an_item() {
-    use defs::{Calc, Num};
+    use defs::{Calc, Num, Property, Thing};
     let price = |item: &crate::items::ItemDef| item.price;
     let item = assets::ITEMS.iter().position(|i| price(i).is_some());
     let item = item.unwrap();
@@ -1481,9 +1481,9 @@ fn a_name_holds_a_number_or_an_item() {
     assert_eq!(game.held[0], 25);
 
     let mut game = ops(vec![
-        npc::Op::HoldItem(0, item as u16),
-        npc::Op::GiveGold(Num::Price(0)),
-        npc::Op::GiveHeld(0),
+        npc::Op::HoldItem(0, Thing::Item(item as u16)),
+        npc::Op::GiveGold(Num::Of(Property::Price, Thing::Held(0), 0)),
+        npc::Op::GiveThing(Thing::Held(0), Num::Int(1)),
         npc::Op::Describe(0),
         npc::Op::End,
     ]);
@@ -1499,7 +1499,7 @@ fn a_name_holds_a_number_or_an_item() {
     assert_eq!(game.held[0], 0);
 
     let mut game = ops(vec![
-        npc::Op::GiveHeld(0),
+        npc::Op::GiveThing(Thing::Held(0), Num::Int(1)),
         npc::Op::Describe(0),
         npc::Op::End,
     ]);

@@ -458,6 +458,7 @@ impl Npc {
                 break;
             }
             thread.wait = Wait::Ready;
+            world.picked = self.picked;
             let op = thread.def.ops[usize::from(thread.pc)];
             thread.pc += 1;
             match op {
@@ -530,9 +531,16 @@ impl Npc {
                     let number = world.num(number);
                     world.held[usize::from(name)] = number;
                 }
-                Op::HoldItem(name, item) => world.held[usize::from(name)] = u32::from(item) + 1,
-                Op::GiveHeld(name) => match world.item_held(name) {
-                    Some(item) => world.give(item, 1),
+                // None's 0.
+                Op::HoldItem(name, thing) => {
+                    let item = world.thing(thing).map_or(0, |item| item as u32 + 1);
+                    world.held[usize::from(name)] = item;
+                }
+                Op::GiveThing(thing, count) => match world.thing(thing) {
+                    Some(item) => {
+                        let count = world.how_many(count);
+                        world.give(item, count);
+                    }
                     None => {
                         let _ = world.traps.push("give: nothing held");
                     }
@@ -552,6 +560,13 @@ impl Npc {
                     let count = world.how_many(count);
                     let n = &mut world.inventory[usize::from(item)];
                     *n = n.saturating_sub(count);
+                }
+                Op::TakeThing(thing, count) => {
+                    let count = world.how_many(count);
+                    if let Some(item) = world.thing(thing) {
+                        let n = &mut world.inventory[item];
+                        *n = n.saturating_sub(count);
+                    }
                 }
                 Op::JumpIfHas {
                     item,
@@ -1007,12 +1022,6 @@ impl Npc {
                         dir: world.player.dir,
                         ticks: crate::days::WAKE,
                     });
-                }
-                Op::TakePicked => {
-                    if let Some(item) = self.picked {
-                        let n = &mut world.inventory[usize::from(item)];
-                        *n = n.saturating_sub(1);
-                    }
                 }
                 Op::Fight {
                     npc,

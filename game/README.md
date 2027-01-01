@@ -36,11 +36,10 @@ whatever its defense, in battle only; see elements below), `(blast n)` (n
 damage to every monster at once, whatever its defense and element, in
 battle only, like the Star Qube) and `key` (never used up; scripts check for it
 with `(has …)`, ask for it with `(pick-item …)` and take it with `(take …)`).
-Healing items are food, with icons from `Items/Food`: `food` in `(pick-item …)`
-means anything that heals or revives, but for what's marked `(not-food)`,
-as a scroll that heals has to be. `(seed crop n)` is planted in a
-garden plot and grows n of `crop` overnight (see Garden plots in
-[`maps/README.md`](maps/README.md)); `(on interact …)` is a script, run as
+Food, with icons from `Items/Food`, says so, `(kind food)`, for scripts to ask
+for any, `(pick-item (kind food))`; any other kind will do as well. A `seed`
+is planted in a garden plot and grows `(yield n)` of what it `(grows item)`
+overnight (see Garden plots in [`maps/README.md`](maps/README.md)); `(on interact …)` is a script, run as
 it's used from the menu (`Game::bring`, see Map scripts in
 [`script/README.md`](../script/README.md)). `(grow stat n)` raises `max-hp`, `max-mp`,
 `attack`, `defense` or `speed` by n for good, eaten from the menu (who eats

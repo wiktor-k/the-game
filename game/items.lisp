@@ -92,8 +92,12 @@
 ; - (tint "light" "middle" "dark"): for a weapon, the colours of its metal
 ;   and its strike, from light to dark, red, green and blue as "ffecaa": one
 ;   picture, many blades.
-; - (not-food): for what heals but isn't eaten, a scroll: no `food` to
-;   scripts (pick-item, party.lisp's favorites).
+; - (kind food): it's eaten, as party.lisp's favorites and whoever asks for
+;   something to eat, (pick-item (kind food)), go by. Any other kind works too,
+;   (kind fish), and every item is of the kind the word after its icon says:
+;   key, scroll, seed, weapon, armor or accessory.
+; - (grows item), (yield n): for a seed, what comes of it, and how many, as a
+;   script gets them, (get item yield 1).
 ; - (cooked (item item) …): for a dish, what it's made of, two things, each
 ;   pair another way: by who cooks it, (cook …) in script/README.md, and from
 ;   then on by the cookbook.
@@ -113,43 +117,44 @@
 
 (item onigiri "Onigiri" "Food/Onigiri.png" (heal 10)
   "A rice ball."
-  (price 12))
+  (kind food) (price 12))
 
 (item apple "Apple" "Food/SeedBig3.png" (heal 6)
   "Crisp and sweet."
-  (price 5))
+  (kind food) (price 5))
 
 (item egg "Egg" "Food/SeedLargeWhite.png" (heal 15)
   "Fresh and warm."
-  (price 10))
+  (kind food) (price 10))
 
 (item golden-egg "Golden Egg" "Food/GoldenEgg.png" (heal 15)
-  "A happy hen's rare gift.")
+  "A happy hen's rare gift."
+  (kind food))
 
 (item cookie "Cookie" "Food/FortuneCookie.png" (heal 20)
   "Its fortune: 'Rest is a weapon too.'"
-  (price 20))
+  (kind food) (price 20))
 
 (item yakitori "Yakitori" "Food/Yakitori.png" (heal 30)
   "Grilled skewers."
-  (price 30))
+  (kind food) (price 30))
 
 (item noodles "Noodles" "Food/Noodle.png" (heal 50)
   "Hot noodle soup."
-  (price 50))
+  (kind food) (price 50))
 
 (item sushi "Sushi" "Food/Sushi.png" (heal 80)
   "Fresh river fish."
-  (price 90) (boost haste)
+  (kind food) (price 90) (boost haste)
   (cooked (onigiri fish) (onigiri shrimp) (onigiri calamari)))
 
 (item honey "Honey" "Food/Honey.png" (heal full)
   "A jar of honey."
-  (price 120))
+  (kind food) (price 120))
 
 (item roast-meat "Roast Meat" "Food/Meat.png" (heal-all 40)
   "Plenty to share."
-  (price 100))
+  (kind food) (price 100))
 
 ; A little MP back: sold, and dropped now and then.
 (item spring-water "Spring Water" "Potion/WaterPot.png" (mp 10)
@@ -158,26 +163,26 @@
 
 (item ginseng "Ginseng" "Food/TeaLeaf.png" (revive 30)
   "Bitter, but it wakes."
-  (price 150))
+  (kind food) (price 150))
 
 ; The Burrow's, for monsters (bar-keeper.lisp): as good as the village's,
 ; to whoever can look at it.
 
 (item mud-cookie "Mud Cookie" "Food/MudCookie.png" (heal 20)
   "Real mud. The good kind."
-  (price 20))
+  (kind food) (price 20))
 
 (item grub-skewer "Grub Skewer" "Food/GrubSkewer.png" (heal 30)
   "Grilled. Mostly."
-  (price 30))
+  (kind food) (price 30))
 
 (item eye-broth "Eye Broth" "Food/EyeBroth.png" (heal 50)
   "It looks back."
-  (price 50))
+  (kind food) (price 50))
 
 (item slime-jelly "Slime Jelly" "Food/SlimeJelly.png" (heal-all 40)
   "Still wobbling. Enough to share, if anyone wants to."
-  (price 95))
+  (kind food) (price 95))
 
 (item bog-water "Bog Water" "Food/BogWater.png" (mp 10)
   "Something in it winks. It clears the head."
@@ -185,93 +190,93 @@
 
 (item old-cheese "Old Cheese" "Food/OldCheese.png" (revive 30)
   "The smell alone gets anyone up."
-  (price 150))
+  (kind food) (price 150))
 
 ; Caught fishing (CATCHES in build.rs).
 
 (item shrimp "Shrimp" "Food/Shrimp.png" (heal 12)
   "Tiny, but tasty."
-  (price 8) (bait big) (size 4 16))
+  (kind food) (price 8) (bait big) (size 4 16))
 
 (item fish "Fish" "Food/Fish.png" (heal 25)
   "Still wriggling."
-  (price 20) (size 15 45))
+  (kind food) (price 20) (size 15 45))
 
 (item calamari "Calamari" "Food/Calamari.png" (heal 45)
   "Chewy rings."
-  (price 40) (size 20 60))
+  (kind food) (price 40) (size 20 60))
 
 (item octopus "Octopus" "Food/Octopus.png" (heal-all 25)
   "Eight arms: enough to share."
-  (price 60) (size 30 95))
+  (kind food) (price 60) (size 30 95))
 
 ; A rare one for each water, nowhere else.
 
 (item trout "Trout" "Food/Trout.png" (heal 60)
   "Pink all along, and it knows it."
-  (price 90) (size 30 80))
+  (kind food) (price 90) (size 30 80))
 
 (item carp "Carp" "Food/Carp.png" (heal 60)
   "It has seen every worm there is."
-  (price 90) (size 40 100))
+  (kind food) (price 90) (size 40 100))
 
 (item flounder "Flounder" "Food/Flounder.png" (heal 60)
   "Both eyes on you."
-  (price 90) (size 25 70))
+  (kind food) (price 90) (size 25 70))
 
 (item sea-bream "Sea Bream" "Food/SeaBream.png" (heal 80)
   "For days worth a feast."
-  (price 120) (size 30 100))
+  (kind food) (price 120) (size 30 100))
 
 (item lantern-eel "Lantern Eel" "Food/LanternEel.png" (heal 80)
   "It brings its own light."
-  (price 150) (size 60 160))
+  (kind food) (price 150) (size 60 160))
 
 (item swordfish "Swordfish" "Food/Swordfish.png" (heal-all 60)
   "It swung first."
-  (price 200) (size 110 240))
+  (kind food) (price 200) (size 110 240))
 
 ; Shiohama's, to cook with: little to eat on their own.
 
 (item kelp "Kelp" "Food/Kelp.png" (heal 6)
   "Salty, and it squeaks."
-  (price 10))
+  (kind food) (price 10))
 
 (item wasabi "Wasabi" "Food/Wasabi.png" (heal 1)
   "Clears the nose. And the room."
-  (price 25))
+  (kind food) (price 25))
 
 (item curry-spice "Curry Spice" "Food/CurrySpice.png" (heal 1)
   "A pouch of yellow warmth."
-  (price 30))
+  (kind food) (price 30))
 
-; The garden: (seed item n) grows n of it by the next morning. Used from the
+; The garden: what (grows …) of a seed is ripe the next morning. Used from the
 ; menu, an item with (on interact …) does what it says, as an NPC's script
 ; does: script/README.md.
 
-(item turnip-seeds "Turnip Seed" "Food/Seed2.png" (seed turnip 2)
+(item turnip-seeds "Turnip Seed" "Food/Seed2.png" seed
   "Turnips by tomorrow."
-  (price 10))
+  (price 10) (grows turnip) (yield 2))
 
-(item carrot-seeds "Carrot Seed" "Food/Seed1.png" (seed carrot 2)
+(item carrot-seeds "Carrot Seed" "Food/Seed1.png" seed
   "Carrots by tomorrow."
-  (price 10))
+  (price 10) (grows carrot) (yield 2))
 
-(item cabbage-seeds "Cabbageseed" "Food/Seed3.png" (seed cabbage 2)
+(item cabbage-seeds "Cabbageseed" "Food/Seed3.png" seed
   "Cabbages by tomorrow."
-  (price 10))
+  (price 10) (grows cabbage) (yield 2))
 
 (item turnip "Turnip" "Food/SeedBig2.png" (heal 8)
   "Crisp and white."
-  (price 6))
+  (kind food) (price 6))
 
 (item carrot "Carrot" "Food/SeedBig1.png" (heal 8)
   "Sweet and crunchy."
-  (price 6))
+  (kind food) (price 6))
 
 (item cabbage "Cabbage" "Food/Cabbage.png" (heal 10)
   "Leafy and round."
-  (price 8))
+  (kind food) (price 8))
 
 (item gold-turnip "Gold Turnip" "Food/GoldTurnip.png"
   (on interact
@@ -293,95 +298,95 @@
 
 (item tamago-sushi "Tamago" "Food/Sushi2.png" (heal 50)
   "Sweet egg on rice."
-  (price 30) (boost focus)
+  (kind food) (price 30) (boost focus)
   (cooked (onigiri egg)))
 
 (item mochi "Mochi" "Food/Nut.png" (revive 60)
   "Soft and sweet. Puts anyone back on their feet."
-  (price 60)
+  (kind food) (price 60)
   (cooked (onigiri honey)))
 
 (item takoyaki "Takoyaki" "Food/Nut2.png" (heal-all 50)
   "Octopus balls, enough to share."
-  (price 70) (boost power)
+  (kind food) (price 70) (boost power)
   (cooked (egg octopus)))
 
 (item okonomiyaki "Okonomiyaki" "Food/Okonomiyaki.png" (heal-all 40)
   "Cabbage pancake, for everyone."
-  (price 50) (boost guard)
+  (kind food) (price 50) (boost guard)
   (cooked (egg cabbage)))
 
 (item veggie-stew "Veggie Stew" "Food/Stew.png" (heal 100)
   "Hearty and warm."
-  (price 40) (boost regen)
+  (kind food) (price 40) (boost regen)
   (cooked (turnip carrot)))
 
 (item raw-meat "Raw Meat" "Food/Beaf.png" (heal 5)
   "Better cooked. Mom would know how."
-  (price 30))
+  (kind food) (price 30))
 
 (item meat-stew "Meat Stew" "Food/MeatStew.png" (heal 120)
   "Thick, with big chunks of meat."
-  (price 60) (boost power)
+  (kind food) (price 60) (boost power)
   (cooked (raw-meat carrot)))
 
 ; With Shiohama's spices.
 (item sashimi "Sashimi" "Food/Sashimi.png" (heal 110)
   "Thin slices, and a sting."
-  (price 80) (boost focus)
+  (kind food) (price 80) (boost focus)
   (cooked (fish wasabi)))
 
 (item sea-curry "Sea Curry" "Food/SeaCurry.png" (heal-all 70)
   "Rings in gold, enough to share."
-  (price 110) (boost power)
+  (kind food) (price 110) (boost power)
   (cooked (calamari curry-spice)))
 
 (item kelp-roll "Kelp Roll" "Food/KelpRoll.png" (heal 60)
   "Rice in a green coat."
-  (price 40) (boost guard)
+  (kind food) (price 40) (boost guard)
   (cooked (onigiri kelp)))
 
 (item hot-pot "Hot Pot" "Food/HotPot.png" (heal-all 90)
   "Everyone leans in."
-  (price 130) (boost regen)
+  (kind food) (price 130) (boost regen)
   (cooked (octopus kelp)))
 
 ; Ban's noodles (ban.lisp).
 (item kelp-soba "Kelp Soba" "Food/KelpSoba.png" (mp 30)
   "Cold and dark, like a clear night. It clears the head."
-  (price 70)
+  (kind food) (price 70)
   (cooked (noodles kelp)))
 
 (item curry-udon "Curry Udon" "Food/CurryUdon.png" (heal-all 60)
   "Thick noodles, enough to share. Nobody sits still after it."
-  (price 120) (boost haste)
+  (kind food) (price 120) (boost haste)
   (cooked (noodles curry-spice)))
 
 (item ramen "Ramen" "Food/Ramen.png" (heal full)
   "Everything in one bowl."
-  (price 110) (boost guard)
+  (kind food) (price 110) (boost guard)
   (cooked (noodles raw-meat)))
 
 ; Golden dishes: what they raise stays, eaten in battle or out.
 (item gold-stew "Gold Stew" "Food/GoldStew.png" (grow max-hp 10)
   "Shines in the bowl."
-  (cooked (gold-turnip carrot)))
+  (kind food) (cooked (gold-turnip carrot)))
 
 (item gold-sushi "Gold Sushi" "Food/GoldSushi.png" (grow attack 1)
   "Glitters like a fish's scales."
-  (cooked (gold-turnip fish)))
+  (kind food) (cooked (gold-turnip fish)))
 
 (item gold-mochi "Gold Mochi" "Food/GoldMochi.png" (grow defense 1)
   "Heavy, sweet and golden."
-  (cooked (gold-turnip honey)))
+  (kind food) (cooked (gold-turnip honey)))
 
 (item gold-tamago "Gold Tamago" "Food/GoldTamago.png" (grow speed 1)
   "Golden egg on rice, light as a feather."
-  (cooked (golden-egg onigiri)))
+  (kind food) (cooked (golden-egg onigiri)))
 
 (item gold-ramen "Gold Ramen" "Food/GoldRamen.png" (grow max-mp 5)
   "Golden broth. The mind goes quiet, and stays so."
-  (cooked (noodles gold-turnip)))
+  (kind food) (cooked (noodles gold-turnip)))
 
 ; Scrolls cast a spell in battle; monsters drop them now and then. In a
 ; weapon's slot, they teach their skill instead (skills.lisp). A quarter
@@ -407,7 +412,7 @@
 ; Its id stays heal-scroll, for saves.
 (item heal-scroll "Care Scroll" "Object/ScrollPlant.png" (heal 40)
   "Smells of fresh herbs."
-  (price 50) (teaches heal) (lesson 10) (passive (hp 10)) (not-food))
+  (price 50) (teaches heal) (lesson 10) (passive (hp 10)))
 
 ; Scrolls that only teach, in a weapon's slot: more of a stat for good, as
 ; often as one is learnt. Never sold; monsters drop them.
@@ -616,7 +621,7 @@
 
 (item worms "Worms" "Food/Worms.png" (heal 1)
   "Fishing bait, one a bite. Edible, just about."
-  (price 8) (bait))
+  (kind food) (price 8) (bait))
 
 (item ninjaku "Ninjaku" "WeaponCharacter/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8) (anim jab))
   "A ninja's blade."
@@ -852,8 +857,9 @@
 ; Last, so it's at the bottom of the bag, as what's unknown is: gear and
 ; scrolls given with (give-unknown …), which the build makes items of their
 ; own.
-(item question-seed "Seed" "Food/QuestionSeed.png" (seed gold-turnip 1)
-  "What will it grow?")
+(item question-seed "Seed" "Food/QuestionSeed.png" seed
+  "What will it grow?"
+  (grows gold-turnip))
 
 ; For trying things out: back to any stone frog the party's talked to.
 (item frog-medal "Frog Medal" "Treasure/FrogMedal.png" (on interact (travel))

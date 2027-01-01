@@ -40,9 +40,9 @@
       (ask "Got anything to eat?"
         ("Yes"
           (pick-item "Give what?"
-            (food
+            ((kind food)
               (say "Mmm! ...Mmm. Here, take my rod. I've had enough of fish for a while.")
-              (take picked)
+              (take (picked))
               (give (worms 10) fishing-rod)
               (set fed-fisher)
               (say "Face the water, hold {icon a} and let go to cast. When it bites, {icon a}, quick!"

@@ -6,7 +6,7 @@
     (do
       (say "An empty bowl. The day's first catch goes to the frog.")
       (pick-item "Leave what?" fish shrimp calamari octopus)
-      (take picked)
+      (take (picked))
       (tomorrow shio-fed)
       (sound rest)
       (heal)

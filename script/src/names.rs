@@ -71,7 +71,18 @@ pub enum Arg {
     Music,
     Card,
     Song,
+    /// What kind of item, for `(kind …)`.
+    Kind,
+    /// What `(get item …)` gets.
+    Property,
 }
+
+/// What `(get item property)` gets, each with what it is.
+pub const PROPERTIES: [(&str, &str); 3] = [
+    ("price", "what shops ask for it"),
+    ("grows", "the item that grows of it, a seed"),
+    ("yield", "how many grow of it"),
+];
 
 /// What argument `n` (from 0) of command `head` is; with no head yet, what
 /// starts a list inside one headed `parent`, like `pick-item`'s arms. Kept
@@ -88,7 +99,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
     };
     Some(match (head, n) {
         (
-            "take" | "has" | "worn" | "picked" | "drop" | "steal" | "use" | "count" | "price"
+            "take" | "has" | "worn" | "picked" | "drop" | "steal" | "use" | "count" | "get"
             | "describe" | "ask-item",
             0,
         )
@@ -96,6 +107,8 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         | ("set", 1) => Arg::Item,
         // A place's point, after the map.
         ("set", 2..) => return None,
+        ("get", 1) => Arg::Property,
+        ("kind", 0) => Arg::Kind,
         ("shop" | "shop-scales" | "pick-item" | "take-items" | "cook", _) => Arg::Item,
         (
             "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag"

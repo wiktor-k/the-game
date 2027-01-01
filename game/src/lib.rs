@@ -818,6 +818,7 @@ impl Game {
                 map: &self.map,
                 flags: &mut self.flags,
                 held: &mut self.held,
+                picked: None,
                 spots: &mut self.spots,
                 inventory: &mut self.inventory,
                 cards: &mut self.cards,

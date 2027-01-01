@@ -8,7 +8,7 @@ pub use garden::*;
 use script::{DANCE_TURN, Thread, Wait, turned};
 pub use script::{SIGNAL_TICKS, shown_key};
 
-pub use defs::{Aim, Idle, Num, Offered, Op};
+pub use defs::{Aim, Idle, Num, Offered, Op, Property, Thing};
 use defs::{DiceLevel, MAX_CHOICES, MAX_WARES};
 
 use embedded_graphics::{prelude::*, primitives::Rectangle};
@@ -401,6 +401,9 @@ pub struct World<'a> {
     pub flags: &'a mut [bool],
     /// What `here:` names hold, see [`Num::Held`].
     pub held: &'a mut [u32],
+    /// What they picked last for the NPC whose script runs, see
+    /// [`Npc::picked`].
+    pub picked: Option<u16>,
     /// The places `spot:` names hold, in `SCRIPT_WARPS`.
     pub spots: &'a mut [Option<u16>],
     /// How many of each item the player has.
@@ -548,6 +551,19 @@ impl World<'_> {
         (self.held[usize::from(name)] as usize).checked_sub(1)
     }
 
+    /// The item `thing` is, if any.
+    fn thing(&self, thing: Thing) -> Option<usize> {
+        match thing {
+            Thing::Item(item) => Some(item.into()),
+            Thing::Held(name) => self.item_held(name),
+            Thing::Picked => self.picked.map(usize::from),
+            Thing::Grows(of, default) => {
+                let grown = self.thing(*of).and_then(|item| ITEMS[item].grows);
+                grown.or(default).map(usize::from)
+            }
+        }
+    }
+
     /// What `n` comes to, as many of an item or a card as there can be.
     fn how_many(&mut self, n: Num) -> u8 {
         self.num(n).try_into().unwrap_or(u8::MAX)
@@ -563,9 +579,12 @@ impl World<'_> {
             Num::DiceLevel => self.dice_level.into(),
             Num::Count(item) => u32::from(self.inventory[usize::from(item)]),
             Num::Held(name) => self.held[usize::from(name)],
-            Num::Price(name) => {
-                let price = self.item_held(name).and_then(|item| ITEMS[item].price);
-                price.unwrap_or_default().into()
+            Num::Of(property, thing, default) => {
+                let number = self.thing(thing).and_then(|item| match property {
+                    Property::Price => ITEMS[item].price.map(u32::from),
+                    Property::Yield => ITEMS[item].yields.map(u32::from),
+                });
+                number.unwrap_or(default)
             }
             // A monster's, never in an NPC's script.
             Num::Turn | Num::Damage | Num::Calc(..) => 0,

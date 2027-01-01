@@ -1697,11 +1697,11 @@ pub fn convert_plot(
         .items
         .iter()
         .filter_map(|item| match &item.effect {
-            script::Effect::Seed(crop, n) => Some((
+            script::Effect::Seed => Some((
                 item.id.clone(),
                 format!("{flag}:{}", item.id),
-                ctx.items[usize::from(*crop)].id.clone(),
-                *n,
+                item.grows.clone().unwrap_or_default(),
+                item.yields.unwrap_or(1),
             )),
             _ => None,
         })

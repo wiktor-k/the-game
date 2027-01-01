@@ -26,11 +26,11 @@
   (when (= here:n 2)
     (if (chance 40)
       (one-of
-        (do (set here:lot unknown:sprout-band) (set here:worth (price sprout-band)))
-        (do (set here:lot unknown:dew-ring) (set here:worth (price dew-ring)))
-        (do (set here:lot unknown:spyglass) (set here:worth (price spyglass)))
-        (do (set here:lot unknown:swift-boots) (set here:worth (price swift-boots)))
-        (do (set here:lot unknown:brawl-band) (set here:worth (price brawl-band)) (set here:dark))
+        (do (set here:lot unknown:sprout-band) (set here:worth (get sprout-band price)))
+        (do (set here:lot unknown:dew-ring) (set here:worth (get dew-ring price)))
+        (do (set here:lot unknown:spyglass) (set here:worth (get spyglass price)))
+        (do (set here:lot unknown:swift-boots) (set here:worth (get swift-boots price)))
+        (do (set here:lot unknown:brawl-band) (set here:worth (get brawl-band price)) (set here:dark))
         (do (set here:lot unknown:leech-lance) (set here:worth 400) (set here:dark)))
       (one-of
         (set here:lot ginseng)
@@ -55,12 +55,12 @@
           (do (set here:lot unknown:thorn-blade) (set here:worth 800) (set here:dark))
           (do (set here:lot unknown:night-fang) (set here:worth 900) (set here:dark))))
       (one-of
-        (do (set here:lot unknown:storm-ring) (set here:worth (price storm-ring)))
-        (do (set here:lot unknown:pearl-ring) (set here:worth (price pearl-ring)))
-        (do (set here:lot unknown:coral-ring) (set here:worth (price coral-ring)))
-        (do (set here:lot unknown:harpoon) (set here:worth (price harpoon)))
+        (do (set here:lot unknown:storm-ring) (set here:worth (get storm-ring price)))
+        (do (set here:lot unknown:pearl-ring) (set here:worth (get pearl-ring price)))
+        (do (set here:lot unknown:coral-ring) (set here:worth (get coral-ring price)))
+        (do (set here:lot unknown:harpoon) (set here:worth (get harpoon price)))
         (do (set here:lot unknown:wasp-sai) (set here:worth 500) (set here:dark)))))
-  (when (= here:worth 0) (set here:worth (price here:lot))))
+  (when (= here:worth 0) (set here:worth (get here:lot price))))
 
 (on cast steal (trigger thief))
 
@@ -71,4 +71,4 @@
   (interact)
   (expect (said "Who knows"))
   (shot auction-unknown)
-  (expect (= (price here:lot) (price unknown:dew-ring))))
+  (expect (= (get here:lot price) (get unknown:dew-ring price))))
