@@ -25,10 +25,12 @@ agreed.
     each other by being one thing.
   - For new stories at first. An old one's moved only when it's worked on,
     its steps saying which flag each was, so that older saves come along.
-- **The fishing collection.** A mockup first. A page for each water, a
-  silhouette for a fish not caught yet, its biggest size once it is. Opened
-  from a key item, the Fishing Log, from the fisher along with the rod, as
-  the Cards are.
+- **The fishing collection.** Two ways it could look, mocked up: a grid as
+  the Cards', or a page for each water, what's been caught swimming about in
+  it. Either way a silhouette for what hasn't, and how many, and the biggest,
+  for what has. Opened from a key item, the Fishing Log, from the fisher along
+  with the rod, as the Cards are. Fish need sizes, by chance, bigger with a
+  bait for big ones, and there should be more kinds: there are four now.
 - **The cookbook.** Akane's gran gives it. What's been cooked once anywhere
   is in it, before she gives it too ("you can add the ones you know
   already"). At a fire, a list of them, as the shop's: white what there's
@@ -36,9 +38,9 @@ agreed.
   the bag the same list, only to read. One flag for each dish. The recipes, now
   in the scripts of whoever cooks (`mom.lisp`), go to a list of their own,
   `recipes.lisp`, and a pot's script is `(cook)`.
-- **Scaring off monsters.** Once weak ones run away: an item whose script is
-  `(scare)`, all on the map run as weak ones do, but bosses, till it's left,
-  as a lantern lasts. No clock to watch.
+- **Scaring off monsters.** An item whose script is `(scare)`: all on the map
+  run as weak ones do (`Game::weak`), but bosses, till it's left, as a lantern
+  lasts. No clock to watch.
 - **Forage**: in battle, something that grows or lies about on this map, by
   the map's own list, `forage`, as waters have `catches`. Once a battle, and
   a turn, so there's nothing to gain by staying.
