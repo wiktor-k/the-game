@@ -963,6 +963,24 @@ fn runes_in_one_piece() {
     assert!(wrong("(joined rt qq)").contains("sign's"));
     assert!(wrong("(joined rt rw rx ro rd)").contains("two runes to 4"));
     assert!(wrong("(joined rt rw) (joined rw rt)").contains("already"));
+    // A bent one's rows.
+    let bent = items(r#"(joined "rt .." "rw rx") (joined ".. rt" "rw rx")"#).unwrap();
+    let ids = bent.iter().map(|item| item.id.as_str());
+    assert_eq!(ids.collect::<Vec<_>>(), ["rune-rt-rwrx", "rune-_rt-rwrx"]);
+    assert_eq!(bent[0].name, "Ramizo");
+    for apart in [
+        r#""rt .." ".. rx""#,
+        r#"".. rt" ".. rx""#,
+        r#""rt ..""#,
+        r#"".. .." "rt rw""#,
+    ] {
+        assert!(
+            wrong(&format!("(joined {apart})")).contains("bent piece"),
+            "{apart}"
+        );
+    }
+    let turned = r#"(joined "rt .." "rw rx") (joined "rw rt" "rx ..")"#;
+    assert!(wrong(turned).contains("already"));
 }
 
 /// A weapon has a board for each slot nothing's burned into, other gear one if it's

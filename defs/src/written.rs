@@ -524,7 +524,7 @@ mod tests {
             names.split(' ').map(|n| Rune::named(n).unwrap()).collect()
         };
         let mut board = Board::default();
-        board.lay(runes("rt rw rx").into_iter(), 0, true);
+        board.lay(&Board::column(runes("rt rw rx")), 0);
         let read = |board: &Board| {
             let said = read_runes(board, 0).unwrap();
             (said.whole, said.spared, said.idle)
@@ -534,11 +534,11 @@ mod tests {
         assert_eq!(fire.meaning.root, Root::Fire);
         // A triangle and waves beside it say nothing.
         let mut idle = board;
-        idle.lay(runes("rt rw").into_iter(), 1, true);
+        idle.lay(&Board::column(runes("rt rw")), 1);
         assert_eq!(read(&idle), (1, 2, 1));
         // A ring and a plus do, the waves that go on from there don't.
         let mut part = board;
-        part.lay(runes("ro rp rw").into_iter(), 1, true);
+        part.lay(&Board::column(runes("ro rp rw")), 1);
         assert_eq!(read(&part), (1, 2, 0));
     }
 

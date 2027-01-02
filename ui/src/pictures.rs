@@ -142,36 +142,44 @@ pub fn cut(image: &Image, side: u32) -> Vec<Image> {
         .collect()
 }
 
-/// The icon of some runes in one piece, by their pictures as [`cut`] out of
-/// [`SIGNS`]: a strip of their colours with a dot on each, small enough for a
-/// list.
-pub fn strip(runes: &[&Image]) -> Image {
-    const WIDTH: usize = 7;
+/// The icon of some runes in one piece, by their rows and columns in it and their
+/// pictures as [`cut`] out of [`SIGNS`]: a block of each one's colour with a dot on
+/// it, small enough for a list.
+pub fn piece(runes: &[(usize, usize, &Image)]) -> Image {
+    const WIDE: usize = 5;
     const HEIGHT: usize = 12;
-    let inside = HEIGHT - 2;
-    let from = |n: usize| 1 + n * inside / runes.len();
-    let edge = runes[0].pixels[1];
-    let mut pixels = vec![edge; WIDTH * HEIGHT];
-    for (n, rune) in runes.iter().enumerate() {
+    let most = |of: fn(&(usize, usize, &Image)) -> usize| runes.iter().map(of).max().unwrap_or(0);
+    let (rows, width) = (most(|r| r.0) + 1, (most(|r| r.1) + 1) * WIDE + 2);
+    let from = |row: usize| 1 + row * (HEIGHT - 2) / rows;
+    let mut pixels = vec![TRANSPARENT; width * HEIGHT];
+    for &(row, column, rune) in runes {
         // By the edge, under the sign.
         let color = rune.pixels[(rune.width * (SIGN_SIDE - 3) + 2) as usize];
-        for y in from(n)..from(n + 1) {
-            pixels[y * WIDTH + 1..(y + 1) * WIDTH - 1].fill(color);
+        let left = 1 + column * WIDE;
+        for y in from(row)..from(row + 1) {
+            pixels[y * width + left..][..WIDE].fill(color);
         }
-        let middle = (from(n) + from(n + 1) - 1) / 2;
-        pixels[middle * WIDTH + WIDTH / 2] = rgb565(255, 255, 255);
+        let middle = (from(row) + from(row + 1) - 1) / 2;
+        pixels[middle * width + left + WIDE / 2] = rgb565(255, 255, 255);
     }
-    // Round corners.
-    for (x, y) in [
-        (0, 0),
-        (WIDTH - 1, 0),
-        (0, HEIGHT - 1),
-        (WIDTH - 1, HEIGHT - 1),
-    ] {
-        pixels[y * WIDTH + x] = TRANSPARENT;
+    // An edge round it all, its corners left out.
+    let filled = pixels.clone();
+    let edge = runes[0].2.pixels[1];
+    for (n, pixel) in pixels.iter_mut().enumerate() {
+        let (x, y) = (n % width, n / width);
+        let beside = [
+            (x > 0).then(|| n - 1),
+            (x + 1 < width).then(|| n + 1),
+            (y > 0).then(|| n - width),
+            (y + 1 < HEIGHT).then(|| n + width),
+        ];
+        let mut beside = beside.into_iter().flatten();
+        if *pixel == TRANSPARENT && beside.any(|n| filled[n] != TRANSPARENT) {
+            *pixel = edge;
+        }
     }
     Image {
-        width: WIDTH as u32,
+        width: width as u32,
         pixels,
     }
 }

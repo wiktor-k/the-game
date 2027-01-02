@@ -688,7 +688,7 @@ mod tests {
         let single = Laid::at_home(board(&["rt ..", "rw ..", "rx .."]), 0);
         let mut joined = Board::default();
         let fire = ["rt", "rw", "rx"].map(|name| Rune::named(name).unwrap());
-        joined.lay(fire.into_iter(), 0, true);
+        joined.lay(&Board::column(fire), 0);
         let joined = Laid::at_home(joined, 0);
         assert!(joined.learn() < single.learn());
         let [single, joined] = [single, joined].map(|laid| laid.skill().unwrap());

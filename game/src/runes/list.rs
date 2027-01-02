@@ -19,11 +19,7 @@ impl Entry {
     /// What it's written in.
     pub fn runes(self) -> Board {
         match self {
-            Self::Joined(item) => {
-                let mut board = Board::default();
-                board.lay(line_of(item).iter().copied(), 0, true);
-                board
-            }
+            Self::Joined(item) => shape_of(item),
             Self::Skill(_, runes) => runes,
         }
     }

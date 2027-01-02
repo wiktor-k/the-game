@@ -633,8 +633,9 @@
 (item cookbook "Cookbook" "Object/Cookbook.png" key
   "What you've cooked, and what goes in it.")
 
-; Runes in one piece, in a line: each is an item by its runes, rune-rt-rw-bx, called
-; as it sounds, and lies on a board as one, turned any way. It counts as one rune
+; Runes in one piece, in a line or bent: each is an item by its runes, rune-rt-rw-bx,
+; those beside each other in one, rune-yw-yxyd-yt, and _ where there's none before
+; one; it's called as it sounds, and lies on a board as one, turned any way. It counts as one rune
 ; for the AP it takes to learn what's laid; and if all on it says something, that's
 ; stronger, for less MP.
 (joined ro rx rp)
@@ -654,6 +655,12 @@
 (joined bp yt)
 (joined rd yx)
 (joined bo gp)
+; Bent ones, a row each from the corner on, as on a board. The Tengu's own weight, and
+; an edge of fire, all there; the rest only begin something.
+(joined "yw .." "yx yd" "yt ..")
+(joined "rp rt" ".. rw" ".. rx")
+(joined "bx bd" "bw ..")
+(joined "gp go" ".. gx")
 
 ; In a weapon's slot where runes are laid: never given. Its name's what they
 ; say, once they do.

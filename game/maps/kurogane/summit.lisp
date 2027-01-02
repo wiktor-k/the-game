@@ -41,7 +41,7 @@
   (wait 40)
   (say "Tengu: HA! Read, cover to cover! It took a hundred years!")
   (say "Tengu: These never came apart. I did try.")
-  (give rune-ro-rx-rp)
+  (give rune-yw-yxyd-yt)
   (with Tengu (hop) (hop) (vanish))
   (sound bird)
   (wait 60)
@@ -65,7 +65,7 @@
   (shot tengu-fight)
   (fight win)
   (expect (said "cover to cover"))
-  (expect (and tengu-beaten (has rune-ro-rx-rp)))
+  (expect (and tengu-beaten (has rune-yw-yxyd-yt)))
   (expect (goal "To the snow"))
   (shot summit-view))
 

@@ -1190,7 +1190,7 @@ pub(super) mod tests {
         let row = |n| [Some(Rune(n)), None];
         let laid = |n| Laid::at_home(Board::new(&[row(n), row(n + 1), row(0), row(2)]), n & 3);
         let mut joined = Board::default();
-        joined.lay(crate::assets::JOINED[0].iter().copied(), 1, true);
+        joined.lay(&crate::assets::JOINED[0], 1);
         let _ = party.push(Stats {
             limit: Some(42),
             hp: 33,
@@ -1566,10 +1566,11 @@ pub(super) mod tests {
         let mut full = Board::default();
         let two = crate::assets::JOINED
             .iter()
-            .find(|runes| runes.len() == ACROSS)
+            .find(|piece| piece.size() == (ACROSS, 1))
+            .and_then(|piece| piece.turned(1))
             .unwrap();
         for row in 0..MOST_ROWS {
-            full.lay(two.iter().copied(), row * ACROSS, false);
+            full.lay(&two, row * ACROSS);
         }
         let laid = Laid::at_home(full, 0);
         assert!(laid.runes.joined() > 0);

@@ -25,7 +25,8 @@
             (give (rune-ro-rx-rp 2) (rune-ro-rd 2) (rune-bt-bw-bx 2) (rune-bo-bd 2) (rune-bd-bp 2) (rune-gt-gx-gw 2)
                   (rune-go-gp 2) (rune-yx-yt-yw 2))
             (give (rune-yo-yd 2) (rune-yt-yd 2) (rune-rt-rw-bx 2) (rune-gt-gx-yw 2) (rune-ro-gd 2) (rune-bp-yt 2)
-                  (rune-rd-yx 2) (rune-bo-gp 2)))
+                  (rune-rd-yx 2) (rune-bo-gp 2))
+            (give (rune-yw-yxyd-yt 2) (rune-rprt-_rw-_rx 2) (rune-bxbd-bw 2) (rune-gpgo-_gx 2)))
           (else (break)))))
     (else (say "Nothing clicks."))))
 

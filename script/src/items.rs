@@ -1,8 +1,8 @@
 //! `items.lisp`: items, gear and scrolls, and what they do.
 
 use defs::{
-    Bad, Bait, Boost, Curse, Effect, Growth, Kind, MOST_ROWS, Passive, Row, Rune, SOUNDS, Slot,
-    Spell, Stat, Status,
+    Bad, Bait, Board, Boost, Curse, Effect, Growth, Kind, MOST_ROWS, Passive, Row, Rune, SOUNDS,
+    Slot, Spell, Stat, Status,
 };
 
 use crate::{
@@ -118,7 +118,7 @@ pub struct Item {
     pub boards: Vec<Vec<[Option<u8>; defs::ACROSS]>>,
     /// A rune, on its own; or several in one piece, in a line: see [`add_runes`].
     pub rune: Option<Rune>,
-    pub joined: Vec<Rune>,
+    pub joined: Vec<Row>,
 }
 
 /// What the id of gear, or a scroll, that isn't known yet starts with, then the id of
@@ -169,18 +169,23 @@ pub fn add_runes(items: &mut Vec<Item>) {
     items.extend((0..Rune::COUNT as u8).map(Rune).map(|rune| Item {
         name: "Rune".to_owned(),
         rune: Some(rune),
-        ..rune_item(&[rune])
+        ..rune_item(&[[Some(rune), None]])
     }));
     items.sort_by_key(|item| !item.joined.is_empty());
 }
 
-/// `runes` in one piece as an item, called as they sound: `rune-rt-rw`, a
-/// "Rami".
-fn rune_item(runes: &[Rune]) -> Item {
-    let letters: Vec<String> = (runes.iter())
-        .map(|rune| String::from_iter(rune.letters()))
+/// Those on `rows`, in one piece, as an item, called as they sound: `rune-rt-rw`,
+/// a "Rami", down a column; bent, those beside each other in one,
+/// `rune-rt-rwrx`, and `_` where there's none before one: `rune-_rt-rwrx`.
+fn rune_item(rows: &[Row]) -> Item {
+    let letters: Vec<String> = (rows.iter())
+        .map(|row| match row {
+            [None, Some(rune)] => format!("_{}", String::from_iter(rune.letters())),
+            row => (row.iter().flatten().flat_map(|rune| rune.letters())).collect(),
+        })
         .collect();
-    let mut name: String = runes.iter().map(|rune| SOUNDS[rune.sign()]).collect();
+    let runes = rows.iter().flatten().flatten();
+    let mut name: String = runes.map(|rune| SOUNDS[rune.sign()]).collect();
     name[..1].make_ascii_uppercase();
     Item {
         id: format!("{RUNE}{}", letters.join("-")),
@@ -192,12 +197,19 @@ fn rune_item(runes: &[Rune]) -> Item {
     }
 }
 
-/// The runes of a `(joined rt rw …)`.
-fn joined(runes: &[Expr]) -> Option<Vec<Rune>> {
-    let runes = runes.iter().map(|rune| Rune::named(symbol(rune).ok()?));
-    runes
-        .collect::<Option<Vec<Rune>>>()
-        .filter(|runes| (2..=MOST_ROWS).contains(&runes.len()))
+/// The rows of a `(joined rt rw …)`, a rune each; or of a bent one, `(joined "rt .."
+/// "rw rx")`, all one piece, from the corner on.
+fn joined(args: &[Expr]) -> Option<Vec<Row>> {
+    let rows = args.iter().map(|arg| match arg {
+        Expr::Str(..) => defs::row(string(arg).ok()?),
+        _ => Some([Some(Rune::named(symbol(arg).ok()?)?), None]),
+    });
+    let rows = rows.collect::<Option<Vec<Row>>>()?;
+    let board = Board::one_piece(&rows);
+    let whole = rows.len() <= MOST_ROWS && board.size().0 == rows.len();
+    let piece = board.pieces().next()?;
+    let one = board.pieces().count() == 1 && piece.count_ones() > 1;
+    (whole && one && Board::corner(piece) == (0, 0)).then_some(rows)
 }
 
 /// The ids of what's given unknown in `src`, a script or a map: in a
@@ -434,15 +446,16 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             let joined = joined(args).ok_or_else(|| {
                 format!(
                     "line {line}: expected two runes to {MOST_ROWS}, each by its colour's letter \
-                     and its sign's: (joined rt rw rx)"
+                     and its sign's: (joined rt rw rx); or a bent piece's rows, from its corner \
+                     on: (joined \"rt ..\" \"rw rx\")"
                 )
             })?;
             // Turned it's the same piece.
-            let back: Vec<Rune> = joined.iter().rev().copied().collect();
-            if items
-                .iter()
-                .any(|item| item.joined == joined || item.joined == back)
-            {
+            let piece = Board::one_piece(&joined);
+            let same = |rows: &[Row]| {
+                (0..4).any(|n| Board::one_piece(rows).turned(n).as_ref() == Some(&piece))
+            };
+            if (items.iter()).any(|item| !item.joined.is_empty() && same(&item.joined)) {
                 return Err(format!("line {line}: these are joined already"));
             }
             items.push(Item {

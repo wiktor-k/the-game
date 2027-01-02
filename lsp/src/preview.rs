@@ -314,11 +314,11 @@ impl<'a> Shown<'a> {
                 return Some((n, signs.get(usize::from(rune.0))?.clone()));
             }
             if !item.joined.is_empty() {
-                let runes = item.joined.iter().map(|rune| cut.get(usize::from(rune.0)));
-                return Some((
-                    n,
-                    bytes(Some(pictures::strip(&runes.collect::<Option<Vec<_>>>()?))),
-                ));
+                let runes = script::Board::one_piece(&item.joined);
+                let runes = (runes.cells(0))
+                    .map(|(r, c, rune)| Some((r, c, cut.get(usize::from(rune.0))?)))
+                    .collect::<Option<Vec<_>>>()?;
+                return Some((n, bytes(Some(pictures::piece(&runes)))));
             }
             let mut icon = read(&Path::new(ITEM_ICONS).join(&item.icon)).ok()?;
             if let Some(tint) = item.tint {

@@ -19,63 +19,49 @@ enum At {
     Runes,
 }
 
-/// A rune in hand, or several in one piece: which item, and how it's turned.
+/// A rune in hand, or several in one piece: which item, and by how many quarters
+/// it's turned to the right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Held {
     item: usize,
-    /// Down a column, not along a row.
-    down: bool,
-    /// Its last rune first.
-    back: bool,
+    quarters: u8,
 }
 
 impl Held {
-    /// As it's first taken: along a row, if there's room on a board, which puts it
-    /// down a column otherwise.
+    /// As it's first taken, as it's made.
     fn new(item: usize) -> Self {
-        Self {
-            item,
-            down: line_of(item).len() > 1,
-            back: false,
-        }
+        Self { item, quarters: 0 }
     }
 
     /// The `piece` of `board` that's `item`, as it lies there.
     fn off(board: &Board, item: usize, piece: u8) -> Self {
-        let first = piece.trailing_zeros() as usize;
+        let lies = Some(board.cut(piece));
+        let quarters = (0..4).find(|&n| shape_of(item).turned(n) == lies);
         Self {
             item,
-            down: board.goes_on(first, true),
-            back: !board.runes(piece).eq(line_of(item).iter().copied()),
+            quarters: quarters.unwrap_or(0),
         }
     }
 
-    /// Its runes, from the left or the top on.
-    fn runes(self) -> impl Iterator<Item = Rune> + Clone {
-        let line = line_of(self.item);
-        let last = line.len() - 1;
-        (0..line.len()).map(move |n| line[if self.back { last - n } else { n }])
+    /// Its runes, as it's turned.
+    fn shape(self) -> Board {
+        shape_of(self.item)
+            .turned(self.quarters)
+            .unwrap_or_default()
     }
 
     /// How many rows and columns it takes.
     fn size(self) -> (usize, usize) {
-        match (self.down, line_of(self.item).len()) {
-            (true, long) => (long, 1),
-            (false, long) => (1, long),
-        }
+        self.shape().size()
     }
 
-    /// A quarter turn to the right, or a half, if it's too long for a row.
+    /// A quarter turn to the right, or on to the next a board's wide enough for.
     fn turned(self) -> Self {
-        let turned = Self {
-            down: !self.down,
-            // Its top goes right, its left up.
-            back: self.back ^ self.down,
+        let on = (1..=4).map(|n| (self.quarters + n) % 4);
+        let mut on = on.filter(|&n| shape_of(self.item).turned(n).is_some());
+        Self {
+            quarters: on.next().unwrap_or(self.quarters),
             ..self
-        };
-        match turned.size().1 > ACROSS {
-            true => turned.turned(),
-            false => turned,
         }
     }
 }
@@ -249,7 +235,7 @@ impl Boards {
                 true => self.ask(Change::Lay(held), inventory, stats),
             },
             // One rune's the same whichever way.
-            (Some(held), _) if pressed.y && line_of(held.item).len() > 1 => {
+            (Some(held), _) if pressed.y && is_joined(held.item) => {
                 self.held = Some(held.turned());
                 self.settle(stats);
                 Some(Sfx::Cursor)
@@ -435,15 +421,15 @@ impl Boards {
                     return Sfx::Denied;
                 };
                 self.held = Some(Held::off(&runes, item, piece));
-                let first = piece.trailing_zeros() as usize;
-                self.place = (slot, first / ACROSS, first % ACROSS);
+                let (row, column) = Board::corner(piece);
+                self.place = (slot, row, column);
                 runes.take_off(piece);
                 stats.lay(inventory, (self.gear, slot), runes);
                 self.find(item, inventory);
                 return Sfx::Cursor;
             }
             Change::Lay(held) => {
-                runes.lay(held.runes(), row * ACROSS + column, held.down);
+                runes.lay(&held.shape(), row * ACROSS + column);
                 self.held = None;
             }
             Change::All(all) => {
@@ -465,7 +451,7 @@ impl Boards {
         match joined_in(inventory).position(|other| other == item) {
             Some(n) => (self.suit, self.joined) = (SUITS.len(), n),
             None => {
-                let rune = line_of(item)[0];
+                let rune = Rune((item - FIRST_RUNE) as u8);
                 (self.suit, self.sign) = (rune.suit().into(), rune.sign());
             }
         }
@@ -526,7 +512,13 @@ impl Boards {
         draw_title(d, area, stats.worn(self.gear).map_or("", |w| ITEMS[w].name))?;
         let sprite = CHARACTERS[usize::from(stats.character)].sprite;
         sprite.draw_tile(d, (0, 0), Point::new(right - 14, top))?;
-        self.draw_boards(d, Point::new(area.center().x, top + 14), stats)?;
+        // Bent ones in the bag reach up over the boards, unless it's them one's
+        // busy with.
+        let boards = Point::new(area.center().x, top + 14);
+        let choosing = self.at == At::Runes && self.held.is_none();
+        if choosing || self.at == At::Board {
+            self.draw_boards(d, boards, stats)?;
+        }
         let under = Point::new(
             area.top_left.x + 6,
             top + 14 + size(MOST_ROWS).height as i32 + 3,
@@ -538,6 +530,9 @@ impl Boards {
                 self.draw_suits(d, Point::new(area.top_left.x + 6, top + 16), any)?;
                 let under = under - Point::new(0, 2);
                 self.draw_runes(d, Point::new(area.center().x, under.y), inventory)?;
+                if !choosing {
+                    self.draw_boards(d, boards, stats)?;
+                }
                 let under = under + Point::new(0, SIDE + 3);
                 self.draw_name(d, under, stats)?;
                 let (_, word) = self.about(stats);
@@ -578,9 +573,7 @@ impl Boards {
                     (paper, places.len().clamp(1, MOST_ROWS))
                 }
             };
-            // In the middle of where the longest would be.
-            let down = (MOST_ROWS - high) as i32 * SIDE / 2;
-            let at = Point::new(start + n as i32 * (wide + apart), top.y + down);
+            let at = Point::new(start + n as i32 * (wide + apart), top.y);
             if self.shut(stats, n) {
                 let mut dim = Dim {
                     inner: d,
@@ -616,7 +609,7 @@ impl Boards {
             if let Some(held) = self.held {
                 // Above where it'd go.
                 let lifted = at - Point::new(0, 3);
-                draw_line(d, held.runes(), lifted, held.down)?;
+                draw_piece(d, &held.shape(), lifted, 0)?;
                 around.top_left.y -= 3;
             }
             ui::corners(d, &around, 4)?;
@@ -670,7 +663,7 @@ impl Boards {
         let joined = self.suit >= SUITS.len();
         let single = (first..first + LETTERS.len()).filter(|_| !joined);
         let all = single.chain(joined_in(inventory).filter(|_| joined));
-        let wide = |item: usize| line_of(item).len() as i32 * SIDE;
+        let wide = |item: usize| flat(item).1.1 as i32 * SIDE;
         let chosen = self.chosen(inventory);
         // Those past the edge, with the one chosen on it, are off to the left.
         let before = all.clone().take_while(|&item| Some(item) != chosen);
@@ -686,9 +679,11 @@ impl Boards {
             }
             let held = self.held.is_some_and(|held| held.item == item);
             let many = inventory[item].saturating_sub(held.into());
-            draw_pile(d, line_of(item), at, many)?;
+            draw_pile(d, item, at + Point::new(0, SIDE), many)?;
             if self.held.is_none() && Some(item) == chosen {
-                let around = Rectangle::new(at, Size::new(width as u32, SIDE as u32));
+                let high = flat(item).1.0 as i32;
+                let corner = at - Point::new(0, (high - 1) * SIDE);
+                let around = Rectangle::new(corner, Size::new(width as u32, (high * SIDE) as u32));
                 ui::corners(d, &around.offset(1), 4)?;
             }
         }
@@ -829,7 +824,7 @@ impl Boards {
                 [None, None, lay.then_some("LAY"), back]
             }
             _ if let Some(held) = self.held => {
-                let turns = line_of(held.item).len() > 1;
+                let turns = is_joined(held.item);
                 let lay = self.fits(stats, held).then_some("LAY");
                 [None, turns.then_some("TURN"), lay, Some("PUT AWAY")]
             }
@@ -959,13 +954,13 @@ mod tests {
     #[test]
     fn a_piece_goes_as_one() {
         let (mut party, mut bag) = someone(0);
-        let index = |long| JOINED.iter().position(|runes| runes.len() == long).unwrap();
-        let [two, three] = [index(2), index(3)].map(|n| FIRST_JOINED + n);
+        let index = |long| JOINED.iter().position(|piece| piece.size() == (long, 1));
+        let [two, three] = [index(2), index(3)].map(|n| FIRST_JOINED + n.unwrap());
         (bag[two], bag[three]) = (1, 1);
         let mut boards = Boards::new(Slot::Weapon, &bag, &party[0]);
         assert_eq!((boards.at, boards.suit), (At::Runes, SUITS.len()));
         boards.find(three, &bag);
-        let runes = |item: usize| line_of(item).to_vec();
+        let runes = |item: usize| shape_of(item).runes(u8::MAX).collect::<Vec<Rune>>();
         let on = |party: &[Stats]| {
             let board = party[0].laid(0).map(|laid| laid.runes).unwrap_or_default();
             let pieces: Vec<Vec<Rune>> = board.pieces().map(|p| board.runes(p).collect()).collect();
@@ -983,7 +978,7 @@ mod tests {
         // The one left is the one there is now, whatever had the cursor.
         press(&mut boards, &mut bag, &mut party, &[LEFT, A, Y]);
         let held = boards.held.unwrap();
-        assert_eq!((held.item, held.down, held.size()), (two, false, (1, 2)));
+        assert_eq!((held.item, held.size()), (two, (1, 2)));
         press(&mut boards, &mut bag, &mut party, &[DOWN, A]);
         assert_eq!((bag[two], bag[three]), (0, 1), "the other's back whole");
         assert_eq!(on(&party).len(), 1);
@@ -993,17 +988,19 @@ mod tests {
         assert_eq!((on(&party).len(), bag[two]), (0, 1));
     }
 
-    /// Turned all the way round, a piece is as it was.
+    /// Turned all the way round, a piece is as it was, whether it's in a line or
+    /// bent, and laid any way it's known again.
     #[test]
     fn a_piece_turns_round() {
-        for (n, runes) in JOINED.iter().enumerate() {
+        assert!(JOINED.iter().any(|piece| piece.size().1 > 1), "none bent");
+        for (n, piece) in JOINED.iter().enumerate() {
             let held = Held::new(FIRST_JOINED + n);
             let mut turned = held;
-            let turns = if runes.len() > ACROSS { 2 } else { 4 };
+            let turns = if piece.size().0 > ACROSS { 2 } else { 4 };
             for turn in 0..turns {
-                assert!(turn == 0 || turned != held, "{runes:?}");
+                assert!(turn == 0 || turned != held, "{piece:?}");
                 let mut board = Board::default();
-                assert!(board.lay(turned.runes(), 0, turned.down));
+                assert!(board.lay(&turned.shape(), 0));
                 let piece = board.pieces().next().unwrap();
                 assert_eq!(items_on(&board).next(), Some((held.item, piece)));
                 assert_eq!(Held::off(&board, held.item, piece), turned);

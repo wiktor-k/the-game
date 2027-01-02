@@ -49,6 +49,7 @@
 (allow untold village at-456-365)
 (allow unobtainable frog-medal)
 ; Only on clearing-cave so far, to try.
+(allow unobtainable rune-ro-rx-rp)
 (allow unobtainable rune-ro-rd)
 (allow unobtainable rune-bt-bw-bx)
 (allow unobtainable rune-bo-bd)
@@ -64,6 +65,9 @@
 (allow unobtainable rune-bp-yt)
 (allow unobtainable rune-rd-yx)
 (allow unobtainable rune-bo-gp)
+(allow unobtainable rune-rprt-_rw-_rx)
+(allow unobtainable rune-bxbd-bw)
+(allow unobtainable rune-gpgo-_gx)
 ; Never in the bag: what a slot has where runes are laid.
 (allow unobtainable own-scroll)
 (allow repeatable clearing-cave clearing-shop)

@@ -712,6 +712,10 @@
 (item 231 rune-bo-gp)
 (item 232 red-plume)
 (item 233 unknown:dash-scroll)
+(item 234 rune-yw-yxyd-yt)
+(item 235 rune-rprt-_rw-_rx)
+(item 236 rune-bxbd-bw)
+(item 237 rune-gpgo-_gx)
 
 ; What objects keep, by map and object: the garden's squares.
 (self 0 village:45:bens)

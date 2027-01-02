@@ -95,7 +95,12 @@ fn draw_piles<D: DrawTarget<Color = Rgb565>>(
     let corner = Point::new(area.center().x - wide / 2, area.top_left.y + 24);
     for (n, rune) in (0..).zip((0..Rune::COUNT as u8).map(Rune)) {
         let at = corner + apart.component_mul(Point::new(n % signs, n / signs));
-        draw_pile(d, &[rune], at, inventory[item_of(rune)])?;
+        draw_pile(
+            d,
+            item_of(rune),
+            at + Point::new(0, SIDE),
+            inventory[item_of(rune)],
+        )?;
     }
     Ok(())
 }

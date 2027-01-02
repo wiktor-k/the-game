@@ -74,32 +74,23 @@ pub fn item_of(rune: Rune) -> usize {
 /// The first of those in one piece as items, in the order of [`JOINED`].
 const FIRST_JOINED: usize = FIRST_RUNE + Rune::COUNT;
 
-/// Each rune, by its number.
-static SINGLE: [Rune; Rune::COUNT] = {
-    let mut all = [Rune(0); Rune::COUNT];
-    let mut n = 0;
-    while n < all.len() {
-        all[n] = Rune(n as u8);
-        n += 1;
-    }
-    all
-};
+/// Whether `item` is several runes in one piece.
+fn is_joined(item: usize) -> bool {
+    item >= FIRST_JOINED
+}
 
-/// What's on `item`, one rune or several in one piece, in a line.
-fn line_of(item: usize) -> &'static [Rune] {
+/// The runes of `item`, one or several in one piece, as they're made.
+fn shape_of(item: usize) -> Board {
     match item.checked_sub(FIRST_JOINED) {
         Some(n) => JOINED[n],
-        None => &SINGLE[item - FIRST_RUNE..][..1],
+        None => Board::column([Rune((item - FIRST_RUNE) as u8)]),
     }
 }
 
-/// The item that is these runes in one piece, either way round, if there's one.
-fn joined_item(runes: impl DoubleEndedIterator<Item = Rune> + Clone) -> Option<usize> {
-    let same = |line: &[Rune]| {
-        let line = line.iter().copied();
-        line.clone().eq(runes.clone()) || line.eq(runes.clone().rev())
-    };
-    Some(FIRST_JOINED + JOINED.iter().position(|line| same(line))?)
+/// The item that is this piece, whichever way it's turned, if there's one.
+fn joined_item(piece: &Board) -> Option<usize> {
+    let same = |shape: &Board| (0..4).any(|n| shape.turned(n).as_ref() == Some(piece));
+    Some(FIRST_JOINED + JOINED.iter().position(same)?)
 }
 
 /// Those in one piece that are in the bag, by item.
@@ -113,7 +104,7 @@ pub fn items_on(board: &Board) -> impl Iterator<Item = (usize, u8)> + '_ {
     board.pieces().map(|piece| {
         let mut runes = board.runes(piece);
         let single = runes.next().map_or(FIRST_RUNE, item_of);
-        let joined = (piece.count_ones() > 1).then(|| joined_item(board.runes(piece)));
+        let joined = (piece.count_ones() > 1).then(|| joined_item(&board.cut(piece)));
         (joined.flatten().unwrap_or(single), piece)
     })
 }
@@ -121,28 +112,30 @@ pub fn items_on(board: &Board) -> impl Iterator<Item = (usize, u8)> + '_ {
 /// `board`, out of a save, with the runes on their own of any piece there isn't
 /// any more.
 pub fn known_pieces(board: Board) -> Board {
-    let gone = |piece: &u8| piece.count_ones() > 1 && joined_item(board.runes(*piece)).is_none();
+    let gone = |piece: &u8| piece.count_ones() > 1 && joined_item(&board.cut(*piece)).is_none();
     let apart = (board.pieces().filter(gone)).fold(0, |all, piece| all | u16::from(piece));
     board.join(board.joined() & !(apart | apart << u8::BITS))
 }
 
-/// `runes` in one piece, in a line from `at` on, along a row or `down` a column.
-fn draw_line<D: DrawTarget<Color = Rgb565>>(
+/// One piece, turned to the right by so many `quarters`, the corner of its upper
+/// left at `at`.
+fn draw_piece<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    runes: impl Iterator<Item = Rune> + Clone,
+    piece: &Board,
     at: Point,
-    down: bool,
+    quarters: u8,
 ) -> Result<(), D::Error> {
-    let step = if down {
-        Point::new(0, SIDE)
-    } else {
-        Point::new(SIDE, 0)
-    };
-    for (n, rune) in (0..).zip(runes.clone()) {
-        SIGNS[usize::from(rune.0)].draw_all(d, at + step * n)?;
+    let corner = |r: usize, c: usize| at + Point::new(c as i32, r as i32) * SIDE;
+    for (r, c, rune) in piece.cells(quarters) {
+        SIGNS[usize::from(rune.0)].draw_all(d, corner(r, c))?;
     }
-    for (n, both) in (0..).zip(runes.clone().zip(runes.skip(1))) {
-        draw_join(d, at + step * n, both, down)?;
+    for (r, c, rune) in piece.cells(quarters) {
+        for (next, down) in [((r, c + 1), false), ((r + 1, c), true)] {
+            let other = piece.cells(quarters).find(|&(r, c, _)| (r, c) == next);
+            if let Some((.., other)) = other {
+                draw_join(d, corner(r, c), (rune, other), down)?;
+            }
+        }
     }
     Ok(())
 }
@@ -389,27 +382,38 @@ const DIGITS: [u16; 10] = [
     0o75557, 0o26227, 0o71747, 0o71717, 0o55711, 0o74717, 0o74757, 0o71111, 0o75757, 0o75717,
 ];
 
-/// Runes in one piece along the row from `at` on, or one on its own, and in the
-/// last's corner how many there are of that, unless it's one; faint if there are
-/// none.
+/// How `item` lies among the others in the bag: flat, its top to the left, and
+/// how many rows and columns that takes.
+fn flat(item: usize) -> (u8, (usize, usize)) {
+    match shape_of(item).size() {
+        (high, wide) if high > wide => (3, (wide, high)),
+        size => (0, size),
+    }
+}
+
+/// Runes in one piece as they lie [`flat`], or one on its own, their lower left
+/// corner at `at`, and in the lower right how many there are of that, unless it's
+/// one; faint if there are none.
 fn draw_pile<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    runes: &[Rune],
+    item: usize,
     at: Point,
     many: u8,
 ) -> Result<(), D::Error> {
+    let (piece, (quarters, (high, wide))) = (shape_of(item), flat(item));
+    let top = at - Point::new(0, high as i32 * SIDE);
     if many == 0 {
         let mut dim = Dim { inner: d, light: 2 };
-        return draw_line(&mut dim, runes.iter().copied(), at, false);
+        return draw_piece(&mut dim, &piece, top, quarters);
     }
-    draw_line(d, runes.iter().copied(), at, false)?;
+    draw_piece(d, &piece, top, quarters)?;
     // Nothing for one.
     let count = ui::count(many);
     if count.is_empty() {
         return Ok(());
     }
     let size = Size::new(4 * count.len() as u32 + 1, 7);
-    let corner = at + Point::new(runes.len() as i32 * SIDE, SIDE) - size;
+    let corner = at + Point::new(wide as i32 * SIDE, 0) - size;
     d.fill_solid(&Rectangle::new(corner, size), INK)?;
     for (n, digit) in count.bytes().enumerate() {
         let digit = DIGITS[usize::from(digit - b'0') % DIGITS.len()];

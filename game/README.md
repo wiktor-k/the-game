@@ -723,8 +723,9 @@ learnt asks first. A weapon says what its boards are like, `(board "#b" "b#"
 Runes on it go back in the bag as it's taken off (`Stats::pieces`, and
 `src/skills/laid.rs` for what's on any gear).
 
-Some runes are two or more in one piece, in a line, of a colour or two: `(joined rt rw
-bx)` in `items.lisp`, each an item after the single ones, `rune-rt-rw-bx`, called as
+Some runes are two or more in one piece, in a line or bent, of a colour or two:
+`(joined rt rw bx)` in `items.lisp`, or a bent one's rows, `(joined "rt .." "rw rx")`,
+each an item after the single ones, `rune-rt-rw-bx` and `rune-rt-rwrx`, called as
 it sounds, Ramizo. In the editor they're past the four colours, if there are any. In
 hand Y turns one, a quarter round, or a half if it's too long for a row; laid over
 others, those are back in the bag, whole; and it's lifted as one (`defs::Board`

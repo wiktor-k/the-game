@@ -50,20 +50,22 @@ pub fn signs(ctx: &Context, out: &Path) -> String {
     }
     code += "];\n";
     let joined = || ctx.items.iter().filter(|item| !item.joined.is_empty());
-    code += "pub static JOINED: &[&[defs::Rune]] = &[\n";
+    code += "pub static JOINED: &[defs::Board] = &[\n";
     for item in joined() {
-        let runes: Vec<String> = (item.joined.iter())
-            .map(|rune| format!("defs::Rune({})", rune.0))
-            .collect();
-        writeln!(code, "    &[{}],", runes.join(", ")).unwrap();
+        let board = script::Board::one_piece(&item.joined);
+        let (rows, joined) = (script::rust(&*board), board.joined());
+        writeln!(code, "    defs::Board::made({rows}, {joined}),").unwrap();
     }
     code += "];\n";
     for item in joined() {
-        let signs: Vec<&pictures::Image> = (item.joined.iter())
-            .map(|rune| &all[usize::from(rune.0)])
+        let cells = script::Board::one_piece(&item.joined)
+            .cells(0)
+            .collect::<Vec<_>>();
+        let signs: Vec<(usize, usize, &pictures::Image)> = (cells.into_iter())
+            .map(|(row, column, rune)| (row, column, &all[usize::from(rune.0)]))
             .collect();
         let name = strip_name(&item.id);
-        let sheet = sheet(name.clone(), &pictures::strip(&signs));
+        let sheet = sheet(name.clone(), &pictures::piece(&signs));
         writeln!(code, "pub static {name}: Sheet = {sheet};").unwrap();
     }
     code
