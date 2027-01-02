@@ -595,6 +595,38 @@ impl Stats {
         let _ = kept.push(laid);
         self.own = core::array::from_fn(|n| kept.get(n).copied());
     }
+
+    /// Whether they can forget `skill`: one they've learnt, out of runes or from
+    /// a scroll.
+    pub fn forgets(&self, skill: usize) -> bool {
+        self.times(skill) > 0 && (own(skill) || scroll_teaching(skill).is_some())
+    }
+
+    /// They forget `skill`, mastered or not. What a scroll taught goes back on
+    /// one, into `inventory`: a puzzle may need it. One in their weapon starts
+    /// over.
+    pub fn forget(&mut self, inventory: &mut [u8], skill: usize) {
+        if own(skill) {
+            for laid in &mut self.own {
+                laid.take_if(|laid| laid.skill() == Some(skill));
+            }
+        } else {
+            self.learnt[skill] = 0;
+            if let Some(scroll) = scroll_teaching(skill) {
+                crate::items::add(inventory, scroll, 1);
+            }
+        }
+        for n in 0..MAX_SLOTS {
+            if self.teaches(n) == Some(skill) && !self.burned(n) {
+                self.set_ap(n, 0);
+            }
+        }
+    }
+}
+
+/// The scroll that teaches `skill`, if one does.
+fn scroll_teaching(skill: usize) -> Option<usize> {
+    (0..ITEMS.len()).find(|&item| super::taught(item) == Some(skill))
 }
 
 #[cfg(test)]
@@ -783,6 +815,32 @@ mod tests {
             stats.learn_own(Laid::of_skill(OWN | n << 23));
         }
         assert_eq!(stats.own().count(), MOST_OWN);
+    }
+
+    /// Forgotten: one out of runes is gone; a scroll's is on its scroll again,
+    /// and another being mastered teaches it from the start.
+    #[test]
+    fn forgotten() {
+        let staff = (0..ITEM_COUNT).find(|&i| ITEMS[i].slots == 2 && ITEMS[i].burned.is_empty());
+        let (mut stats, mut bag) = (Stats::new(0), [0; ITEM_COUNT]);
+        stats.gear[Slot::Weapon as usize] = Some(staff.unwrap() as u16);
+        (stats.scrolls, stats.learnt) = ([None; _], [0; _]);
+        let made = said(&["rt ..", "rw ..", "rx .."], 0).unwrap();
+        stats.learn_own(Laid::of_skill(made));
+        assert!(stats.forgets(made));
+        stats.forget(&mut bag, made);
+        assert!(!stats.knows(made) && !stats.forgets(made));
+        assert_eq!(bag, [0; ITEM_COUNT]);
+
+        let fire = skill_of("fire");
+        let scroll = scroll_teaching(fire).unwrap();
+        (stats.learnt[fire], bag[scroll]) = (1, 1);
+        stats.socket(&mut bag, 0, Some(scroll));
+        stats.practise(fire, 1);
+        assert!(stats.mastering(0).unwrap().1.ap > 0);
+        stats.forget(&mut bag, fire);
+        assert!(!stats.knows(fire));
+        assert_eq!((bag[scroll], stats.learning(0).unwrap().1.ap), (1, 0));
     }
 
     /// Another weapon: its runes are back in the bag.

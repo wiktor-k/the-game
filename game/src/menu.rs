@@ -154,6 +154,8 @@ enum Asking {
     Gear(Slot),
     /// Taking the scroll whose details are up apart, into its runes.
     Apart,
+    /// Forgetting this skill, its details up.
+    Forget(usize),
 }
 
 /// What the party window is choosing someone for.
@@ -717,8 +719,14 @@ impl Menu {
             return self.choose_amount(pressed, inventory, gold, amount);
         }
         // All about a skill or a scroll: up and down scroll it, B or Y
-        // closes it.
+        // closes it, but for Y on a skill they can forget: then it asks.
         if self.details && matches!(self.tab, Tab::Skills | Tab::Equip) {
+            if pressed.y
+                && let Some(skill) = self.forgettable(party)
+            {
+                self.confirm = Some((Asking::Forget(skill), false));
+                return Action::Play(Sfx::Open);
+            }
             if pressed.b || pressed.y {
                 self.details = false;
                 return Action::Play(Sfx::Close);
@@ -960,6 +968,19 @@ impl Menu {
                 }
                 Action::Play(Sfx::Page)
             }
+            Asking::Forget(skill) => {
+                if let Some(stats) = party.get_mut(self.member) {
+                    stats.forget(inventory, skill);
+                }
+                self.details = false;
+                // On the next one; nobody knows any: no such tab.
+                let left = (party.get(self.member)).map_or(0, |stats| stats.spells().len());
+                self.skill_row = (self.skill_row.filter(|_| left > 0)).map(|row| row.min(left - 1));
+                if skilled(party).next().is_none() {
+                    self.tab = Tab::Equip;
+                }
+                Action::Play(Sfx::Page)
+            }
             // Putting one on from the bag, or choosing one on the status
             // screen.
             Asking::Gear(slot) => match self.target {
@@ -992,6 +1013,17 @@ impl Menu {
         }
         self.shown_ticks = 0;
         Action::Play(Sfx::Cursor)
+    }
+
+    /// The skill whose details are up in the Skills tab, if it can be forgotten.
+    fn forgettable(&self, party: &[Stats]) -> Option<usize> {
+        let About::Spell(n) = self.about else {
+            return None;
+        };
+        let stats = party.get(self.member)?;
+        let &(skill, _) = stats.spells().get(n)?;
+        let up = self.details && self.tab == Tab::Skills;
+        (up && stats.forgets(skill)).then_some(skill)
     }
 
     /// The scroll in the bag whose details are up, if it can be taken apart:

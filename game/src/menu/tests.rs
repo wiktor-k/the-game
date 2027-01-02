@@ -815,6 +815,25 @@ fn skill_details() {
     assert_eq!(menu.tab, Tab::Skills);
 }
 
+/// Y in a learnt skill's details asks whether to forget it, No at first; the
+/// last of all gone, so is the tab.
+#[test]
+fn forgetting_a_skill() {
+    let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0)]);
+    party[0].learnt[skill("fire")] = 1;
+    let mut menu = Menu::new(None);
+    menu.tab = Tab::Skills;
+    for button in [A, Y, Y, A] {
+        press(&mut menu, button, &mut inventory, &mut party);
+    }
+    assert!(menu.details && party[0].knows(skill("fire")), "not yet");
+    for button in [Y, UP, A] {
+        press(&mut menu, button, &mut inventory, &mut party);
+    }
+    assert!(!party[0].knows(skill("fire")));
+    assert!(!menu.details && menu.tab == Tab::Equip && menu.skill_row.is_none());
+}
+
 /// Heal, once known, can be used from the Skills tab.
 #[test]
 fn healing_from_the_skills_tab() {

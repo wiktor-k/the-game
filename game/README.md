@@ -1021,6 +1021,9 @@ reaches is `zone()` in `game/src/sweep.rs`: the shuriken's, and the spin's,
 also a mastered spell's. Skill lists are
 cheapest first (then in `skills.lisp` order), doubles after the rest; Y opens all
 about one (`draw_skill_details`), in battle as in the menu.
+In the menu Y there again forgets one they've learnt, once that's asked
+(`Stats::forget`): one out of runes is gone, a scroll's is on its scroll again, since
+a puzzle may need it.
 
 Affinity: learning a spell adds 10 to its element and takes 10 from the
 opposite one (fire and ice, thunder and rock), each cast that works 1

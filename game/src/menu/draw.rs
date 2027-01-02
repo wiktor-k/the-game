@@ -122,7 +122,8 @@ impl Menu {
                 }
                 about => {
                     let shown = (self.member, about, self.has_runes);
-                    draw_skill_details(d, &area, party, shown, &self.scrolled)?
+                    let buttons = self.forgettable(party).is_some();
+                    draw_skill_details(d, &area, party, shown, (&self.scrolled, buttons))?
                 }
             }
         }
@@ -139,6 +140,19 @@ impl Menu {
             }
             Some((Asking::Apart, yes)) => {
                 ui::ask(d, &["Take it apart?"], 0, ["Yes", "No"], area.center(), yes)?;
+            }
+            Some((Asking::Forget(skill), yes)) => {
+                let mut question = heapless::String::<32>::new();
+                let _ = write!(question, "Forget {}?", skills::def(skill).name);
+                // Out of runes, it's gone.
+                let then = match skills::own(skill) {
+                    true => "",
+                    false => "Its scroll comes back.",
+                };
+                let lines = [question.as_str(), then].into_iter();
+                let lines: heapless::Vec<&str, 4> =
+                    lines.flat_map(|text| dialogue::lines(text, 16)).collect();
+                ui::ask(d, &lines, 0, ["Yes", "No"], area.center(), yes)?;
             }
             Some((Asking::Gear(slot), yes)) => {
                 let who = self.target.unwrap_or(self.member);
@@ -160,11 +174,17 @@ impl Menu {
         party: &[Stats],
     ) -> Result<(), D::Error> {
         let area = window(screen);
+        // The details' window is a little in from the menu's sides.
+        let details = Rectangle::new(area.top_left, area.size - Size::new(3, 0));
         match &self.boards {
             Some(boards) => boards.draw_hints(screen, &area, (party, self.member)),
             None if self.confirm.is_none() && self.comes_apart(inventory).is_some() => {
                 let words = [None, None, Some("APART"), Some("BACK")];
                 runes::draw_buttons(screen, &area, words)
+            }
+            None if self.confirm.is_none() && self.forgettable(party).is_some() => {
+                let words = [None, Some("FORGET"), None, Some("BACK")];
+                runes::draw_buttons(screen, &details, words)
             }
             None => Ok(()),
         }
@@ -840,7 +860,13 @@ pub(crate) fn draw_listed<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     // The doubles come after their own.
     let about = with.map_or(About::Spell(n), |with| About::Double(skill, with));
-    draw_skill_details(d, &window(d), party, (member, about, has_runes), scrolled)
+    draw_skill_details(
+        d,
+        &window(d),
+        party,
+        (member, about, has_runes),
+        (scrolled, false),
+    )
 }
 
 /// Where the menu's window goes on `d`.

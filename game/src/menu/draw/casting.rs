@@ -334,6 +334,9 @@ pub(super) enum Detail<'a> {
     Double(usize, usize),
 }
 
+/// How high what the buttons do is, in the corner.
+const BUTTONS: i32 = 22;
+
 /// All about what party member `member`'s Skills or Equip tab `shown`, in
 /// a window over `area`: a scroll in a slot, a skill they can cast, a
 /// double, or a scroll lent by what they wear ("DEF +6", where a slot's
@@ -341,13 +344,14 @@ pub(super) enum Detail<'a> {
 /// the Runes, what it's written in; how far it's learnt or mastered, in
 /// numbers; and the doubles they can do with it in this party, whatever the MP.
 /// What mastering it brings stays a surprise. What's under the name may be
-/// `scrolled`, which hears from here how far it goes.
+/// `scrolled`, which hears from here how far it goes. With `buttons` there's room
+/// under it for what those do, see [`Menu::draw_hints`].
 pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     party: &[Stats],
     (member, shown, has_runes): (usize, About, bool),
-    scrolled: &Scrolled,
+    (scrolled, buttons): (&Scrolled, bool),
 ) -> Result<(), D::Error> {
     let Some(stats) = party.get(member) else {
         return Ok(());
@@ -451,8 +455,9 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     // up to where the last line shows.
     let head = 5 + ROW + 4;
     let all: i32 = body.iter().map(tall).sum();
-    let height = (head + all + 3).min(area.size.height as i32 - 4);
-    let room = height - head - 3;
+    let under = 3 + if buttons { BUTTONS } else { 0 };
+    let height = (head + all + under).min(area.size.height as i32 - 4);
+    let room = height - head - under;
     let (mut most, mut fits) = (body.len(), 0);
     while most > 0 && fits + tall(&body[most - 1]) <= room {
         most -= 1;
@@ -460,7 +465,8 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     }
     scrolled.most.set(most);
     let first = scrolled.first.min(most);
-    let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
+    let over = (area.size.height as i32 - height).max(0);
+    let top = area.top_left.y + if buttons { over } else { over / 2 };
     let window = Rectangle::new(
         Point::new(area.top_left.x + 3, top),
         Size::new(width, height as u32),

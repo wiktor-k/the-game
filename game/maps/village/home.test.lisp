@@ -170,7 +170,13 @@
   (press right)
   (press a)
   (press y)
-  (shot runes-skill))
+  (shot runes-skill)
+  (press y)
+  (shot skill-forget)
+  (press up)
+  (press a)
+  (press x)
+  (expect (= (count fire-scroll) 2)))
 
 (test "without them, a scroll's only a scroll"
   (give fire-scroll)
