@@ -7,8 +7,10 @@ extend-ignore-re = ["`unles`", "PNGs"]
 
 [default.extend-words]
 rin = "rin"
-# How a tile sounds.
+# How a rune sounds.
 ba = "ba"
+# Keeping the inn in Grod.
+ine = "ine"
 
 # Slips made on purpose, in tests of what's typed wrong.
 [type.rust.extend-words]

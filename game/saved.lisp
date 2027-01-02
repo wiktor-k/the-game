@@ -486,6 +486,8 @@
 (flag 434 chest:ship-hold:6)
 (flag 435 kune-hold "Something was taken from under Kune's floor.")
 (flag 436 chest:ship-hold:7)
+(flag 437 tetsu-forge "Tetsu's forge in Grod is lit, and he's back at it.")
+(flag 438 tetsu-signs "Tetsu said where he's seen runes before.")
 
 ; Items.
 (item 0 onigiri)
@@ -727,6 +729,8 @@
 (item 236 rune-bxbd-bw)
 (item 237 rune-gpgo-_gx)
 (item 238 stone-frog)
+(item 239 rune-mail)
+(item 240 rune-anklet)
 
 ; What objects keep, by map and object: the garden's squares.
 (self 0 village:45:bens)

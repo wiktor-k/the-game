@@ -825,6 +825,10 @@
   "Iron-ring armor."
   (price 250))
 
+; Tetsu's, in Grod, out of the one above (grod/tetsu-talk.lisp).
+(item rune-mail "Rune Mail" "Gear/Armor.png" (armor (defense 7) (speed -1) (board "y#" "#y" "y#" "##"))
+  "Iron rings, with room cut for runes.")
+
 ; Ayame's, in Shiohama (ayame.lisp).
 (item rain-poncho "Rain Poncho" "Equipment/Cloth/PonchoBlue.png" (armor (defense 6) (board "#b" "##" "b#"))
   "Waxed. Rain runs right off it."
@@ -855,6 +859,10 @@
 (item iron-anklet "Iron Anklet" "Gear/Boot.png" (accessory (burned wall-scroll sloth-scroll))
   "Sturdy, and so heavy."
   (price 120))
+
+; Tetsu's, out of the one above.
+(item rune-anklet "Rune Anklet" "Gear/Boot.png" (accessory (defense 2) (board "r#" "##" "#r"))
+  "Sturdy, and light, with room cut for runes.")
 
 (item sprout-band "Sprout Band" "Gear/Ring.png" (accessory (burned heal-scroll))
   "Wounds close as you fight."

@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="13" height="10" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="14">
+ <properties>
+  <property name="music" value="4 - Village"/>
+  <property name="name" value="Pilgrims' Inn"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="375" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="485" source="../tilesets/element.tsx"/>
+ <tileset firstgid="725" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1484" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="1652" source="../tilesets/kurogane.tsx"/>
+ <tileset firstgid="1657" source="../tilesets/grod.tsx"/>
+ <tileset firstgid="1673" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="13" height="10">
+  <data encoding="csv">
+35,35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,35
+</data>
+ </layer>
+ <layer id="2" name="walls" width="13" height="10">
+  <data encoding="csv">
+375,378,378,378,378,378,378,378,378,378,378,378,379,
+385,0,0,0,0,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,0,0,0,0,389,
+415,418,418,418,416,0,417,418,418,418,418,418,419
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="13" height="10">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,651,1652,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="rugs made" width="13" height="10">
+  <properties>
+   <property name="unless" value="shrine-sumire"/>
+  </properties>
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,1573,0,1573,0,1573,0,
+0,0,0,0,0,0,0,1587,0,1587,0,1587,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,1573,0,1573,0,1573,0,
+0,0,0,0,0,0,0,1587,0,1587,0,1587,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="rugs slept in" width="13" height="10">
+  <properties>
+   <property name="when" value="shrine-sumire"/>
+  </properties>
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,1573,0,1574,0,1574,0,
+0,0,0,0,0,0,0,1587,0,1588,0,1588,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,1573,0,1573,0,1574,0,
+0,0,0,0,0,0,0,1587,0,1587,0,1588,0,
+0,0,1652,1652,1652,0,0,1652,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="furniture" width="13" height="10">
+  <data encoding="csv">
+0,607,608,0,597,0,0,0,0,0,0,0,0,
+0,623,624,0,613,0,1412,0,0,0,0,0,0,
+0,0,0,0,0,0,1445,0,0,0,0,0,0,
+0,1336,1337,1337,1338,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,647,648,649,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,503,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="decor" width="13" height="10">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,1349,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,506,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="8" name="collision" width="13" height="10" opacity="0.5">
+  <data encoding="csv">
+1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,
+1673,1673,1673,0,1673,0,1673,1673,0,1673,0,1673,1673,
+1673,0,0,0,0,0,1673,1673,0,1673,0,1673,1673,
+1673,1673,1673,1673,1673,0,0,0,0,0,0,0,1673,
+1673,0,0,0,0,0,0,0,1673,1673,1673,0,1673,
+1673,0,0,0,0,0,0,0,0,0,0,0,1673,
+1673,0,0,0,0,0,0,1673,0,1673,0,1673,1673,
+1673,0,0,0,0,0,0,1673,0,1673,0,1673,1673,
+1673,1673,0,0,0,0,0,0,0,0,0,0,1673,
+1673,1673,1673,1673,1673,0,1673,1673,1673,1673,1673,1673,1673
+</data>
+ </layer>
+ <objectgroup id="9" name="npcs">
+  <object id="1" name="entrance" x="88" y="142">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to town" x="80" y="144" width="16" height="16">
+   <properties>
+    <property name="map" value="grod"/>
+    <property name="to" value="inn-door"/>
+   </properties>
+  </object>
+  <object id="3" name="Ine" x="40" y="46">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="ine.lisp"/>
+    <property name="sprite" value="OldWoman"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="guest book" x="48" y="48" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;read&quot; (if shrine-sumire (say &quot;The guest book. Eleven new names. Two are the same.&quot;) (say &quot;The guest book. The last name's from before the snow.&quot;)) (save))"/>
+   </properties>
+  </object>
+  <object id="5" name="bed" x="112" y="16" width="16" height="32">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (say &quot;Tucked in so tight it squeaks.&quot;))"/>
+   </properties>
+  </object>
+  <object id="6" x="144" y="16" width="16" height="32">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (if shrine-sumire (say &quot;Slept in. At last.&quot;) (say &quot;Tucked in so tight it squeaks.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="7" x="176" y="16" width="16" height="32">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (if shrine-sumire (say &quot;Slept in. At last.&quot;) (say &quot;Tucked in so tight it squeaks.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="8" x="112" y="96" width="16" height="32">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (say &quot;Tucked in so tight it squeaks.&quot;))"/>
+   </properties>
+  </object>
+  <object id="9" x="144" y="96" width="16" height="32">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (say &quot;Tucked in so tight it squeaks.&quot;))"/>
+   </properties>
+  </object>
+  <object id="10" x="176" y="96" width="16" height="32">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (if shrine-sumire (say &quot;Slept in. At last.&quot;) (say &quot;Tucked in so tight it squeaks.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="11" name="pilgrim" x="120" y="78">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script" value="(on interact (face player) (say &quot;Nine days on foot. My feet say ten.&quot;) (face right))
+(on cast scan (think &quot;Step, bell, step, bell. I can't stop hearing it.&quot;))"/>
+    <property name="sprite" value="Monk"/>
+    <property name="when" value="shrine-sumire"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="12" name="pilgrim" x="184" y="78">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" value="(on interact (face player) (say &quot;Three notes, over the mountain. I was peeling a turnip. I got up and went.&quot;) (face left))
+(on cast scan (think &quot;I've still got the turnip.&quot;))"/>
+    <property name="sprite" value="Monk2"/>
+    <property name="when" value="shrine-sumire"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="13" name="pilgrim" x="88" y="110">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" value="(on start (loop (wander 2) (one-of (wait 90) (wait 160))))
+(on interact (face player) (say &quot;I came to ask for something. I've forgotten what. Lovely walk, though.&quot;))
+(on cast scan (think &quot;Was it rain? It wasn't rain.&quot;))"/>
+    <property name="sprite" value="Villager2"/>
+    <property name="when" value="shrine-sumire"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>

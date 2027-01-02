@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="64">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="83">
  <properties>
   <property name="announced" type="bool" value="true"/>
   <property name="music" value="4 - Village"/>
@@ -18,6 +18,7 @@
  <tileset firstgid="3335" source="../tilesets/collision.tsx"/>
  <tileset firstgid="3336" source="../tilesets/dungeon.tsx"/>
  <tileset firstgid="3384" source="../tilesets/kurogane.tsx"/>
+ <tileset firstgid="3389" source="../tilesets/grod.tsx"/>
  <layer id="1" name="ground" width="40" height="40">
   <data encoding="csv">
 245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,
@@ -371,32 +372,6 @@
 </data>
  </layer>
  <objectgroup id="11" name="markers">
-  <object id="28" name="gość" x="364.517" y="268.841">
-   <properties>
-    <property name="script">(on interact
-  (face player)
-  (if slime
-    (say &quot;Quiet in the old village, these nights. Somebody must have had a word with them.&quot;)
-    (say &quot;Careful. To the west is the old village. Nobody lives there now.&quot;)))</property>
-    <property name="sprite" value="oldman"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="41" name="gostek" x="447.541" y="270.423">
-   <properties>
-    <property name="script" type="file" value="grod-gostek.lisp"/>
-    <property name="sprite" value="hunter"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="42" name="sign" x="389.029" y="506.845">
-   <properties>
-    <property name="script">(on interact
-  (say &quot;Don't go into that cave...&quot;))</property>
-    <property name="sprite" value="OldMan"/>
-   </properties>
-   <point/>
-  </object>
   <object id="45" name="exit" x="73.536" y="228.515">
    <point/>
   </object>
@@ -428,6 +403,7 @@
     <property name="facing" value="down"/>
     <property name="script" type="file" value="tetsu.lisp"/>
     <property name="sprite" value="ShamanLion"/>
+    <property name="unless" value="tetsu-forge"/>
    </properties>
    <point/>
   </object>
@@ -448,6 +424,116 @@
    <properties>
     <property name="script" value="(on interact &quot;look&quot; (say &quot;Barred. From this side.&quot;))"/>
    </properties>
+  </object>
+  <object id="64" x="352" y="208" width="16" height="16">
+   <properties>
+    <property name="map" value="grod-inn"/>
+    <property name="to" value="entrance"/>
+   </properties>
+  </object>
+  <object id="65" name="inn-door" x="360" y="238">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="66" x="416" y="208" width="16" height="16">
+   <properties>
+    <property name="map" value="grod-noodles"/>
+    <property name="to" value="entrance"/>
+   </properties>
+  </object>
+  <object id="67" name="noodles-door" x="424" y="238">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="68" x="528" y="208" width="16" height="16">
+   <properties>
+    <property name="map" value="grod-forge"/>
+    <property name="to" value="entrance"/>
+   </properties>
+  </object>
+  <object id="69" name="forge-door" x="536" y="238">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="70" name="door" gid="3389" x="352" y="144" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;knock&quot; (sound rock) (say &quot;'We gave at the gate!' says somebody inside.&quot;))"/>
+   </properties>
+  </object>
+  <object id="71" name="door" gid="3390" x="416" y="144" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;knock&quot; (sound rock) (say &quot;Somebody snores. It stops. It starts again, louder.&quot;))"/>
+   </properties>
+  </object>
+  <object id="72" name="door" gid="3391" x="480" y="144" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;knock&quot; (sound rock) (say &quot;'What's the password?' Whispers. 'He doesn't know it either.'&quot;))"/>
+   </properties>
+  </object>
+  <object id="73" name="door" gid="3392" x="480" y="224" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;knock&quot; (sound rock) (if shrine-sumire (say &quot;Singing, and stamping, and somebody shouts 'Full!'&quot;) (say &quot;Shut till the pilgrims are back. It says so on the door.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="74" name="door" gid="3393" x="576" y="224" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;knock&quot; (sound rock) (say &quot;'Mind the paint!' It's dry. It has been for years.&quot;))"/>
+   </properties>
+  </object>
+  <object id="75" name="door" gid="3394" x="528" y="320" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;knock&quot; (sound rock) (say &quot;A note: 'Back soon.' The paper's yellow.&quot;))"/>
+   </properties>
+  </object>
+  <object id="76" name="old doorway" x="64" y="208" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (say &quot;No door. They took it along when they moved.&quot;))"/>
+   </properties>
+  </object>
+  <object id="77" name="old doorway" x="144" y="208" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (say &quot;No door. They took it along when they moved.&quot;))"/>
+   </properties>
+  </object>
+  <object id="78" name="old doorway" x="192" y="144" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (say &quot;No door. They took it along when they moved.&quot;))"/>
+   </properties>
+  </object>
+  <object id="79" name="old doorway" x="64" y="272" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;look&quot; (say &quot;No door. They took it along when they moved.&quot;))"/>
+   </properties>
+  </object>
+  <object id="80" name="watchman" x="392" y="510">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="watchman.lisp"/>
+    <property name="sprite" value="OldMan"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="81" name="Nao" x="392" y="334">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="nao.lisp"/>
+    <property name="sprite" value="Woman"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="82" name="Piko" x="104" y="446">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="piko.lisp"/>
+    <property name="sprite" value="Child"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
  <objectgroup color="#00aa00" id="12" name="npcs" tintcolor="#55aa00">

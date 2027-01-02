@@ -348,7 +348,9 @@ speaks (`(spread)`, `(turn-to hana)`); at the elder's, side by side.
 From there the story goes on in data. The first time the frog takes the
 party to Grod, a scene elsewhere comes first, played as Kagemaru
 (`black-hall.tmx`, `master.lisp`; `seen-master`). In Grod, Tetsu
-(`tetsu.lisp`) sends them over the mountain with a Fire Scroll. The
+(`tetsu-talk.lisp`) sends them over the mountain with a Fire Scroll; Fire cast
+at his cold forge has him back at work (`tetsu-forge`), and with the Runes he
+cuts a board into what's of iron. The
 Pilgrims' Way (`trail.tmx`, off the overworld's west road): a bridge over
 a gorge, then down into it by a vine Care grows (`trail-vine`) and under
 the bridge to a drift Fire melts (`trail-drift`), a frozen lake to slide

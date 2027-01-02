@@ -94,6 +94,8 @@ Drawn or changed for this game, in the pack's style:
   soil. `Actor/Monster/StrawMan`: drawn. `Actor/Animal/TankFish`: the pack's
   `Fish`, from the side, in other colours. `Items/Treasure/StoneFrog.png`: the
   stone frog of the pack's `TilesetHouse.png`, small.
+- `Backgrounds/Tilesets/TilesetGrod.png`: drawn, doors shut, each in the shape of
+  a doorway of the pack's `TilesetHouse.png`, and fire in its kiln's mouth.
 - `Backgrounds/Tilesets/TilesetKurogane.png`: drawn, a pair of sandals, a
   bar across a door, a window, and bellows, both ways.
 - `Actor/Boss/KuroganeCold` and `KuroganeHot`: the pack's

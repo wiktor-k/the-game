@@ -1,0 +1,23 @@
+; At Tetsu's anvil, from the visit after his forge was lit.
+
+(test "iron for anyone; boards cut into it only with the Runes"
+  (set tetsu-forge)
+  (give chain-mail iron-anklet)
+  (at Tetsu)
+  (interact)
+  (expect (not (said "Those signs")))
+  (answer "Leave")
+  (give runes)
+  (at Tetsu)
+  (interact)
+  (expect (said "Those signs"))
+  (answer "Carve")
+  (shot grod-carve)
+  (pick chain-mail)
+  (expect (said "scribbles"))
+  (expect (and (has rune-mail) (not (has chain-mail))))
+  (at Tetsu)
+  (interact)
+  (answer "Carve")
+  (pick iron-anklet)
+  (expect (and (has rune-anklet) (not (has iron-anklet)))))

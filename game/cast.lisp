@@ -110,7 +110,7 @@
   (talks "Grumbles, and leaves out the small words. Everything is iron, work or a waste of coal.")
   (never "Wishes anyone luck.")
   (lines "Here. Mind your eyebrows." "No orders. My hands retired before I did."
-    "And the gate held? Hah. Course it held."))
+    "And the gate held? Hah. Course it held." "Who's burning my COAL?" "...Well. It's hot now."))
 
 (cast kagemaru "Kagemaru"
   (grew-up "With his master, who took him in, and trained him well and long.")
@@ -229,6 +229,32 @@
   (never "Admits it.")
   (lines "You climb the way you read. Straight past everything." "And handsome, they say."
     "This bump? I slipped. On a leaf."))
+
+; Keeping the pilgrims' inn in Grod, on the way to the shrine.
+(cast Ine "Ine"
+  (grew-up "In the inn. She learnt to fold before she learnt to walk.")
+  (wants "All six beds slept in, and then to make them again.")
+  (likes "Pilgrims' songs. Creases, if somebody else made them.")
+  (hates "An empty guest book.")
+  (bad-at "Not listening in.")
+  (hides "?")
+  (changes "From making beds for nobody to a full house.")
+  (talks "In beds and folds. Thanks people for the work they make her.")
+  (never "Turns anyone away.")
+  (lines "Six beds, and not a crease in them." "You've slept in one! Now I've one to make. Thank you."))
+
+; The cook of Grod's noodle shop.
+(cast Dashi "Dashi"
+  (grew-up "?")
+  (wants "To be surprised by a dish of her own.")
+  (likes "Slurping. Silence, besides that.")
+  (hates "Wishes.")
+  (bad-at "Deciding on tomorrow's.")
+  (hides "That she changes her mind three times a night.")
+  (changes "?")
+  (talks "What there is today, and no more.")
+  (never "Asks what anyone would like.")
+  (lines "One dish a day. I don't do wishes." "Not what you wanted? Stove's there."))
 
 ; The third of the snakes (snake-cards.lisp): a room on a ship, and no ship.
 (cast Kune "Kune"

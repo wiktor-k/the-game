@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="12" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="9">
+ <properties>
+  <property name="music" value="4 - Village"/>
+  <property name="name" value="Noodle Shop"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="375" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="485" source="../tilesets/element.tsx"/>
+ <tileset firstgid="725" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1484" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="1652" source="../tilesets/kurogane.tsx"/>
+ <tileset firstgid="1657" source="../tilesets/grod.tsx"/>
+ <tileset firstgid="1673" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="12" height="8">
+  <data encoding="csv">
+35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,35,35,35
+</data>
+ </layer>
+ <layer id="2" name="walls" width="12" height="8">
+  <data encoding="csv">
+380,383,383,383,383,383,383,383,383,383,383,384,
+390,0,0,0,0,0,0,0,0,0,0,394,
+390,0,0,0,0,0,0,0,0,0,0,394,
+390,0,0,0,0,0,0,0,0,0,0,394,
+390,0,0,0,0,0,0,0,0,0,0,394,
+390,0,0,0,0,0,0,0,0,0,0,394,
+390,0,0,0,0,0,0,0,0,0,0,394,
+420,423,423,423,423,423,423,421,0,422,423,424
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="12" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,651,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="12" height="8">
+  <data encoding="csv">
+0,0,0,0,0,607,608,0,0,0,0,0,
+0,1086,1087,1084,1085,623,624,1170,1206,1207,486,0,
+0,0,0,0,0,0,0,0,0,0,597,0,
+0,0,1336,1337,1337,1337,1337,1338,0,0,613,0,
+0,0,650,650,650,650,650,650,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,503,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="12" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="collision" width="12" height="8" opacity="0.5">
+  <data encoding="csv">
+1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,
+1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,
+1673,0,0,0,0,0,0,0,0,0,0,1673,
+1673,0,1673,1673,1673,1673,1673,1673,0,0,1673,1673,
+1673,0,0,0,0,0,0,0,0,0,0,1673,
+1673,0,0,0,0,0,0,0,0,0,0,1673,
+1673,1673,0,0,0,0,0,0,0,0,0,1673,
+1673,1673,1673,1673,1673,1673,1673,1673,0,1673,1673,1673
+</data>
+ </layer>
+ <objectgroup id="7" name="npcs">
+  <object id="1" name="entrance" x="136" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to town" x="128" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="grod"/>
+    <property name="to" value="noodles-door"/>
+   </properties>
+  </object>
+  <object id="3" name="Dashi" x="88" y="46">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="dashi.lisp"/>
+    <property name="sprite" value="Villager3"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="stove" x="48" y="16" width="32" height="16">
+   <properties>
+    <property name="script" type="file" value="../pot.lisp"/>
+   </properties>
+  </object>
+  <object id="5" name="gostek" x="56" y="78">
+   <properties>
+    <property name="facing" value="up"/>
+    <property name="script" type="file" value="gostek.lisp"/>
+    <property name="sprite" value="hunter"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="6" name="gość" x="104" y="78">
+   <properties>
+    <property name="facing" value="up"/>
+    <property name="script" type="file" value="gosc.lisp"/>
+    <property name="sprite" value="oldman"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="7" x="56" y="60">
+   <properties>
+    <property name="icon" value="noodles"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="8" x="104" y="60">
+   <properties>
+    <property name="icon" value="noodles"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>
