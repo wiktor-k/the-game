@@ -99,6 +99,19 @@ pub struct Save {
     pub spots: Spots,
     /// What names hold: saved of these are objects' own.
     pub held: Held,
+    /// What they steer, if it waits for them.
+    pub moored: Option<Moored>,
+}
+
+/// What the party steers, a ship, waiting on a map they've left, inside it maybe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Moored {
+    /// Index into `MAPS`, and into its NPCs.
+    pub map: usize,
+    pub npc: usize,
+    /// Its top left corner.
+    pub at: Point,
+    pub dir: Dir,
 }
 
 /// The kinds of card a save lists, in its order; none for one that's gone
@@ -431,6 +444,21 @@ impl Reader<'_> {
         Some((ticks, map, feet, level, dir, self.u32()?))
     }
 
+    /// What waits for them, if it's still there by that name.
+    fn moored(&mut self) -> Option<Option<Moored>> {
+        let (map, name) = (self.u32()?, self.u32()?);
+        let (x, y) = (self.u16()? as i16, self.u16()? as i16);
+        let dir = *DIRS.get(usize::from(self.u8()?))?;
+        Some(find(MAPS.iter().map(|m| m.id), map).and_then(|map| {
+            Some(Moored {
+                map,
+                npc: find(MAPS[map].npcs.iter().map(|npc| npc.name), name)?,
+                at: Point::new(x.into(), y.into()),
+                dir,
+            })
+        }))
+    }
+
     /// See [`Writer::bits`]: whether each of `numbers` is on; those past
     /// the end, listed since, aren't.
     fn bits<const N: usize>(&mut self, numbers: &[Option<u16>; N]) -> Option<[bool; N]> {
@@ -694,6 +722,16 @@ impl Save {
         w.put(&[u8::from(self.found.hit) | u8::from(self.found.block) << 1]);
         // That it's since the world's map grew, see `old::grown`.
         w.put(&[1]);
+        w.put(&[u8::from(self.moored.is_some())]);
+        if let Some(moored) = self.moored {
+            let map = MAPS[moored.map];
+            w.name(map.id);
+            w.name(map.npcs[moored.npc].name);
+            for n in [moored.at.x, moored.at.y] {
+                w.put(&(n as i16).to_le_bytes());
+            }
+            w.put(&[DIRS.iter().position(|&d| d == moored.dir).unwrap_or(0) as u8]);
+        }
         w.seal()
     }
 
@@ -852,6 +890,10 @@ impl Save {
             Some(_) => feet,
             None => old::grown(map, feet),
         };
+        let moored = match r.u8() {
+            Some(1) => r.moored()?,
+            _ => None,
+        };
         Some(Self {
             ticks,
             map,
@@ -877,6 +919,7 @@ impl Save {
             log,
             spots,
             held,
+            moored,
         })
     }
 }
@@ -1247,6 +1290,15 @@ pub(super) mod tests {
             },
             spots: [Some(1); SPOT_NAMES.len()],
             held: HELD_START,
+            moored: MAPS
+                .iter()
+                .position(|map| !map.npcs.is_empty())
+                .map(|map| Moored {
+                    map,
+                    npc: 0,
+                    at: Point::new(300, -7),
+                    dir: Dir::Up,
+                }),
             dice_level: 2,
             nights: 300,
             found: Found {
@@ -1345,7 +1397,7 @@ pub(super) mod tests {
         assert_eq!((back.party[0].limit, back.party[1].limit), (None, Some(42)));
         assert_eq!((back.robbed, back.log), (save.robbed, save.log));
         assert_eq!(back.found, save.found);
-        assert_eq!(back.spots, save.spots);
+        assert_eq!((back.spots, back.moored), (save.spots, save.moored));
         assert!(back.unseen.is_new(Gain::Item(oldest_item())) && back.unseen.is_new(Gain::Card(1)));
         assert!(!back.unseen.is_new(Gain::Card(2)));
         let rin = (

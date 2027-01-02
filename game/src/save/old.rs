@@ -304,6 +304,7 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         robbed: Robbed::new(),
         log: Log::default(),
         spots: [None; SPOT_NAMES.len()],
+        moored: None,
     })
 }
 
@@ -499,7 +500,7 @@ mod tests {
     /// the end, nor how many nights were slept, two, and that nothing was
     /// caught and no places are held, one each, nor what objects keep, nor that
     /// nobody laid any runes, three, nor what's been found out, and that the
-    /// world's map has grown, one each.
+    /// world's map has grown, and nothing waits at sea, one each.
     fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let now = save.encode();
         let mut w = Writer(heapless::Vec::new());
@@ -512,18 +513,19 @@ mod tests {
         let mut kept = Writer(heapless::Vec::new());
         kept.kept(&save.held);
         let kept = kept.0.len();
-        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 3 + 2 + 4;
+        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 3 + 3 + 4;
         let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
         w.put(&now[start + numbered..now.len() - after - marks]);
         let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
         w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
-        w.put(&now[now.len() - after..now.len() - 9 - kept - 3 - 2 - 4]);
+        w.put(&now[now.len() - after..now.len() - 9 - kept - 3 - 3 - 4]);
         w.seal()
     }
 
-    /// Without runes laid, or skills out of them, nor anything found out: those
-    /// came later.
+    /// Without runes laid, or skills out of them, nor anything found out, nor
+    /// waiting at sea: those came later.
     fn unruned(save: &mut Save) {
+        save.moored = None;
         save.found = Found::default();
         let stats = &mut save.party[1];
         (stats.scrolls[0], stats.laid, stats.own) = (None, [None; _], [None; _]);
@@ -561,7 +563,7 @@ mod tests {
             let mut kept = Writer(heapless::Vec::new());
             kept.kept(&save.held);
             let mut w = Writer(heapless::Vec::new());
-            w.put(&now[..now.len() - 4 - 2 - 3 - kept.0.len()]);
+            w.put(&now[..now.len() - 4 - 3 - 3 - kept.0.len()]);
             // The flags' bits are after where the party stands.
             let flags = 5 + 4 + 4 + 4 + 2 * 2 + 2 + 4 + 2;
             for n in set {
@@ -598,11 +600,12 @@ mod tests {
     #[test]
     fn the_world_grew() {
         let mut save = save();
+        save.moored = None;
         let there = save.feet;
         let before = |save: &Save| {
             let now = save.encode();
             let mut w = Writer(heapless::Vec::new());
-            w.put(&now[..now.len() - 4 - 1]);
+            w.put(&now[..now.len() - 4 - 2]);
             Save::decode(&w.seal()).expect("didn't load").feet
         };
         assert_eq!(before(&save), there);

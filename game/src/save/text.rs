@@ -32,6 +32,7 @@
 //! (robbed "village:Ben" 2 0 3)
 //! (caught "Hinoki Pond" fish 12 42 new)
 //! (spot pier kurogane pier)
+//! (moored overworld hayate 1200 1310 left)
 //! (self village:45:crop cabbage)
 //! (self village:45:day 12)
 //! (member rin
@@ -326,6 +327,14 @@ pub fn text(save: &Save) -> String {
             ));
         }
     }
+    if let Some(moored) = save.moored {
+        let map = MAPS[moored.map];
+        let way = DIRS.iter().position(|&d| d == moored.dir).unwrap_or(0);
+        line(format!(
+            "(moored {} {} {} {} {})",
+            map.id, map.npcs[moored.npc].name, moored.at.x, moored.at.y, FACING[way]
+        ));
+    }
     // What objects keep that isn't as at first.
     for (own, name) in OWN.iter().zip(OWN_IDS) {
         let n = usize::from(own.held);
@@ -575,6 +584,7 @@ pub fn save(src: &str) -> Read<Save> {
         robbed: Robbed::new(),
         log: Log::default(),
         spots: [None; SPOT_NAMES.len()],
+        moored: None,
         held: HELD_START,
     };
     let errands: Vec<&str> = ERRANDS.iter().map(|e| e.id).collect();
@@ -632,6 +642,17 @@ pub fn save(src: &str) -> Read<Save> {
                 let place = SCRIPT_WARP_NAMES.iter().position(|&n| n == name);
                 let place = place.map_or_else(|| wrong(map, format!("no place {name}")), Ok);
                 save.spots[spot] = Some(place? as u16);
+            }
+            ("moored", [map, npc, x, y, dir]) => {
+                let map = one_of(map, "map", &maps)?;
+                let names: Vec<&str> = MAPS[map].npcs.iter().map(|npc| npc.name).collect();
+                let (x, y): (i16, i16) = (number(x)?, number(y)?);
+                save.moored = Some(Moored {
+                    map,
+                    npc: one_of(npc, "object", &names)?,
+                    at: Point::new(x.into(), y.into()),
+                    dir: DIRS[one_of(dir, "way", &FACING)?],
+                });
             }
             ("self", [name, held]) => {
                 let own = &OWN[one_of(name, "object's own", &OWN_IDS)?];

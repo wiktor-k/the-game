@@ -8,8 +8,9 @@ use crate::{
     actor::{self, Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{self, Sfx},
     items::{MAX_PARTY, Stats},
-    map,
+    map::{self, Map},
     npc::Npc,
+    save::Moored,
     way,
 };
 
@@ -156,6 +157,41 @@ impl Game {
             && let Some(ride) = &mut self.ride
         {
             ride.left = Some((self.npcs[i].clone(), self.music));
+        }
+    }
+
+    /// What they steer, waiting on another map, for a save.
+    pub(crate) fn moored(&self) -> Option<Moored> {
+        let ride = self
+            .ride
+            .as_ref()
+            .filter(|ride| ride.steered && !ride.over)?;
+        let (npc, _) = ride.left.as_ref()?;
+        Some(Moored {
+            map: (assets::MAPS.iter()).position(|map| core::ptr::eq(*map, ride.map))?,
+            npc: (ride.map.npcs.iter()).position(|def| def.name == ride.name)?,
+            at: npc.actor.px(),
+            dir: npc.actor.dir,
+        })
+    }
+
+    /// It waits there again, out of a save, its script at its start, which gets
+    /// them into it. Aground, the map painted anew since, it sets off anew.
+    pub(crate) fn moor(&mut self, moored: Option<Moored>) {
+        let Some(moored) = moored else {
+            return;
+        };
+        let map = Map::new(assets::MAPS[moored.map]);
+        let mut npc = Npc::new(&map.npcs()[moored.npc], &map);
+        (npc.actor.pos, npc.actor.dir) = (moored.at * crate::actor::SUBPX, moored.dir);
+        if map.afloat(&npc.actor.hitbox()) {
+            self.ride = Some(Ride {
+                name: npc.def.name,
+                map: map.data(),
+                steered: true,
+                over: false,
+                left: Some((npc, map.data().music)),
+            });
         }
     }
 

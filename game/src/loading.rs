@@ -113,6 +113,7 @@ impl Game {
             log: self.log.clone(),
             spots: self.spots,
             held: self.held,
+            moored: self.moored(),
             order: save::latest(&self.saves)
                 .and_then(|i| self.saves[i].as_ref())
                 .map_or(0, |latest| latest.order + 1),
@@ -187,6 +188,7 @@ impl Game {
                     self.player.level = save.level;
                 }
             }
+            self.moor(save.moored);
             self.reset_trail();
             // Dark and silent, and coming up.
             self.dawn = DAWN;

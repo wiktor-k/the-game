@@ -2116,6 +2116,50 @@ fn steering() {
     assert!(game.ride.is_none(), "it's waiting for them");
 }
 
+/// What they steer waits where they left it, in a save made inside too.
+#[test]
+fn a_save_keeps_where_the_ship_is() {
+    use crate::tests::press;
+    // Any that's steered, on the game's own maps, as saves know only those.
+    let steered = |def: &NpcDef| {
+        let gets_in = |op: &Op| matches!(op, Op::Ride(Some(name), true) if *name == def.name);
+        def.ops.iter().any(gets_in)
+    };
+    let (map, def) = (assets::MAPS.iter().enumerate())
+        .find_map(|(n, map)| Some((n, map.npcs.iter().find(|def| steered(def))?)))
+        .expect("nothing to steer");
+    let to = |map: usize| Warp {
+        map: map as u8,
+        ..*(assets::MAPS.iter().flat_map(|map| map.warps))
+            .find(|way| usize::from(way.map) == map)
+            .expect("no way there")
+    };
+    let inside = to((map + 1) % assets::MAPS.len());
+    let mut game = Game::new();
+    game.enter(&to(map));
+    game.board(Some((def.name, true)));
+    let port = game.player.px();
+    let ways = [Dir::Down, Dir::Up, Dir::Left, Dir::Right].map(|dir| Buttons {
+        down: dir == Dir::Down,
+        up: dir == Dir::Up,
+        left: dir == Dir::Left,
+        right: dir == Dir::Right,
+        ..NONE
+    });
+    ways.iter().for_each(|&way| press(&mut game, way, 50));
+    let out = (game.player.px(), game.player.dir);
+    assert_ne!(out.0, port);
+    game.enter(&inside);
+    game.save_to(0);
+    let (_, bytes) = game.take_save().unwrap();
+    let mut game = Game::resume(&bytes).unwrap();
+    assert!(game.riding().is_none());
+    game.enter(&to(map));
+    press(&mut game, NONE, 5);
+    assert!(game.steering());
+    assert_eq!((game.player.px(), game.player.dir), out);
+}
+
 /// What they get into as they come is there by what the map's `init` has just
 /// set, and stays, whatever becomes of that; what else goes by it doesn't.
 #[test]
