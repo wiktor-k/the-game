@@ -525,7 +525,7 @@ impl Game {
     }
 
     /// Walks the player `delta` sub-pixels, as far as they can.
-    fn walk_player(&mut self, delta: Point) {
+    pub(crate) fn walk_player(&mut self, delta: Point) {
         let p = &mut self.player;
         p.turn(delta);
         let (map, npcs, level, at) = (&self.map, &self.npcs, p.level, p.hitbox());

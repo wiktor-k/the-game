@@ -1013,7 +1013,8 @@ effect on every foe it reaches at once, its element and status counting,
 or healing the whole party (from the Skills tab too). How far a zone
 reaches is `zone()` in `game/src/sweep.rs`: the shuriken's, and the spin's,
 also a mastered spell's. Skill lists are
-cheapest first (then in `skills.lisp` order), doubles after the rest.
+cheapest first (then in `skills.lisp` order), doubles after the rest; Y opens all
+about one (`draw_skill_details`), in battle as in the menu.
 
 Affinity: learning a spell adds 10 to its element and takes 10 from the
 opposite one (fire and ice, thunder and rock), each cast that works 1

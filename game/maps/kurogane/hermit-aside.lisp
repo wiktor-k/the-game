@@ -1,7 +1,8 @@
-; The hermit out of the way, till the party's been up to the summit.
+; The hermit out of the way, till the party's got past the wind.
 (on interact
   (face player)
   (one-of
+    (say "Hermit: Blown back down? My clogs never are.")
     (say "Hermit: A scroll says one thing. Runes say what you like.")
     (say "Hermit: Two words on one blade? I've seen worse ideas. I've had them.")
     (say "Hermit: If you meet him, be polite. About the nose, above all."))
@@ -10,15 +11,15 @@
 (on cast scan
   (think "They'll go up. Everyone goes up. I'd better hurry."))
 
-(test "a word more, and gone once they've been up"
+(test "a word more, and gone once they're past the wind"
   (set tengu-lesson)
   (at Hermit-aside)
   (interact)
   (expect (said "Hermit"))
-  (at 9 3)
-  (exit up)
-  (press down 30)
-  (expect (on-map kuro-ledge))
+  (warp kuro-summit back-off)
+  (press down 60)
+  (expect hermit-gone)
+  (warp kuro-ledge down)
   (at plume)
   (interact)
   (expect (has red-plume))

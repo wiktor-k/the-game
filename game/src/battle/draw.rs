@@ -731,7 +731,16 @@ impl Battle {
         // Skills or items, or a message, at the bottom left or the top.
         let top = self.panel_top;
         match self.phase {
-            Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
+            Phase::Skill(cursor) => {
+                self.draw_skills(d, party, cursor)?;
+                let listed = |m| skill_list(party, m).get(cursor).copied();
+                if let (Some(scrolled), Fighter::Party(m)) = (&self.details, self.turn)
+                    && let Some((skill, _, with)) = listed(m)
+                {
+                    let shown = (m, cursor, self.has_runes);
+                    crate::menu::draw_listed(d, party, shown, (skill, with), scrolled)?;
+                }
+            }
             Phase::Scan(e) => self.scan_box(d, e)?,
             // The bag's list goes where the skills do; out of the way while
             // choosing who gets the item.

@@ -28,6 +28,7 @@ pub(crate) const BARE: MapData = MapData {
     forage: &[],
     ambients: &[],
     flowing: &[],
+    winds: &[],
     plates: &[],
     hints: &[],
     ice: &[],

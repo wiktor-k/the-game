@@ -88,7 +88,7 @@ impl Menu {
             _ => About::Spell(chosen),
         };
         if pressed.y {
-            (self.details, self.details_first, self.about) = (true, 0, about);
+            (self.details, self.scrolled, self.about) = (true, Scrolled::default(), about);
             return Action::Play(Sfx::Open);
         }
         if pressed.a {

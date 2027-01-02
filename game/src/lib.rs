@@ -84,6 +84,7 @@ mod update;
 mod walking;
 mod way;
 mod weather;
+mod wind;
 #[cfg(test)]
 mod world;
 

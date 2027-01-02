@@ -788,6 +788,7 @@ impl Game {
             bird.draw(&mut world, true)?;
         }
         self.leaves.draw(&mut world)?;
+        crate::wind::draw(&mut world, &view, self.map.winds(), self.tick)?;
         self.weather.draw(&mut world)?;
         for &(at, t) in &self.puffs {
             assets::FX_SMOKE.draw(&mut world, at, t)?;

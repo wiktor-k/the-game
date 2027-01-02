@@ -107,7 +107,6 @@ impl Menu {
             draw_details(d, &area, (item, inventory[item], written), party, |_| false)?;
         }
         if self.details && matches!(self.tab, Tab::Skills | Tab::Equip) {
-            let scroll = (self.details_first, &self.details_most);
             match self.about {
                 // Worn: its rings filled where scrolls are.
                 About::Gear(item) => {
@@ -123,7 +122,7 @@ impl Menu {
                 }
                 about => {
                     let shown = (self.member, about, self.has_runes);
-                    draw_skill_details(d, &area, party, shown, scroll)?
+                    draw_skill_details(d, &area, party, shown, &self.scrolled)?
                 }
             }
         }
@@ -828,6 +827,20 @@ impl Menu {
         let coin_x = right - (s.len() as u32 * CHAR.width + 2 + money.size().width) as i32;
         money.draw_all(d, Point::new(coin_x, y + 2))
     }
+}
+
+/// All about the `n`th of what party member `member` can do in battle, see
+/// `battle::skill_list`, over everything.
+pub(crate) fn draw_listed<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    party: &[Stats],
+    (member, n, has_runes): (usize, usize, bool),
+    (skill, with): (usize, Option<usize>),
+    scrolled: &Scrolled,
+) -> Result<(), D::Error> {
+    // The doubles come after their own.
+    let about = with.map_or(About::Spell(n), |with| About::Double(skill, with));
+    draw_skill_details(d, &window(d), party, (member, about, has_runes), scrolled)
 }
 
 /// Where the menu's window goes on `d`.

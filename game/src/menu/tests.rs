@@ -797,12 +797,12 @@ fn skill_details() {
     let cards = crate::cards::Collection::default();
     menu.draw(&mut d, &inventory, &cards, &party, 0, &saves)
         .unwrap();
-    let most = menu.details_most.get();
+    let most = menu.scrolled.most.get();
     assert!(most > 0);
     for _ in 0..most + 2 {
         press(&mut menu, DOWN, &mut inventory, &mut party);
     }
-    assert_eq!(menu.details_first, most, "no further than the last line");
+    assert_eq!(menu.scrolled.first, most, "no further than the last line");
     assert_eq!(
         press(&mut menu, UP, &mut inventory, &mut party),
         Action::Play(Sfx::Cursor)

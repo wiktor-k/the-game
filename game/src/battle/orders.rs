@@ -181,6 +181,20 @@ impl Battle {
                     sound = Some(Sfx::Denied);
                 }
             }
+            // All about the one with the cursor, as in the menu.
+            Phase::Skill(_) if let Some(scrolled) = &mut self.details => {
+                sound = match pressed.b || pressed.y {
+                    true => {
+                        self.details = None;
+                        Some(Sfx::Close)
+                    }
+                    false => scrolled.update(pressed),
+                };
+            }
+            Phase::Skill(_) if pressed.y => {
+                self.details = Some(Scrolled::default());
+                sound = Some(Sfx::Open);
+            }
             Phase::Skill(before) => {
                 let spells = skill_list(party, member);
                 let cursor = ui::step(before, pressed, spells.len());

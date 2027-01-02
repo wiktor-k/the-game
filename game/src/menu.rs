@@ -20,6 +20,7 @@ mod tests;
 
 use casting::*;
 pub use casting::{Need, casts};
+pub(crate) use draw::draw_listed;
 use equip::*;
 use forge::Smithing;
 
@@ -121,6 +122,27 @@ const EXTRA: i32 = 11;
 /// to scroll in this many pixels, the narrowest it's shown in.
 const MESSAGE_TICKS: u16 = 90;
 const MESSAGE_ROOM: u32 = 84;
+
+/// How far down something longer than its window is scrolled: its first line
+/// shown, and the furthest down it goes, as last drawn.
+#[derive(Default)]
+pub(crate) struct Scrolled {
+    first: usize,
+    most: Cell<usize>,
+}
+
+impl Scrolled {
+    /// Up and down, a line at a time; the sound of it.
+    pub fn update(&mut self, pressed: Buttons) -> Option<Sfx> {
+        let before = self.first;
+        self.first = match () {
+            _ if pressed.down => (before + 1).min(self.most.get()),
+            _ if pressed.up => before.saturating_sub(1),
+            _ => before,
+        };
+        (self.first != before).then_some(Sfx::Cursor)
+    }
+}
 
 /// What a yes-or-no question is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -230,10 +252,8 @@ pub struct Menu {
     /// Y on an item, in the bag or a shop: a window with all about it, over
     /// the list, following the cursor.
     details: bool,
-    /// The first line shown under a skill's name in its details, and the
-    /// furthest down it goes, as last drawn.
-    details_first: usize,
-    details_most: Cell<usize>,
+    /// How far down a skill's details are scrolled.
+    scrolled: Scrolled,
     /// The save slots, where saving is allowed.
     slots: Option<Slots>,
     /// The Cards, open over the menu.
@@ -298,8 +318,7 @@ impl Menu {
             message_ticks: 0,
             shown_ticks: 0,
             details: false,
-            details_first: 0,
-            details_most: Cell::new(0),
+            scrolled: Scrolled::default(),
             case: None,
             journal: journal::Page::default(),
             log: log::Page::default(),
@@ -704,19 +723,8 @@ impl Menu {
                 self.details = false;
                 return Action::Play(Sfx::Close);
             }
-            let most = self.details_most.get();
-            let first = match () {
-                _ if pressed.down => (self.details_first + 1).min(most),
-                _ if pressed.up => self.details_first.saturating_sub(1),
-                _ => self.details_first,
-            };
-            let moved = first != self.details_first;
-            self.details_first = first;
-            return if moved {
-                Action::Play(Sfx::Cursor)
-            } else {
-                Action::None
-            };
+            let sound = self.scrolled.update(pressed);
+            return sound.map_or(Action::None, Action::Play);
         }
         if self.details {
             return self.browse_details(pressed, inventory);

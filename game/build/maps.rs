@@ -40,6 +40,8 @@ pub struct MapParts {
     /// `flowing` rectangles: water there doesn't freeze; and which way it
     /// flows, `Up` say.
     pub flowing: Vec<(i32, i32, u32, u32, &'static str)>,
+    /// `wind` rectangles, and which way it blows.
+    pub winds: Vec<(i32, i32, u32, u32, &'static str)>,
     /// `plate` rectangles and the flag each sets while a block's on it.
     pub plates: Vec<(i32, i32, u32, u32, u16)>,
     /// `hint` rectangles, what to use there, a `Use`, and its name.
@@ -191,6 +193,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         lying: Vec::new(),
         ambients: Vec::new(),
         flowing: Vec::new(),
+        winds: Vec::new(),
         ice: Vec::new(),
         gaps: Vec::new(),
         mirrors: Vec::new(),
@@ -481,11 +484,14 @@ pub fn map_code(
             )
         })
         .collect();
-    let flowing: Vec<String> = (parts.flowing.iter())
-        .map(|(x, y, w, h, flow)| {
-            format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), Dir::{flow})")
-        })
-        .collect();
+    let flows = |flows: &[(i32, i32, u32, u32, &str)]| {
+        (flows.iter())
+            .map(|(x, y, w, h, flow)| {
+                format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), Dir::{flow})")
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let areas = |areas: &[(i32, i32, u32, u32)]| {
         (areas.iter())
             .map(|(x, y, w, h)| {
@@ -537,6 +543,7 @@ pub fn map_code(
     forage: {},
     ambients: &[{}],
     flowing: &[{}],
+    winds: &[{}],
     plates: &[{}],
     hints: &[{}],
     ice: &[{}],
@@ -579,7 +586,8 @@ pub fn map_code(
         lying.join(", "),
         parts.forage,
         ambients.join(", "),
-        flowing.join(", "),
+        flows(&parts.flowing),
+        flows(&parts.winds),
         plates.join(", "),
         hints.join(", "),
         areas(&parts.ice),
@@ -947,23 +955,26 @@ pub fn add_layer(
                     let (w, h) = (width as u32, height as u32);
                     let reach = reach * TILE as i32;
                     parts.ambients.push((x, y, w, h, sound, reach));
-                } else if object.name == "flowing" {
+                } else if ["flowing", "wind"].contains(&object.name.as_str()) {
                     only(&["flow"])?;
+                    let name = &object.name;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
-                        return Err("flowing must be a rectangle".into());
+                        return Err(format!("{name} must be a rectangle"));
                     };
                     let flow = match object.properties.get("flow") {
                         Some(tiled::PropertyValue::StringValue(way)) => {
                             direction(way).map_err(|_| {
-                                "a flowing's flow must be up, down, left or right".to_string()
+                                format!("{name}'s flow must be up, down, left or right")
                             })?
                         }
-                        _ => return Err("a flowing needs flow: which way it flows".into()),
+                        _ => return Err(format!("{name} needs flow: which way it goes")),
                     };
                     let (x, y) = (object.x as i32, object.y as i32);
-                    parts
-                        .flowing
-                        .push((x, y, width as u32, height as u32, flow));
+                    let areas = match name.as_str() {
+                        "wind" => &mut parts.winds,
+                        _ => &mut parts.flowing,
+                    };
+                    areas.push((x, y, width as u32, height as u32, flow));
                 } else if object.properties.contains_key("catch") {
                     only(&["catch", "say"])?;
                     let lying = convert_lying(&object, &parts.name, ctx)
@@ -1041,7 +1052,7 @@ pub fn add_layer(
                     if !object.name.is_empty() || !object.properties.is_empty() {
                         return Err(format!(
                             "{what}: no name the game knows, like plate, gap, ice, torch, \
-                             flowing, fishing or level 1, nor a property that says what it is"
+                             flowing, wind, fishing or level 1, nor a property that says what it is"
                         ));
                     }
                     println!("cargo:warning={}.tmx: {what}, delete it", parts.name);

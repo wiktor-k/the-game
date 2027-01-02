@@ -16,7 +16,8 @@
 ;   - (attack n), or defense, speed, luck, max-hp or max-mp: so much more.
 ;   - (eats fire n): that element heals them instead, n times in a hundred.
 ;   - (proof burn n), (steady n): that status doesn't stick, or none, n times
-;     in a hundred.
+;     in a hundred. Who's always steady isn't moved by the wind either, a map's
+;     `wind` rectangles.
 ;   - (ap n): n in a hundred more AP from battles.
 ;   - (casts n): the skill the runes say besides when is done as it happens, n
 ;     times in a hundred, for its MP if they have it; or (casts n free).
@@ -196,8 +197,8 @@
   "Lights the dark.")
 (habit "Dew" (written ice always) (mp 5)
   "MP comes back, drop by drop.")
-(habit "Steady" (written rock always) (steady 30)
-  "Statuses stick less.")
+(habit "Heavy" (written rock always) (steady 30)
+  "No wind moves them, and few statuses stick.")
 (habit "Sprout" (written leaf always) (hp 5)
   "Wounds close as one fights.")
 (habit "Practice" (written steel always) (ap 20)

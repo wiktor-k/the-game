@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="18" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="13">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="18" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="17">
  <properties>
   <property name="clouds" type="int" value="4"/>
   <property name="exit" value="kurogane mountain"/>
   <property name="forage" value="honey 50, ore 50"/>
-  <property name="init" value="(set hermit-gone)"/>
   <property name="leaves" type="int" value="5"/>
   <property name="music" value="23 - Road"/>
   <property name="name" value="The Summit"/>
@@ -244,14 +243,14 @@
     <property name="to" value="down"/>
    </properties>
   </object>
-  <object id="3" name="lizard" x="104" y="446">
+  <object id="3" name="lizard" x="72" y="382">
    <properties>
     <property name="facing" value="right"/>
     <property name="monster" value="lizard"/>
    </properties>
    <point/>
   </object>
-  <object id="4" name="cyclops" x="200" y="446">
+  <object id="4" name="cyclops" x="232" y="382">
    <properties>
     <property name="facing" value="left"/>
     <property name="monster" value="minicyclops"/>
@@ -271,25 +270,47 @@
    </properties>
    <point/>
   </object>
-  <object id="7" name="before" x="152" y="270">
+  <object id="7" name="wind" x="0" y="384" width="288" height="80">
+   <properties>
+    <property name="flow" value="down"/>
+   </properties>
+  </object>
+  <object id="8" name="ambient" x="0" y="320" width="288" height="144">
+   <properties>
+    <property name="sound" value="Wind"/>
+   </properties>
+  </object>
+  <object id="9" name="gust" x="32" y="448" width="224" height="16">
+   <properties>
+    <property name="script" type="file" value="gust.lisp"/>
+    <property name="unless" value="wind-felt"/>
+   </properties>
+  </object>
+  <object id="10" name="past-the-wind" x="176" y="336" width="32" height="16">
+   <properties>
+    <property name="script" value="(on touch (set hermit-gone) (hide))"/>
+    <property name="unless" value="hermit-gone"/>
+   </properties>
+  </object>
+  <object id="11" name="before" x="152" y="270">
    <properties>
     <property name="facing" value="up"/>
    </properties>
    <point/>
   </object>
-  <object id="8" name="back-off" x="184" y="302">
+  <object id="12" name="back-off" x="184" y="302">
    <properties>
     <property name="facing" value="up"/>
    </properties>
    <point/>
   </object>
-  <object id="9" name="scene" x="48" y="256" width="192" height="16">
+  <object id="13" name="scene" x="48" y="256" width="192" height="16">
    <properties>
     <property name="script" type="file" value="summit.lisp"/>
     <property name="unless" value="tengu-beaten"/>
    </properties>
   </object>
-  <object id="10" name="Hermit-up" x="152" y="222">
+  <object id="14" name="Hermit-up" x="152" y="222">
    <properties>
     <property name="facing" value="up"/>
     <property name="script" value="(on interact (say &quot;He's looking out to sea.&quot;))"/>
@@ -298,7 +319,7 @@
    </properties>
    <point/>
   </object>
-  <object id="11" name="Tengu" x="152" y="222">
+  <object id="15" name="Tengu" x="152" y="222">
    <properties>
     <property name="facing" value="down"/>
     <property name="script" value="(on start (hide))"/>
@@ -307,7 +328,7 @@
    </properties>
    <point/>
   </object>
-  <object id="12" name="BlackShip" x="72" y="126">
+  <object id="16" name="BlackShip" x="72" y="126">
    <properties>
     <property name="facing" value="right"/>
     <property name="script" type="file" value="black-ship.lisp"/>

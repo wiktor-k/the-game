@@ -475,6 +475,7 @@
 (flag 423 chest:kuro-summit:5)
 (flag 424 chest:kuro-summit:6)
 (flag 425 tengu-met)
+(flag 426 wind-felt)
 
 ; Items.
 (item 0 onigiri)

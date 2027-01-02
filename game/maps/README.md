@@ -136,6 +136,9 @@ map. The way in, `entrance`, is for you to join to another map.
   mark ice painted on the map, slid on the same way: rocks on it are what
   one stops at. Several make up a shape, land left out, to stop on.
   A test slides every way there is, and fails where there's no way back.
+- Rectangle objects named `wind`, with `flow` as a `flowing`'s, are where it
+  blows: the party's carried off that way, faster than they run, unless one of
+  them is heavy, by runes that always keep them steady (`habits.lisp`).
 - Poison is what's painted in the pack's purple: the terrain `Poison in mud` of the
   `water` tileset, or the `pool` tileset's, a big one of nine tiles and a small one
   of four, clear round them, to put on any ground. Put no collision on it: it's

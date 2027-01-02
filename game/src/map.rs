@@ -195,6 +195,11 @@ impl Map {
         self.data.flowing
     }
 
+    /// Where the wind blows, and which way.
+    pub fn winds(&self) -> &'static [(Rectangle, Dir)] {
+        self.data.winds
+    }
+
     /// The map's warps.
     pub fn warps(&self) -> &'static [Warp] {
         self.data.warps

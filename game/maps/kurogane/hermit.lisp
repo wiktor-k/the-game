@@ -5,10 +5,11 @@
   (face player)
   (unless hermit-met
     (say "Hermit: You climb the way you read. Straight past everything."
-      "Hermit: Here. Look at this one closely. Then take it apart.")
+      "Hermit: Here, two of mine. Look at one closely. Then take it apart.")
     (set hermit-met)
     (unless (has runes) (give runes))
     (give fire-scroll)
+    (give rock-scroll)
     (errand hermit "One scroll" fire-scroll "In the bag: look, and take it apart.")
     (face down)
     (end))
@@ -18,13 +19,13 @@
       (say "Hermit: Any scroll will do. They all come apart."))
     (face down)
     (end))
-  (say "Hermit: There. All it ever said was Fire. Now it's up to you."
+  (say "Hermit: There. All it ever said was one thing. Now it's up to you."
     "Hermit: Lay them on a blade. See what it answers.")
   (done hermit)
   (walk right 2)
   (face down)
   (wait 40)
-  (say "Hermit: Up there? There's a Tengu. Terribly strong. And handsome, they say.")
+  (say "Hermit: Up there? That's the Tengu's wind. It never moves HIM. So strong. And handsome, they say.")
   (set tengu-lesson))
 
 (on cast scan

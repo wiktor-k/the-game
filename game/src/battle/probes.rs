@@ -97,6 +97,12 @@ impl Battle {
         matches!(self.phase, Phase::Skill(_))
     }
 
+    /// Whether all about the skill with the cursor is up, over the list.
+    #[cfg(test)]
+    pub fn reading_up(&self) -> bool {
+        self.details.is_some()
+    }
+
     /// Whether someone is choosing an item.
     #[cfg(test)]
     pub fn in_items(&self) -> bool {

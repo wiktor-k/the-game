@@ -786,6 +786,41 @@ fn a_button_for_each_command() {
     }
 }
 
+/// Y on a skill in the list opens all about it, as in the menu: meanwhile the
+/// cursor stays, and B or Y close only that. With the Runes, what it's written
+/// in is there too.
+#[test]
+fn all_about_a_skill() {
+    let mut game = fight(monster("Slime"));
+    game.party[0].learnt.fill(0);
+    game.party[0].scrolls.fill(None);
+    for id in ["fire", "ice"] {
+        game.party[0].learnt[skill_index(id)] = 1;
+    }
+    let battle = |game: &Game| game.battle.as_ref().unwrap().commanding();
+    fight_until(&mut game, &[], battle);
+    let now = |game: &mut Game| {
+        let battle = game.battle.as_ref().unwrap();
+        let at = (battle.choosing_skill(), battle.reading_up());
+        (at, crate::shots::drawn(game).0)
+    };
+    press_all(&mut game, &[Y]);
+    let (list, plain) = now(&mut game);
+    assert_eq!(list, (true, false));
+    press_all(&mut game, &[Y, DOWN]);
+    let (open, without) = now(&mut game);
+    assert_eq!(open, (true, true));
+    assert!(without != plain, "nothing to see");
+    game.battle.as_mut().unwrap().has_runes = true;
+    assert!(now(&mut game).1 != without, "no runes");
+    press_all(&mut game, &[B]);
+    assert_eq!(now(&mut game).0, (true, false));
+    press_all(&mut game, &[Y, Y]);
+    assert_eq!(now(&mut game).0, (true, false));
+    press_all(&mut game, &[B]);
+    assert!(battle(&game));
+}
+
 /// Aiming at a foe, about to defend, or giving someone food, only the cursor
 /// says at whom: no window hides the ground. What a golden dish raises is in
 /// one.

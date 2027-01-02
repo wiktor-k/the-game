@@ -225,6 +225,14 @@ impl Stats {
         })
     }
 
+    /// Whether the wind doesn't move them: something that always keeps them
+    /// steady.
+    pub fn heavy(&self) -> bool {
+        self.habits().any(|habit| {
+            matches!(habit.def.does, Habit::Steady(_)) && habit.def.written.ways.has(Ways::ALWAYS)
+        })
+    }
+
     /// How many in a hundred more AP they get.
     pub fn practice(&self) -> u16 {
         self.gives(|habit, does| match does {

@@ -67,7 +67,7 @@ impl Menu {
                     Some(_) if !worn => About::Lent(scroll),
                     _ => About::Worn(scroll),
                 };
-                (self.details, self.details_first, self.about) = (true, 0, about);
+                (self.details, self.scrolled, self.about) = (true, Scrolled::default(), about);
                 Action::Play(Sfx::Open)
             }
             EquipRow::Gear(slot) if pressed.y => match stats.worn(SLOTS[slot]) {
@@ -95,7 +95,7 @@ impl Menu {
                     Some(laid) if laid.skill().is_none() => About::Does(Slot::Weapon, n),
                     _ => About::Slot(n),
                 };
-                (self.details, self.details_first, self.about) = (true, 0, about);
+                (self.details, self.scrolled, self.about) = (true, Scrolled::default(), about);
                 Action::Play(Sfx::Open)
             }
             EquipRow::Scroll(n) if pressed.a && stats.stuck(n) => {
@@ -131,7 +131,7 @@ impl Menu {
                     && let Some(slot) = stats.charm =>
             {
                 let about = About::Worn(slot.scroll.into());
-                (self.details, self.details_first, self.about) = (true, 0, about);
+                (self.details, self.scrolled, self.about) = (true, Scrolled::default(), about);
                 Action::Play(Sfx::Open)
             }
             EquipRow::Charm if pressed.a => {

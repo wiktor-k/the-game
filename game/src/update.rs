@@ -242,6 +242,9 @@ impl Game {
 
         let before = self.player.pos;
         self.walk_party(input, asking || locked || riding);
+        if !asking && !locked && !riding && self.dialogue.is_none() && self.jump.is_none() {
+            self.blow();
+        }
         if !asking && !locked {
             self.steer(input);
         }

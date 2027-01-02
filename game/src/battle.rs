@@ -59,7 +59,7 @@ use crate::{
         self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Passive, SLOTS, Slot, Spell, Stat,
         Stats, boost_icon,
     },
-    menu::{Action, Menu},
+    menu::{Action, Menu, Scrolled},
     npc::{Aim as Aimed, Npc, Num, Offered, Op},
     skills::{
         self, Duet, Kind, MAX_SLOTS, MOST_OWN, MOST_SPELLS, Name, Price, Progress, Reach, Spread,
@@ -1201,6 +1201,8 @@ pub struct Battle {
     /// scroll that's being read.
     pub has_runes: bool,
     scroll: Option<Scroll>,
+    /// Y on a skill in the list: all about it, over it.
+    details: Option<Scrolled>,
     /// What the player's found out about timing, before this battle and in it.
     pub found: Found,
 }
@@ -1297,6 +1299,7 @@ impl Battle {
             then: None,
             has_runes: false,
             scroll: None,
+            details: None,
             found: Found::default(),
             message: Message::new(),
             spots: at,
