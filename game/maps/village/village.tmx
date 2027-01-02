@@ -457,9 +457,7 @@
   <object id="75" x="18.3333" y="351.333" width="13.6667" height="16"/>
   <object id="76" gid="1245" x="448" y="367.667" width="16" height="16">
    <properties>
-    <property name="script">(on interact &quot;check&quot;
-  (code &quot;The code?&quot;
-    ((up up down down x) (warp clearing-cave entrance))))</property>
+    <property name="script" type="file" value="stump.lisp"/>
    </properties>
   </object>
  </objectgroup>
