@@ -49,9 +49,8 @@ agreed.
   now; more of him in `cast.lisp`.
 - **The ship of one's own**, what's left of it: more to find for it, and for
   them to say when somebody else has come aboard; the sail in a colour of the
-  player's, on the overworld too, which needs something new to draw it by;
-  where the stairs in Kune's room lead (`ship-rooms.tmx`). Yuki is to get home
-  to the snow.
+  player's, on the overworld too, which needs something new to draw it by. Yuki
+  is to get home to the snow.
 - **An item that remembers a place**, and takes the party back to it, like
   Farore's Wind: a `spot:` name that holds where the party stands, `(set
   spot:wind here)`, whether it holds any, `(when spot:wind …)`, and `(clear

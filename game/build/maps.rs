@@ -1532,15 +1532,16 @@ fn weighted(list: &str, ctx: &Context) -> Result<(String, Vec<usize>), String> {
 /// an NPC that gives the item once; a flag remembers that it's open. Or a
 /// tile object with `contains` instead, looking like its tile: taking what
 /// it holds takes it away (a herb), or with `open`, the id of another tile
-/// in its tileset, shows that; or a point, nothing to see there. With a `monster` it's a mimic: opened, it's
-/// a battle first.
+/// in its tileset, shows that; or a point, nothing to see there. With a
+/// `monster` it's a mimic: opened, it's a battle first. With `refills`, a
+/// night's sleep fills it again.
 pub fn convert_chest(
     object: &tiled::Object,
     level: u8,
     map: &str,
     ctx: &mut Context,
 ) -> Result<String, String> {
-    use tiled::PropertyValue::{IntValue, StringValue};
+    use tiled::PropertyValue::{BoolValue, IntValue, StringValue};
     let props = &object.properties;
     let (id, container) = match (props.get("chest"), props.get("contains")) {
         (Some(StringValue(id)), None) => (id, false),
@@ -1615,6 +1616,12 @@ pub fn convert_chest(
     let script = ctx.compile(&source, None)?;
     ctx.note(&format!("{map}.tmx, chest {}", object.id()), &script);
     let opened = ctx.flags.id(&flag);
+    // Full again in the morning: its flag's cleared as those of who's away.
+    match props.get("refills") {
+        Some(BoolValue(true)) => ctx.away.push(opened),
+        Some(BoolValue(false)) | None => {}
+        _ => return Err("refills must be a bool".into()),
+    }
     if !container {
         let feet = (object.x as i32, object.y as i32);
         let sprite = "Sprite::Chest { open: false }";

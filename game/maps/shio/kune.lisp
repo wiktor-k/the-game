@@ -3,6 +3,9 @@
 (on interact
   (face player)
   (one-of
+    (if kune-hold
+      (say "Kune: Odd, sss. Things fall off this boat, too. Always at night.")
+      (say "Kune: Mind the floor. It's an ordinary floor."))
     (say "Kune: My brothers went into cards. I went to sea, sss.")
     (say "Kune: Everything here swings. I find it soothing.")
     (say "Kune: Fell off a cart. The cart fell off a boat."))
@@ -18,7 +21,7 @@
   (face right))
 
 (on cast scan
-  (think "The floor moves. I don't. That's new."))
+  (think "Don't look at the floor. Nobody's looking at the floor. Good."))
 
 (test "more on his shelf after each port"
   (set ship+)

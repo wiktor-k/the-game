@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="55">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="58">
  <properties>
   <property name="dark" type="int" value="55"/>
   <property name="music" value="39 - Boat"/>
@@ -48,7 +48,7 @@
  <layer id="3" name="furniture" width="22" height="12">
   <data encoding="csv">
 0,0,0,0,0,0,1710,1711,1711,1711,1711,1712,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,1716,1717,1717,1717,1717,1718,0,0,0,183,0,0,0,0,0,0,
+0,0,0,0,0,0,1716,1717,1717,1717,1717,1718,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,1722,1723,1723,1723,1723,1724,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -362,6 +362,25 @@
    <properties>
     <property name="dark" type="int" value="10"/>
    </properties>
+  </object>
+  <object id="55" name="hatch" gid="183" x="240" y="32" width="16" height="16">
+   <properties>
+    <property name="flat" type="bool" value="true"/>
+    <property name="secret" type="bool" value="true"/>
+   </properties>
+  </object>
+  <object id="56" name="to the hold" x="240" y="16" width="16" height="16">
+   <properties>
+    <property name="map" value="ship-hold"/>
+    <property name="secret" type="bool" value="true"/>
+    <property name="to" value="ladder"/>
+   </properties>
+  </object>
+  <object id="57" name="hatch-top" x="248" y="46">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>

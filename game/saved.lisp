@@ -483,6 +483,9 @@
 (flag 431 kune-mountain "Kune said what's new since the mountain.")
 (flag 432 kune-kurogane "Kune said what's new since Kurogane.")
 (flag 433 sumire-frog "Sumire gave the stone frog for the ship.")
+(flag 434 chest:ship-hold:6)
+(flag 435 kune-hold "Something was taken from under Kune's floor.")
+(flag 436 chest:ship-hold:7)
 
 ; Items.
 (item 0 onigiri)

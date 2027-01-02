@@ -56,7 +56,7 @@ pub const NPC: &[&str] = &[
 /// A chest's, or a thing's with something in it.
 pub const CHEST: &[&str] = &[
     "chest", "contains", "count", "say", "then", "code", "open", "tall", "level", "when", "unless",
-    "away", "secret", "monster", "twinkle",
+    "away", "secret", "monster", "twinkle", "refills",
 ];
 
 /// A sign's.

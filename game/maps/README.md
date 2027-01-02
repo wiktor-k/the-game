@@ -454,7 +454,8 @@ first. It gives its item once and stays open
 lid closing again, until the player has the Cards. `unknown:` and a piece
 of gear or a scroll, `unknown:wasp-sai`, gives it unknown, see
 `give-unknown` in [`script/README.md`](../../script/README.md); Scan★ shows
-what it is.
+what it is. With `refills`, a bool, it's full again after a night's sleep; what's in it
+may differ by chance in its `then`, `(when (chance 20) (give cookie))`.
 
 With `monster` too, a chest is a mimic: opening it is a battle first, a
 deadly one, and beaten it opens. It needs a name of its own on the map. Its

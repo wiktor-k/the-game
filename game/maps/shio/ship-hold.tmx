@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="11" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="6" nextobjectid="8">
+ <properties>
+  <property name="dark" type="int" value="60"/>
+  <property name="music" value="39 - Boat"/>
+  <property name="name" value="The Bilge"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/element.tsx"/>
+ <tileset firstgid="241" source="../tilesets/harbour.tsx"/>
+ <tileset firstgid="406" source="../tilesets/water.tsx"/>
+ <tileset firstgid="882" source="../tilesets/deep.tsx"/>
+ <tileset firstgid="902" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="903" source="../tilesets/house.tsx"/>
+ <layer id="1" name="ground" width="11" height="9">
+  <data encoding="csv">
+1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,
+1061,1058,1058,1058,1058,1058,1058,1058,1058,1058,1061,
+1061,771,771,771,771,771,771,771,771,771,1061,
+1061,771,771,771,771,771,771,771,771,771,1061,
+1061,771,771,771,771,771,771,771,771,771,1061,
+1061,771,771,771,771,771,771,771,771,771,1061,
+1061,771,771,771,771,771,771,771,771,771,1061,
+1061,771,771,771,771,771,771,771,771,771,1061,
+1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058
+</data>
+ </layer>
+ <layer id="2" name="decor" width="11" height="9">
+  <data encoding="csv">
+0,0,249,0,0,0,0,0,0,0,0,
+0,0,260,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="3" name="furniture" width="11" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,2,1,0,0,2,1,0,
+0,0,0,0,0,0,0,0,0,2,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,1,0,0,0,0,0,0,0,2,0,
+0,2,1,0,0,0,0,1,2,1,0,
+0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="collision" width="11" height="9">
+  <data encoding="csv">
+902,902,902,902,902,902,902,902,902,902,902,
+902,902,0,902,902,902,902,902,902,902,902,
+902,0,0,0,902,902,0,0,902,902,902,
+902,0,0,0,0,0,0,0,0,902,902,
+902,0,0,0,0,0,0,0,0,0,902,
+902,0,0,0,0,0,0,0,0,0,902,
+902,902,0,0,0,0,0,0,0,902,902,
+902,902,902,0,0,0,0,902,902,902,902,
+902,902,902,902,902,902,902,902,902,902,902
+</data>
+ </layer>
+ <objectgroup id="5" name="markers">
+  <object id="1" name="ladder" x="40" y="46">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to the rooms" x="32" y="16" width="16" height="16">
+   <properties>
+    <property name="map" value="ship-rooms"/>
+    <property name="to" value="hatch-top"/>
+   </properties>
+  </object>
+  <object id="3" name="torch" x="104" y="36">
+   <point/>
+  </object>
+  <object id="4" name="dark" x="30" y="24" width="20" height="40">
+   <properties>
+    <property name="dark" type="int" value="0"/>
+   </properties>
+  </object>
+  <object id="5" name="crates" x="112" y="112" width="48" height="16">
+   <properties>
+    <property name="script" value="(on interact &quot;read&quot; (say &quot;Painted on each: 'THE CART'. And under it, smaller: 'THE BOAT'.&quot;))"/>
+   </properties>
+  </object>
+  <object id="6" name="chest" x="88" y="78">
+   <properties>
+    <property name="chest" value="worms"/>
+    <property name="count" type="int" value="2"/>
+    <property name="refills" type="bool" value="true"/>
+    <property name="then" value="(set kune-hold) (when (chance 20) (give spring-water))"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="7" name="chest" x="120" y="78">
+   <properties>
+    <property name="chest" value="onigiri"/>
+    <property name="refills" type="bool" value="true"/>
+    <property name="then" value="(set kune-hold) (when (chance 20) (give cookie))"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>
