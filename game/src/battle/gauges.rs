@@ -181,7 +181,7 @@ fn health_colors(hp: u16, to: u16, max: u16) -> (Rgb565, Rgb565) {
 }
 
 /// A health bar centred on `at`, its top.
-pub(super) fn draw_health<D: DrawTarget<Color = Rgb565>>(
+pub(crate) fn draw_health<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
     hp: u16,

@@ -230,7 +230,7 @@ pub struct Animation {
     pub frames: &'static [(u16, u32)],
 }
 
-/// Atlas tile `n` with its water frozen, if it has any water.
+/// Atlas tile `n` with its water or poison frozen, if it has any.
 pub fn frozen(n: u16) -> Option<u16> {
     let at = FROZEN.binary_search_by_key(&n, |&(tile, _)| tile).ok()?;
     Some(FROZEN[at].1)

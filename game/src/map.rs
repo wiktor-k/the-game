@@ -9,6 +9,7 @@ use crate::{
     grown::Floor,
     items::Gain,
     mirror::GLASS,
+    poison,
     scaled::{SHADOW_LIGHT, Shade, dim},
 };
 
@@ -105,15 +106,15 @@ impl Map {
         (self.cell(tx, ty)).is_some_and(|i| self.ice[i / 32] & 1 << (i % 32) != 0)
     }
 
-    /// Whether the ground's water at tile (tx, ty) can freeze: in the way,
-    /// and not where it flows.
+    /// Whether the ground's water at tile (tx, ty) can freeze: in the way, or
+    /// poison, and not where it flows.
     pub fn freezable(&self, tx: i32, ty: i32) -> bool {
         let Some(i) = self.cell(tx, ty) else {
             return false;
         };
         let ground = self.level(0);
         let middle = Point::new(tx, ty) * TILE + Point::new(TILE / 2, TILE / 2);
-        ground.collision()[i] != 0
+        (ground.collision()[i] != 0 || self.poisoned(tx, ty))
             && ground
                 .layers()
                 .any(|(layer, _)| assets::frozen(layer[i]).is_some())
@@ -122,6 +123,25 @@ impl Map {
                 .flowing
                 .iter()
                 .any(|(area, _)| area.contains(middle))
+    }
+
+    /// Whether there's poison to stand in at `at`, on the ground: nothing on it,
+    /// nor frozen over.
+    pub fn poison(&self, at: Point) -> bool {
+        let tile = tile_of(at);
+        !self.froze(tile.x, tile.y)
+            && (self.painted(at, 0, 0)).is_some_and(|(color, _)| poison::is(color))
+    }
+
+    /// Whether there's any in tile (tx, ty), by a few of its pixels.
+    fn poisoned(&self, tx: i32, ty: i32) -> bool {
+        let at = Point::new(tx, ty) * TILE;
+        let mut inside = [1, 8, 14].into_iter();
+        inside.any(|y| {
+            [1, 8, 14]
+                .iter()
+                .any(|&x| self.poison(at + Point::new(x, y)))
+        })
     }
 
     /// Freezes the water in the 3×3 tiles around (tx, ty), to walk on
@@ -646,7 +666,7 @@ impl<'a> Tiles<'a> {
 }
 
 /// The tiles `area` (in pixels) overlaps, also outside the map.
-fn tiles(area: &Rectangle) -> impl Iterator<Item = (i32, i32)> {
+pub fn tiles(area: &Rectangle) -> impl Iterator<Item = (i32, i32)> {
     let corners = area.bottom_right().map(|bottom_right| {
         let tile = |p: Point| (p.x.div_euclid(TILE), p.y.div_euclid(TILE));
         (tile(area.top_left), tile(bottom_right))

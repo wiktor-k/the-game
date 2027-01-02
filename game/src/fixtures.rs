@@ -4,7 +4,7 @@
 
 use std::sync::LazyLock;
 
-use embedded_graphics::{prelude::*, primitives::Rectangle};
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Game,
@@ -64,21 +64,23 @@ pub(crate) fn leak<T>(value: T) -> &'static T {
 }
 
 /// A level drawn a string a row, a letter a tile: `#` is a wall, `~` still
-/// water, no walking there, `=` something drawn to walk on, and `.`
-/// nothing.
+/// water, no walking there, `%` poison, `=` something drawn to walk on, and
+/// `.` nothing.
 fn level(rows: &[&str]) -> Level {
-    let plain = |t: &u16| {
-        let mut pixels = tile(0, 0).points().map(|p| assets::tile_pixel(*t, p, 0));
-        pixels.all(|pixel| pixel == Some(WATER))
+    let plain = |color: fn(Rgb565) -> bool| {
+        let all = |t: &u16| {
+            let mut pixels = tile(0, 0).points().map(|p| assets::tile_pixel(*t, p, 0));
+            pixels.all(|pixel| pixel.is_some_and(color))
+        };
+        let mut tiles = (1..u16::MAX).filter(|&t| assets::frozen(t).is_some());
+        tiles.find(all).expect("none of it in the tiles")
     };
-    let water = (1..u16::MAX)
-        .filter(|&t| assets::frozen(t).is_some())
-        .find(plain)
-        .expect("no water in the tiles");
+    let (water, poison) = (plain(|color| color == WATER), plain(crate::poison::is));
     let cells = || rows.iter().flat_map(|row| row.chars());
     let layer: Vec<u16> = cells()
         .map(|c| match c {
             '~' => water,
+            '%' => poison,
             '=' | '#' => 1,
             _ => 0,
         })

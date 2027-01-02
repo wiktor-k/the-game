@@ -59,6 +59,7 @@ mod npc;
 #[cfg(test)]
 mod npc_tests;
 mod pastimes;
+mod poison;
 mod prints;
 mod rich;
 mod save;
@@ -249,6 +250,7 @@ pub struct Game {
     leaves: leaves::Leaves,
     weather: weather::Weather,
     prints: prints::Prints,
+    poison: poison::Poison,
     flags: [bool; assets::FLAG_COUNT],
     /// What `here:` names hold, see [`npc::Num::Held`]; none on entering a
     /// map.
@@ -591,6 +593,7 @@ impl Game {
             leaves: leaves::Leaves::new(map.leaves()),
             weather: weather::Weather::new(map.clouds(), false, map.snow()),
             prints: prints::Prints::default(),
+            poison: poison::Poison::default(),
             map,
             flags: [false; assets::FLAG_COUNT],
             held: assets::HELD_START,

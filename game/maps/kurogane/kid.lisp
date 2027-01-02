@@ -8,7 +8,8 @@
     (say "She let me win again. I SAW.")
     (if akane-gone
       (say "Akane said she'd play me tomorrow. It IS tomorrow.")
-      (say "You came on a SHIP? Did you see the edge?")))
+      (say "You came on a SHIP? Did you see the edge?"
+        "Don't stand in the purple. I did. I got to TEN.")))
   (when (enough-cards)
     (ask "Play me?"
       ("{play}"
@@ -41,3 +42,9 @@
   (at kid)
   (interact)
   (expect (said "I SAW")))
+
+(test "the purple by the mine"
+  (at 8 6)
+  (wait 120)
+  (shot kurogane-poison)
+  (expect (not (full-hp))))

@@ -136,6 +136,11 @@ map. The way in, `entrance`, is for you to join to another map.
   mark ice painted on the map, slid on the same way: rocks on it are what
   one stops at. Several make up a shape, land left out, to stop on.
   A test slides every way there is, and fails where there's no way back.
+- Poison is what's painted in the pack's purple: the terrain `Poison in mud` of the
+  `water` tileset, or the `pool` tileset's, a big one of nine tiles and a small one
+  of four, clear round them, to put on any ground. Put no collision on it: it's
+  waded through, for some HP, and frozen like water. One's by the mine in
+  `kurogane.tmx`. See Poison in [`game/README.md`](../README.md).
 - A rectangle object named `hint` with `use`, an item's id or a spell's
   (`pan-flute`, `fire`; mastered Scan is `scan-star`), says what to use
   there: with the leader on it, Y's hint is its name instead of USE. It's
@@ -229,8 +234,8 @@ map. The way in, `entrance`, is for you to join to another map.
 - A map property `grown`, a bool, has its floor grown anew each time it's
   entered (`game/src/grown.rs`), a cave like those painted here:
   corridors, shafts and side rooms, ledges up ladders, bridges over the
-  corridors, pools where those are high enough to go round. All of it can be walked to, and as a rule the way on only up
-  a ladder. What's painted is never seen but in Tiled, and a plain room
+  corridors, pools of poison where those are high enough to go round. All of it
+  can be walked to, and as a rule the way on only up a ladder. What's painted is never seen but in Tiled, and a plain room
   will do; it's for the floor's size, 30 to 48 tiles by 22 to 48, a
   corridor for every ten rows, and for what's on the map, which goes to
   its place on the floor:

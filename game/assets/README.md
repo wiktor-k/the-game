@@ -79,7 +79,7 @@ Drawn or changed for this game, in the pack's style:
   (`Items/Treasure/BigTreasureChest.png`).
 - `Items/Treasure/FrogMedal.png`: drawn.
 - `Backgrounds/Tilesets/TilesetPool.png`: the pack's cave pool, from its
-  `TilesetWater.png`, without the ground round it.
+  `TilesetWater.png`, without the ground round it, and a small one drawn like it.
 - `Backgrounds/Tilesets/TilesetKurogane.png`: drawn, a pair of sandals, a
   bar across a door, a window, and bellows, both ways.
 - `Actor/Boss/KuroganeCold` and `KuroganeHot`: the pack's

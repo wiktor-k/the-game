@@ -44,7 +44,7 @@ pub struct Atlas {
     pub pixels: Vec<u16>,
     /// Animated tile and its frames: tile and duration in ms.
     pub animations: Vec<(u16, Vec<(u16, u32)>)>,
-    /// Each tile with water in it, and the tile with that water frozen.
+    /// Each tile with water in it, or poison, and the tile with that frozen.
     pub frozen: Vec<(u16, u16)>,
 }
 
@@ -53,6 +53,9 @@ pub struct Atlas {
 /// of [`ICE_STREAKS`].
 pub const WATER: u16 = rgb565(113, 221, 238);
 pub const ICE: u16 = rgb565(212, 245, 250);
+/// The same of poison, the pack's purple pools, see the game's `poison.rs`.
+pub const POISON: u16 = rgb565(188, 132, 181);
+pub const POISON_ICE: u16 = rgb565(229, 198, 229);
 pub const ICE_STREAKS: [u32; 8] = [0, 1, 8, 9, 10, 11, 12, 13];
 
 impl Atlas {
@@ -109,11 +112,12 @@ impl Atlas {
             for x in 0..TILE {
                 let (sx, sy) = turn.source((x, y));
                 let pixel = sheet.pixels[((y0 + sy) * sheet.width + x0 + sx) as usize];
-                water |= pixel == WATER;
-                let streak = ICE_STREAKS.contains(&((x + y) % TILE));
-                self.pixels.push(match frozen && pixel == WATER && streak {
-                    true => ICE,
-                    false => pixel,
+                water |= [WATER, POISON].contains(&pixel);
+                let streak = frozen && ICE_STREAKS.contains(&((x + y) % TILE));
+                self.pixels.push(match pixel {
+                    WATER if streak => ICE,
+                    POISON if streak => POISON_ICE,
+                    pixel => pixel,
                 });
             }
         }
@@ -284,7 +288,7 @@ pub fn tiles(atlas: &Atlas, out: &Path) -> String {
     frozen.sort();
     writeln!(
         code,
-        "/// Tiles with water, by tile, and theirs with it frozen.\npub static FROZEN: &[(u16, u16)] = &{frozen:?};"
+        "/// Tiles with water or poison, by tile, and theirs with it frozen.\npub static FROZEN: &[(u16, u16)] = &{frozen:?};"
     )
     .unwrap();
     writeln!(code, "pub static ANIMATIONS: &[Animation] = &[").unwrap();

@@ -606,9 +606,9 @@ a bubble over it that stays till then (`emote` in
 
 A monster doing a skill hops first, or as it casts (`Phase::Hop`), and the skill's
 scroll and name are shown for a second at least (`Battle::doing`, `NAMED`), beside
-what its script has it say; copying, the one it copies by. If that's written in tiles and the Tile Bag's in the bag, X is `READ`
-meanwhile: held, the scroll unrolls in the corner (`Battle::read`), for as long,
-while the fight goes on.
+what its script has it say; copying, the one it copies by. If that's written in
+tiles and the Tile Bag's in the bag, X is `READ` meanwhile: held, the scroll
+unrolls in the corner (`Battle::read`), for as long, while the fight goes on.
 
 ### Animations
 
@@ -1097,7 +1097,7 @@ in a battle till the first button's pressed.
 ## Ice on water
 
 Y facing water on the ground (level 0, a tile with the pack's water colour
-in it and collision there, not in a `flowing` rectangle) with Ice known or
+in it and collision there, not in a `flowing` rectangle), or poison, with Ice known or
 an Ice Scroll in the bag opens the Cast picker for it; cast, the 3×3 tiles
 around the first unfrozen water tile ahead (up to `CAST_REACH`) freeze
 (`Map::freeze`, a bit per tile, gone with the map). The build makes each
@@ -1105,6 +1105,18 @@ water tile's frozen twin (`FROZEN`), drawn in its place. Stepping onto ice
 slides the leader `SLIDE` pixels a tick that way, into the middle of the
 tiles across: it stops when something's in the way, then any direction
 slides again, or off the ice once square on a tile.
+
+## Poison
+
+The pack's purple pools are poison (`poison.rs`), known by their colours, as
+water is, and walked into, with no collision. Whoever of the party has their feet
+in it (level 0, nothing on it there) loses a twentieth of their most HP `FIRST`
+ticks after someone stepped in, then every `EVERY`, never the last one; not in a
+talk or a scene, nor in a battle. They turn violet for a moment, the number rises
+and their HP shows (`Game::draw_poisoned`), with the sound `bubble`. Gear proof
+against poison (`(proof poison n)`, `habits.lisp`) keeps it off as often. Anyone in
+it, the party or not, wades: their feet aren't drawn, ripples round them are
+(`Wading`), and it bubbles (`draw_bubbles`). Ice freezes it as it does water.
 
 ## Reflections
 

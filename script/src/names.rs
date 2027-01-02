@@ -48,6 +48,8 @@ pub const SFX: &[(&str, &str)] = &[
     ("Page", "Sounds/Elemental/Grass2.wav"),
     ("Ding", "Sounds/Bonus/Gold1.wav"),
     ("Parry", "Sounds/Hit & Impact/Hit9.wav"),
+    // Poison, taking HP.
+    ("Bubble", "Sounds/Elemental/Bubble2.wav"),
     // A hand in someone's pocket.
     ("Rustle", "Sounds/Elemental/Grass.wav"),
 ];

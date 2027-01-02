@@ -263,6 +263,9 @@ impl Game {
         self.push_blocks(leaning);
         self.leap(leaning && self.leaning.is_none());
         self.update_followers(walking);
+        if !locked && !riding && self.dialogue.is_none() {
+            self.update_poison();
+        }
         if !riding && self.take_exit() {
             return;
         }

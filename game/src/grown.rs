@@ -628,8 +628,8 @@ impl Floor {
         }
     }
 
-    /// Pools in the highest corridors, away from where one comes in and goes
-    /// on, with a way round each, so nothing's cut off.
+    /// Pools of poison in the highest corridors, away from where one comes in and
+    /// goes on, with a way round each.
     fn put_pools(&mut self, plan: &Plan, ends: [(usize, usize); 2], rng: &mut u32) {
         for corridor in 0..plan.corridors() {
             let tall = &plan.tall[corridor];
@@ -661,7 +661,6 @@ impl Floor {
                     };
                     let cell = plan.cell(x, y);
                     self.layers[2][cell] = MINE.pool[side(y, high, low)][side(x, from, to)];
-                    self.collision[0][cell] = 1;
                 }
             }
         }
@@ -803,6 +802,28 @@ mod tests {
             let round = reached(&game, &taken);
             assert_eq!(round.len() + taken.len(), seen.len(), "some cut off");
         }
+    }
+
+    /// Poison's there to be waded through, in some of them, with nobody in it
+    /// and nothing; and round, it's all reached too.
+    #[test]
+    fn poison_is_gone_round() {
+        let mut pools = 0;
+        for game in floors() {
+            let (map, size) = (&game.map, game.map.size_px() / TILE as u32);
+            let poison = Rectangle::new(Point::zero(), size).points();
+            let poison = poison.filter(|&at| map.poison(feet_on(at)));
+            let poison: BTreeSet<At> = poison.map(|at| (at.x, at.y, 0)).collect();
+            pools += usize::from(!poison.is_empty());
+            let there = game.npcs.iter().filter(|npc| npc.present());
+            for npc in there {
+                assert!(!map.poison(npc.actor.feet()), "{} in it", npc.def.name);
+            }
+            let all = reached(&game, &BTreeSet::new());
+            let round = reached(&game, &poison);
+            assert_eq!(round.len() + poison.len(), all.len(), "some cut off");
+        }
+        assert!(pools > 50, "{pools}");
     }
 
     /// Entered again, it's another floor, its chests shut again.

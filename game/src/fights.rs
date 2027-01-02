@@ -609,6 +609,7 @@ impl Game {
                 let narrow = wall(-1, 0) && wall(1, 0) || wall(0, -1) && wall(0, 1);
                 let free = !wall(0, 0)
                     && !narrow
+                    && !self.map.poison(feet)
                     && near.x.max(near.y) >= SCATTER_AWAY
                     && !(0..self.npcs.len())
                         .any(|j| j != i && overlaps(&self.npcs[j].actor.hitbox(), &area));

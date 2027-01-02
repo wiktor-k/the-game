@@ -23,6 +23,7 @@ use crate::{
     line_room,
     mirror::{self, Behind, Glass, Water},
     npc::{self, Npc},
+    poison::{self, Wading},
     rich,
     scaled::{self, Cast, Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Scaled, Shade, Wave},
     spell_fx, ui, weather,
@@ -92,7 +93,7 @@ impl Game {
             Sprite::Animal(_, feet) => i32::from(feet),
             _ => return None,
         };
-        if fighter == Some(Fighter::Party(0)) && self.in_bed() {
+        if fighter == Some(Fighter::Party(0)) && self.in_bed() || self.wades(actor) {
             return None;
         }
         // In a battle, under them as they step in, lunge and run.
@@ -239,7 +240,12 @@ impl Game {
                 _ => 0,
             };
             shown.pos.y -= (lift + self.hopping(actor)) * actor::SUBPX;
-            return shown.draw(d);
+            let turned = match fighter {
+                Some(Fighter::Party(m)) => self.poison.turned(m),
+                _ => 0,
+            };
+            let wades = self.wades(&shown);
+            return shown.draw(&mut Wading::new(d, &shown, (wades, turned), self.tick)?);
         };
         let look = battle.look(fighter, &self.party);
         if !look.visible {
@@ -250,6 +256,8 @@ impl Game {
         if look.walk > 0 {
             shown.walk = look.walk;
         }
+        let wades = look.hop == 0 && self.wades(&shown);
+        let d = &mut Wading::new(d, &shown, (wades, 0), self.tick)?;
         let m = match fighter {
             Fighter::Party(m) => m,
             Fighter::Enemy(e) => {
@@ -669,6 +677,7 @@ impl Game {
             }
             self.prints.draw(&mut world, level)?;
             if level == 0 {
+                poison::draw_bubbles(&mut world, &self.map, &view, self.tick)?;
                 flow::draw_leaves(&mut world, self.map.flows(), time_ms)?;
                 for (n, &at) in torches.iter().enumerate() {
                     dark::draw_torch(&mut world, at, n, time_ms)?;
@@ -866,6 +875,8 @@ impl Game {
         if let Some(battle) = &self.battle {
             battle.draw_turns(&mut Scaled::new(screen.inner(), scale), &self.party)?;
             battle.draw_marks(&mut screen.translated(-view.top_left), &self.party)?;
+        } else {
+            self.draw_poisoned(&mut screen.translated(-view.top_left))?;
         }
 
         // Everything else at the scale chosen. Battles mix the two, but

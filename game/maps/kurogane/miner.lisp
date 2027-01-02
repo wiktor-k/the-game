@@ -3,7 +3,8 @@
   (face player)
   (if akane-saved
     (say "Down again tomorrow. With a lamp, and a song, like it was.")
-    (say "Picks on the wall, arms on the table. It's been five moons."))
+    (say "Picks on the wall, arms on the table. It's been five moons."
+      "That purple comes out of the rock. Don't wade. It eats boots, and then you."))
   (ask "A round of dice?"
     ("Yes"
       (dice (lesson duarte-taught)
