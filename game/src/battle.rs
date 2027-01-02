@@ -4,6 +4,7 @@
 //! column on the right shows who's next.
 
 pub use defs::{Affinity, Pose, Status};
+use defs::{Habit, Ways};
 
 mod call;
 mod casts;
@@ -11,6 +12,7 @@ mod draw;
 mod foes;
 mod forage;
 mod gauges;
+mod itself;
 mod lands;
 mod limit;
 mod looks;
@@ -25,6 +27,7 @@ mod turns;
 
 pub use draw::windows;
 pub(crate) use gauges::draw_bars;
+use itself::{PENDING, Pending};
 use mime::Did;
 use spoils::overkill_bonus;
 #[cfg(test)]
@@ -1114,6 +1117,10 @@ pub struct Battle {
     /// The party member using a skill this turn, and which: what it takes
     /// off foes or heals goes towards mastering it.
     practising: Option<(usize, usize)>,
+    /// What gear's about to do by itself, see `itself.rs`; and who of the party it
+    /// got up again already, a bit each.
+    pending: heapless::Vec<Pending, PENDING>,
+    rose: u8,
     /// Statuses always stick, for tests.
     #[cfg(test)]
     sure_statuses: bool,
@@ -1237,6 +1244,8 @@ impl Battle {
             panel_top: false,
             begun: false,
             practising: None,
+            pending: heapless::Vec::new(),
+            rose: 0,
             #[cfg(test)]
             sure_statuses: false,
             #[cfg(test)]
@@ -1294,6 +1303,13 @@ impl Battle {
         for i in 0..FIGHTERS {
             let fighter = battle.fighter(i);
             battle.wait[i] = battle.delay(fighter, party);
+        }
+        // What gear does by itself as it starts.
+        for (m, stats) in party.iter().enumerate() {
+            if stats.does(Habit::First) {
+                battle.wait[m] = 0;
+            }
+            battle.itself(m, Ways::ONCE, None, party);
         }
         // A boost to start with, from a scroll worn.
         for (m, stats) in party.iter().enumerate() {

@@ -112,12 +112,12 @@ impl Skill {
 }
 
 /// Reads `(written root way…)`, see [`defs::Meaning`].
-fn written(args: &[Expr], line: Pos) -> Result<Meaning, String> {
+pub(crate) fn written(args: &[Expr], line: Pos) -> Result<Meaning, String> {
     let wrong = || {
         format!(
             "line {line}: expected (written root way…): fire, ice, thunder, rock, leaf, steel, \
              scan or card, and any of give, take, sting, quick, held, line, zone, all, strike, \
-             struck, once and always"
+             struck, once, always, cure and fade"
         )
     };
     let [root, ways @ ..] = args else {

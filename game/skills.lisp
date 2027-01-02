@@ -55,9 +55,10 @@
 ; (written root way…), optional: what tiles say for it, on a scroll's or a
 ;   weapon's board: the root, fire, ice, thunder, rock, leaf, steel, scan or
 ;   card, and any of the ways give, take, sting, quick, held, line, zone, all,
-;   strike, struck, once and always. One laid by hand teaches this, changed by
-;   what else its tiles say; one without can't be. A scroll's own tiles have to
-;   say what it teaches, or the build fails.
+;   strike, struck, once and always. Only a gain has one of the last four, always:
+;   with them it's what gear does by itself, habits.lisp's. One laid by hand
+;   teaches this, changed by what else its tiles say; one without can't be. A
+;   scroll's own tiles have to say what it teaches, or the build fails.
 ; (grades "Ember" "Blaze" "Wildfire"), optional, beside it: what one laid by
 ;   hand is called, weaker, stronger and strongest; else always as it is. Its
 ;   reach comes after (Fire Line, Fire Wheel, Fire Rain).

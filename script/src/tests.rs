@@ -946,6 +946,25 @@ fn arithmetic() {
     );
 }
 
+/// A weapon has a board for each slot nothing's burned into, other gear one if it's
+/// given: three rows or four, of two places.
+#[test]
+fn boards_for_tiles() {
+    let gear = |gear: &str| {
+        let items = items(&format!(r#"(item g "G" "g.png" {gear} "")"#))?;
+        Ok::<_, String>(items[0].boards.len())
+    };
+    let board = r###"(board "#b" "##" "y#")"###;
+    assert_eq!(gear(&format!("(armor (defense 1) {board})")), Ok(1));
+    assert_eq!(gear(&format!("(accessory {board})")), Ok(1));
+    assert_eq!(gear("(accessory (defense 1))"), Ok(0));
+    let two = |kind| gear(&format!("({kind} {board} {board})"));
+    assert_eq!(two("weapon (attack 1) (slots 2)"), Ok(2));
+    assert!(two("weapon (attack 1) (slots 1)").is_err() && two("accessory").is_err());
+    let short = gear(r###"(accessory (board "#b" "##"))"###).unwrap_err();
+    assert!(short.contains("three rows"), "{short}");
+}
+
 /// Scrolls burned into an accessory are its stats: alone, with its own,
 /// or as its second; only gains to attack, defense or speed, two stats
 /// at most, and only dark scrolls in weapons.

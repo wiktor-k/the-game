@@ -662,6 +662,15 @@ impl Save {
                 w.laid(Some(laid));
             }
         }
+        // Whose armor or accessory has tiles on it.
+        let pieced = || all().filter(|s| s.pieces.iter().any(Option::is_some));
+        w.put(&[pieced().count() as u8]);
+        for stats in pieced() {
+            w.name(CHARACTER_IDS[usize::from(stats.character)]);
+            for laid in &stats.pieces {
+                w.laid(laid.as_ref());
+            }
+        }
         w.seal()
     }
 
@@ -786,6 +795,14 @@ impl Save {
             if let Some(stats) = all.find(|s| who == Some(s.character.into())) {
                 (stats.laid, stats.own) = (laid, own);
                 stats.laid_again();
+            }
+        }
+        for _ in 0..r.u8().unwrap_or(0) {
+            let who = find(CHARACTER_IDS.iter().copied(), r.u32()?);
+            let pieces = [r.laid()?, r.laid()?];
+            let mut all = party.iter_mut().chain(&mut bench);
+            if let Some(stats) = all.find(|s| who == Some(s.character.into())) {
+                stats.pieces = pieces;
             }
         }
         Some(Self {
@@ -1148,6 +1165,7 @@ pub(super) mod tests {
             learnt,
             own: core::array::from_fn(|n| (n < 2).then_some(laid(n as u8))),
             laid: [Some(laid(7)), None],
+            pieces: [None, Some(laid(3))],
             affinity: [-20, 0, 30, 0, 15],
             ..Stats::new(1)
         });
@@ -1494,6 +1512,7 @@ pub(super) mod tests {
         let knowing = Stats {
             own: [Some(laid); MOST_OWN],
             laid: [Some(laid); _],
+            pieces: [Some(laid); _],
             ..Stats::new(0)
         };
         while save.party.push(knowing).is_ok() {}

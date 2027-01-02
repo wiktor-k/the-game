@@ -4,12 +4,14 @@
 //! needs, the character knows it and the scroll crumbles away.
 
 mod draw;
+mod laid;
 mod name;
 mod own;
 #[cfg(test)]
 mod tests;
 
 pub use draw::*;
+pub use laid::*;
 pub use name::*;
 pub use own::*;
 
@@ -436,6 +438,7 @@ impl Stats {
             };
             // Spells learn faster in what they're at home in.
             let lean = home(skill).map_or(0, |h| i32::from(self.affinity[h]));
+            let ap = ap * (100 + u32::from(self.practice())) / 100;
             let gained = ap * self.ap_times() * share / 100 * (100 + lean).max(0) as u32 / 100;
             let own = self.scrolls[n].map_or(0, |s| u32::from(s.ap));
             self.set_ap(n, (own + gained).min(u32::from(u16::MAX)) as u16);
@@ -801,13 +804,11 @@ impl Stats {
         weapon.chain(charm)
     }
 
-    /// How what's in slot `n` is shown: the scroll, or where tiles are laid, the
-    /// skill they say, if they do.
+    /// How what's in slot `n` is shown.
     pub fn shown(&self, n: usize) -> Option<Shown> {
-        let own = self.laid(n).and_then(Laid::skill);
         let scroll = &ITEMS[usize::from(self.scrolls[n]?.scroll)];
-        Some(match own {
-            Some(skill) => (ITEMS[scroll_of(skill)].icon, def(skill).name),
+        Some(match self.laid(n) {
+            Some(laid) => laid.shown(Slot::Weapon),
             None => (scroll.icon, Name::Given(scroll.name)),
         })
     }

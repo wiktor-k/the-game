@@ -114,7 +114,8 @@ pub struct Item {
     pub unknown: Option<String>,
     /// For a weapon: its slots' boards, row by row, each place with its colour,
     /// if tiles of that colour are at home there, `(board "#b" "y#" …)` for
-    /// each; those it doesn't have are three plain rows.
+    /// each; those it doesn't have are three plain rows. For another piece: the one
+    /// it has, if it does.
     pub boards: Vec<Vec<[Option<u8>; defs::ACROSS]>>,
     /// A tile, on its own: see [`tiles`].
     pub tile: Option<Tile>,
@@ -575,7 +576,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     Effect::Spell(spell, int(n, 1..=9999)? as u16)
                 }
                 (slot @ ("weapon" | "armor" | "accessory"), given @ [first, extra @ ..], _) => {
-                    once_each(given, &[])?;
+                    once_each(given, &["board"])?;
                     let slot = match slot {
                         "weapon" => Slot::Weapon,
                         "armor" => Slot::Armor,
@@ -591,7 +592,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     // An accessory may have no stat of its own, its burned
                     // scrolls' gains its stats: see `burn_in`; or a slot.
                     let (raised, own, extra) = match form(first)? {
-                        ("burned" | "slots" | "catches" | "bait", _, _)
+                        ("burned" | "slots" | "catches" | "bait" | "board", _, _)
                             if slot == Slot::Accessory =>
                         {
                             (
@@ -629,9 +630,13 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                 anim = Some(crate::anims::named(args, line)?.0);
                             }
                             (Slot::Weapon, ("slots", [n], _)) => slots = int(n, 1..=2)? as u8,
-                            (Slot::Weapon, ("board", rows, line))
+                            (_, ("board", rows, line))
                                 if (1..=defs::MOST_ROWS).contains(&rows.len())
-                                    && boards.len() < usize::from(slots) =>
+                                    && boards.len()
+                                        < match slot {
+                                            Slot::Weapon => usize::from(slots),
+                                            _ => 1,
+                                        } =>
                             {
                                 let row = |expr| {
                                     defs::places(string(expr)?).ok_or_else(|| {
@@ -641,6 +646,12 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                         )
                                     })
                                 };
+                                if rows.len() < 3 {
+                                    return Err(format!(
+                                        "line {line}: a board with fewer than three rows has no \
+                                         room for an element, three tiles in a column"
+                                    ));
+                                }
                                 boards.push(rows.iter().map(row).collect::<Result<_, String>>()?);
                             }
                             // A slot to purify a bad scroll in, nothing
@@ -773,7 +784,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 burned.len()
             ));
         }
-        if burned.len() + boards.len() > usize::from(slots) {
+        let weapon = matches!(effect, Effect::Equip(Slot::Weapon, ..));
+        if weapon && burned.len() + boards.len() > usize::from(slots) {
             return Err(format!(
                 "line {line}: {} boards for {} free slots",
                 boards.len(),

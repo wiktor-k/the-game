@@ -38,6 +38,7 @@ mod fixtures;
 mod flow;
 mod flute;
 mod grown;
+mod habits;
 #[cfg(test)]
 mod item_tests;
 mod items;

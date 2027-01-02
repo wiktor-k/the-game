@@ -1,7 +1,7 @@
 //! What A and Y do on the map: who or what's ahead, casting there, the hint
 //! in the corner, and the spark.
 
-use defs::HINT;
+use defs::{HINT, Habit};
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
@@ -374,8 +374,14 @@ impl Game {
         };
         let reveal = assets::REVEAL_SPELLS.iter().any(knows);
         let fire = assets::LIGHT_SPELLS.iter().any(ice) || assets::LIGHT_SCROLLS.iter().any(scroll);
-        let light = fire && self.dark() && !self.lantern;
+        let light = fire && self.dark() && !self.lantern();
         (reveal || light || flute).then_some(YDoes::Around { reveal, light })
+    }
+
+    /// Whether there's light round the leader in the dark: a fire lit, or what
+    /// someone wears gives it.
+    pub(crate) fn lantern(&self) -> bool {
+        self.lantern || self.party.iter().any(|stats| stats.does(Habit::Light))
     }
 
     /// How dark it is here, in a hundred: not at all once the flag of the

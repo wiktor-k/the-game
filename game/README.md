@@ -1,7 +1,7 @@
 # Game
 
 The game's rules, and the lists they read: `items.lisp`, `party.lisp`,
-`monsters.lisp`, `skills.lisp`, `anims.lisp`, `cards.lisp` and
+`monsters.lisp`, `skills.lisp`, `habits.lisp`, `anims.lisp`, `cards.lisp` and
 `consts.lisp` here, read by `build.rs` with the `script` crate;
 `start.lisp` is the start screen's script. What the game itself says and
 plays, of chests, garden squares and fishing, is in `consts.lisp` too. Maps are in
@@ -691,9 +691,13 @@ the skills anyone's learnt, each with what it's written in, by the scroll that
 teaches it, and who knows it. A scroll that isn't known isn't in it. Each tile
 is an item too (`script::tiles`), `tile-rt` a red triangle, to give, sell or ask
 for as any, but in no list of the bag's. What the buttons do is in the corner
-where there's more than usual (`Menu::draw_hints`). Who has it finds "Edit board" under a weapon's slots in
-the Equip tab (`src/tiles/boards.rs`): the board of each slot, the scroll's paper
-over it if there's one, which A takes out. Y goes from the boards to the tiles in
+where there's more than usual (`Menu::draw_hints`). Who has it finds "Edit board" under each
+piece with a board to lay tiles on in the Equip tab (`src/tiles/boards.rs`): a
+weapon's, one for each slot, the scroll's paper over it if there's one, which A
+takes out; or armor's and an accessory's own, where tiles teach nothing but do
+something by themselves (below). What's burned in is there too, with a little
+padlock; where that's all there is, the row says "View board", and left and right
+only go from one to the next. Y goes from the boards to the tiles in
 the bag and back, and nothing else does: on the boards arrows go from place to
 place, and A lifts a tile to lay it elsewhere; on the tiles left and right go by
 sign, up and down by colour, and A takes one to lay. B puts away what's in hand.
@@ -701,8 +705,10 @@ X lists the skills
 anyone's learnt, as the Tile Bag does, grey without all the tiles or the room for
 it, those missing faint: A lays what there is. What would lose what's been
 learnt asks first. A weapon says what its boards are like, `(board "#b" "b#"
-"##")` for each slot no scroll's burned into: up to four rows of two places, `#`
-or the colour that's at home there.
+"##")` for each slot no scroll's burned into: three or four rows of two places,
+`#` or the colour that's at home there; other gear has one only if it says so.
+Tiles on it go back in the bag as it's taken off (`Stats::pieces`, and
+`src/skills/laid.rs` for what's on any gear).
 
 What tiles say is read by `defs::read_tiles`, along the rows and down the columns,
 as in a crossword; a word counts if all its tiles hang together with what it's
@@ -742,6 +748,21 @@ only as strong as each other or for other MP, the later. Doubles, and what a spe
 does on the map, take it for its base; Mime as it is, but monsters the base. Held
 back, it's lost to the opposite element, or if it has none, to any scratch. It
 can't be mastered.
+
+With a when, tiles are what gear does by itself while it's worn, a habit, in a
+weapon's slot too: `habits.lisp` (`src/habits.rs`) has each, `(habit "Burning Edge"
+(written fire strike sting) (inflicts burn 20) "Strikes may burn.")`. As one
+strikes, only with Attack; as one's struck, by a blow that lands; once, as a battle
+starts; always. Struck, a cure or a weaker word guards against what it's about. Most
+are more of what gear or scrolls do anyway. `(casts n)` does the skill the tiles say
+besides (`src/battle/itself.rs`), n times in a hundred, after what's going on and
+before the next turn: harm at who was struck or struck them, or the first foe as a
+battle starts, healing for who's worst off, if anyone's hurt, the rest for its
+wearer. It takes its MP each time, and doesn't happen without; those that give or
+take are `free`. All do more the stronger what's said is, and more where they
+belong: strike in a weapon, struck in armor, the rest in an accessory. Of an
+element's gains, `give always`, a weapon teaches them instead. What says a when
+that's no habit is nonsense or nothing.
 
 Steal, `(steal id "Name" (mp n) (learn n) (master n) "About.")` (the
 Thief Scroll teaches it), takes an item from a foe: the first of its steal

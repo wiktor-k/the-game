@@ -187,6 +187,12 @@ fn member_text(head: &str, s: &Stats) -> String {
         let own: Vec<String> = s.own().map(|laid| laid_text(Some(laid))).collect();
         line("own", own.join(" "));
     }
+    if s.pieces.iter().any(Option::is_some) {
+        line(
+            "pieces",
+            s.pieces.map(|laid| laid_text(laid.as_ref())).join(" "),
+        );
+    }
     if s.laid.iter().any(Option::is_some) {
         line(
             "laid",
@@ -491,6 +497,7 @@ fn member(name: &Expr, about: &[Expr]) -> Read<Stats> {
                 }
             }
             ("laid", [one, two]) => stats.laid = [laid(one)?, laid(two)?],
+            ("pieces", [one, two]) => stats.pieces = [laid(one)?, laid(two)?],
             ("affinity", homes) => {
                 for home in homes {
                     let (id, n) = pair(home, "(element n)")?;

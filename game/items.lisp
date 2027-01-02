@@ -33,10 +33,13 @@
 ;   a monster hits; or (parry n): n MP back for each blow its wearer parries,
 ;   A pressed as it lands. A weapon may hold scrolls: (slots 1) or (slots 2).
 ;   With the Tile Bag tiles are laid there too, on a board: (board "#b" "b#"
-;   "##") in the weapon, for each slot no scroll is burned into, up to four rows
-;   of two places, each # or the letter of a colour (see tiles below) that's at
-;   home there: a tile that is makes the skill a bit stronger, and its colour
-;   doesn't make it reach further. Three rows of plain places unless given.
+;   "##") in the weapon, for each slot no scroll is burned into, three or four
+;   rows of two places, each # or the letter of a colour (see tiles below) that's
+;   at home there: a tile that is makes what they say a bit stronger, and its
+;   colour doesn't make it reach further. Three rows of plain places unless given.
+;   Armor and accessories may have one too, but then it's always given: tiles
+;   there teach nothing, but do what habits.lisp says while it's worn, if they say
+;   when; in a weapon's slots too.
 ;   (burned scroll …) burns scrolls into its first slots: their dots filled
 ;   from the start, there while it's worn, never coming out. A dark
 ;   one curses it: worn, it won't come off until the frog lifts it, it
@@ -832,7 +835,7 @@
   (price 250))
 
 ; Ayame's, in Shiohama (ayame.lisp).
-(item rain-poncho "Rain Poncho" "Equipment/Cloth/PonchoBlue.png" (armor (defense 6))
+(item rain-poncho "Rain Poncho" "Equipment/Cloth/PonchoBlue.png" (armor (defense 6) (board "#b" "##" "b#"))
   "Waxed. Rain runs right off it."
   (price 400))
 
@@ -912,7 +915,7 @@
   "Black iron, still warm.")
 
 ; The smith's, in Kurogane: a blow met in time, as it lands, is parried.
-(item sword-guard "Sword Guard" "Gear/SwordGuard.png" (accessory (defense 1) (parry 3))
+(item sword-guard "Sword Guard" "Gear/SwordGuard.png" (accessory (defense 1) (parry 3) (board "#y" "##" "y#"))
   "A blow met in time clears the mind."
   (price 300))
 

@@ -23,10 +23,11 @@ use defs::{ACROSS, Board, MOST_ROWS, Places, Row, SIGNS as LETTERS, SUITS, Tile}
 use crate::{
     Buttons,
     assets::{CHARACTERS, FIRST_TILE, ITEMS, SIGNS, SKILLS, Sfx},
+    habits::Worn,
     items::{self, Slot, Stats},
     menu::{EFFECT, divider, owned},
     scaled::{Dim, Scaled},
-    skills::{self, Kind, Name, Price, Shown},
+    skills::{self, InSlot, Kind, Name, Price, Shown},
     ui::{self, CHAR, GREY, HINT_FONT, Pad, WHITE},
 };
 

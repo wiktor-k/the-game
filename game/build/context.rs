@@ -22,6 +22,8 @@ pub struct Context {
     pub consts: Vec<(String, String)>,
     pub monsters: Vec<script::Monster>,
     pub songs: Vec<script::Song>,
+    /// What gear does by itself, from `habits.lisp`.
+    pub habits: Vec<script::Worn>,
     /// Sound effect names for scripts.
     pub sounds: Vec<String>,
     /// Music tracks used by maps, indices into `TRACKS`.
@@ -191,6 +193,14 @@ impl Context {
         unwritten(&ctx.characters);
         ctx.consts = data("consts.lisp", script::consts);
         ctx.songs = data("songs.lisp", script::songs);
+        ctx.habits = data("habits.lisp", script::habits);
+        for habit in &ctx.habits {
+            assert!(
+                habit.name.len() <= MAX_ITEM_NAME,
+                "habits.lisp: {:?} is longer than {MAX_ITEM_NAME} letters",
+                habit.name
+            );
+        }
         let defs = script::Defs {
             items: &ctx.items,
             skills: &ctx.skills,

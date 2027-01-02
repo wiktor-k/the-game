@@ -997,7 +997,7 @@ fn a_weapons_boards() {
     assert!(matches!(on(&menu, &party), EquipRow::Gear(_)));
     inventory[TILE_BAG] = 1;
     press(&mut menu, NONE, &mut inventory, &mut party);
-    assert_eq!(on(&menu, &party), EquipRow::Board);
+    assert_eq!(on(&menu, &party), EquipRow::Board(0));
     press(&mut menu, A, &mut inventory, &mut party);
     assert!(menu.boards.is_some());
     let moved = Action::Play(Sfx::Cursor);
@@ -1006,4 +1006,29 @@ fn a_weapons_boards() {
     }
     press(&mut menu, B, &mut inventory, &mut party);
     assert!(menu.boards.is_none() && menu.equip_row == Some(3));
+}
+
+/// Any other gear's boards have a row too: to look at, or with what's on the one
+/// to lay tiles on first.
+#[test]
+fn other_gears_boards() {
+    let wears = |slot: Slot, which: fn(&items::ItemDef) -> bool| {
+        let fits = |i: &items::ItemDef| matches!(i.effect, Effect::Equip(of, ..) if of == slot);
+        let item = ITEMS.iter().position(|i| fits(i) && which(i));
+        let mut stats = Stats::new(0);
+        stats.gear = [None; _];
+        stats.gear[slot as usize] = Some(item.unwrap() as u16);
+        equip_rows(&stats, true)[slot as usize + 1..].to_vec()
+    };
+    let n = Slot::Accessory as usize;
+    assert_eq!(
+        wears(Slot::Accessory, |i| i.burned.len() == 1),
+        [EquipRow::Burned(n, 0), EquipRow::Board(n)]
+    );
+    assert_eq!(
+        wears(Slot::Accessory, |i| !i.boards.is_empty()),
+        [EquipRow::Tiles(n), EquipRow::Board(n)]
+    );
+    let none = |i: &items::ItemDef| i.dots() == 0;
+    assert_eq!(wears(Slot::Accessory, none), []);
 }

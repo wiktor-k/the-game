@@ -48,6 +48,16 @@ impl Battle {
         self.alive(who, party) && !self.kind(who, party).is_some_and(|def| def.no_status)
     }
 
+    /// Whether `who` may have `status`, and isn't guarded against it this time by
+    /// what they wear.
+    pub(super) fn catches(&mut self, who: Fighter, status: Status, party: &Party) -> bool {
+        let proof = match who {
+            Fighter::Party(m) => u32::from(party[m].proof(status)),
+            Fighter::Enemy(_) => 0,
+        };
+        self.may_have(who, party) && (proof == 0 || self.roll() % 100 >= proof)
+    }
+
     /// `who` has `status` from now on, in place of any before.
     pub(super) fn afflict(&mut self, who: Fighter, status: Status) {
         // Slowed now: what's left of the wait doubles too.

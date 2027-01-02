@@ -111,7 +111,9 @@ impl Menu {
                 About::Gear(item) => {
                     let filled = |n: usize| {
                         party.get(self.member).is_some_and(|s| {
+                            let laid = |slot| s.worn(slot) == Some(item) && s.piece(slot).is_some();
                             let charm = s.worn(Slot::Accessory) == Some(item) && s.charm.is_some();
+                            let charm = charm || laid(Slot::Armor) || laid(Slot::Accessory);
                             charm || s.worn(Slot::Weapon) == Some(item) && s.scrolls[n].is_some()
                         })
                     };

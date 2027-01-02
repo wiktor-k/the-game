@@ -941,7 +941,8 @@ impl Battle {
             Some(Boost::Focus) => FOCUS_CRITICAL,
             _ => 0,
         };
-        let chance = BASE_CRITICAL + weapon.map_or(0, |w| u32::from(ITEMS[w].critical)) + focus;
+        let own = weapon.map_or(0, |w| u32::from(ITEMS[w].critical));
+        let chance = BASE_CRITICAL + own + u32::from(party[member].keen()) + focus;
         let critical = self.roll() % 100 < chance;
         let kill = weapon.map_or(0, |w| u32::from(ITEMS[w].kill));
         #[cfg(test)]
@@ -952,10 +953,11 @@ impl Battle {
         } else {
             damage
         };
-        // A monster called strikes as its kind does, the rest as their weapon.
+        // A monster called strikes as its kind does, the rest as their tiles say,
+        // or their weapon.
         let element = match party[member].monster() {
             Some(def) => def.strikes_in(),
-            None => weapon.and_then(|w| ITEMS[w].element),
+            None => (party[member].edge()).or(weapon.and_then(|w| ITEMS[w].element)),
         };
         let strike = Impact::Strike {
             damage,

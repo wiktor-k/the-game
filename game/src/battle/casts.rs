@@ -58,7 +58,7 @@ impl Battle {
 
     /// `member` does `skill`, so strong, at `target`: it costs nothing any more,
     /// and it works.
-    fn perform(
+    pub(super) fn perform(
         &mut self,
         party: &mut Party,
         member: usize,

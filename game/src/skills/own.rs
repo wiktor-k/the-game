@@ -5,82 +5,40 @@
 //! does: [`def`] says what's in it, [`base`] which skill it is at heart. What
 //! says nothing is a skill too, of sorts: see [`Noise`] and [`Clash`].
 
-use defs::{Board, Far, Nonsense, Places, Reading, Root, SIGNS, Ways};
+use defs::{Board, Far, Nonsense, Reading, Root, SIGNS, Ways};
 
 use super::*;
+use crate::habits::Worn;
 
 /// How many someone can know: one more, and the first they learnt is gone.
 pub const MOST_OWN: usize = 16;
 
-/// Tiles laid on a board: which, those of them that were at home on it, and what
-/// they say, worked out once.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Laid {
-    pub tiles: Board,
-    pub home: u8,
-    skill: Option<u32>,
-}
-
-impl Laid {
-    /// These on a board with these `places`.
-    pub fn new(tiles: Board, places: &Places) -> Self {
-        Self::at_home(tiles, defs::at_home(&tiles, places))
+/// What `tiles`, `home` of them at home, come to: nothing if there are none; what
+/// gear does by itself, if they say when; or a skill, if only nonsense.
+pub(super) fn come_to(tiles: &Board, home: u8) -> (Option<usize>, Option<Worn>) {
+    let size = tiles.iter().flatten().flatten().count();
+    if size == 0 {
+        return (None, None);
     }
-
-    /// These, `home` of them at home.
-    pub fn at_home(tiles: Board, home: u8) -> Self {
-        let mut laid = Self {
-            tiles,
-            home,
-            skill: None,
-        };
-        // Nothing but for none at all.
-        if laid.count() > 0 {
-            laid.skill = Some(laid.comes_to() as u32);
-        }
-        laid
-    }
-
-    /// The skill its tiles come to, if there are some.
-    fn comes_to(&self) -> usize {
-        let size = self.count();
-        match defs::read_tiles(&self.tiles, self.home) {
-            Ok(said) => meant(&said).unwrap_or_else(|| {
-                // A card that's neither given nor taken.
-                let blank = said.meaning.root == Root::Card && said.meaning.ways == Ways::default();
-                let noise = Noise::of(&self.tiles, size);
-                let sounds = if blank { 0 } else { noise.sounds };
-                Made::Noise(Noise { sounds, ..noise }).skill()
-            }),
-            Err(Nonsense::Noise) => Made::Noise(Noise::of(&self.tiles, size)).skill(),
-            Err(Nonsense::Clash(first, second)) => {
-                let both = [first, second];
-                Made::Clash(Clash { both, size }).skill()
+    let noise = || Noise::of(tiles, size);
+    let skill = match defs::read_tiles(tiles, home) {
+        Ok(said) => {
+            let (skill, worn) = (meant(&said), Worn::of(&said));
+            if skill.is_some() || worn.is_some() {
+                return (skill, worn);
             }
+            // A card that's neither given nor taken.
+            let blank = said.meaning.root == Root::Card && said.meaning.ways == Ways::default();
+            let sounds = if blank { 0 } else { noise().sounds };
+            Made::Noise(Noise { sounds, ..noise() })
         }
-    }
-
-    /// The skill they come to, if there are any.
-    pub fn skill(&self) -> Option<usize> {
-        self.skill.map(|n| n as usize)
-    }
-
-    /// How many there are.
-    pub fn count(&self) -> usize {
-        self.tiles.iter().flatten().flatten().count()
-    }
-
-    /// Each back into `inventory`.
-    pub(super) fn give_back(&self, inventory: &mut [u8]) {
-        for tile in self.tiles.iter().flatten().flatten() {
-            crate::items::add(inventory, crate::tiles::item_of(*tile), 1);
+        Err(Nonsense::Noise) => Made::Noise(noise()),
+        Err(Nonsense::Clash(first, second)) => {
+            let both = [first, second];
+            Made::Clash(Clash { both, size })
         }
-    }
-
-    /// The AP it takes to learn what they say: the more there are, the more.
-    pub fn learn(&self) -> u32 {
-        60 + 30 * self.count() as u32
-    }
+    };
+    (Some(skill.skill()), None)
 }
 
 /// When a skill out of tiles comes.
@@ -241,12 +199,8 @@ fn thud() -> usize {
     SKILLS.iter().position(void).unwrap_or(0)
 }
 
-/// The skill that's `root` and nothing more; steel's for a square.
-fn plain(root: Root) -> usize {
-    let root = match root {
-        Root::Scan | Root::Card => Root::Steel,
-        root => root,
-    };
+/// The skill that's `root` and nothing more.
+pub(super) fn plain(root: Root) -> usize {
     let ways = Ways::default();
     let said = Some(Meaning { root, ways });
     SKILLS.iter().position(|s| s.written == said).unwrap_or(0)
@@ -307,7 +261,6 @@ impl Clash {
     /// knows.
     fn name(self) -> Name {
         let [one, other] = self.both.map(|root| match root {
-            Root::Scan => "Scan",
             Root::Card => "Card",
             root => match SKILLS[plain(root)].name {
                 Name::Given(name) => name,
@@ -323,10 +276,15 @@ impl Clash {
     }
 
     fn def(self) -> SkillDef {
+        // A square does as steel does.
+        let does = |root| match root {
+            Root::Scan | Root::Card => plain(Root::Steel),
+            root => plain(root),
+        };
         let [one, other] = self.both;
         SkillDef {
             name: self.name(),
-            kind: Kind::Wild(plain(one), plain(other)),
+            kind: Kind::Wild(does(one), does(other)),
             mp: self.size as u16 + 2,
             about: match one == other {
                 true => "It says one thing and its opposite.",
@@ -442,10 +400,31 @@ fn breaks(base: usize) -> Option<Spell> {
     }
 }
 
+/// How much stronger, in a hundred, or weaker, what's said makes it: each bit
+/// adds to it, never multiplies, so that the strongest skill is about twice as
+/// strong, for three times the MP.
+fn extra(said: &Reading) -> i32 {
+    let [swell, fades, focus] = [said.swell, said.fades, said.focus].map(i32::from);
+    let [home, idle] = [said.home, said.idle].map(i32::from);
+    let longer = if swell > 0 { 10 + 30 * swell } else { 0 };
+    longer + 15 * focus + 5 * home - 15 * idle - 70 * fades
+}
+
+/// How strong gear does by itself what's `said`, in a hundred. Where it's said to
+/// be weaker and that's what it guards against, that's no weaker.
+pub(crate) fn strong(said: &Reading) -> u16 {
+    let guards = if said.meaning.ways.has(Ways::FADE) {
+        70
+    } else {
+        0
+    };
+    (100 + extra(said) + guards).clamp(25, 300) as u16
+}
+
 /// The skill that what's read on a board comes to, if there's one. What only is
 /// or isn't, like Steal, or a stat's gain, is that skill itself, no different out
 /// of tiles.
-fn meant(said: &Reading) -> Option<usize> {
+pub(crate) fn meant(said: &Reading) -> Option<usize> {
     let base = SKILLS
         .iter()
         .position(|s| s.written == Some(said.meaning))?;
@@ -472,12 +451,8 @@ fn meant(said: &Reading) -> Option<usize> {
         _ => Pace::Usual,
     };
     let [swell, fades, focus] = [said.swell, said.fades, said.focus].map(i32::from);
-    let [home, idle] = [said.home, said.idle].map(i32::from);
-    // In a hundred of the scroll's: a little stronger as it is, for the trouble;
-    // each bit adds to it, never multiplies, so that the strongest is about
-    // twice as strong, for three times the MP. All chosen with bots: `just bots`.
-    let longer = if swell > 0 { 10 + 30 * swell } else { 0 };
-    let strength = 115 + longer + 15 * focus + 5 * home - 15 * idle - 70 * fades;
+    // In a hundred of the scroll's: a little stronger as it is, for the trouble.
+    let strength = 115 + extra(said);
     let held = if pace == Pace::Late { 170 } else { 0 };
     let twice = if said.twice { 140 } else { 100 };
     let (less, more) = reaching(far);
@@ -619,60 +594,6 @@ impl Stats {
         let _ = kept.push(laid);
         self.own = core::array::from_fn(|n| kept.get(n).copied());
     }
-
-    /// The tiles in slot `n`, if that's what's in it.
-    pub fn laid(&self, n: usize) -> Option<&Laid> {
-        self.laid[n].as_ref()
-    }
-
-    /// As a save's read: what scrolls are burned into their weapon may have
-    /// changed since, and so which slots tiles are in.
-    pub(crate) fn laid_again(&mut self) {
-        let mut tiles = self.laid.into_iter().flatten();
-        for (slot, laid) in self.scrolls.iter_mut().zip(&mut self.laid) {
-            let here = slot.is_some_and(|slot| usize::from(slot.scroll) == OWN_SCROLL);
-            *laid = if here { tiles.next() } else { None };
-            slot.take_if(|_| here && laid.is_none());
-        }
-    }
-
-    /// The places of slot `n`'s board: none if there's no such slot.
-    pub fn places(&self, n: usize) -> &'static Places {
-        let boards = self.worn(Slot::Weapon).map_or(&[][..], |w| ITEMS[w].boards);
-        boards.get(n).copied().unwrap_or(&[])
-    }
-
-    /// Lays these `tiles` in slot `n`, which takes what was there out of it into
-    /// `inventory`, and those out of it; what it's had of AP is lost if they say
-    /// something else. Nothing's left in the slot if there are none.
-    pub fn lay(&mut self, inventory: &mut [u8], n: usize, tiles: Board) {
-        let had = self.laid(n).copied();
-        if had.is_none() {
-            self.socket(inventory, n, None);
-        }
-        debug_assert!(self.scrolls[n].is_none() || had.is_some(), "a stuck one");
-        if let Some(had) = had {
-            had.give_back(inventory);
-        }
-        for tile in tiles.iter().flatten().flatten() {
-            inventory[crate::tiles::item_of(*tile)] -= 1;
-        }
-        let laid = Laid::new(tiles, self.places(n));
-        if laid.skill() != had.and_then(|had| had.skill()) && had.is_some() {
-            self.set_ap(n, 0);
-        }
-        let none = laid.count() == 0;
-        self.laid[n] = (!none).then_some(laid);
-        if none {
-            self.scrolls[n] = None;
-        } else if self.scrolls[n].is_none() {
-            self.scrolls[n] = Some(Socketed {
-                scroll: OWN_SCROLL as u16,
-                ap: 0,
-                gained: 0,
-            });
-        }
-    }
 }
 
 #[cfg(test)]
@@ -805,7 +726,7 @@ mod tests {
         }
         let had = bag;
         let fire = board(&["rt ..", "rw ..", "rx .."]);
-        stats.lay(&mut bag, 1, fire);
+        stats.lay(&mut bag, (Slot::Weapon, 1), fire);
         assert_eq!(bag.iter().sum::<u8>(), had.iter().sum::<u8>() - 3);
         let (skill, progress) = stats.learning(1).unwrap();
         assert_eq!((base(skill), progress.ap), (skill_of("fire"), 0));
@@ -813,20 +734,28 @@ mod tests {
         // A tile more, and it's something else: from the start again.
         stats.teach(progress.needed / 2);
         assert!(stats.learning(1).unwrap().1.ap > 0);
-        stats.lay(&mut bag, 1, board(&["rt ..", "rw ro", "rx rp"]));
+        stats.lay(
+            &mut bag,
+            (Slot::Weapon, 1),
+            board(&["rt ..", "rw ro", "rx rp"]),
+        );
         assert_eq!(stats.learning(1).unwrap().1.ap, 0);
         // Taken out, all there again.
         stats.socket(&mut bag, 1, None);
         assert_eq!((bag, stats.laid(1)), (had, None));
-        stats.lay(&mut bag, 1, fire);
+        stats.lay(&mut bag, (Slot::Weapon, 1), fire);
         assert_eq!(stats.teach(9999).as_slice(), [skill]);
         assert_eq!((stats.scrolls[1], stats.laid(1)), (None, None));
         assert!(stats.knows(skill) && stats.at_heart(skill_of("fire")));
         assert!(!stats.knows(skill_of("fire")), "not as the scroll has it");
         // Known, it teaches nothing more; one much the same replaces it.
-        stats.lay(&mut bag, 1, fire);
+        stats.lay(&mut bag, (Slot::Weapon, 1), fire);
         assert_eq!(stats.learning(1), None);
-        stats.lay(&mut bag, 1, board(&["rt ..", "rw ..", "rx ..", ".. gx"]));
+        stats.lay(
+            &mut bag,
+            (Slot::Weapon, 1),
+            board(&["rt ..", "rw ..", "rx ..", ".. gx"]),
+        );
         let idle = stats.teaches(1).unwrap();
         assert!(alike(idle, skill) && idle != skill);
         stats.teach(9999);
@@ -836,11 +765,7 @@ mod tests {
         );
         // As many as there's room for, the first gone.
         for n in 0..=MOST_OWN {
-            let laid = Laid {
-                skill: Some((OWN | n << 23) as u32),
-                ..Laid::default()
-            };
-            stats.learn_own(laid);
+            stats.learn_own(Laid::of_skill(OWN | n << 23));
         }
         assert_eq!(stats.own().count(), MOST_OWN);
     }
@@ -855,7 +780,11 @@ mod tests {
         let mut bag = [0; ITEM_COUNT];
         let tiles = [0, 1, 2].map(|n| crate::tiles::item_of(Tile(n)));
         tiles.iter().for_each(|&tile| bag[tile] = 1);
-        stats.lay(&mut bag, 0, board(&["rt ..", "rw ..", "rx .."]));
+        stats.lay(
+            &mut bag,
+            (Slot::Weapon, 0),
+            board(&["rt ..", "rw ..", "rx .."]),
+        );
         assert!(tiles.iter().all(|&tile| bag[tile] == 0));
         stats.unequip(&mut bag, Slot::Weapon);
         assert!(tiles.iter().all(|&tile| bag[tile] == 1));

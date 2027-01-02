@@ -256,6 +256,12 @@ impl Battle {
         self.status(Fighter::Party(m))
     }
 
+    /// Whether party member `m` may be left with `status` this time.
+    #[cfg(test)]
+    pub fn try_catch(&mut self, m: usize, status: Status, party: &Party) -> bool {
+        self.catches(Fighter::Party(m), status, party)
+    }
+
     /// Gives party member `m` `status`.
     #[cfg(test)]
     pub fn give_status(&mut self, m: usize, status: Status) {

@@ -1383,7 +1383,7 @@ fn at_line(src: &str, message: String, severity: DiagnosticSeverity) -> Diagnost
 }
 
 /// The game's data files, read by `game/build.rs`.
-const DATA: [&str; 8] = [
+const DATA: [&str; 9] = [
     "items.lisp",
     "skills.lisp",
     "anims.lisp",
@@ -1392,6 +1392,7 @@ const DATA: [&str; 8] = [
     "consts.lisp",
     "monsters.lisp",
     "songs.lisp",
+    "habits.lisp",
 ];
 
 /// What's still to be written of who's who, a warning on each form.
@@ -1485,6 +1486,7 @@ fn check(
     let characters = script::characters(&text("party.lisp")).map_err(at("party.lisp"))?;
     let consts = script::consts(&text("consts.lisp")).map_err(at("consts.lisp"))?;
     let songs = script::songs(&text("songs.lisp")).map_err(at("songs.lisp"))?;
+    script::habits(&text("habits.lisp")).map_err(at("habits.lisp"))?;
     let sounds = script::sounds();
     let mut flags = script::Flags::default();
     let mut defs = script::Defs {

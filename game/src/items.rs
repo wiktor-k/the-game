@@ -347,6 +347,16 @@ impl ItemDef {
         Ok(())
     }
 
+    /// How many slots gear has, those with a scroll burned in too, and a board for
+    /// tiles.
+    pub fn dots(&self) -> usize {
+        let slots = usize::from(self.slots);
+        match self.effect {
+            Effect::Equip(Slot::Weapon, ..) => slots,
+            _ => slots.max(self.burned.len()) + self.boards.len(),
+        }
+    }
+
     /// Whether a scroll gives something burned into an accessory besides
     /// stats: a passive, or more HP or MP.
     pub fn gives(&self) -> bool {
@@ -511,6 +521,8 @@ pub struct Stats {
     /// The tiles laid in their weapon's slots: where there are some, the slot
     /// has an `OWN_SCROLL`.
     pub laid: [Option<Laid>; MAX_SLOTS],
+    /// The tiles on the boards of their armor and their accessory.
+    pub pieces: [Option<Laid>; 2],
     /// How at home with each element they are, -50 to 50, in the order of
     /// [`Spell`], then leaf magic (healing, `skills::LEAF`, with no
     /// opposite): spells learn faster and are stronger. Learning one, and
@@ -542,6 +554,7 @@ impl Stats {
             learnt: [0; SKILL_COUNT],
             own: [None; MOST_OWN],
             laid: [None; MAX_SLOTS],
+            pieces: [None; 2],
             affinity: def.affinity,
             limit: None,
         };
@@ -608,7 +621,8 @@ impl Stats {
             _ => 0,
         });
         let purifying: i32 = purifying.sum();
-        (i32::from(base) + gear + purifying).max(0) as u16
+        let tiles = i32::from(self.raised(stat));
+        (i32::from(base) + gear + purifying + tiles).max(0) as u16
     }
 
     /// The scrolls in their charm and in their weapon's slots: a bad one there
@@ -629,9 +643,10 @@ impl Stats {
         burned.iter().map(|&scroll| &ITEMS[usize::from(scroll)])
     }
 
-    /// What those give them.
+    /// What those give them, and what tiles do the same.
     pub fn passives(&self) -> impl Iterator<Item = Passive> {
-        self.worn_scrolls().filter_map(|scroll| scroll.passive)
+        let scrolls = self.worn_scrolls().filter_map(|scroll| scroll.passive);
+        scrolls.chain(self.given())
     }
 
     /// What comes back at each of their turns in battle, in a hundred of
@@ -667,6 +682,7 @@ impl Stats {
         let more = self.worn_scrolls().filter_map(|scroll| scroll.more());
         let more = more.filter(|&(g, _)| g == growth).map(|(_, n)| n);
         most.saturating_add(more.sum())
+            .saturating_add(self.grown(growth))
     }
 
     /// With a Leak Scroll in what they wear, burned in or being purified,
@@ -691,13 +707,15 @@ impl Stats {
             .iter()
             .flatten()
             .map(|&i| ITEMS[usize::from(i)].counter);
-        chances.fold(0, u8::saturating_add).min(100)
+        let gear = chances.fold(0, u8::saturating_add);
+        (u16::from(gear) + self.counters()).min(100) as u8
     }
 
     /// MP back for each blow they parry, by their gear.
     pub fn parry(&self) -> u16 {
         let gear = self.gear.iter().flatten();
-        gear.map(|&i| u16::from(ITEMS[usize::from(i)].parry)).sum()
+        let gear: u16 = gear.map(|&i| u16::from(ITEMS[usize::from(i)].parry)).sum();
+        gear + self.parries()
     }
 
     /// Why what's in `slot` won't come off, if it won't: it's cursed, or a bad
@@ -749,6 +767,7 @@ impl Stats {
             Slot::Accessory => self.purify(inventory, None),
             Slot::Armor => {}
         }
+        self.clear_piece(inventory, slot);
         let Some(item) = self.gear[slot as usize].take() else {
             return false;
         };

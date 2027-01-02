@@ -42,7 +42,7 @@ is told: [`STORY.md`](STORY.md); who's who, and how each of them talks:
   sizes. It runs on an RP2350 with 16 MB of flash, so keep an eye on
   memory.
 - Content lives in data files the build compiles and checks:
-  `game/*.lisp` (items, skills, party, monsters, cards, songs, consts),
+  `game/*.lisp` (items, skills, habits, party, monsters, cards, songs, consts),
   maps in `game/maps/` (Tiled), NPC scripts in the maps or, when longer
   than three lines, in `.lisp` files beside them. Prefer data and scripts to special cases in Rust.
 - Follow the style around you: a doc comment on every item, saying what

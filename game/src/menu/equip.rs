@@ -88,9 +88,10 @@ impl Menu {
                 if pressed.y
                     && let Some(slot) = stats.scrolls[n] =>
             {
-                let about = match stats.stuck(n) {
-                    true => About::Worn(slot.scroll.into()),
-                    false => About::Slot(n),
+                let about = match stats.laid(n) {
+                    _ if stats.stuck(n) => About::Worn(slot.scroll.into()),
+                    Some(laid) if laid.skill().is_none() => About::Does(Slot::Weapon, n),
+                    _ => About::Slot(n),
                 };
                 (self.details, self.details_first, self.about) = (true, 0, about);
                 Action::Play(Sfx::Open)
@@ -108,8 +109,18 @@ impl Menu {
                 }
                 Action::Play(Sfx::Open)
             }
-            EquipRow::Board if pressed.a => {
-                self.boards = Some(Boards::new(inventory, stats));
+            EquipRow::Tiles(slot)
+                if pressed.y
+                    && let Some(laid) = stats.piece(SLOTS[slot])
+                    && laid.worn().is_some() =>
+            {
+                // After the burned in ones.
+                let n = stats.boards(SLOTS[slot]) - 1;
+                (self.details, self.about) = (true, About::Does(SLOTS[slot], n));
+                Action::Play(Sfx::Open)
+            }
+            EquipRow::Board(slot) | EquipRow::Tiles(slot) if pressed.a => {
+                self.boards = Some(Boards::new(SLOTS[slot], inventory, stats));
                 Action::Play(Sfx::Open)
             }
             // The charm's: Y all about what's in it, A what to put there.
@@ -269,8 +280,11 @@ impl Menu {
 pub(super) enum EquipRow {
     Gear(usize),
     Scroll(usize),
-    /// The boards of the weapon's slots, under them.
-    Board,
+    /// The boards of the piece in slot `.0`, under it: to lay tiles on, or only to
+    /// look at.
+    Board(usize),
+    /// The tiles on the board of the piece in slot `.0`, not a weapon.
+    Tiles(usize),
     /// The nth scroll burned into the piece in slot `.0`, not a weapon.
     Burned(usize, usize),
     /// The accessory's slot to purify a bad scroll in, the Lotus Charm's.
@@ -293,7 +307,7 @@ pub(super) fn charm_slot(stats: &Stats) -> usize {
 pub(super) fn equip_rows(
     stats: &Stats,
     tiled: bool,
-) -> heapless::Vec<EquipRow, { SLOTS.len() + 2 * skills::MAX_SLOTS + 1 }> {
+) -> heapless::Vec<EquipRow, { 2 * SLOTS.len() + 2 * skills::MAX_SLOTS + 3 }> {
     let mut rows = heapless::Vec::new();
     for (slot, &kind) in SLOTS.iter().enumerate() {
         let _ = rows.push(EquipRow::Gear(slot));
@@ -301,10 +315,15 @@ pub(super) fn equip_rows(
         match kind {
             Slot::Weapon => {
                 rows.extend((0..stats.slots()).map(EquipRow::Scroll));
-                rows.extend((tiled && stats.slots() > 0).then_some(EquipRow::Board));
             }
-            _ => rows.extend((0..burned).map(|n| EquipRow::Burned(slot, n))),
+            _ => {
+                rows.extend((0..burned).map(|n| EquipRow::Burned(slot, n)));
+                let tiles = tiled && stats.lays(kind);
+                rows.extend(tiles.then_some(EquipRow::Tiles(slot)));
+            }
         }
+        let boards = tiled && stats.boards(kind) > 0;
+        rows.extend(boards.then_some(EquipRow::Board(slot)));
         if kind == Slot::Accessory && stats.purifies() {
             let _ = rows.push(EquipRow::Charm);
         }

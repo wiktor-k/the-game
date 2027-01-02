@@ -63,11 +63,11 @@ agreed.
 ## Next
 
 - **Skills of one's own, out of tiles.** Agreed with the owner, and tried out in
-  a mock-up of his, "Spell tiles". They're laid, learnt and cast (README: what
-  the signs say); next:
-  1. What gear does by itself: `pt` as one strikes, `tp` as one's struck, `dx`
-     once a battle, `xd` always, read already but saying nothing in a weapon yet
-     (only the gains' `xd`); curses; and doubles by one alone.
+  a mock-up of his, "Spell tiles". They're laid, learnt and cast, and do things by
+  themselves on gear (README: what the signs say); next:
+  1. Curses out of tiles, `take always`; what `thunder always` and `card struck`
+     would do; and doubles by one alone. Which gear has a board is the owner's to
+     pick: the Rain Poncho and the Sword Guard so far.
   2. Tiles of several signs, which cost as one, once there's somewhere to find
      them.
   3. Getting someone fallen back up (leaf, `od` and `po`).

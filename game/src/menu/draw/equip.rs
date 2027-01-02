@@ -29,6 +29,8 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
     let line = left + 5;
     for (n, &row) in rows.iter().enumerate().skip(shown).take(visible) {
         let y = list_top + (n - shown) as i32 * (ROW + 1);
+        // The line from the piece above ends here.
+        let last = (rows.get(n + 1)).is_none_or(|next| matches!(next, EquipRow::Gear(_)));
         let x = match row {
             EquipRow::Gear(slot) => {
                 let kind = SLOTS[slot];
@@ -40,7 +42,7 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                         let color = if items::cursed(item) { GREY } else { WHITE };
                         let filled = |n: usize| match kind {
                             Slot::Weapon => stats.scrolls[n].is_some(),
-                            _ => stats.charm.is_some(),
+                            _ => stats.charm.is_some() || stats.piece(kind).is_some(),
                         };
                         draw_name(d, item, Point::new(left + 14, y + 1), color, filled)?;
                     }
@@ -51,7 +53,7 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
             // Burned into an accessory: grey, as in a weapon.
             EquipRow::Burned(slot, n) => {
                 let burned = stats.worn(SLOTS[slot]).map_or(&[][..], |i| ITEMS[i].burned);
-                let x = branch(d, line, y, n + 1 == burned.len())?;
+                let x = branch(d, line, y, last)?;
                 if let Some(&scroll) = burned.get(n) {
                     let scroll = &ITEMS[usize::from(scroll)];
                     skills::crisp(d, scroll.icon, Point::new(x, y))?;
@@ -59,15 +61,37 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                 }
                 x
             }
-            EquipRow::Board => {
-                let x = branch(d, line, y, true)?;
+            EquipRow::Board(slot) => {
+                let x = branch(d, line, y, last)?;
                 skills::crisp(d, &BOARD_ICON, Point::new(x, y))?;
-                ui::text(d, "Edit board", Point::new(x + 14, y + 1), WHITE)?;
+                let what = match stats.lays(SLOTS[slot]) {
+                    true => "Edit board",
+                    false => "View board",
+                };
+                ui::text(d, what, Point::new(x + 14, y + 1), WHITE)?;
+                x
+            }
+            EquipRow::Tiles(slot) => {
+                let x = branch(d, line, y, last)?;
+                let at = Point::new(x + 14, y + 1);
+                match stats.piece(SLOTS[slot]) {
+                    Some(laid) => {
+                        let (icon, name) = laid.shown(SLOTS[slot]);
+                        skills::crisp(d, icon, Point::new(x, y))?;
+                        // Grey, if it doesn't do anything.
+                        let color = if laid.worn().is_some() { WHITE } else { GREY };
+                        ui::text(d, &name, at, color)?;
+                    }
+                    None => {
+                        skills::ring(d, Point::new(x, y))?;
+                        ui::text(d, "Empty", at, GREY)?;
+                    }
+                }
                 x
             }
             // The charm's, purifying: a bar draining as it goes.
             EquipRow::Charm => {
-                let x = branch(d, line, y, true)?;
+                let x = branch(d, line, y, last)?;
                 match (stats.purifying(), stats.charm) {
                     (Some((scroll, left)), _) => {
                         skills::crisp(d, ITEMS[scroll].icon, Point::new(x, y))?;
@@ -91,7 +115,7 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                 x
             }
             EquipRow::Scroll(slot) => {
-                let x = branch(d, line, y, slot + 1 == stats.slots() && !tiled)?;
+                let x = branch(d, line, y, last)?;
                 match stats.shown(slot) {
                     Some((icon, name)) => {
                         skills::crisp(d, icon, Point::new(x, y))?;
@@ -99,7 +123,13 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                         // doing nothing. A stuck one, coming loose.
                         let learning = stats.learning(slot).or(stats.mastering(slot));
                         let learning = learning.or(stats.sticking(slot));
-                        let color = if learning.is_some() { WHITE } else { GREY };
+                        // Or tiles that do something by themselves.
+                        let does = stats.laid(slot).is_some_and(|laid| laid.skill().is_none());
+                        let color = if does || learning.is_some() {
+                            WHITE
+                        } else {
+                            GREY
+                        };
                         let at = Point::new(x + 14, y + 1);
                         ui::text(d, &name, at, color)?;
                         if let Some((_, progress)) = learning {

@@ -483,7 +483,10 @@ impl Battle {
                 }
                 _ => self.next_turn(party),
             },
-            Phase::Gather(_) => self.next_turn(party),
+            Phase::Gather(_) => match self.do_itself(party) {
+                Some(sfx) => sound = sfx,
+                None => self.next_turn(party),
+            },
             Phase::Scan(_) if pressed.a || pressed.b => {
                 self.phase = self.after_act();
                 sound = Some(Sfx::Cursor);
@@ -508,6 +511,8 @@ impl Battle {
                     self.say(format_args!("The party has fallen..."));
                     self.phase = Phase::Lost;
                     sound = (!self.sparring).then_some(Sfx::GameOver);
+                } else if let Some(sfx) = self.do_itself(party) {
+                    sound = sfx;
                 } else {
                     self.next_turn(party);
                 }

@@ -453,14 +453,37 @@ pub fn songs(ctx: &mut Context) -> String {
     code
 }
 
-/// The boards of weapon `item`'s slots: those it has, and plain ones.
+/// The boards of gear `item`: a weapon's slots', those it has and plain ones;
+/// another piece's, if it has one.
 fn boards(item: &script::Item) -> String {
     let plain = vec![[None; script::ACROSS]; 3];
+    let weapon = matches!(item.effect, script::Effect::Equip(script::Slot::Weapon, ..));
     // Nothing's laid where a scroll's burned in: those come first.
     let free = |n: usize| item.boards.get(n.checked_sub(item.burned.len())?);
-    let boards = (0..usize::from(item.slots)).map(|n| free(n).unwrap_or(&plain));
-    let boards: Vec<String> = boards.map(|rows| format!("&{rows:?}")).collect();
+    let slots = (0..usize::from(item.slots)).map(|n| free(n).unwrap_or(&plain));
+    let boards: Vec<_> = match weapon {
+        true => slots.collect(),
+        false => item.boards.iter().collect(),
+    };
+    let boards: Vec<String> = boards.iter().map(|rows| format!("&{rows:?}")).collect();
     format!("[{}]", boards.join(", "))
+}
+
+/// What gear does by itself, `HABITS`.
+pub fn habits(ctx: &Context) -> String {
+    let mut code = "pub static HABITS: &[HabitDef] = &[\n".to_owned();
+    for habit in &ctx.habits {
+        writeln!(
+            code,
+            "    HabitDef {{ name: {:?}, written: {}, does: {}, about: {:?} }},",
+            habit.name,
+            script::rust(&habit.written),
+            script::rust(&habit.does),
+            habit.about,
+        )
+        .unwrap();
+    }
+    code + "];\n"
 }
 
 /// What a scroll's tiles say has to be what it teaches, if that's written in
@@ -742,9 +765,7 @@ pub fn skills(ctx: &Context) -> String {
             script::rust(&skill.master),
             skill.anim().map(|name| ctx.anim(name)),
             skill.cures,
-            (skill.inflicts).map_or("None".into(), |(status, n)| format!(
-                "Some((Status::{status:?}, {n}))"
-            )),
+            script::rust(&skill.inflicts),
             script::rust(&skill.written),
             skill.names(),
         )

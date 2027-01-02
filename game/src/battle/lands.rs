@@ -229,8 +229,12 @@ impl Battle {
                 if critical {
                     self.flash = FLASH_TICKS;
                 }
-                if let (Some(weapon), Fighter::Party(m)) = (weapon, who) {
-                    self.weapon_does(weapon, m, target, (damage, part.last()), party);
+                // With what they hold, or bare hands; not a technique.
+                if let Fighter::Party(m) = who
+                    && !sure
+                    && weapon == party[m].worn(Slot::Weapon)
+                {
+                    self.gear_does(weapon, m, target, (damage, part.last()), party);
                 }
                 if part.last() {
                     self.does_also(played.also, target, party);
@@ -243,7 +247,7 @@ impl Battle {
                 let striker = self.kind(who, party);
                 if let Some((status, chance)) = striker.and_then(|def| def.inflicts)
                     && part.last()
-                    && self.may_have(target, party)
+                    && self.catches(target, status, party)
                     && self.sticks(chance.into())
                 {
                     self.afflict(target, status);
@@ -378,36 +382,50 @@ impl Battle {
         Some((phase.also(Also::Bounce(left)), sound))
     }
 
-    /// Whoever of the party a Second Wind gets back up now, and with how
-    /// much HP: it's gone then.
+    /// Whoever of the party a Second Wind gets back up now, and with how much HP:
+    /// it's gone then; or what they wear does, once for each.
     pub(super) fn risen(&mut self, party: &Party) -> Option<(Fighter, Impact)> {
+        let rises = |m: &usize| self.rose & 1 << m == 0 && party[*m].hp == 0;
+        let itself = (0..party.len()).filter(rises);
+        let itself = itself.filter_map(|m| Some((m, party[m].rises()?))).next();
+        if let Some((m, often)) = itself {
+            self.rose |= 1 << m;
+            let hp = u32::from(party[m].most_hp()) * u32::from(often) / 100;
+            let hp = hp.max(1) as u16;
+            return Some((Fighter::Party(m), Impact::Heal { hp, cures: false }));
+        }
         let fallen = party.iter().position(|s| s.hp == 0)?;
         let hp = self.wind.take()?;
         Some((Fighter::Party(fallen), Impact::Heal { hp, cures: false }))
     }
 
-    /// What party member `m`'s `weapon` does besides, its Attack having
-    /// hit `target` for `damage`, the `last` of it or not.
-    fn weapon_does(
+    /// What party member `m`'s `weapon`, and tiles on any gear, do besides, their
+    /// Attack having hit `target` for `damage`, the `last` of it or not.
+    fn gear_does(
         &mut self,
-        weapon: usize,
+        weapon: Option<usize>,
         m: usize,
         target: Fighter,
         (damage, last): (u16, bool),
         party: &mut Party,
     ) {
-        let (drains, inflicts) = (ITEMS[weapon].drains, ITEMS[weapon].inflicts);
+        let (own, inflicts) = weapon.map_or((0, None), |w| (ITEMS[w].drains, ITEMS[w].inflicts));
+        let drains = u32::from(own) + u32::from(party[m].drains());
         if drains > 0 && damage > 0 {
-            let hp = (u32::from(damage) * u32::from(drains)).div_ceil(100) as u16;
+            let hp = (u32::from(damage) * drains).div_ceil(100) as u16;
             self.drink(Fighter::Party(m), hp, party);
         }
-        if let Some((status, chance)) = inflicts
-            && last
-            && self.may_have(target, party)
-            && self.sticks(chance.into())
-        {
-            self.afflict(target, status);
+        if !last {
+            return;
         }
+        // Its own, and what tiles say.
+        let own = inflicts.map(|(status, often)| (status, often.into()));
+        for (status, often) in own.into_iter().chain(party[m].leaves()) {
+            if self.may_have(target, party) && self.sticks(often.into()) {
+                self.afflict(target, status);
+            }
+        }
+        self.itself(m, Ways::STRIKE, Some(target), party);
     }
 
     /// `hp` HP drained out of someone, `who`'s now, if they're standing. It
@@ -534,6 +552,9 @@ impl Battle {
         party: &Party,
         npcs: &mut [Npc],
     ) -> (Phase, Option<Sfx>) {
+        if let (Fighter::Enemy(_), Fighter::Party(m), true) = (who, target, landed) {
+            self.itself(m, Ways::STRUCK, Some(who), party);
+        }
         match (who, target) {
             (_, Fighter::Enemy(e)) if self.enemies[e].hp == 0 => {
                 self.enemies[e].down = true;
@@ -669,7 +690,11 @@ impl Battle {
             Fighter::Enemy(e) => e,
             Fighter::Party(m) => {
                 let damage = self.spell_on(m, who, spell, (damage, last), party);
-                if last && damage > 0 && self.may_have(target, party) && self.status_sticks(false) {
+                if last
+                    && damage > 0
+                    && self.catches(target, spell.leaves(), party)
+                    && self.status_sticks(false)
+                {
                     self.afflict(target, spell.leaves());
                 }
                 return;
@@ -727,6 +752,9 @@ impl Battle {
         let target = Fighter::Party(m);
         let plain = damage;
         let (damage, heals) = party[m].suffers(spell, damage);
+        // What they wear may eat it.
+        let eats = u32::from(party[m].eats(spell));
+        let heals = heals || eats > 0 && self.roll() % 100 < eats;
         let said = Number::by_element(plain, damage).filter(|_| last);
         if !heals {
             self.land(who, target, (damage, said), party);

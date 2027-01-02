@@ -1066,4 +1066,6 @@ enum About {
     /// A scroll burned into what they wear, for what it does to them, not
     /// a skill: dark, bad, or an accessory's; or in their charm's slot.
     Worn(usize),
+    /// What tiles on the nth board of the piece in this slot do by themselves.
+    Does(Slot, usize),
 }

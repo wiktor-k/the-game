@@ -85,6 +85,12 @@ impl Ways {
     pub const STRUCK: Self = Self(1 << 9);
     pub const ONCE: Self = Self(1 << 10);
     pub const ALWAYS: Self = Self(1 << 11);
+    /// By itself, and only then: curing, and weaker, which guard against what
+    /// it's about.
+    pub const CURE: Self = Self(1 << 12);
+    pub const FADE: Self = Self(1 << 13);
+    /// Any of when.
+    pub const WHEN: Self = Self(Self::STRIKE.0 | Self::STRUCK.0 | Self::ONCE.0 | Self::ALWAYS.0);
 
     /// As `skills.lisp` names one in `(written …)`.
     pub fn named(name: &str) -> Option<Self> {
@@ -101,12 +107,18 @@ impl Ways {
             "struck" => Self::STRUCK,
             "once" => Self::ONCE,
             "always" => Self::ALWAYS,
+            "cure" => Self::CURE,
+            "fade" => Self::FADE,
             _ => return None,
         })
     }
 
     pub fn with(self, other: Self) -> Self {
         Self(self.0 | other.0)
+    }
+
+    pub fn without(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
     }
 
     pub fn has(self, other: Self) -> bool {
@@ -356,6 +368,16 @@ pub fn read_tiles(board: &Board, home: u8) -> Result<Reading, Nonsense> {
             _ => ways,
         };
     }
+    // What guards, and what strikes sting with.
+    if ways.has(Ways::WHEN) && !ways.has(Ways::GIVE.with(Ways::TAKE)) {
+        let struck = ways.has(Ways::STRUCK);
+        ways = match () {
+            _ if struck && count(Word::Cure) > 0 => ways.with(Ways::CURE),
+            _ if struck && count(Word::Fade) > 0 => ways.with(Ways::FADE),
+            _ if stings > 0 => ways.with(Ways::STING),
+            _ => ways,
+        };
+    }
     let swell = said().map(|&(word, _)| match word {
         Word::Swell(middle) => middle,
         _ => 0,
@@ -444,6 +466,19 @@ mod tests {
         assert_eq!(ways(&["yp ..", "yd yw", ".. yt", "yx yx"]), Ways::HELD);
         assert_eq!(ways(&["rw ..", "rt rd", "rx .."]), Ways::LINE);
         assert_eq!(ways(&["gx ..", "gt ..", "gw go", ".. gp"]), Ways::STING);
+    }
+
+    /// When it happens, and then a few words more count.
+    #[test]
+    fn by_itself() {
+        let ways = |rows: &[&str]| said(rows).unwrap().meaning.ways;
+        let strike = ways(&["rx ..", "rt ..", "rw ..", "rp rt"]);
+        assert_eq!(strike, Ways::STRIKE);
+        let proof = ways(&["rt rp", "rw ro", "rx .."]);
+        assert_eq!(proof, Ways::STRUCK.with(Ways::CURE));
+        let burns = ways(&["rt ..", "rw ro", "rx rp", ".. rt"]);
+        assert_eq!(burns, Ways::STRIKE.with(Ways::STING));
+        assert!(burns.without(Ways::STING) == Ways::STRIKE);
     }
 
     /// Two signs crossed are Scan or Card, whichever way round.

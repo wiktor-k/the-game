@@ -144,7 +144,7 @@ const TILE: u32 = 16;
 const SAVED: &str = "saved.lisp";
 
 /// The lists of the game's content, and the start screen's script.
-const LISTS: [&str; 12] = [
+const LISTS: [&str; 13] = [
     "items.lisp",
     "party.lisp",
     "cast.lisp",
@@ -154,6 +154,7 @@ const LISTS: [&str; 12] = [
     "skills.lisp",
     "anims.lisp",
     "songs.lisp",
+    "habits.lisp",
     SAVED,
     START_SCRIPT,
     uses::WORLD,
@@ -190,6 +191,7 @@ fn main() {
     code += &content::songs(&mut ctx);
     code += &content::items(&mut ctx, &out);
     code += &content::skills(&ctx);
+    code += &content::habits(&ctx);
     let ids: Vec<&str> = ctx.characters.iter().map(|c| c.id.as_str()).collect();
     writeln!(code, "pub static CHARACTER_IDS: &[&str] = &{ids:?};").unwrap();
 

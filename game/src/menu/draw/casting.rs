@@ -135,9 +135,7 @@ pub(super) fn draw_name<D: DrawTarget<Color = Rgb565>>(
     let after = at + Point::new(def.name.len() as i32 * CHAR.width as i32 + 3, 0);
     // A burned-in scroll's always filled.
     let burned = def.burned.len();
-    skills::dots(d, after, usize::from(def.slots), |n| {
-        n < burned || filled(n)
-    })
+    skills::dots(d, after, def.dots(), |n| n < burned || filled(n))
 }
 
 /// The Skills tab for party member `m`: the [`draw_header`], their MP
@@ -251,9 +249,6 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
     scroll: usize,
 ) -> Result<(), D::Error> {
     let def = &ITEMS[scroll];
-    let line = CHAR.height as i32 + 1;
-    let width = area.size.width - 6;
-    let columns = ((width - 12) / CHAR.width) as usize;
     let mut effect = heapless::String::<32>::new();
     match def.gives() {
         true => _ = def.write_passive(&mut effect),
@@ -265,9 +260,45 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
         _ if def.bad.is_some() || def.empty || def.bait.is_some() => None,
         _ => Some(("Burned in", WHITE)),
     };
+    let shown = (def.icon, skills::Name::Given(def.name));
+    draw_about(d, area, shown, (def.description, &effect, status))
+}
+
+/// All about what tiles on the `n`th board of what `stats` has on in `slot` do by
+/// themselves, as [`draw_worn_details`] has it, with the MP it takes each time.
+fn draw_does<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    area: &Rectangle,
+    stats: &Stats,
+    (slot, n): (Slot, usize),
+) -> Result<(), D::Error> {
+    let skills::InSlot::Tiles(laid) = stats.in_slot(slot, n) else {
+        return Ok(());
+    };
+    let Some(worn) = laid.worn() else {
+        return Ok(());
+    };
+    let mut effect = heapless::String::<32>::new();
+    if let Some(mp) = laid.costs() {
+        let _ = write!(effect, "{mp} MP each time");
+    }
+    draw_about(d, area, laid.shown(slot), (worn.def().about, &effect, None))
+}
+
+/// A window over `area`: an icon and a name, a description, what it does in short,
+/// and a word more.
+fn draw_about<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    area: &Rectangle,
+    (icon, name): skills::Shown,
+    (description, effect, status): (&str, &str, Option<(&str, Rgb565)>),
+) -> Result<(), D::Error> {
+    let line = CHAR.height as i32 + 1;
+    let width = area.size.width - 6;
+    let columns = ((width - 12) / CHAR.width) as usize;
     let lines = || {
-        let about = dialogue::lines(def.description, columns).map(|t| (t, WHITE));
-        let effect = dialogue::lines(&effect, columns).map(|t| (t, GREY));
+        let about = dialogue::lines(description, columns).map(|t| (t, WHITE));
+        let effect = dialogue::lines(effect, columns).map(|t| (t, GREY));
         about.chain(effect).chain(status)
     };
     let rows = lines().count();
@@ -280,8 +311,8 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
     ui::window(d, &window)?;
     let left = window.top_left.x + 6;
     let mut y = top + 5;
-    skills::crisp(d, def.icon, Point::new(left, y))?;
-    ui::text(d, def.name, Point::new(left + 14, y + 1), WHITE)?;
+    skills::crisp(d, icon, Point::new(left, y))?;
+    ui::text(d, &name, Point::new(left + 14, y + 1), WHITE)?;
     y += ROW;
     divider(d, &window, y + 1)?;
     y += 4;
@@ -344,6 +375,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         },
         About::Gear(_) => return Ok(()),
         About::Worn(scroll) => return draw_worn_details(d, area, scroll),
+        About::Does(slot, n) => return draw_does(d, area, stats, (slot, n)),
     };
     // A double: with whom, and both their MP.
     let shares = skills::shares(party, member, skill, with);

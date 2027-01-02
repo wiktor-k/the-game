@@ -298,6 +298,7 @@ impl Spell {
 /// half as often, or their defense is halved. Or the Lullaby's: asleep,
 /// the turn's lost. Or poisoned: a little HP each turn till healed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
 pub enum Status {
     Stun,
     Burn,

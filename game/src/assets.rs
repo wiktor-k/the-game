@@ -15,6 +15,7 @@ use crate::{
     fishing::log::WaterDef,
     flute::{OnMap, SongDef, SongEffect},
     grown::Look,
+    habits::HabitDef,
     items::{
         Bad, Bait, Boost, CharacterDef, Curse, Dish, Gain, ItemDef, LimitDef, Only, Poses, Recipe,
         Spell, Stat,

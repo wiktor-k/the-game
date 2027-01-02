@@ -580,7 +580,7 @@ impl Game {
             torches,
             &view,
             leader,
-            self.lantern,
+            self.lantern(),
             glowing.into_iter(),
             &carried,
             time_ms,

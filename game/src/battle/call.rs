@@ -82,6 +82,7 @@ impl Stats {
             learnt,
             own: [None; MOST_OWN],
             laid: [None; MAX_SLOTS],
+            pieces: [None; 2],
             affinity,
         }
     }
