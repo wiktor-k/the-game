@@ -26,6 +26,7 @@
 //! (freed 2)
 //! (dice-level 1)
 //! (nights 12)
+//! (found hit block)
 //! (resting bear-card)
 //! (taught flam-card heal)
 //! (robbed "village:Ben" 2 0 3)
@@ -290,6 +291,11 @@ pub fn text(save: &Save) -> String {
     line(format!("(freed {})", save.cards.freed));
     line(format!("(dice-level {})", save.dice_level));
     line(format!("(nights {})", save.nights));
+    let found = [(save.found.hit, " hit"), (save.found.block, " block")];
+    let found: String = found.iter().filter(|f| f.0).map(|f| f.1).collect();
+    if !found.is_empty() {
+        line(format!("(found{found})"));
+    }
     for &card in &save.cards.resting {
         line(format!("(resting {})", CARD_IDS[usize::from(card)]));
     }
@@ -565,6 +571,7 @@ pub fn save(src: &str) -> Read<Save> {
         unseen: Unseen::default(),
         dice_level: 0,
         nights: 0,
+        found: Found::default(),
         robbed: Robbed::new(),
         log: Log::default(),
         spots: [None; SPOT_NAMES.len()],
@@ -581,6 +588,14 @@ pub fn save(src: &str) -> Read<Save> {
             ("freed", [n]) => save.cards.freed = number(n)?,
             ("dice-level", [n]) => save.dice_level = number(n)?,
             ("nights", [n]) => save.nights = number(n)?,
+            ("found", what) => {
+                for what in what {
+                    match one_of(what, "thing found out", &["hit", "block"])? {
+                        0 => save.found.hit = true,
+                        _ => save.found.block = true,
+                    }
+                }
+            }
             ("resting", [id]) => {
                 let c = one_of(id, "card", &CARD_IDS)? as u8;
                 save.cards.resting.push(c).map_err(|_| full())?;

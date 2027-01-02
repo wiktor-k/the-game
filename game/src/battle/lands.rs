@@ -830,6 +830,7 @@ impl Battle {
                 self.popup(self.over(Fighter::Party(m)), damage, kind);
                 if parried > 0 {
                     self.popup(self.over(Fighter::Party(m)), parried, Number::Parried);
+                    self.found.block = true;
                     self.steady(m, party);
                     if let Phase::Act(_, ticks) = self.phase {
                         self.timing.spared = Some(ticks);

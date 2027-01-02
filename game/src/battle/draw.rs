@@ -491,10 +491,13 @@ impl Battle {
     /// What each button does now, in a word: X, Y, A and B. Whoever's turn
     /// it is acts by one of them, then A does it and B goes back; in a list
     /// they're what they always are.
-    fn buttons(&self, party: &Party) -> Option<[Option<&'static str>; 4]> {
-        // What a monster does is there to read while it's at it.
-        if self.busy() && self.readable().is_some() {
-            return Some([Some("READ"), None, None, None]);
+    pub(super) fn buttons(&self, party: &Party) -> Option<[Option<&'static str>; 4]> {
+        // What a monster does is there to read while it's at it; and a blow to be
+        // on time for.
+        if self.busy() {
+            let read = self.readable().map(|_| "READ");
+            let timed = self.timed_word();
+            return (read.is_some() || timed.is_some()).then_some([read, None, timed, None]);
         }
         let Fighter::Party(m) = self.turn else {
             return None;

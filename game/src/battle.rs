@@ -32,6 +32,7 @@ use mime::Did;
 use spoils::overkill_bonus;
 #[cfg(test)]
 pub(crate) use spoils::steal_practice;
+pub use timing::Found;
 
 use core::{fmt::Write, ops::Range};
 
@@ -1202,6 +1203,8 @@ pub struct Battle {
     /// skill that's read while X is held, and how far its scroll's unrolled.
     pub tiled: bool,
     reading: Option<(usize, u8)>,
+    /// What the player's found out about timing, before this battle and in it.
+    pub found: Found,
 }
 
 impl Battle {
@@ -1297,6 +1300,7 @@ impl Battle {
             then: None,
             tiled: false,
             reading: None,
+            found: Found::default(),
             message: Message::new(),
             spots: at,
             party_from: from,

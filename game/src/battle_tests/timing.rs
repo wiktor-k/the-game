@@ -439,3 +439,71 @@ fn a_double_of_monsters() {
     assert_eq!((alone, hopped), ([400; 2], [false; 2]), "done alone");
     assert!(waits > usual, "the other didn't wait: {waits}, {usual}");
 }
+
+/// Once the party's been on time, the corner says there's a blow to hit with A,
+/// all along till it's landed; and once they've parried one, to block. Not
+/// before, nor to someone asleep.
+#[test]
+fn the_buttons_say_what_was_found_out() {
+    // What it says A does as a blow plays, on time if `time`, and for how long.
+    let play = |game: &mut Game, time: bool| {
+        let (mut said, mut ticks) = (Vec::new(), 0);
+        for _ in 0..200 {
+            let battle = game.battle.as_ref().unwrap();
+            if battle.playing().is_none() {
+                break;
+            }
+            said.extend(battle.a_word(&game.party));
+            let now = time && battle.on_time() == Some(true);
+            game.update(if now { A } else { PRESS_NONE });
+            ticks += 1;
+        }
+        let shown = said.len();
+        said.dedup();
+        (said, shown * 2 > ticks)
+    };
+    let strikes = MonsterDef {
+        attack: 20,
+        attacked: None,
+        hit: None,
+        ..*doing(vec![Op::Attack(100)])
+    };
+    let strikes: &'static MonsterDef = Box::leak(Box::new(strikes));
+    let mut game = sparring();
+    let mut turn = |ours: bool, time: bool, asleep: bool| {
+        let battle = game.battle.as_mut().unwrap();
+        let choice = match ours {
+            true => battle::Choice::Attack(0),
+            false => battle::Choice::Defend,
+        };
+        battle.choose(choice);
+        if !ours {
+            battle.set_def(0, strikes);
+            battle.set_wait(Fighter::Enemy(0), 0);
+        }
+        press_all(&mut game, &[A]);
+        fight_until(&mut game, &[], |game| {
+            game.battle.as_ref().unwrap().playing().is_some()
+        });
+        if asleep {
+            let battle = game.battle.as_mut().unwrap();
+            battle.give_status(0, defs::Status::Sleep);
+        }
+        let said = play(&mut game, time);
+        if !asleep {
+            fight_until(&mut game, &[], |game| {
+                game.battle.as_ref().unwrap().commanding()
+            });
+        }
+        said
+    };
+    assert!(turn(true, false, false).0.is_empty());
+    turn(true, true, false);
+    assert_eq!(turn(true, false, false), (vec!["HIT"], true));
+    assert!(turn(false, false, false).0.is_empty());
+    turn(false, true, false);
+    assert_eq!(turn(false, false, false), (vec!["BLOCK"], true));
+    assert!(turn(false, false, true).0.is_empty());
+    let found = game.found;
+    assert!(found.hit && found.block);
+}

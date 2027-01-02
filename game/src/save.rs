@@ -20,6 +20,7 @@ use crate::{
         ITEM_NUMBERS_END, ITEMS, MAPS, OWN, OWN_NUMBERS, OWN_NUMBERS_END, SCRIPT_WARP_NAMES,
         SKILL_COUNT, SKILL_IDS, SPOT_NAMES, Sfx, WATERS,
     },
+    battle::Found,
     cards::{Card, Collection, HAND},
     duel::{Taken, Wins},
     fishing::log::{Catches, Log},
@@ -89,6 +90,8 @@ pub struct Save {
     pub dice_level: u8,
     /// How many nights the party's slept.
     pub nights: u16,
+    /// What the player's found out about timing blows.
+    pub found: Found,
     /// Who's been stolen from.
     pub robbed: Robbed,
     /// What's been caught in each water.
@@ -688,6 +691,7 @@ impl Save {
                 w.put(&joined.to_le_bytes());
             }
         }
+        w.put(&[u8::from(self.found.hit) | u8::from(self.found.block) << 1]);
         w.seal()
     }
 
@@ -837,6 +841,11 @@ impl Save {
         for stats in party.iter_mut().chain(&mut bench) {
             stats.laid_again();
         }
+        let found = r.u8().unwrap_or(0);
+        let found = Found {
+            hit: found & 1 > 0,
+            block: found & 2 > 0,
+        };
         Some(Self {
             ticks,
             map,
@@ -857,6 +866,7 @@ impl Save {
             unseen,
             dice_level,
             nights,
+            found,
             robbed,
             log,
             spots,
@@ -1233,6 +1243,10 @@ pub(super) mod tests {
             held: HELD_START,
             dice_level: 2,
             nights: 300,
+            found: Found {
+                hit: false,
+                block: true,
+            },
             ticks: 12345,
             map: 2,
             feet: Point::new(100, -3),
@@ -1324,6 +1338,7 @@ pub(super) mod tests {
         );
         assert_eq!((back.party[0].limit, back.party[1].limit), (None, Some(42)));
         assert_eq!((back.robbed, back.log), (save.robbed, save.log));
+        assert_eq!(back.found, save.found);
         assert_eq!(back.spots, save.spots);
         assert!(back.unseen.is_new(Gain::Item(oldest_item())) && back.unseen.is_new(Gain::Card(1)));
         assert!(!back.unseen.is_new(Gain::Card(2)));

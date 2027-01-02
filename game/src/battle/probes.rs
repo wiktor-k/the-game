@@ -10,6 +10,12 @@ impl Battle {
         self.doing.map(|(_, skill)| skills::def(skill).name)
     }
 
+    /// What A does now, in a word, as the corner shows it.
+    #[cfg(test)]
+    pub fn a_word(&self, party: &Party) -> Option<&'static str> {
+        self.buttons(party)?[2]
+    }
+
     /// Whether what a monster's doing can be read now; and the skill that is, and
     /// how far its scroll's unrolled.
     #[cfg(test)]

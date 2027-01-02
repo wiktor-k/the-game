@@ -274,6 +274,8 @@ pub struct Game {
     dice_level: u8,
     /// How many nights the party's slept: what some shops sell goes by it.
     nights: u16,
+    /// What the player's found out about timing blows.
+    found: battle::Found,
     /// Fishing, while the player does.
     fishing: Option<Fishing>,
     /// The fish in the map's waters.
@@ -606,6 +608,7 @@ impl Game {
             dice: None,
             dice_level: 0,
             nights: 0,
+            found: battle::Found::default(),
             fishing: None,
             pond: fishing::Pond::default(),
             hand: heapless::Vec::new(),

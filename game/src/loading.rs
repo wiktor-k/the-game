@@ -108,6 +108,7 @@ impl Game {
             unseen: self.unseen,
             dice_level: self.dice_level,
             nights: self.nights,
+            found: self.found,
             robbed: self.robbed.clone(),
             log: self.log.clone(),
             spots: self.spots,
@@ -158,6 +159,7 @@ impl Game {
             self.wins = save.wins;
             self.dice_level = save.dice_level;
             self.nights = save.nights;
+            self.found = save.found;
             self.robbed = save.robbed;
             self.log = save.log;
             (self.spots, self.held) = (save.spots, save.held);

@@ -632,6 +632,7 @@ impl Game {
         }
         battle.tiled = self.inventory[assets::TILE_BAG] > 0;
         battle.read(input.x);
+        battle.found = self.found;
         let (outcome, sound) = battle.update(
             pressed,
             &mut self.party,
@@ -640,6 +641,7 @@ impl Game {
             &mut self.gold,
             &mut self.npcs,
         );
+        self.found = battle.found;
         // A mimic beaten is a chest again, still and shut.
         for i in battle.beaten() {
             if self.npcs[i].def.chest.is_some() {

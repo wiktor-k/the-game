@@ -143,7 +143,7 @@ pub struct Try {
     /// Where on time may be at all. A third of the way from the try before
     /// is still that one's, the next too soon for this one, or mashing would
     /// do.
-    within: Range<u16>,
+    pub within: Range<u16>,
 }
 
 /// One of the party, or a monster, in the middle of an animation.

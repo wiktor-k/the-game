@@ -11,6 +11,14 @@ use super::*;
 /// what lands.
 const EXTRA: u16 = 4;
 
+/// What the player has found out about timing: whether a blow of the party's has
+/// ever been on time, and a monster's parried. From then on the buttons say so.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    pub hit: bool,
+    pub block: bool,
+}
+
 /// How the blow that's playing is timed, in the try it's in.
 #[derive(Default)]
 pub(super) struct Timing {
@@ -124,6 +132,29 @@ impl Battle {
         }
     }
 
+    /// What A does to the blow that's playing, or about to, in a word, once the
+    /// player's found out: from its start till there's nothing more to be on time
+    /// for.
+    pub(super) fn timed_word(&self) -> Option<&'static str> {
+        let (played, ticks) = match (self.phase, self.then) {
+            (Phase::Act(played, ticks), _) => (played, ticks),
+            (Phase::Hop(_), Some((Phase::Act(played, _), _))) => (played, 0),
+            _ => return None,
+        };
+        let word = match Self::timed(&played)? {
+            Side::Party => self.found.hit.then_some("HIT")?,
+            Side::Foe => {
+                let mut party = (0..MAX_PARTY).map(Fighter::Party);
+                let may = party.any(|who| self.may_parry(who, &played));
+                (self.found.block && may).then_some("BLOCK")?
+            }
+        };
+        // The last try has no end.
+        let more = self.play(&played).try_at(ticks)?.within.end < u16::MAX;
+        let (_, window) = self.window(&played, ticks)?;
+        (more || ticks < window.end).then_some(word)
+    }
+
     /// Whether `who`, one of the party, parries what lands of `played` in
     /// the try it's in.
     pub(super) fn parries(&self, who: Fighter, played: &Played) -> bool {
@@ -181,6 +212,7 @@ impl Battle {
             self.land(played.who, target, (damage.div_ceil(EXTRA), None), party);
         }
         self.timing.adding = false;
+        self.found.hit |= matches!(played.who, Fighter::Party(_));
         Some(Sfx::Ding)
     }
 
