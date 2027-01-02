@@ -62,6 +62,16 @@ agreed.
 
 ## Next
 
+The owner's next three, in this order, each to be planned with them first:
+
+1. The world map much bigger and more varied: deserts, snow, and a few islands
+   that can't be landed on yet, some with cities on them.
+2. The road up Kurogane's mountain, three maps or so: near the top a hermit, who
+   has the party look closer at things, scrolls come apart too, and gives them the
+   Tile Bag; at the summit, a boss. And what tiles are called: letters, runes?
+3. The ship of one's own (above): someone whose shop grows, a monster or two
+   aboard, the frog's statue, and more.
+
 - **Skills of one's own, out of tiles.** Agreed with the owner, and tried out in
   a mock-up of his, "Spell tiles". They're laid, learnt and cast, and do things by
   themselves on gear (README: what the signs say); next:
@@ -69,8 +79,8 @@ agreed.
      doubles by one alone. Which gear has a board is the owner's to
      pick: the Rain Poncho and the Sword Guard so far.
   2. Getting someone fallen back up (leaf, `od` and `po`).
-  Where the player gets the Tile Bag, and tiles in one piece, is the owner's: only
-  in the clearing's cave so far.
+  Where the player gets tiles in one piece is the owner's: only in the clearing's
+  cave so far, as the Tile Bag is till the hermit has it.
 
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.
