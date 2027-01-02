@@ -313,6 +313,8 @@ const WILD: u8 = 4;
 const FOCUS_CRITICAL: u32 = 30;
 /// Ticks between an action's end and the next turn.
 const AFTER: u16 = 12;
+/// How long what a monster does is named, at least: a second, to read it.
+const NAMED: u16 = crate::TICKS_PER_SECOND as u16;
 /// How far before whoever's struck at the one covering them stands, in
 /// pixels, and how many ticks it takes to get there.
 const STEP_IN: i32 = 16;
@@ -1193,6 +1195,8 @@ pub struct Battle {
     /// The skill monster `.0` is doing, named till the next turn; and its act, once
     /// it's hopped, with its sound.
     doing: Option<(usize, usize)>,
+    /// The battle's tick it was named in.
+    named: u16,
     then: Option<(Phase, Option<Sfx>)>,
     /// Whether the party has the Tile Bag, to read what monsters do with; the
     /// skill that's read while X is held, and how far its scroll's unrolled.
@@ -1289,6 +1293,7 @@ impl Battle {
             summoned_from: None,
             using: None,
             doing: None,
+            named: 0,
             then: None,
             tiled: false,
             reading: None,

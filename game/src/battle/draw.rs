@@ -493,9 +493,7 @@ impl Battle {
     /// they're what they always are.
     fn buttons(&self, party: &Party) -> Option<[Option<&'static str>; 4]> {
         // What a monster does is there to read while it's at it.
-        if matches!(self.phase, Phase::Hop(_) | Phase::Act(..) | Phase::Show(_))
-            && self.readable().is_some()
-        {
+        if self.busy() && self.readable().is_some() {
             return Some([Some("READ"), None, None, None]);
         }
         let Fighter::Party(m) = self.turn else {
@@ -553,7 +551,15 @@ impl Battle {
             soft: lit && !on_window && !matches!(self.phase, Phase::Limit(_)),
             ..ui::Pad::default()
         };
-        pad.draw(screen, pad_area(screen.size()).center())?;
+        // Over a message at the bottom, not on it.
+        let over = match self.busy() && !self.panel_top {
+            true => self.over_message(screen.size()),
+            false => 0,
+        };
+        pad.draw(
+            screen,
+            pad_area(screen.size()).center() - Point::new(0, over),
+        )?;
         // And what's there to do by the d-pad, in its corner.
         if self.phase == Phase::Command {
             let offer = self.offered(party);
@@ -808,42 +814,16 @@ impl Battle {
                 GREY,
             )?;
         }
-        // What's read, in the corner, under where a name is at the top; a longer
-        // message is over it.
-        if let Some((skill, open)) = self.reading
-            && let Some(board) = crate::tiles::written(skill)
-        {
-            let name = message_window(size, 1, true);
-            let y = if top {
-                name.bottom_right().map_or(0, |p| p.y) + 3
-            } else {
-                2
-            };
-            crate::tiles::draw_scroll(d, Point::new(2, y), &board, open)?;
-        }
-        let said = !self.message.is_empty();
-        if said && !game_over && !matches!(self.phase, Phase::Won(_)) {
+        if !self.message.is_empty() && !game_over && !matches!(self.phase, Phase::Won(_)) {
             self.message_box(d, &self.message, false)?;
         }
-        // A monster using an item, or a skill if it says nothing by it: the icon and
-        // the name, where messages go; it hops, and its turn shows in the column.
-        let using = match self.phase {
-            Phase::Act(play, _) => play.scroll().or(self.using),
-            _ => None,
-        };
-        let using = using.map(|item| (ITEMS[item].icon, skills::Name::Given(ITEMS[item].name)));
-        let skill = match self.phase {
-            Phase::Hop(_) | Phase::Act(..) | Phase::Show(_) if !said => self.doing,
-            _ => None,
-        };
-        let skill = skill.map(|(_, skill)| {
-            let icon = ITEMS[skills::scroll_of(skill)].icon;
-            (icon, skills::def(skill).name)
-        });
-        if let Some((icon, name)) = using.or(skill) {
-            let width = 14 + name.len() as i32 * CHAR.width as i32;
-            let mut area = message_window(size, 1, self.panel_top);
-            area.size.width = width as u32 + 10;
+        // What a monster's using, past what it says, if anything; it hops, and its
+        // turn shows in the column.
+        let mut area = message_window(size, 1, top);
+        let past = self.over_message(size);
+        area.top_left.y += if top { past } else { -past };
+        if let Some((icon, name)) = self.named() {
+            area.size.width = (14 + 10) + name.len() as u32 * CHAR.width;
             ui::window(d, &area)?;
             let max = Size::new(12, 12);
             let fit = icon.fit_size(max);
@@ -852,18 +832,26 @@ impl Battle {
             icon.draw_fit(d, at + middle, max)?;
             ui::text(d, &name, at + Point::new(14, 0), WHITE)?;
         }
+        // What's read, in the corner, under all that if it's at the top.
+        if let Some((skill, open)) = self.reading
+            && let Some(board) = crate::tiles::written(skill)
+        {
+            let under = area.top_left.y + area.size.height as i32 + 2;
+            let at = Point::new(2, if top { under } else { 2 });
+            crate::tiles::draw_scroll(d, at, &board, open)?;
+        }
         Ok(())
     }
 
-    /// A message where the menu goes, in up to two lines; `wide` as wide
-    /// as the screen, without the turns beside it.
-    pub(super) fn message_box<D: DrawTarget<Color = Rgb565>>(
+    /// Where `text` goes as a message, where the menu does, its lines, up to two,
+    /// and how high each is; `wide` as wide as the screen, without the turns
+    /// beside it.
+    fn message_lines<'a>(
         &self,
-        d: &mut D,
-        text: &str,
+        size: Size,
+        text: &'a str,
         wide: bool,
-    ) -> Result<(), D::Error> {
-        let size = d.bounding_box().size;
+    ) -> (Rectangle, [Option<&'a str>; 2], u32) {
         let top = self.panel_top;
         let window = |rows, height| {
             let mut area = message_window(size, rows, top);
@@ -898,6 +886,18 @@ impl Battle {
             ([first, second], CHAR.height)
         };
         let area = window(lines.iter().flatten().count().max(1), height);
+        (area, lines, height)
+    }
+
+    /// A message, see [`Battle::message_lines`].
+    pub(super) fn message_box<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        text: &str,
+        wide: bool,
+    ) -> Result<(), D::Error> {
+        let (area, lines, height) = self.message_lines(d.bounding_box().size, text, wide);
+        let width = area.size.width.saturating_sub(10);
         ui::window(d, &area)?;
         for (i, line) in lines.into_iter().flatten().enumerate() {
             let start = area.top_left + Point::new(5, 4 + i as i32 * height as i32);
@@ -906,6 +906,34 @@ impl Battle {
             rich::draw(&mut row, line, start - Point::new(offset, 0), height)?;
         }
         Ok(())
+    }
+
+    /// The icon and the name of what a monster's using, an item, or a skill,
+    /// unless what it says has that in it already.
+    fn named(&self) -> Option<(&'static Sheet, skills::Name)> {
+        let item = match self.phase {
+            Phase::Act(play, _) => play.scroll().or(self.using),
+            _ => None,
+        };
+        if let Some(item) = item {
+            return Some((ITEMS[item].icon, skills::Name::Given(ITEMS[item].name)));
+        }
+        let (_, skill) = self.doing.filter(|_| self.busy())?;
+        let icon = ITEMS[skills::scroll_of(skill)].icon;
+        (!rich::has_icons(&self.message)).then(|| (icon, skills::def(skill).name))
+    }
+
+    /// Whether something's being done, or has just been.
+    fn busy(&self) -> bool {
+        matches!(self.phase, Phase::Hop(_) | Phase::Act(..) | Phase::Show(_))
+    }
+
+    /// How much higher than at the edge what's over a message there is.
+    fn over_message(&self, size: Size) -> i32 {
+        match self.message.is_empty() {
+            true => 0,
+            false => self.message_lines(size, &self.message, false).0.size.height as i32 + 1,
+        }
     }
 
     /// What Scan sees in monster `e`: its HP, its element, what there still

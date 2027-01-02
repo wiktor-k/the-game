@@ -326,7 +326,7 @@ impl Battle {
         let Some(skill) = skill else {
             return (phase, sound);
         };
-        self.doing = Some((e, skill));
+        (self.doing, self.named) = (Some((e, skill)), self.tick);
         // Casting, it hops as it is.
         if let Phase::Act(played, _) = phase
             && self.play(&played).raised(played.end, false).is_some()

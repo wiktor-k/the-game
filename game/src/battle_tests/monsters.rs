@@ -1422,3 +1422,27 @@ fn what_a_monster_does_can_be_read() {
         assert_eq!(now(&game), (false, None));
     }
 }
+
+/// What a monster does is named for a second at least, its turn over sooner, and
+/// beside what it says as it does it.
+#[test]
+fn what_a_monster_does_is_named_long_enough() {
+    let mut game = fight(monster("Slime"));
+    (game.party[0].hp, game.party[0].max_hp, game.party[0].mp) = (999, 999, 20);
+    let uses = vec![
+        crate::npc::Op::Say("Ink!"),
+        crate::npc::Op::Skill(skill_index("sap") as u16),
+        crate::npc::Op::End,
+    ];
+    game.battle.as_mut().unwrap().set_def(0, doing(uses));
+    fight_until(&mut game, &DEFEND, |game| {
+        game.battle.as_ref().unwrap().doing().is_some()
+    });
+    let mut named = 0;
+    while game.battle.as_ref().unwrap().doing().is_some() {
+        assert_eq!(game.battle.as_ref().unwrap().message(), "Ink!");
+        game.update(PRESS_NONE);
+        named += 1;
+    }
+    assert!((60..90).contains(&named), "{named} ticks");
+}

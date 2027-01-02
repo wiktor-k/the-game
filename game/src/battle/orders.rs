@@ -498,6 +498,9 @@ impl Battle {
                     self.step_back();
                 }
             }
+            // What a monster did is there long enough to be read.
+            Phase::Show(_)
+                if self.doing.is_some() && self.tick.wrapping_sub(self.named) < NAMED => {}
             Phase::Show(_) if let Some(m) = self.leaving(party) => {
                 sound = Some(self.send_home(m));
             }

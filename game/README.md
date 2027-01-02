@@ -605,8 +605,8 @@ a bubble over it that stays till then (`emote` in
 [`script/README.md`](../script/README.md)).
 
 A monster doing a skill hops first, or as it casts (`Phase::Hop`), and the skill's
-scroll and name are shown, no more said (`Battle::doing`); copying, the one it
-copies by. If that's written in tiles and the Tile Bag's in the bag, X is `READ`
+scroll and name are shown for a second at least (`Battle::doing`, `NAMED`), beside
+what its script has it say; copying, the one it copies by. If that's written in tiles and the Tile Bag's in the bag, X is `READ`
 meanwhile: held, the scroll unrolls in the corner (`Battle::read`), for as long,
 while the fight goes on.
 

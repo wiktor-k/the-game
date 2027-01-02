@@ -165,7 +165,7 @@
   (routine sleepy (doze 900) (wander 1) (wait 60))
   (immune rock)
   (on turn
-    (if (chance 40) (do (say "Drain!") (skill drain)) (attack)))
+    (if (chance 40) (skill drain) (attack)))
   (steal dash-scroll 15) (steal yakitori 60)
   (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (mp 12) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
@@ -472,7 +472,7 @@
         (say "He holds out a hand.")))
     (when self:torn (clear self:torn) (emote dots) (pass))
     (when (= (% (turn) 5) 1)
-      (unless self:shaken (say "Mirror!") (skill mirror))
+      (unless self:shaken (skill mirror))
       (clear self:shaken))
     (when (chance 15) (say "I'll borrow that.") (skill sap))
     (one-of
@@ -543,7 +543,7 @@
   (anim swoop) (anim sap wisp)
   (routine (wander 3) (wait 25) (wander 3) (wait 25) (doze 240))
   (immune rock)
-  (on turn (if (chance 30) (do (say "Sap!") (skill sap)) (attack)))
+  (on turn (if (chance 30) (skill sap) (attack)))
   (steal dash-scroll 20) (steal noodles 55)
   (on dead (drop question-seed 1) (drop bat-card 5) (drop thunder-scroll 6) (drop dash-scroll 8) (drop onigiri 25) (drop apple 50)))
 ; they've fallen it counts down, and brings them back on its third turn.
