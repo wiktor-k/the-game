@@ -95,7 +95,8 @@ map. The way in, `entrance`, is for you to join to another map.
   each with a `(size from to)` in `items.lisp`). A `water` property is its
   name in the Fishing Log, 12 letters at most: all of one name are one water,
   on other maps too, with the same `catches`; named anew, what older saves
-  have of it is forgotten. Each has a
+  have of it is forgotten. With `when` or `unless`, a flag, there are fish only
+  while it's set, or isn't: round the Hayate while she's at sea. Each has a
   few fish at most, however big: make a big water of several, and keep
   them off land, stones and boats, as the fish swim straight across. See
   Fishing in [`game/README.md`](../README.md).

@@ -36,6 +36,8 @@ pub struct Map {
     /// Which of its [`MapData::gates`] are shut, a bit each: their layers
     /// aren't there.
     shut: u32,
+    /// Which of its waters aren't there by their gates, a bit each.
+    dry: u16,
 }
 
 const ICE_WORDS: usize = assets::MAX_CELLS.div_ceil(32);
@@ -47,14 +49,24 @@ impl Map {
             ice: [0; ICE_WORDS],
             floor: None,
             shut: 0,
+            dry: 0,
         }
     }
 
-    /// Shows the layers that are there by these `flags`, and no others.
-    pub(crate) fn open_gates(&mut self, flags: &[bool]) {
+    /// Shows the layers that are there by these `flags`, and no others, and has
+    /// fish only in the waters that are; whether any of those came or went.
+    pub(crate) fn open_gates(&mut self, flags: &[bool]) -> bool {
         let gates = self.data.gates.iter().enumerate();
         let shut = gates.filter(|(_, gate)| flags[usize::from(gate.flag)] != gate.set);
         self.shut = shut.fold(0, |shut, (i, _)| shut | 1 << i);
+        let there = |water: &Water| {
+            let mut gates = water.gates.iter();
+            gates.all(|&(flag, set)| flags[usize::from(flag)] == set)
+        };
+        let waters = self.data.fishing.iter().enumerate();
+        let dry = waters.filter(|(_, water)| !there(water));
+        let dry = dry.fold(0, |dry, (i, _)| dry | 1 << i);
+        core::mem::replace(&mut self.dry, dry) != dry
     }
 
     /// Which layers of `level`, or of those above everyone, aren't there, a
@@ -179,15 +191,15 @@ impl Map {
         self.data.forage
     }
 
-    /// The water to fish in at `at`, if any and not frozen over.
+    /// The water to fish in at `at`, if any is there and not frozen over.
     pub fn fishing_at(&self, at: Point) -> Option<&'static Water> {
         if self.froze(at.x.div_euclid(TILE), at.y.div_euclid(TILE)) {
             return None;
         }
-        self.data
-            .fishing
-            .iter()
-            .find(|water| water.area.contains(at))
+        let mut waters = self.data.fishing.iter().enumerate();
+        let there =
+            |&(i, water): &(usize, &Water)| self.dry & 1 << i == 0 && water.area.contains(at);
+        waters.find(there).map(|(_, water)| water)
     }
 
     /// Where water flows, and which way.

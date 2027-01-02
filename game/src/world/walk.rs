@@ -318,6 +318,10 @@ fn walk_on(world: &World, mut have: Have, left: impl Fn(&Rule) -> bool) -> Have 
                 have.got(Need::Flag(lying.flag), round, Src::Fishing(m));
             }
             for water in assets::MAPS[m].fishing.iter().filter(|_| fishing) {
+                let mut when = water.gates.iter().filter(|(_, set)| *set);
+                if !when.all(|&(f, _)| have.flags.contains_key(&f)) {
+                    continue;
+                }
                 for (catch, _) in water.catches {
                     match *catch {
                         crate::items::Gain::Item(i) => {

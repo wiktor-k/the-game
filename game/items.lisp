@@ -246,6 +246,10 @@
   "It swung first."
   (kind food) (price 200) (size 110 240))
 
+(item flying-fish "Flying Fish" "Food/FlyingFish.png" (heal 80)
+  "It was on its way somewhere."
+  (kind food) (price 150) (size 20 50))
+
 ; Shiohama's, to cook with: little to eat on their own.
 
 (item kelp "Kelp" "Food/Kelp.png" (heal 6)

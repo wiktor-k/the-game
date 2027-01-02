@@ -191,6 +191,8 @@ pub struct Water {
     pub area: Rectangle,
     pub water: u8,
     pub catches: &'static [(Gain, u8)],
+    /// The flags it's there by: each set, or not.
+    pub gates: &'static [(u16, bool)],
 }
 
 /// Something lying in the water at `at`, caught once: what it is, the flag

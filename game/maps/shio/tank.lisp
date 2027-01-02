@@ -2,7 +2,7 @@
 ; swims in it (tank-fish.lisp).
 (on interact "look"
   (if (or (caught fish) (caught trout) (caught carp) (caught sea-bream) (caught swordfish) (caught flounder)
-          (caught lantern-eel))
+          (caught lantern-eel) (caught flying-fish))
     (say "Somebody in there looks back at you.")
     (say "Water, a stone, some weed. Nobody home.")))
 

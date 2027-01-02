@@ -1174,6 +1174,7 @@ fn by_water(flowing: bool, rain: bool) -> Game {
             water: 0,
             area: top,
             catches: &CATCHES,
+            gates: &[],
         }])),
         flowing: if flowing {
             Box::leak(Box::new([(top, Dir::Down)]))
@@ -1277,6 +1278,7 @@ fn fishing_up_what_lies_there() {
             water: 0,
             area: Rectangle::new(Point::new(0, 64), Size::new(96, 160)),
             catches: &[(Gain::Item(1), 1)],
+            gates: &[],
         }])),
         lying,
         ..crate::fixtures::drawn(&[&rows])
@@ -1438,6 +1440,31 @@ fn a_slow_hand_loses_the_fish() {
     assert_eq!(text, Some("It got away..."));
 }
 
+/// A water that's only there by a flag has fish, and can be fished in, only then.
+#[test]
+fn fish_come_with_their_water() {
+    let map = MapData {
+        fishing: Box::leak(Box::new([assets::Water {
+            water: 0,
+            area: Rectangle::new(Point::zero(), Size::new(320, 160)),
+            catches: &[(Gain::Item(0), 1)],
+            gates: &[(0, true)],
+        }])),
+        ..crate::fixtures::drawn(&[&["~~~~~~~~~~~~~~~~~~~~"; 16]])
+    };
+    let mut game = crate::fixtures::game_on(map, 10, 11);
+    let there = |game: &mut Game| {
+        game.update(NONE);
+        let wet = game.map.fishing_at(Point::new(40, 80)).is_some();
+        (game.pond.fish().next().is_some(), wet)
+    };
+    assert_eq!(there(&mut game), (false, false));
+    game.flags[0] = true;
+    assert_eq!(there(&mut game), (true, true));
+    game.flags[0] = false;
+    assert_eq!(there(&mut game), (false, false));
+}
+
 /// Fish swim about their own waters and stay in them, away from what lies
 /// there.
 #[test]
@@ -1448,11 +1475,13 @@ fn fish_stay_in_their_water() {
             water: 0,
             area: area(0, 0, 320, 160),
             catches: &[(Gain::Item(0), 9), (Gain::Item(1), 1)],
+            gates: &[],
         },
         assets::Water {
             water: 0,
             area: area(0, 192, 320, 64),
             catches: &[(Gain::Item(1), 1)],
+            gates: &[],
         },
     ]));
     let cup = Point::new(40, 80);

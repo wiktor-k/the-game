@@ -205,7 +205,10 @@ fn finds(world: &World, have: &Have, round: usize, takes: impl Fn(usize) -> Take
 fn banks_by(world: &World, have: &Have, round: usize) -> Vec<Bank> {
     let mut banks = Vec::new();
     for (m, data) in assets::MAPS.iter().enumerate() {
-        if data.fishing.is_empty() {
+        // There by then, if only while a flag is set.
+        let set = |f| have.flags.get(&f).is_some_and(|&got| got < round);
+        let there = |water: &assets::Water| water.gates.iter().all(|&(f, by)| !by || set(f));
+        if !data.fishing.iter().any(there) {
             continue;
         }
         let map = Map::new(data);

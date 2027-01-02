@@ -1107,7 +1107,9 @@ impl Game {
             let revealed = self.reveal.is_some_and(|at| within(feet, at, REVEAL));
             npc.veiled = npc.def.secret && !revealed;
         }
-        self.map.open_gates(&self.flags);
+        if self.map.open_gates(&self.flags) {
+            self.stock_pond();
+        }
     }
 }
 

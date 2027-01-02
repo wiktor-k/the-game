@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="26">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="30">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="init">(when (or sailing-out sailing-back)
@@ -347,6 +347,34 @@
    <properties>
     <property name="flat" type="bool" value="true"/>
     <property name="when" value="slime-aboard"/>
+   </properties>
+  </object>
+  <object id="26" name="fishing" x="0" y="0" width="168" height="44">
+   <properties>
+    <property name="catches" value="fish 40, calamari 30, octopus 25, flying-fish 5"/>
+    <property name="water" value="Open Sea"/>
+    <property name="when" value="here:at-sea"/>
+   </properties>
+  </object>
+  <object id="27" name="fishing" x="184" y="0" width="168" height="44">
+   <properties>
+    <property name="catches" value="fish 40, calamari 30, octopus 25, flying-fish 5"/>
+    <property name="water" value="Open Sea"/>
+    <property name="when" value="here:at-sea"/>
+   </properties>
+  </object>
+  <object id="28" name="fishing" x="0" y="148" width="168" height="44">
+   <properties>
+    <property name="catches" value="fish 40, calamari 30, octopus 25, flying-fish 5"/>
+    <property name="water" value="Open Sea"/>
+    <property name="when" value="here:at-sea"/>
+   </properties>
+  </object>
+  <object id="29" name="fishing" x="184" y="148" width="168" height="44">
+   <properties>
+    <property name="catches" value="fish 40, calamari 30, octopus 25, flying-fish 5"/>
+    <property name="water" value="Open Sea"/>
+    <property name="when" value="here:at-sea"/>
    </properties>
   </object>
  </objectgroup>

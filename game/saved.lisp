@@ -734,6 +734,7 @@
 (item 239 rune-mail)
 (item 240 rune-anklet)
 (item 241 tetsu-blade)
+(item 242 flying-fish)
 
 ; What objects keep, by map and object: the garden's squares.
 (self 0 village:45:bens)

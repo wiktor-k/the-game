@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="58">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="59">
  <properties>
   <property name="dark" type="int" value="55"/>
   <property name="music" value="39 - Boat"/>
@@ -269,10 +269,10 @@
    </properties>
    <point/>
   </object>
-  <object id="41" x="149" y="21">
+  <object id="41" x="161" y="21">
    <properties>
     <property name="animal" value="TankFish/Trout"/>
-    <property name="far" type="int" value="2"/>
+    <property name="far" type="int" value="1"/>
     <property name="fish" value="trout"/>
     <property name="script" type="file" value="tank-fish.lisp"/>
    </properties>
@@ -290,7 +290,7 @@
   <object id="43" x="106" y="21">
    <properties>
     <property name="animal" value="TankFish/Bream"/>
-    <property name="far" type="int" value="2"/>
+    <property name="far" type="int" value="1"/>
     <property name="fish" value="sea-bream"/>
     <property name="script" type="file" value="tank-fish.lisp"/>
    </properties>
@@ -319,6 +319,15 @@
     <property name="animal" value="TankFish/Eel"/>
     <property name="far" type="int" value="1"/>
     <property name="fish" value="lantern-eel"/>
+    <property name="script" type="file" value="tank-fish.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="58" x="134" y="21">
+   <properties>
+    <property name="animal" value="TankFish/Flying"/>
+    <property name="far" type="int" value="1"/>
+    <property name="fish" value="flying-fish"/>
     <property name="script" type="file" value="tank-fish.lisp"/>
    </properties>
    <point/>

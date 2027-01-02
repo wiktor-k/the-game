@@ -71,3 +71,11 @@
   (at bosun)
   (interact)
   (expect (said "coming back")))
+
+(test "fishing off her side, at sea"
+  (give fishing-rod (worms 5))
+  (set sailing-out)
+  (warp shio-ship back)
+  (at 12 7)
+  (press down)
+  (shot ship-fishing))

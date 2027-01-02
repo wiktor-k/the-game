@@ -54,7 +54,7 @@ pub struct MapParts {
     pub mirrors: Vec<(i32, i32, u32, u32)>,
     /// Water to fish in: x, y, width, height, what's caught there, as code,
     /// and its name, an index into the context's.
-    pub fishing: Vec<(i32, i32, u32, u32, String, usize)>,
+    pub fishing: Vec<(i32, i32, u32, u32, String, usize, String)>,
     /// What lies in the water, `catch` points: where, what as code, the
     /// flag set once it's caught, and what's said then, as code.
     pub lying: Vec<(i32, i32, String, u16, String)>,
@@ -470,9 +470,9 @@ pub fn map_code(
     let fishing: Vec<String> = parts
         .fishing
         .iter()
-        .map(|(x, y, w, h, catches, water)| {
+        .map(|(x, y, w, h, catches, water, gates)| {
             format!(
-                "Water {{ water: {water}, area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), catches: {catches} }}"
+                "Water {{ water: {water}, area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), catches: {catches}, gates: {gates} }}"
             )
         })
         .collect();
@@ -855,9 +855,10 @@ pub fn add_layer(
                     let warp = convert_warp(&object, parts.overworld, ctx)
                         .map_err(|e| format!("warp \"{}\": {e}", object.name))?;
                     parts.warps.push(warp);
-                } else if ["when", "unless", "away", "icon"]
-                    .iter()
-                    .any(|key| object.properties.contains_key(*key))
+                } else if object.name != "fishing"
+                    && ["when", "unless", "away", "icon"]
+                        .iter()
+                        .any(|key| object.properties.contains_key(*key))
                 {
                     // A tile there only now and then, like a plant that's
                     // picked, or an item lying there for looks: an NPC
@@ -981,7 +982,7 @@ pub fn add_layer(
                         .map_err(|e| format!("catch \"{}\": {e}", object.name))?;
                     parts.lying.push(lying);
                 } else if object.name == "fishing" {
-                    only(&["catches", "water"])?;
+                    only(&["catches", "water", "when", "unless"])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("fishing must be a rectangle".into());
                     };
@@ -989,10 +990,25 @@ pub fn add_layer(
                     let roofed = parts.clouds == 0 && !parts.rain && !parts.snow;
                     let (catches, water) =
                         convert_water(&object, roofed, ctx).map_err(|e| format!("fishing: {e}"))?;
+                    let mut gates = Vec::new();
+                    for property in ["when", "unless"] {
+                        let Some(flag) = object.properties.get(property) else {
+                            continue;
+                        };
+                        let tiled::PropertyValue::StringValue(flag) = flag else {
+                            return Err(format!("fishing: {property} must be a flag's name"));
+                        };
+                        let place = format!("{}.tmx, object {}", parts.name, object.id());
+                        ctx.uses.add(flag, Does::Asks, place);
+                        gates.push((ctx.flags.id(flag), property == "when"));
+                    }
                     let (x, y) = (object.x as i32, object.y as i32);
-                    parts
-                        .fishing
-                        .push((x, y, width as u32, height as u32, catches, water));
+                    let size = (width as u32, height as u32);
+                    let gates = format!("&{gates:?}");
+                    (parts.fishing).push((x, y, size.0, size.1, catches, water, gates));
+                    if parts.fishing.len() > MAX_WATERS {
+                        return Err(format!("{MAX_WATERS} fishing rectangles at most"));
+                    }
                 } else if let Some(to) = parse_level(&object.name) {
                     only(&[])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
@@ -1447,6 +1463,8 @@ pub fn convert_lying(
 /// The most kinds that bite in a water: as many as its page in the Log has
 /// room for, `SPOTS` in `fishing/log.rs`.
 const MOST_KINDS: usize = 6;
+/// `fishing` rectangles on a map at most: a bit each in `Map::dry`.
+const MAX_WATERS: usize = 16;
 
 /// A `fishing` rectangle's `catches`, e.g. "fish 50, shrimp 30, fish-card
 /// 2": items or cards and how often, out of their sum, as code; and its
