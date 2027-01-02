@@ -454,6 +454,10 @@ impl Game {
         );
         battle.panel_top = panel_top;
         battle.sparring = matches!(self.fight, Fight::Asking { .. });
+        battle.practice = matches!(self.fight, Fight::Asking { practice: true, .. });
+        if battle.practice {
+            self.before = Some((self.party.clone(), self.inventory));
+        }
         battle.cards = self.inventory[assets::CARD_CASE] > 0;
         battle.forage = self.map.forage();
         let learnt = |s: &flute::SongDef| self.flags[usize::from(s.flag)];
@@ -714,6 +718,10 @@ impl Game {
     fn end_battle(&mut self, outcome: Outcome, events: &[&'static str], gone: &[usize]) {
         self.battle = None;
         self.shift_to = Point::zero();
+        // Only practice: who fought is as they were before, and the bag too.
+        if let Some(before) = self.before.take() {
+            (self.party, self.inventory) = before;
+        }
         self.bring_back();
         // A script's fight: whoever it was stays, and losing isn't
         // the end, unless it's deadly.

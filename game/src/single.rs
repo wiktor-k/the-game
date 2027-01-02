@@ -216,9 +216,9 @@ mod tests {
     };
     const B: Buttons = Buttons { b: true, ..NONE };
 
-    /// Three of them facing someone who fights one of them, and says by flag
-    /// 0 that they lost, by flag 1 that it's over.
-    fn challenged() -> Game {
+    /// Three of them facing someone who fights one of them, or all for
+    /// practice, and says by flag 0 that they lost, by flag 1 that it's over.
+    fn challenged(practice: bool) -> Game {
         let weak = arena(monster("Slime"));
         let foe = NpcDef {
             monster: None,
@@ -227,7 +227,8 @@ mod tests {
                     npc: "foe",
                     monster: monster("Slime"),
                     deadly: false,
-                    one: true,
+                    one: !practice,
+                    practice,
                 },
                 Op::JumpIfLost {
                     value: false,
@@ -273,7 +274,7 @@ mod tests {
             (Some(1), &[RIGHT], 2),
         ];
         for (fallen, presses, one) in ways {
-            let mut game = challenged();
+            let mut game = challenged(false);
             assert!(game.who.is_some() && game.battle.is_none());
             if let Some(fallen) = fallen {
                 game.party[fallen].hp = 0;
@@ -298,10 +299,37 @@ mod tests {
         }
     }
 
+    /// For practice: MP's back each turn, and after it all's as it was.
+    #[test]
+    fn practice_costs_nothing() {
+        let mut game = challenged(true);
+        let stats = |game: &Game| {
+            (
+                game.party[0].attack,
+                game.party[0].hp,
+                game.party[0].mp,
+                game.inventory,
+            )
+        };
+        let before = stats(&game);
+        fight_until(&mut game, &[NONE], |game| game.battle.is_some());
+        assert!(game.battle.as_ref().is_some_and(|battle| battle.practice));
+        for stats in &mut game.party {
+            (stats.mp, stats.attack) = (0, 999);
+        }
+        game.inventory[0] += 1;
+        // Once their turn comes, there's MP for anything.
+        fight_until(&mut game, &[NONE], |game| {
+            game.party.iter().all(|stats| stats.mp == stats.most_mp())
+        });
+        fight_until(&mut game, &[A, A], |game| game.battle.is_none());
+        assert_eq!(stats(&game), before);
+    }
+
     /// Nobody's picked: no fight, and neither won nor lost.
     #[test]
     fn nobody_fights() {
-        let mut game = challenged();
+        let mut game = challenged(false);
         tap(&mut game, B);
         for _ in 0..5 {
             game.update(NONE);

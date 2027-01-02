@@ -43,6 +43,7 @@
       (take-spell (heal (set self:day 0) (say "{soil-ripened}")) (else)))))
 
 (test "a rain song ripens what's sown; and a seed that grows one"
+  (map village)
   (at 12 3)
   (press down)
   (give carrot-seeds question-seed)

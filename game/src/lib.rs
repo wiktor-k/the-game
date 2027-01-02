@@ -512,6 +512,8 @@ pub struct Game {
     notes_up: heapless::Vec<(Point, u16), 8>,
     /// A battle a script asked for, while it's on, and how it went.
     fight: Fight,
+    /// Who's fighting for practice, as they were before, and the bag.
+    before: Option<(Party, [u8; assets::ITEM_COUNT])>,
     /// Where Y put the dialogue box: at the top, or not; out of the
     /// player's way until then, and again after walking on.
     dialogue_top: Option<bool>,
@@ -716,6 +718,7 @@ impl Game {
             spell_fx: None,
             talk_range: None,
             fight: Fight::None,
+            before: None,
             dialogue_top: None,
         };
         // Started on an exit, as if arrived there.
@@ -834,6 +837,7 @@ impl Game {
                 spots: &mut self.spots,
                 inventory: &mut self.inventory,
                 cards: &mut self.cards,
+                log: &self.log,
                 gold: &mut self.gold,
                 dialogue: &mut self.dialogue,
                 party: &mut self.party,

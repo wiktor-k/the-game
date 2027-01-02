@@ -403,6 +403,12 @@
 (monster guard "Guard" "Knight" (hp 240) (mp 12) (attack 16) (defense 16) (speed 7) (ap 0) (gold 0)
   (about "None shall pass.")
   (knows cover))
+; Below the Hayate's deck, to try things out on, `(fight … practice)`: it hits
+; back, hardly, for what runes do when struck. It's beaten when you've had
+; enough.
+(monster straw-man "Straw Man" "StrawMan" (hp 9999) (attack 1) (defense 10) (speed 8) (ap 0) (gold 0)
+  (about "Made of straw, and patience.")
+  (on turn (offer "STOP" self (end-battle)) (attack)))
 ; In Ponta's card; and himself, stolen from (ponta.lisp).
 (monster ponta "Ponta" "MaskRacoon" (hp 160) (mp 12) (attack 15) (defense 7) (speed 12) (ap 0) (gold 0)
   (about "Does as you do, a moment later.")

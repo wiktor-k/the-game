@@ -452,6 +452,7 @@ fn a_mimic_is_a_chest_till_its_opened() {
             monster,
             deadly: true,
             one: false,
+            practice: false,
         },
         Op::End,
     ]);

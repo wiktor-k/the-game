@@ -127,7 +127,9 @@ pub(super) fn draw_face<D: DrawTarget<Color = Rgb565>>(
         let size = sprite.size() as i32;
         let frame = Rectangle::new(Point::zero(), Size::new(size as u32, size as u32));
         let top = sheet.top(frame);
-        let face = Point::new(size / 2 - 8, top + (size - top) / 4);
+        // No lower than the frame goes: a fish has little above its feet.
+        let y = (top + (size - top) / 4).min(size - TAG.height as i32);
+        let face = Point::new(size / 2 - 8, y);
         sheet.draw(d, Rectangle::new(face, TAG), at)?;
     }
     Ok(())

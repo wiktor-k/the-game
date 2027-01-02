@@ -109,6 +109,13 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    /// Jump to `target` if having caught `item`, as the Fishing Log has it,
+    /// equals `value`.
+    JumpIfCaught {
+        item: u16,
+        value: bool,
+        target: u16,
+    },
     /// A monster's: the battle is over, nobody won.
     EndBattle,
     /// The NPC with this name does what comes next, up to its `End`, right
@@ -458,12 +465,14 @@ pub enum Op {
     Spark(u16),
     /// A battle against the NPC with this name on the map, as this monster;
     /// losing it isn't the end of the game, unless it's `deadly`; with
-    /// `one`, for one of the party alone, whom the player picks.
+    /// `one`, for one of the party alone, whom the player picks; for `practice`,
+    /// it takes nothing and brings nothing.
     Fight {
         npc: &'static str,
         monster: u16,
         deadly: bool,
         one: bool,
+        practice: bool,
     },
     /// A game of cards against `who`, with a hand from `deck` (cards) and
     /// as well as `skill` (0 to 3) allows: from the first, growing with
@@ -627,6 +636,7 @@ impl Op {
             | Op::JumpIfCards { target, .. }
             | Op::JumpIfAllCards { target, .. }
             | Op::JumpIfFreed { target, .. }
+            | Op::JumpIfCaught { target, .. }
             | Op::JumpIfWon { target, .. }
             | Op::JumpIfLost { target, .. }
             | Op::JumpIfOn { target, .. }

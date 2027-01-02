@@ -833,10 +833,9 @@
   </object>
   <object id="15" name="snake" x="1089.6" y="1031.52">
    <properties>
-    <property name="script">(on interact (ask &quot;Join crew?&quot;
-               (&quot;Yes&quot; (give room-key))
-               (&quot;No&quot;)))</property>
+    <property name="script" type="file" value="kune-ashore.lisp"/>
     <property name="sprite" value="snake"/>
+    <property name="unless" value="kune-aboard"/>
     <property name="when" value="lock-seen"/>
    </properties>
    <point/>

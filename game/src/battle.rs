@@ -1144,6 +1144,8 @@ pub struct Battle {
     missed: bool,
     /// A script's fight: losing it isn't game over.
     pub sparring: bool,
+    /// For practice: everyone's MP is back each turn.
+    pub practice: bool,
     /// Whether the party has the Cards to keep cards in; no cards drop
     /// otherwise.
     pub cards: bool,
@@ -1274,6 +1276,7 @@ impl Battle {
             steady: true,
             missed: false,
             sparring: false,
+            practice: false,
             cards: false,
             flute: false,
             forage: &[],

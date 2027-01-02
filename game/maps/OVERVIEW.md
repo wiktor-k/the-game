@@ -42,7 +42,7 @@ examples: [`README.md`](README.md).
 | `overworld` | bool | `far`, and its warps are places, entered with A |
 | `as` | string | Sprite of who walks there alone, in the party's place; no menu |
 | `faded` | bool | Colours faded, a memory's |
-| `dark` | bool | Black but around torches and the party (`dark.rs`) |
+| `dark` | bool, int | Black but around torches and the party (`dark.rs`) |
 
 ## Tile layers
 

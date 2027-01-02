@@ -1601,20 +1601,21 @@ impl<'a> Compiler<'a> {
             }
             "pick-item" | "take-items" => self.pick(head, args, line)?,
             "fight" => {
-                arity(2..=4)?;
+                arity(2..=5)?;
                 let id = symbol(&args[1])?;
                 let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
                     return Err(format!("line {}: unknown monster {id}", args[1].pos()));
                 };
-                let (mut deadly, mut one) = (false, false);
+                let (mut deadly, mut one, mut practice) = (false, false, false);
                 for arg in &args[2..] {
                     match symbol(arg)? {
                         "deadly" => deadly = true,
                         "one" => one = true,
+                        "practice" => practice = true,
                         _ => {
                             return Err(format!(
-                                "line {line}: expected (fight npc monster deadly) or \
-                                 (fight npc monster one)"
+                                "line {line}: expected (fight npc monster), and deadly, one or \
+                                 practice"
                             ));
                         }
                     }
@@ -1624,6 +1625,7 @@ impl<'a> Compiler<'a> {
                     monster: monster as u16,
                     deadly,
                     one,
+                    practice,
                 });
             }
             "cards" => self.cards(args, line)?,
@@ -2561,6 +2563,15 @@ impl<'a> Compiler<'a> {
             }
             ("freed-cards", []) => {
                 self.ops.push(Op::JumpIfFreed {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("caught", [item]) => {
+                let item = self.item(item)?;
+                self.ops.push(Op::JumpIfCaught {
+                    item,
                     value: when,
                     target,
                 });

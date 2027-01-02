@@ -302,6 +302,26 @@ pub(crate) fn alone_with(npc: NpcDef) -> Game {
     game
 }
 
+/// Whether something was caught some time, by the Fishing Log.
+#[test]
+fn what_was_caught_is_known() {
+    let mut game = starting(&[
+        Op::JumpIfCaught {
+            item: 5,
+            value: false,
+            target: 2,
+        },
+        Op::Set(0),
+        Op::End,
+    ]);
+    for (caught, known) in [(4, false), (5, true)] {
+        assert!(game.log.caught(0, caught, 20));
+        game.npcs[0].restart();
+        crate::tests::press(&mut game, NONE, 5);
+        assert_eq!(game.flags[0], known);
+    }
+}
+
 /// As rain starts on a map, or the party comes while it rains, everyone
 /// there is told, once; not where it doesn't rain.
 #[test]

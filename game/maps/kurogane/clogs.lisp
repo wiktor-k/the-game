@@ -6,10 +6,11 @@
 (test "what's under them, laid on a staff, and the wind doesn't matter"
   (give bo-staff runes rune-yw rune-yx rune-yt rune-rd)
   (wear bo-staff)
+  ; Each page spelled out at once, then on to the next.
   (press a)
-  (wait 60)
   (press a)
-  (wait 60)
+  (press a)
+  (press a)
   (press a)
   (shot clogs)
   (press a)

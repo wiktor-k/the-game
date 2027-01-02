@@ -89,6 +89,11 @@ Drawn or changed for this game, in the pack's style:
   one tooth. `Actor/Character/Hermit`: the pack's `OldMan3` in the colours of its
   `Tengu`. `Actor/Character/BlackShip`: `Hayate` in black.
   `Items/Resource/FeatherRed.png`: the pack's feather in red.
+- `Backgrounds/Tilesets/TilesetShip.png`: drawn, a fish tank, its middle
+  column for as wide a one as needed, a tub of ice, a puddle and a box of
+  soil. `Actor/Monster/StrawMan`: drawn. `Actor/Animal/TankFish`: the pack's
+  `Fish`, from the side, in other colours. `Items/Treasure/StoneFrog.png`: the
+  stone frog of the pack's `TilesetHouse.png`, small.
 - `Backgrounds/Tilesets/TilesetKurogane.png`: drawn, a pair of sandals, a
   bar across a door, a window, and bellows, both ways.
 - `Actor/Boss/KuroganeCold` and `KuroganeHot`: the pack's

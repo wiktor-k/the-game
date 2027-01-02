@@ -939,6 +939,10 @@
   "Ribbit, and you're there."
   (most 1))
 
+(item stone-frog "Stone Frog" "Treasure/StoneFrog.png" key
+  "From the shrine's pond. It has never seen the sea."
+  (most 1))
+
 (item room-key "Ship key" "Treasure/SilverKey.png" key
   "opens door in the ship.")
 

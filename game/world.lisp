@@ -25,8 +25,8 @@
 (allow way-around shio-passage shio-seal-gone)
 (allow way-around shiohama tomorrow:shio-iced)
 
-; The mountain's: small stones that come down here and there.
-(allow way-around kuro-road tengu-beaten)
+; A yeti on the shore's in nobody's way.
+(allow way-around kurogane yuki-aboard)
 
 ; The auction's: a cushion's for sitting down on.
 (allow way-around shio-auction here:sat)
@@ -77,6 +77,3 @@
 (allow cheap clearing-cave harpoon)
 (allow cheap clearing-cave bo-staff)
 (allow missing the code up up down down x)
-
-; To fix: the snake gives its key again each time it's asked.
-(allow repeatable overworld snake)

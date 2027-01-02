@@ -486,20 +486,9 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
             // Still to be written, in world.lisp.
             ("(allow unset ", ""),
         ];
-        let names = |src: &str, head: &str| -> Vec<String> {
-            (src.split(head).skip(1))
-                .map(|rest| {
-                    rest.chars()
-                        // `{row}` in a name, for each row of cards.
-                        .take_while(|&c| id_char(c) || ":{}".contains(c))
-                        .collect()
-                })
-                .filter(|name: &String| !name.is_empty())
-                .collect()
-        };
         for (head, prefix) in heads {
             found.extend(
-                names(&src, head)
+                named_after(&src, head)
                     .iter()
                     .map(|name| format!("{prefix}{name}")),
             );
@@ -513,7 +502,7 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
             let Some(script) = (open.get(&file).cloned()).or_else(|| disk::read(&file)) else {
                 continue;
             };
-            for name in names(&script, "(set prop:") {
+            for name in named_after(&script, "(set prop:") {
                 found.extend(
                     (props.iter())
                         .filter(|(n, _)| *n == name)
@@ -523,6 +512,17 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
         }
     }
     found
+}
+
+/// The names right after each `head` in `src`, whole: whatever they're
+/// written with, `ship+`, or `{row}`, for each row of cards.
+fn named_after(src: &str, head: &str) -> Vec<String> {
+    let ends = |c: char| c.is_whitespace() || "()\"&<;".contains(c);
+    (src.split(head).skip(1))
+        .filter_map(|rest| rest.split(ends).next())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Whether the game sets `flag` itself, or a `(cook …)` does, or it's a
@@ -1129,6 +1129,18 @@ mod tests {
             [(16, "a-b".to_owned())]
         );
         assert_eq!(found("(expect tomorrow:a-b)"), [(8, "tomorrow:a-b".into())]);
+    }
+
+    /// Names whole, in a script or in a map's.
+    #[test]
+    fn names_end_where_they_do() {
+        let found = |src| named_after(src, "(set ");
+        assert_eq!(
+            found("(set ship+)(set snake-row-{row} )"),
+            ["ship+", "snake-row-{row}"]
+        );
+        assert_eq!(found("value=\"(set a&#10;)\" (set b\n"), ["a", "b"]);
+        assert!(found("(set )").is_empty());
     }
 
     #[test]

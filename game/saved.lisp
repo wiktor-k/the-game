@@ -476,6 +476,13 @@
 (flag 424 chest:kuro-summit:6)
 (flag 425 tengu-met)
 (flag 426 wind-felt)
+(flag 427 yuki-aboard "The yeti off Kurogane's shore is aboard the Hayate.")
+(flag 428 kune-aboard "The snake with the key is aboard the Hayate, selling.")
+(flag 429 slime-aboard "The slime in the barrel came out, and swabs the Hayate's deck.")
+(flag 430 frog-aboard "Sumire's stone frog sits below the Hayate's deck.")
+(flag 431 kune-mountain "Kune said what's new since the mountain.")
+(flag 432 kune-kurogane "Kune said what's new since Kurogane.")
+(flag 433 sumire-frog "Sumire gave the stone frog for the ship.")
 
 ; Items.
 (item 0 onigiri)
@@ -716,6 +723,7 @@
 (item 235 rune-rprt-_rw-_rx)
 (item 236 rune-bxbd-bw)
 (item 237 rune-gpgo-_gx)
+(item 238 stone-frog)
 
 ; What objects keep, by map and object: the garden's squares.
 (self 0 village:45:bens)
@@ -743,3 +751,8 @@
 (self 22 village:49:bush)
 (self 23 village:49:many)
 (self 24 village:49:bens)
+(self 25 shio-ship:22:crop)
+(self 26 shio-ship:22:day)
+(self 27 shio-ship:22:bush)
+(self 28 shio-ship:22:many)
+(self 29 shio-ship:22:bens)

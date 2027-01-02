@@ -24,6 +24,12 @@
   (if shrine-sumire
     (do
       (face player)
+      ; For the place between two torches aboard (shio/niche.lisp).
+      (when hayate-sailed
+        (once sumire-frog
+          (say "Sumire: You smell of salt. Then you've a ship. Is there a pond on it? No?"
+            "He's sat by ours since before me. He thinks it's all the water there is. Show him, would you?")
+          (give stone-frog)))
       (if (and (can-cast call) (not (has call-scroll)))
         (say "They come when you call, then. Akane had one like it. She never called.")
         (say "Tsukishiro is a long way for a small key."))
@@ -88,6 +94,17 @@
   (interact)
   (expect (said "small key"))
   (expect (= (count call-scroll) 1)))
+
+(test "a frog for the ship, once there is one"
+  (join hana)
+  (set shrine-sumire)
+  (set suzu-gave)
+  (set hayate-sailed)
+  (interact)
+  (expect (said "smell of salt"))
+  (expect (= (count stone-frog) 1))
+  (interact)
+  (expect (= (count stone-frog) 1)))
 
 (test "the scroll for those she sent on before she had it"
   (join hana)

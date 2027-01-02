@@ -62,12 +62,14 @@ pub(crate) fn roll(rng: &mut u32) -> u32 {
 pub enum Fight {
     None,
     /// Waiting for it to start and end; losing a `deadly` one is the end;
-    /// `one` of the party is picked for it first.
+    /// `one` of the party is picked for it first; after one for `practice`
+    /// they're as they were.
     Asking {
         npc: &'static str,
         monster: u16,
         deadly: bool,
         one: bool,
+        practice: bool,
     },
     /// A game of cards, waiting for it to start and end.
     Cards {
@@ -416,6 +418,7 @@ pub struct World<'a> {
     pub inventory: &'a mut [u8],
     /// How many of each card the player has.
     pub cards: &'a mut crate::cards::Collection,
+    pub log: &'a crate::fishing::log::Log,
     pub gold: &'a mut u32,
     pub dialogue: &'a mut Option<Dialogue>,
     pub party: &'a mut Party,

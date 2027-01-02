@@ -597,6 +597,7 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 | Op::JumpIfCards { target, .. }
                 | Op::JumpIfAllCards { target, .. }
                 | Op::JumpIfFreed { target, .. }
+                | Op::JumpIfCaught { target, .. }
                 | Op::JumpIfLost { target, .. }
                 | Op::JumpIfOn { target, .. }
                 | Op::JumpIfOver { target, .. }

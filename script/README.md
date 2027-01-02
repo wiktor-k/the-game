@@ -1690,6 +1690,7 @@ puts the party ashore where it lies.
 (fight npc monster)
 (fight npc monster deadly)
 (fight npc monster one)
+(fight npc monster practice)
 ```
 
 Map. A battle against the NPC named `npc` on the map, as `monster` from
@@ -1701,6 +1702,10 @@ than one; B picks nobody, and it's neither won nor lost. Whoever it is fights
 from where the leader stood, the others step back and look on, and only the one
 who fought gets AP. After it, they stand where they stood in it: `(lead …)`
 takes the leader somewhere.
+
+For `practice`, nothing's at stake: everyone's MP is back each turn, and once it's
+over they're as they were before it, and so is the bag: HP, what was used up, and
+what was learnt or mastered, too. What they've laid and learnt is for trying out.
 
 ```lisp
 (fight monk master)
@@ -2253,6 +2258,7 @@ Map:
   `steals` went; running away, or trying nothing, is neither.
 - `(enough-cards)`: the Cards and a hand's worth to play.
 - `(all-cards)`: every card there is.
+- `(caught item)`: one was caught some time, as the Fishing Log has it.
 - `(freed-cards)`: cards were set free that `(pay-freed)` hasn't paid for,
   and there's room for some Scales.
 - `(has-card card)`: at least one of `card` in the Cards; of each, if

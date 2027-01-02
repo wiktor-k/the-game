@@ -148,6 +148,11 @@ impl Battle {
         if let Some((boost, turns)) = self.boosts[slot] {
             self.boosts[slot] = turns.checked_sub(1).map(|turns| (boost, turns));
         }
+        if self.practice {
+            for stats in party.iter_mut() {
+                stats.mp = stats.most_mp();
+            }
+        }
         if let Fighter::Party(m) = next {
             // As RPGs do, the number is what it gives, not what fits.
             let stats = &mut party[m];

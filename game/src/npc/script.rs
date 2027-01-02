@@ -636,6 +636,16 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
+                Op::JumpIfCaught {
+                    item,
+                    value,
+                    target,
+                } => {
+                    let caught = world.log.catches.iter().any(|c| c.item == item);
+                    if caught == value {
+                        thread.pc = target;
+                    }
+                }
                 Op::JumpIfFreed { value, target } => {
                     let room = ITEMS[SCALE].most > world.inventory[SCALE];
                     if (room && world.cards.freed > 0) == value {
@@ -1028,6 +1038,7 @@ impl Npc {
                     monster,
                     deadly,
                     one,
+                    practice,
                 } => {
                     if world.dialogue.is_some() || *world.fight != Fight::None {
                         thread.pc -= 1;
@@ -1038,6 +1049,7 @@ impl Npc {
                         monster,
                         deadly,
                         one,
+                        practice,
                     };
                     thread.wait = Wait::Fight;
                 }

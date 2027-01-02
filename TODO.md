@@ -21,7 +21,7 @@ agreed.
   that's full; the rare fish to cook with, as a fish is; how big one is shown
   as it's held up.
 - **Cooking**, what's left of it: nowhere to cook in Grod yet, and only a cold
-  pot in Tsukishiro; a galley on the Hayate (see the ship, below).
+  pot in Tsukishiro.
 - **Scaring off monsters.** An item whose script is `(scare)`: all on the map
   run as weak ones do (`Game::weak`), but bosses, till it's left, as a lantern
   lasts. No clock to watch.
@@ -47,12 +47,11 @@ agreed.
 - **Gong's ring** (`gong.lisp`), under the Low Tide, what's left: the master
   could send them there, "You need somebody new to hit."; a boss, not for
   now; more of him in `cast.lisp`.
-- **A ship of one's own**, as Suikoden's castle or Breath of Fire's town:
-  Mizuki adds a deck, then a cabin for each who moves in. The goods of who
-  keeps the shop grow with the ports been to; someone to fish with off the
-  side; the frog, for a fee; a room to sleep in. Each is a flag and someone
-  `when` it on the ship's map, so nothing new is needed: it's the rooms (the
-  owner has begun them, `ship-rooms.tmx`) and the people to find.
+- **The ship of one's own**, what's left of it: more to find for it, and for
+  them to say when somebody else has come aboard; the sail in a colour of the
+  player's, on the overworld too, which needs something new to draw it by;
+  where the stairs in Kune's room lead (`ship-rooms.tmx`). Yuki is to get home
+  to the snow.
 - **An item that remembers a place**, and takes the party back to it, like
   Farore's Wind: a `spot:` name that holds where the party stands, `(set
   spot:wind here)`, whether it holds any, `(when spot:wind …)`, and `(clear
@@ -62,9 +61,6 @@ agreed.
 
 ## Next
 
-Next, to be planned with the owner first: the ship of one's own (above), with
-someone whose shop grows, a monster or two aboard, the frog's statue, and more.
-
 - **Skills of one's own, out of runes.** Agreed with the owner, and tried out in
   a mock-up of his, "Spell tiles". They're laid, learnt and cast, and do things by
   themselves on gear (README: what the signs say); next:
@@ -72,8 +68,8 @@ someone whose shop grows, a monster or two aboard, the frog's statue, and more.
      doubles by one alone. Which gear has a board is the owner's to
      pick: the Rain Poncho and the Sword Guard so far.
   2. Getting someone fallen back up (leaf, `od` and `po`).
-  Where the player gets runes in one piece is the owner's: only in the clearing's
-  cave so far.
+  Where the player gets runes in one piece is the owner's: one on the mountain,
+  the rest only in the clearing's cave so far.
 
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.

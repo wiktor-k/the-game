@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="21">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="55">
  <properties>
-  <property name="dark" type="bool" value="true"/>
+  <property name="dark" type="int" value="55"/>
   <property name="music" value="39 - Boat"/>
   <property name="name" value="The Hayate"/>
  </properties>
@@ -12,6 +12,7 @@
  <tileset firstgid="902" source="../tilesets/collision.tsx"/>
  <tileset firstgid="903" source="../tilesets/house.tsx"/>
  <tileset firstgid="1662" source="../tilesets/dungeon.tsx"/>
+ <tileset firstgid="1710" source="../tilesets/ship.tsx"/>
  <layer id="1" name="ground" width="22" height="12">
   <data encoding="csv">
 1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,1058,
@@ -31,8 +32,8 @@
  <layer id="2" name="details" width="22" height="12">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,1599,1600,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,1632,1633,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -46,9 +47,9 @@
  </layer>
  <layer id="3" name="furniture" width="22" height="12">
   <data encoding="csv">
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,183,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,1710,1711,1711,1711,1711,1712,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,1716,1717,1717,1717,1717,1718,0,0,0,183,0,0,0,0,0,0,
+0,0,0,0,0,0,1722,1723,1723,1723,1723,1724,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -121,6 +122,7 @@
   <object id="16" x="50.1651" y="17.3839" width="24.8342" height="29.3044">
    <properties>
     <property name="script" type="file" value="../frog.lisp"/>
+    <property name="when" value="frog-aboard"/>
    </properties>
   </object>
   <object id="17" name="torch" x="38.7414" y="42.2181">
@@ -144,6 +146,221 @@
   (set ship+)
   (hide)
   (say &quot;Something clicks.&quot;))</property>
+   </properties>
+  </object>
+  <object id="21" gid="1599" x="48" y="32" width="16" height="16">
+   <properties>
+    <property name="when" value="frog-aboard"/>
+   </properties>
+  </object>
+  <object id="22" gid="1600" x="64" y="32" width="16" height="16">
+   <properties>
+    <property name="when" value="frog-aboard"/>
+   </properties>
+  </object>
+  <object id="23" gid="1632" x="48" y="48" width="16" height="16">
+   <properties>
+    <property name="when" value="frog-aboard"/>
+   </properties>
+  </object>
+  <object id="24" gid="1633" x="64" y="48" width="16" height="16">
+   <properties>
+    <property name="when" value="frog-aboard"/>
+   </properties>
+  </object>
+  <object id="25" name="niche" x="48" y="16" width="32" height="32">
+   <properties>
+    <property name="script" type="file" value="niche.lisp"/>
+    <property name="unless" value="frog-aboard"/>
+   </properties>
+  </object>
+  <object id="26" name="tank" x="96" y="38" width="96" height="10">
+   <properties>
+    <property name="glows" type="int" value="48"/>
+    <property name="script" type="file" value="tank.lisp"/>
+   </properties>
+  </object>
+  <object id="27" name="straw-man" x="136" y="126">
+   <properties>
+    <property name="script" type="file" value="straw-man.lisp"/>
+    <property name="sprite" value="StrawMan"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="28" name="torch" x="113" y="112">
+   <point/>
+  </object>
+  <object id="29" name="torch" x="159" y="112">
+   <point/>
+  </object>
+  <object id="30" name="Kune" x="232" y="46">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="glows" type="int" value="30"/>
+    <property name="script" type="file" value="kune.lisp"/>
+    <property name="sprite" value="Snake"/>
+    <property name="when" value="kune-aboard"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="31" x="216" y="28">
+   <properties>
+    <property name="icon" value="worms"/>
+    <property name="when" value="kune-aboard"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="32" x="232" y="28">
+   <properties>
+    <property name="icon" value="kelp"/>
+    <property name="when" value="kune-aboard"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="33" x="264" y="28">
+   <properties>
+    <property name="icon" value="ginseng"/>
+    <property name="when" value="kurogane-home"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="34" x="280" y="28">
+   <properties>
+    <property name="icon" value="honey"/>
+    <property name="when" value="tengu-beaten"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="35" name="Yuki" x="296" y="126">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="yuki.lisp"/>
+    <property name="sprite" value="Grey Trex"/>
+    <property name="when" value="yuki-aboard"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="36" gid="1713" x="288" y="144" width="16" height="16">
+   <properties>
+    <property name="when" value="yuki-aboard"/>
+   </properties>
+  </object>
+  <object id="37" gid="1714" x="304" y="144" width="16" height="16">
+   <properties>
+    <property name="when" value="yuki-aboard"/>
+   </properties>
+  </object>
+  <object id="38" gid="1719" x="288" y="160" width="16" height="16">
+   <properties>
+    <property name="when" value="yuki-aboard"/>
+   </properties>
+  </object>
+  <object id="39" gid="1720" x="304" y="160" width="16" height="16">
+   <properties>
+    <property name="when" value="yuki-aboard"/>
+   </properties>
+  </object>
+  <object id="40" x="106" y="29">
+   <properties>
+    <property name="animal" value="TankFish/Silver"/>
+    <property name="far" type="int" value="2"/>
+    <property name="fish" value="fish"/>
+    <property name="script" type="file" value="tank-fish.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="41" x="149" y="21">
+   <properties>
+    <property name="animal" value="TankFish/Trout"/>
+    <property name="far" type="int" value="2"/>
+    <property name="fish" value="trout"/>
+    <property name="script" type="file" value="tank-fish.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="42" x="108" y="37">
+   <properties>
+    <property name="animal" value="TankFish/Carp"/>
+    <property name="far" type="int" value="1"/>
+    <property name="fish" value="carp"/>
+    <property name="script" type="file" value="tank-fish.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="43" x="106" y="21">
+   <properties>
+    <property name="animal" value="TankFish/Bream"/>
+    <property name="far" type="int" value="2"/>
+    <property name="fish" value="sea-bream"/>
+    <property name="script" type="file" value="tank-fish.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="44" x="149" y="29">
+   <properties>
+    <property name="animal" value="TankFish/Sword"/>
+    <property name="far" type="int" value="2"/>
+    <property name="fish" value="swordfish"/>
+    <property name="script" type="file" value="tank-fish.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="45" x="161" y="37">
+   <properties>
+    <property name="animal" value="TankFish/Flounder"/>
+    <property name="far" type="int" value="1"/>
+    <property name="fish" value="flounder"/>
+    <property name="script" type="file" value="tank-fish.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="46" x="134" y="37">
+   <properties>
+    <property name="animal" value="TankFish/Eel"/>
+    <property name="far" type="int" value="1"/>
+    <property name="fish" value="lantern-eel"/>
+    <property name="script" type="file" value="tank-fish.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="47" name="dark" x="206" y="84" width="10" height="52">
+   <properties>
+    <property name="dark" type="int" value="0"/>
+   </properties>
+  </object>
+  <object id="48" name="dark" x="220" y="84" width="10" height="52">
+   <properties>
+    <property name="dark" type="int" value="0"/>
+   </properties>
+  </object>
+  <object id="49" name="dark" x="234" y="84" width="10" height="52">
+   <properties>
+    <property name="dark" type="int" value="0"/>
+   </properties>
+  </object>
+  <object id="50" name="dark" x="38" y="72" width="8" height="84">
+   <properties>
+    <property name="dark" type="int" value="5"/>
+   </properties>
+  </object>
+  <object id="51" name="dark" x="74" y="104" width="8" height="56">
+   <properties>
+    <property name="dark" type="int" value="10"/>
+   </properties>
+  </object>
+  <object id="52" name="dark" x="182" y="80" width="8" height="80">
+   <properties>
+    <property name="dark" type="int" value="10"/>
+   </properties>
+  </object>
+  <object id="53" name="dark" x="280" y="88" width="8" height="72">
+   <properties>
+    <property name="dark" type="int" value="0"/>
+   </properties>
+  </object>
+  <object id="54" name="dark" x="312" y="96" width="8" height="56">
+   <properties>
+    <property name="dark" type="int" value="10"/>
    </properties>
   </object>
  </objectgroup>

@@ -230,6 +230,32 @@
   (lines "You climb the way you read. Straight past everything." "And handsome, they say."
     "This bump? I slipped. On a leaf."))
 
+; The third of the snakes (snake-cards.lisp): a room on a ship, and no ship.
+(cast Kune "Kune"
+  (grew-up "Under a harbour shop, with two brothers who'd trade anything for a card.")
+  (wants "A shelf with something on it from everywhere.")
+  (likes "Ports. Crates with the writing rubbed off. Things that swing.")
+  (hates "Cards.")
+  (bad-at "Saying where he has it from.")
+  (hides "That he gets seasick.")
+  (changes "?")
+  (talks "As his brothers do, sss, but of harbours. Everything fell off something.")
+  (never "Names a price without naming a place.")
+  (lines "My brothers went into cards. I went to sea, sss." "Fell off a cart. The cart fell off a boat."))
+
+; A yeti who came after a fish, too far south, and cools down on the ship.
+(cast Yuki "Yuki"
+  (grew-up "In the snow. There was a lot of it, and him.")
+  (wants "To be cold. To go home, one day.")
+  (likes "Fish. Ice. Fish on ice.")
+  (hates "Fire.")
+  (bad-at "More than three words.")
+  (hides "?")
+  (changes "From sitting by himself to sitting with others.")
+  (talks "Two or three words, no more, none of them wasted. Calls himself Yuki.")
+  (never "Hurries. Asks why.")
+  (lines "Hot." "Ohhh. ...More?" "Only fish. Best."))
+
 ; A mimic, hiccupping in the Low Tide, then a shop that comes when it's called.
 (cast Hako "Hako"
   (grew-up "In a cave, as a chest. People came for what was in him, and nobody stayed.")

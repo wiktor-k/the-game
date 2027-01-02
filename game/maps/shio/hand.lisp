@@ -9,6 +9,9 @@
 
 (on interact
   (face player)
+  (when slime-aboard
+    (say "It swabs after me. It's wetter than before. I've said nothing. It looks so happy.")
+    (end))
   (if crew-wanted
     (say "Swab the deck, she says. With what, she hasn't asked. Yet.")
     (say "Swab the deck, she says. It rained this morning.")))
