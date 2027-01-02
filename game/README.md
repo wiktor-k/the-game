@@ -1044,7 +1044,8 @@ first held, for the whole fight (`Battle::hint`).
 
 A small triangle bobs over what A would start (`Game::actionable`), or
 beside or under it where there's no room on the screen over it, like
-something on a wall at a map's top edge (`ui::cursor_by`, as in battle).
+something on a wall at a map's top edge (`ui::cursor_by`, as in battle). Not
+over what's hidden, `(on interact hidden …)`, unless it takes a spell.
 
 In the bottom right corner, the buttons as on a pad (X up, Y left, A
 right, B down), empty grey rings: A lit, white with its letter, while it'd

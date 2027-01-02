@@ -344,6 +344,12 @@ pub struct NpcDef {
 }
 
 impl NpcDef {
+    /// Whether nothing's to say that there's something about it: what A does is
+    /// kept quiet, `(on interact hidden …)`, and a spell does nothing either.
+    pub fn quiet(&self) -> bool {
+        self.a.is_empty() && !self.events.iter().any(|&(event, _)| event == CAST_EVENT)
+    }
+
     /// Whether A reaches it across something solid a tile wide, as someone
     /// behind a counter: not what's to be taken, a chest or a dot, that a
     /// wall may stand before.

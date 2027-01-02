@@ -133,7 +133,8 @@ Sections:
   beside it in the corner, 5 letters at most; without one, it goes by
   kind (see Action hints in [`game/README.md`](../game/README.md)).
   `hidden` instead of the word, `(on interact hidden …)`: nothing's shown by
-  the button, for a secret to be found by trying; it works all the same.
+  the button, and no triangle over the NPC, for a secret to be found by trying;
+  it works all the same. With an `(on cast …)` too, the triangle's there.
 - `(on touch …)`: when the player walks into it.
 - `(on cast spell …)`: when a spell is cast at it, see `take-spell`.
 - `(on event name …)`: when a script triggers `name`, see `trigger`; it

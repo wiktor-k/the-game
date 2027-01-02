@@ -672,7 +672,7 @@
 (item own-scroll "Tiles" "Object/ScrollWritten.png" key
   "Tiles of your own, saying nothing yet.")
 
-(item tile-bag "Tile Bag" "Object/Bag.png" key
+(item tile-bag "Tile Bag" "Object/TileBag.png" key
   "Scrolls and skills, tile by tile.")
 
 (item pan-flute "Pan Flute" "Object/PanFlute.png" key

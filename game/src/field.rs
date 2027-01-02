@@ -674,9 +674,9 @@ impl Game {
         pad.draw(screen, pad_middle(screen))
     }
 
-    /// What A would start now, see [`Game::npc_in_front`]: an NPC with
-    /// something to say, not saying it yet, when nothing else is up. What
-    /// they ride needs no pointing at.
+    /// What to point at, as A would start it now, see [`Game::npc_in_front`]:
+    /// an NPC with something to say, not saying it yet, when nothing else is
+    /// up. Not what they ride, nor what's [`quiet`](npc::NpcDef::quiet).
     pub(crate) fn actionable(&self) -> Option<usize> {
         let busy = self.dialogue.is_some()
             || self.menu.is_some()
@@ -689,7 +689,7 @@ impl Game {
             || self.npcs.iter().any(Npc::locks);
         let i = self.npc_in_front().filter(|_| !busy)?;
         let npc = &self.npcs[i];
-        (npc.def.talk.is_some() && !npc.busy()).then_some(i)
+        (npc.def.talk.is_some() && !npc.def.quiet() && !npc.busy()).then_some(i)
     }
 
     /// Who the player would talk to: right in front, or across something

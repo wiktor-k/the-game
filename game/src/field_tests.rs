@@ -326,14 +326,21 @@ fn hints_light_up() {
         ops: &[npc::Op::Wait(60), npc::Op::End],
         ..npcs[0]
     };
-    let npcs: &'static [NpcDef] = Box::leak(Box::new([secret]));
-    let map = Box::leak(Box::new(MapData { npcs, ..*first }));
-    let mut game = Game::with_map(Map::new(map), Point::new(40, 46));
-    game.player.dir = Dir::Right;
-    game.update(Buttons::default());
-    assert_eq!(game.a_does(), None);
-    game.update(PRESS_A);
-    assert!(game.npcs[0].busy());
+    // Nor is it pointed at, but where casting at it does something too.
+    let casts = NpcDef {
+        events: &[(npc::CAST_EVENT, 1)],
+        ..secret
+    };
+    for (npc, pointed) in [(secret, None), (casts, Some(0))] {
+        let npcs: &'static [NpcDef] = Box::leak(Box::new([npc]));
+        let map = Box::leak(Box::new(MapData { npcs, ..*first }));
+        let mut game = Game::with_map(Map::new(map), Point::new(40, 46));
+        game.player.dir = Dir::Right;
+        game.update(Buttons::default());
+        assert_eq!((game.a_does(), game.actionable()), (None, pointed));
+        game.update(PRESS_A);
+        assert!(game.npcs[0].busy());
+    }
 }
 
 /// Y lights up only at what casting would do something at: an
