@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="12" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="9">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="12" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="6">
  <properties>
   <property name="dark" type="int" value="55"/>
   <property name="music" value="4 - Village"/>
@@ -51,8 +51,8 @@
  </layer>
  <layer id="4" name="furniture" width="12" height="8">
   <data encoding="csv">
-0,0,0,0,0,0,0,0,1333,0,0,0,
-0,1152,1153,0,0,0,0,0,1366,0,486,0,
+0,0,0,0,0,0,1135,1136,1333,0,0,0,
+0,1152,1153,0,0,0,1168,1169,1366,0,486,0,
 0,1185,1186,0,0,0,0,0,0,0,0,0,
 0,1218,1219,0,1249,0,0,0,0,1251,1252,0,
 0,0,0,0,0,0,0,0,0,0,0,0,
@@ -61,49 +61,19 @@
 0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <layer id="5" name="furniture cold" width="12" height="8">
-  <properties>
-   <property name="unless" value="tetsu-forge"/>
-  </properties>
+ <layer id="5" name="decor" width="12" height="8">
   <data encoding="csv">
-0,0,0,0,0,0,1069,1070,0,0,0,0,
-0,0,0,0,0,0,1102,1103,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0
-</data>
- </layer>
- <layer id="6" name="furniture lit" width="12" height="8">
-  <properties>
-   <property name="when" value="tetsu-forge"/>
-  </properties>
-  <data encoding="csv">
-0,0,0,0,0,0,1135,1136,0,0,0,0,
-0,0,0,0,0,0,1168,1169,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,
 0,1665,1666,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0
-</data>
- </layer>
- <layer id="7" name="decor" width="12" height="8">
-  <data encoding="csv">
-0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,506,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <layer id="8" name="collision" width="12" height="8" opacity="0.5">
+ <layer id="6" name="collision" width="12" height="8" opacity="0.5">
   <data encoding="csv">
 1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,1673,
 1673,1673,1673,0,0,0,1673,1673,1673,0,1673,1673,
@@ -115,7 +85,7 @@
 1673,1673,1673,1673,1673,0,1673,1673,1673,1673,1673,1673
 </data>
  </layer>
- <objectgroup id="9" name="npcs">
+ <objectgroup id="7" name="npcs">
   <object id="1" name="entrance" x="88" y="110">
    <properties>
     <property name="facing" value="up"/>
@@ -130,44 +100,23 @@
   </object>
   <object id="3" name="kiln" x="16" y="48" width="32" height="16">
    <properties>
-    <property name="script" type="file" value="kiln.lisp"/>
-    <property name="unless" value="tetsu-forge"/>
-   </properties>
-  </object>
-  <object id="4" name="kiln lit" x="16" y="48" width="32" height="16">
-   <properties>
     <property name="glows" type="int" value="90"/>
     <property name="script" value="(on interact &quot;look&quot; (say &quot;It roars. Somebody's fed it well.&quot;))"/>
-    <property name="when" value="tetsu-forge"/>
    </properties>
   </object>
-  <object id="5" name="Tetsu" x="72" y="46">
+  <object id="4" name="Tetsu" x="72" y="46">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" type="file" value="tetsu-talk.lisp"/>
-    <property name="sprite" value="ShamanLion"/>
-    <property name="unless" value="here:coal"/>
-    <property name="when" value="tetsu-forge"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="6" name="Tetsu-in" x="88" y="110">
-   <properties>
-    <property name="facing" value="up"/>
-    <property name="script" type="file" value="tetsu-in.lisp"/>
+    <property name="script" type="file" value="tetsu.lisp"/>
     <property name="sprite" value="ShamanLion"/>
    </properties>
    <point/>
   </object>
-  <object id="7" name="by-kiln" x="72" y="94">
-   <properties>
-    <property name="facing" value="left"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="8" name="anvil" x="72" y="46">
+  <object id="5" name="Kugi" x="136" y="62">
    <properties>
     <property name="facing" value="down"/>
+    <property name="script" type="file" value="kugi-in.lisp"/>
+    <property name="sprite" value="EggBoy"/>
    </properties>
    <point/>
   </object>

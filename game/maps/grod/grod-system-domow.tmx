@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="64">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="65">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Under the Bear"/>
@@ -376,10 +376,19 @@
    </properties>
    <point/>
   </object>
-  <object id="55" name="Slime-y" x="376" y="398">
+  <object id="55" name="green slime" x="376" y="398">
    <properties>
-    <property name="script" type="file" value="grod-slime-y.lisp"/>
+    <property name="script" type="file" value="tetsu-slime.lisp"/>
     <property name="sprite" value="slime2"/>
+    <property name="unless" value="tetsu-forge"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="64" name="Tetsu" x="376" y="398">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="tetsu-back.lisp"/>
+    <property name="sprite" value="ShamanLion"/>
    </properties>
    <point/>
   </object>

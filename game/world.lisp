@@ -25,6 +25,9 @@
 (allow way-around shio-passage shio-seal-gone)
 (allow way-around shiohama tomorrow:shio-iced)
 
+; Slime-y came along once: in saves from then, he's sent home.
+(allow missing Knight)
+
 ; A yeti on the shore's in nobody's way.
 (allow way-around kurogane yuki-aboard)
 

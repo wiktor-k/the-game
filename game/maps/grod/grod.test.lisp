@@ -9,15 +9,16 @@
   (press a)
   (expect (on-map grod)))
 
-(test "over the bridge, in at the bear's feet, and out there again"
+(test "over the bridge, a knock at the bear's feet, and out there again"
   (no-monsters)
   (warp grod entrance)
   (walk-to 14 23)
   (shot grod-bridge)
   (press right 30)
-  (walk-to 4 30)
+  (walk-to 4 29)
+  (press up)
   (shot grod-bear)
-  (exit up)
+  (interact)
   (expect (on-map grod-system-domow))
   (walk-to 21 12)
   (press right 30)

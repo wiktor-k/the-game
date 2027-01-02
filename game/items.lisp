@@ -693,6 +693,11 @@
   "Plain and sturdy, with room for a scroll."
   (price 160))
 
+; Tetsu's own, for who brought him back (grod/tetsu.lisp).
+(item tetsu-blade "Tetsu Blade" "WeaponCharacter/Katana/Sprite.png" (weapon (attack 7) (critical 12) (slots 1) (board "y#" "##" "#y") (anim cut))
+  "Plain, and dead straight. He signed it, small."
+  (tint "e6f0f5" "96afc3" "55697d"))
+
 (item harpoon "Harpoon" "WeaponCharacter/Fork/Sprite.png" (weapon (attack 7) (critical 14) (slots 2) (burned spear-scroll) (board "y#" "##" "#y") (anim thrust))
   "Barbed, and still sharp."
   (price 380))
@@ -931,8 +936,8 @@
 (item cyclops-eye "Cyclops Eye" "Resource/GemRed.png" (accessory (defense 2) (counter 25))
   "Now and then it strikes back.")
 
-(item Master-Obliterator "Obliterator" "Projectile/Dynamite.png" (weapon (attack 50) (critical 8))
-  "A short, straight ninja blade."
+(item Master-Obliterator "Obliterator" "Projectile/Dynamite.png" (weapon (attack 9) (critical 8))
+  "Swung, not thrown. Please."
   (price 80))
 
 ; Last, so it's at the bottom of the bag, as what's unknown is: gear and

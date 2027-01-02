@@ -105,12 +105,12 @@
   (likes "Good iron. Hot tea. Bells.")
   (hates "Orders. Wasted coal.")
   (bad-at "Being retired.")
-  (hides "That he'd light the forge again for work worth it.")
-  (changes "From a cold forge to a lit one.")
+  (hides "That he'd light the forge again for work worth it. That he was a slime.")
+  (changes "From a cold forge to a lit one, by way of a slime.")
   (talks "Grumbles, and leaves out the small words. Everything is iron, work or a waste of coal.")
   (never "Wishes anyone luck.")
   (lines "Here. Mind your eyebrows." "No orders. My hands retired before I did."
-    "And the gate held? Hah. Course it held." "Who's burning my COAL?" "...Well. It's hot now."))
+    "And the gate held? Hah. Course it held." "...Hands. Two of them."))
 
 (cast kagemaru "Kagemaru"
   (grew-up "With his master, who took him in, and trained him well and long.")
@@ -230,6 +230,19 @@
   (lines "You climb the way you read. Straight past everything." "And handsome, they say."
     "This bump? I slipped. On a leaf."))
 
+; Tetsu's helper.
+(cast Kugi "Kugi"
+  (grew-up "In the forge. His name means nail; he was about that big.")
+  (wants "To be let near the big hammer.")
+  (likes "Sparks. Telling it as it was.")
+  (hates "Being sent for tea.")
+  (bad-at "Breaking news gently.")
+  (hides "How long he sat by the bear.")
+  (changes "?")
+  (talks "Fast and matter-of-fact, whatever it is he's saying.")
+  (never "Laughs at Tetsu. Where he'd hear it.")
+  (lines "He's out. He's... a slime." "You did, I said. You were a slime."))
+
 ; Keeping the pilgrims' inn in Grod, on the way to the shrine.
 (cast Ine "Ine"
   (grew-up "In the inn. She learnt to fold before she learnt to walk.")
@@ -319,15 +332,3 @@
   (talks "Big. The KING OF THE SLIMES in capitals, every time.")
   (never "?")
   (lines "KING OF THE SLIMES, here we come!" "I'll be waiting here. So will HE."))
-
-(cast Knight "Slime-y"
-  (grew-up "?")
-  (wants "To be in the squad, at last.")
-  (likes "Fun places.")
-  (hates "Being bored.")
-  (bad-at "?")
-  (hides "?")
-  (changes "?")
-  (talks "Two or three words, some of them missing. Very loud or very quiet.")
-  (never "?")
-  (lines "You going to fun place?" "Yahoo!!!" "Okay..."))

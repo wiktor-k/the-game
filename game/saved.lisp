@@ -234,7 +234,7 @@
 ; Grod.
 (flag 194 met-tetsu "Tetsu told the way to the shrine, and gave a Fire Scroll.")
 (flag 195 met-MIKSEN "MIXEN has said hello.")
-(flag 196 met-Slime-y "Slime-y has said hello.")
+(removed flag 196 met-Slime-y "Slime-y has said hello.")
 (flag 197 slime "The slime in Grod's houses is beaten: its chest is there.")
 (flag 198 stairs-unlocke "Grod's door is open.")
 
@@ -486,8 +486,10 @@
 (flag 434 chest:ship-hold:6)
 (flag 435 kune-hold "Something was taken from under Kune's floor.")
 (flag 436 chest:ship-hold:7)
-(flag 437 tetsu-forge "Tetsu's forge in Grod is lit, and he's back at it.")
+(flag 437 tetsu-forge "Tetsu's himself again, his forge open, and Grod's gate.")
 (flag 438 tetsu-signs "Tetsu said where he's seen runes before.")
+(flag 439 tetsu-told "Kugi told what became of Tetsu, and gave Spring Water.")
+(flag 440 kugi-fire "Kugi told who let the forge go out.")
 
 ; Items.
 (item 0 onigiri)
@@ -731,6 +733,7 @@
 (item 238 stone-frog)
 (item 239 rune-mail)
 (item 240 rune-anklet)
+(item 241 tetsu-blade)
 
 ; What objects keep, by map and object: the garden's squares.
 (self 0 village:45:bens)

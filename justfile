@@ -92,18 +92,18 @@ world:
 # Plays the bench's bot players from the start to each boss and fights it (see game/src/bench.rs)
 [group('check')]
 journeys bosses="Bear,Master,Cyclops,Kagemaru" runs="200":
-    BENCH_MONSTER={{bosses}} BENCH_RUNS={{runs}} cargo test -q -p game --release journeys -- --ignored --nocapture
+    BENCH_MONSTER="{{bosses}}" BENCH_RUNS={{runs}} cargo test -q -p game --release journeys -- --ignored --nocapture
 
 # Shows what a change to the data did to the whole way: run it before, change things, run it again; `just balance keep` compares with now from here on
 [group('check')]
 balance keep="" monsters="Skull,Bear,Cyclops,Kagemaru,Lizard,Yeti,Kurogane" runs="60":
-    BALANCE={{justfile_directory()}}/target/balance.txt BENCH_KEEP={{keep}} BENCH_MONSTER={{monsters}} BENCH_RUNS={{runs}} \
+    BALANCE={{justfile_directory()}}/target/balance.txt BENCH_KEEP={{keep}} BENCH_MONSTER="{{monsters}}" BENCH_RUNS={{runs}} \
         cargo test -q -p game --release balance -- --ignored --nocapture
 
 # Shows how many of the bench's bot players have what things on the maps take, spells, Scan★, all gear and food, and what they steal, in the end or by the time they get to a boss
 [group('check')]
 reach boss="" runs="100":
-    BENCH_MONSTER={{boss}} BENCH_RUNS={{runs}} cargo test -q -p game --release reach -- --ignored --nocapture
+    BENCH_MONSTER="{{boss}}" BENCH_RUNS={{runs}} cargo test -q -p game --release reach -- --ignored --nocapture
 
 # Shows what each double does in the time it takes, beside its two halves apart and the best the two could do on turns of their own
 [group('balance')]

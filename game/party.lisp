@@ -43,4 +43,5 @@
 (character hana "Hana" "Princess" (hp 14 72) (mp 30 30) (attack 4) (defense 5) (speed 11) (gear prayer-wand) (scrolls (heal-scroll 60)) (girl) (favorite apple) (affinity (leaf 20))
   (refuses "I don't want this!" "It feels wrong..." "Take it away!")
   (limit "Supper Bells" bells (heal 8) magic))
+; Slime-y, who came along from under Grod's bear once: only in saves from then.
 (character Knight "slimey" "slime2" (hp 64 101) (mp 10 10) (attack 9) (defense 8) (speed 9) (gear katana) (favorite apple))

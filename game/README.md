@@ -347,10 +347,13 @@ speaks (`(spread)`, `(turn-to hana)`); at the elder's, side by side.
 
 From there the story goes on in data. The first time the frog takes the
 party to Grod, a scene elsewhere comes first, played as Kagemaru
-(`black-hall.tmx`, `master.lisp`; `seen-master`). In Grod, Tetsu
-(`tetsu-talk.lisp`) sends them over the mountain with a Fire Scroll; Fire cast
-at his cold forge has him back at work (`tetsu-forge`), and with the Runes he
-cuts a board into what's of iron. The
+(`black-hall.tmx`, `master.lisp`; `seen-master`). In Grod, its
+gate shut (`gatekeeper.lisp`), Tetsu's a slime, as his helper tells
+(`kugi.lisp`; `tetsu-told`), under the stone bear, behind the Slime King,
+who leaves Spring Water. That brings him back (`tetsu-slime.lisp`), his
+forge open and the gate with it (`tetsu-forge`). There he sends them over
+the mountain with fire, a blade and mail (`tetsu.lisp`; `met-tetsu`), and with
+the Runes he cuts a board into what's of iron. The
 Pilgrims' Way (`trail.tmx`, off the overworld's west road): a bridge over
 a gorge, then down into it by a vine Care grows (`trail-vine`) and under
 the bridge to a drift Fire melts (`trail-drift`), a frozen lake to slide
@@ -1689,7 +1692,6 @@ how many of a hundred of each player have it in the end (`just reach Bear`:
 by then), and where it opens something. Then the same of all gear, and all
 there is to eat and drink: how many ever had it, and where it comes from; and
 what they steal, how many a journey, from which monsters and people.
-Grod's only passed through, nothing there counting, as it's unfinished.
 
 `just doubles` weighs the double techniques (`bench/duets.rs`): by parties who
 got to Kagemaru and the Yeti, at one to four of the last plain monster met on
