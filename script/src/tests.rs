@@ -946,6 +946,25 @@ fn arithmetic() {
     );
 }
 
+/// Tiles in one piece are items after the single ones, wherever they're written,
+/// called as they sound; turned round they're the same.
+#[test]
+fn tiles_in_one_piece() {
+    let ring = r#"(item ring "Ring" "r.png" (accessory (defense 1)) "")"#;
+    let mut all = items(&format!("(joined rt rw bx) {ring} (joined yo yd)")).unwrap();
+    add_tiles(&mut all);
+    let ids: Vec<&str> = all.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids[..2], ["ring", "tile-rt"]);
+    assert_eq!(ids[1 + Tile::COUNT..], ["tile-rt-rw-bx", "tile-yo-yd"]);
+    let fire = &all[1 + Tile::COUNT];
+    assert_eq!((fire.name.as_str(), fire.joined.len()), ("Ramizo", 3));
+    let wrong = |src: &str| items(src).unwrap_err();
+    assert!(wrong("(joined rt)").contains("joined"));
+    assert!(wrong("(joined rt qq)").contains("sign's"));
+    assert!(wrong("(joined rt rw rx ro rd)").contains("two tiles to 4"));
+    assert!(wrong("(joined rt rw) (joined rw rt)").contains("already"));
+}
+
 /// A weapon has a board for each slot nothing's burned into, other gear one if it's
 /// given: three rows or four, of two places.
 #[test]

@@ -26,7 +26,7 @@ use crate::{
     items::{self, Gain, Party, Stats},
     journal::Journal,
     scaled::Dim,
-    skills::{self, Laid, MOST_OWN, Socketed},
+    skills::{self, Laid, MOST_LAID, MOST_OWN, Socketed},
     stealing::Robbed,
     ui::{self, CHAR, GREY, WHITE},
     unseen::Unseen,
@@ -671,6 +671,23 @@ impl Save {
                 w.laid(laid.as_ref());
             }
         }
+        // Which of all those tiles are in one piece: whose, then how many boards,
+        // which, and how.
+        let joined = |s: &Stats| {
+            let all = s.all_laid().enumerate();
+            let all = all.filter_map(|(n, laid)| Some((n as u8, laid.as_ref()?.tiles.joined())));
+            let all: heapless::Vec<(u8, u16), MOST_LAID> = all.filter(|&(_, j)| j != 0).collect();
+            all
+        };
+        w.put(&[all().filter(|s| !joined(s).is_empty()).count() as u8]);
+        for stats in all().filter(|s| !joined(s).is_empty()) {
+            w.name(CHARACTER_IDS[usize::from(stats.character)]);
+            w.put(&[joined(stats).len() as u8]);
+            for (n, joined) in joined(stats) {
+                w.put(&[n]);
+                w.put(&joined.to_le_bytes());
+            }
+        }
         w.seal()
     }
 
@@ -795,7 +812,6 @@ impl Save {
             let mut all = party.iter_mut().chain(&mut bench);
             if let Some(stats) = all.find(|s| who == Some(s.character.into())) {
                 (stats.laid, stats.own) = (laid, own);
-                stats.laid_again();
             }
         }
         for _ in 0..r.u8().unwrap_or(0) {
@@ -805,6 +821,21 @@ impl Save {
             if let Some(stats) = all.find(|s| who == Some(s.character.into())) {
                 stats.pieces = pieces;
             }
+        }
+        for _ in 0..r.u8().unwrap_or(0) {
+            let who = find(CHARACTER_IDS.iter().copied(), r.u32()?);
+            for _ in 0..r.u8()? {
+                let (n, joined) = (r.u8()?, r.u16()?);
+                let mut all = party.iter_mut().chain(&mut bench);
+                if let Some(stats) = all.find(|s| who == Some(s.character.into()))
+                    && let Some(laid) = stats.nth_laid(n.into())
+                {
+                    *laid = laid.join(joined);
+                }
+            }
+        }
+        for stats in party.iter_mut().chain(&mut bench) {
+            stats.laid_again();
         }
         Some(Self {
             ticks,
@@ -1141,7 +1172,9 @@ pub(super) mod tests {
         let mut learnt = [0; SKILL_COUNT];
         learnt[SKILL_COUNT - 1] = 3;
         let row = |n| [Some(Tile(n)), None];
-        let laid = |n| Laid::at_home([row(n), row(n + 1), row(0), row(2)], n & 3);
+        let laid = |n| Laid::at_home(Board::new(&[row(n), row(n + 1), row(0), row(2)]), n & 3);
+        let mut joined = Board::default();
+        joined.lay(crate::assets::JOINED[0].iter().copied(), 1, true);
         let _ = party.push(Stats {
             limit: Some(42),
             hp: 33,
@@ -1166,7 +1199,7 @@ pub(super) mod tests {
             learnt,
             own: core::array::from_fn(|n| (n < 2).then_some(laid(n as u8))),
             laid: [Some(laid(7)), None],
-            pieces: [None, Some(laid(3))],
+            pieces: [Some(Laid::at_home(joined, 1)), Some(laid(3))],
             affinity: [-20, 0, 30, 0, 15],
             ..Stats::new(1)
         });
@@ -1509,7 +1542,16 @@ pub(super) mod tests {
         let had = save.log.catches[0];
         save.log.catches = core::iter::repeat_n(had, crate::fishing::log::MOST).collect();
         // Everyone with as many skills of their own as they can have.
-        let laid = Laid::at_home([[Some(Tile(0)); ACROSS]; MOST_ROWS], 0);
+        let mut full = Board::default();
+        let two = crate::assets::JOINED
+            .iter()
+            .find(|tiles| tiles.len() == ACROSS)
+            .unwrap();
+        for row in 0..MOST_ROWS {
+            full.lay(two.iter().copied(), row * ACROSS, false);
+        }
+        let laid = Laid::at_home(full, 0);
+        assert!(laid.tiles.joined() > 0);
         let knowing = Stats {
             own: [Some(laid); MOST_OWN],
             laid: [Some(laid); _],

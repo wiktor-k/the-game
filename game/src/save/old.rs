@@ -487,7 +487,7 @@ mod tests {
     /// nobody was stolen from and no limit breaks were learnt, a byte each at
     /// the end, nor how many nights were slept, two, and that nothing was
     /// caught and no places are held, one each, nor what objects keep, nor that
-    /// nobody laid any tiles, two.
+    /// nobody laid any tiles, three.
     fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let now = save.encode();
         let mut w = Writer(heapless::Vec::new());
@@ -500,12 +500,12 @@ mod tests {
         let mut kept = Writer(heapless::Vec::new());
         kept.kept(&save.held);
         let kept = kept.0.len();
-        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 2 + 4;
+        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 3 + 4;
         let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
         w.put(&now[start + numbered..now.len() - after - marks]);
         let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
         w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
-        w.put(&now[now.len() - after..now.len() - 9 - kept - 2 - 4]);
+        w.put(&now[now.len() - after..now.len() - 9 - kept - 3 - 4]);
         w.seal()
     }
 
@@ -547,7 +547,7 @@ mod tests {
             let mut kept = Writer(heapless::Vec::new());
             kept.kept(&save.held);
             let mut w = Writer(heapless::Vec::new());
-            w.put(&now[..now.len() - 4 - 2 - kept.0.len()]);
+            w.put(&now[..now.len() - 4 - 3 - kept.0.len()]);
             // The flags' bits are after where the party stands.
             let flags = 5 + 4 + 4 + 4 + 2 * 2 + 2 + 4 + 2;
             for n in set {

@@ -254,7 +254,7 @@ mod tests {
 
     fn board(rows: &[&str]) -> Board {
         let rows: std::vec::Vec<defs::Row> = rows.iter().map(|r| defs::row(r).unwrap()).collect();
-        defs::board(&rows)
+        Board::new(&rows)
     }
 
     /// Someone with an accessory, and armor if `armor`, with these tiles on it.

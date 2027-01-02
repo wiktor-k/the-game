@@ -2,10 +2,10 @@
 //! rows and down the columns as in a crossword. One's what it's about, an
 //! element or a square; the rest, touching it, say what becomes of it.
 
-use crate::tiles::{ACROSS, MOST_ROWS, Row, SIGNS, Tile};
-
-/// As many rows as there can be; those that aren't there are empty.
-pub type Board = [Row; MOST_ROWS];
+use crate::{
+    board::Board,
+    tiles::{ACROSS, MOST_ROWS, SIGNS, Tile},
+};
 
 /// The places of a slot's board, row by row, each with its colour if it's one
 /// that tiles of that colour are at home on.
@@ -162,11 +162,14 @@ pub struct Reading {
     pub focus: u8,
     /// What it's about is there twice.
     pub twice: bool,
-    /// How many tiles there are, how many of those say nothing, and how many of
-    /// the rest are at home.
-    pub tiles: u8,
+    /// How many pieces there are that say nothing at all, and how many tiles that
+    /// say something are at home.
     pub idle: u8,
     pub home: u8,
+    /// How many pieces of more than one tile say something with each, and how
+    /// many tiles there are in those beyond one.
+    pub whole: u8,
+    pub spared: u8,
 }
 
 /// Tiles that say nothing one can do: nothing at all, or two things at once, or
@@ -249,7 +252,7 @@ fn words(board: &Board) -> heapless::Vec<(Word, u8), MOST_WORDS> {
     let mut found = heapless::Vec::new();
     let sign = |r: usize, c: usize| {
         let tile = (*board.get(r)?.get(c)?)?;
-        Some(SIGNS.as_bytes()[usize::from(tile.0) % SIGNS.len()])
+        Some(SIGNS.as_bytes()[tile.sign()])
     };
     for start in 0..MOST_ROWS * ACROSS {
         let (r, c) = (start / ACROSS, start % ACROSS);
@@ -382,6 +385,11 @@ pub fn read_tiles(board: &Board, home: u8) -> Result<Reading, Nonsense> {
         Word::Swell(middle) => middle,
         _ => 0,
     });
+    let whole = || {
+        board
+            .pieces()
+            .filter(|p| p.count_ones() > 1 && p & !used == 0)
+    };
     Ok(Reading {
         meaning: Meaning { root, ways },
         far,
@@ -393,21 +401,17 @@ pub fn read_tiles(board: &Board, home: u8) -> Result<Reading, Nonsense> {
         fades: count(Word::Fade),
         focus,
         twice,
-        tiles: lying.count_ones() as u8,
-        idle: (lying & !used).count_ones() as u8,
+        idle: board.pieces().filter(|piece| piece & used == 0).count() as u8,
         home: (used & home).count_ones() as u8,
+        whole: whole().count() as u8,
+        spared: whole().map(|piece| piece.count_ones() as u8 - 1).sum(),
     })
-}
-
-/// `rows` as a board: as many as there are, the rest empty.
-pub fn board(rows: &[Row]) -> Board {
-    core::array::from_fn(|r| rows.get(r).copied().unwrap_or_default())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tiles::{places, row};
+    use crate::tiles::{Row, places, row};
 
     /// What these rows say on a plain board.
     fn said(rows: &[&str]) -> Result<Reading, Nonsense> {
@@ -418,7 +422,7 @@ mod tests {
     fn said_on(rows: &[&str], on: &[&str]) -> Result<Reading, Nonsense> {
         let rows: std::vec::Vec<Row> = rows.iter().map(|r| row(r).unwrap()).collect();
         let on: std::vec::Vec<_> = on.iter().map(|r| places(r).unwrap()).collect();
-        let board = board(&rows);
+        let board = Board::new(&rows);
         read_tiles(&board, at_home(&board, &on))
     }
 
@@ -429,7 +433,7 @@ mod tests {
         let fire = said(&["rt ..", "rw ..", "rx .."]).unwrap();
         assert_eq!(fire.meaning.root, Root::Fire);
         assert_eq!((fire.meaning.ways, fire.far), (Ways::default(), Far::One));
-        assert_eq!((fire.tiles, fire.idle), (3, 0));
+        assert_eq!((fire.idle, fire.whole), (0, 0));
         let ice = said(&["bx ..", "bw ..", "bt .."]).unwrap();
         assert_eq!(ice.meaning.root, Root::Ice);
         let give = said(&["rt ro", "rw rd", "rx .."]).unwrap();
@@ -488,6 +492,32 @@ mod tests {
         assert_eq!(root(&["bd bw", "bw bd"]), Root::Scan);
         assert_eq!(root(&["gt go", "go gt"]), Root::Card);
         assert_eq!(said(&["gt gw", "gw gt"]), Err(Nonsense::Noise));
+    }
+
+    /// In one piece, and it's all said: whole, and so many tiles spared; if some
+    /// of it says nothing, neither; and if none of it does, it's one idle.
+    #[test]
+    fn in_one_piece() {
+        let tiles = |names: &str| -> std::vec::Vec<Tile> {
+            names.split(' ').map(|n| Tile::named(n).unwrap()).collect()
+        };
+        let mut board = Board::default();
+        board.lay(tiles("rt rw rx").into_iter(), 0, true);
+        let read = |board: &Board| {
+            let said = read_tiles(board, 0).unwrap();
+            (said.whole, said.spared, said.idle)
+        };
+        assert_eq!(read(&board), (1, 2, 0));
+        let fire = read_tiles(&board, 0).unwrap();
+        assert_eq!(fire.meaning.root, Root::Fire);
+        // A triangle and waves beside it say nothing.
+        let mut idle = board;
+        idle.lay(tiles("rt rw").into_iter(), 1, true);
+        assert_eq!(read(&idle), (1, 2, 1));
+        // A ring and a plus do, the waves that go on from there don't.
+        let mut part = board;
+        part.lay(tiles("ro rp rw").into_iter(), 1, true);
+        assert_eq!(read(&part), (1, 2, 0));
     }
 
     /// A stronger word's middle can be drawn out; what says nothing is idle.

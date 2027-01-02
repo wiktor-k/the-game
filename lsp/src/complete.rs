@@ -448,7 +448,7 @@ pub fn find_placeholder(src: &str, name: &str) -> Vec<(usize, usize)> {
 }
 
 /// Adds to `items` those given unknown somewhere under `root`, and the tiles, as
-/// the build does: see `script::unknowns` and `script::tiles`.
+/// the build does: see `script::unknowns` and `script::add_tiles`.
 pub fn add_unknown(items: &mut Vec<script::Item>, root: &Path, open: &HashMap<PathBuf, String>) {
     let mut found = BTreeSet::new();
     for path in disk::scripts(root) {
@@ -457,7 +457,7 @@ pub fn add_unknown(items: &mut Vec<script::Item>, root: &Path, open: &HashMap<Pa
         found.extend(script::unknown_in(&src).map(str::to_owned));
     }
     items.extend(script::unknowns(items, |id| found.contains(id)));
-    items.extend(script::tiles());
+    script::add_tiles(items);
 }
 
 /// The flags that get set somewhere under `root` (open files as they're

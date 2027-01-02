@@ -1,5 +1,5 @@
-//! The Tile Bag, over the bag: the tiles there are; the scrolls in the bag, to
-//! take apart; and the skills anyone's learnt, each with what it's written in.
+//! The Tile Bag, over the bag: the tiles there are, and those of several in one
+//! piece; the scrolls in the bag, to take apart; and the skills anyone's learnt, each with what it's written in.
 
 use super::{
     list::{self, Entry},
@@ -12,6 +12,8 @@ enum Page {
     /// The tiles there are.
     #[default]
     Tiles,
+    /// Those in one piece, if there are any.
+    Joined,
     /// The scrolls in the bag.
     Scrolls,
     /// What anyone's learnt.
@@ -19,8 +21,9 @@ enum Page {
 }
 
 /// In the order they're turned.
-const PAGES: [(Page, &str); 3] = [
+const PAGES: [(Page, &str); 4] = [
     (Page::Tiles, "Tiles"),
+    (Page::Joined, "Big tiles"),
     (Page::Scrolls, "Scrolls"),
     (Page::Skills, "Skills"),
 ];
@@ -53,15 +56,17 @@ impl Bag {
         let page = self.page;
         let scrolls = owned(inventory).filter(|&item| !ITEMS[item].tiles.is_empty());
         let scrolls = scrolls.map(Entry::Scroll);
+        let scrolls = scrolls.filter(move |_| page == Page::Scrolls);
         let learnt = list::learnt(party).filter(move |_| page == Page::Skills);
-        scrolls.filter(move |_| page == Page::Scrolls).chain(learnt)
+        let joined = joined_in(inventory).filter(move |_| page == Page::Joined);
+        joined.map(Entry::Joined).chain(scrolls).chain(learnt)
     }
 
     /// The scroll with the cursor.
     fn scroll(&self, inventory: &[u8], party: &[Stats]) -> Option<usize> {
         match self.rows(inventory, party).nth(self.cursor)? {
             Entry::Scroll(item) => Some(item),
-            Entry::Skill(..) => None,
+            Entry::Joined(_) | Entry::Skill(..) => None,
         }
     }
 
@@ -101,9 +106,13 @@ impl Bag {
         }
         let before = (self.page, self.cursor);
         if pressed.left || pressed.right {
-            let n = PAGES.iter().position(|&(page, _)| page == self.page);
-            let by = if pressed.right { 1 } else { PAGES.len() - 1 };
-            self.page = PAGES[(n.unwrap_or(0) + by) % PAGES.len()].0;
+            let any = joined_in(inventory).next().is_some();
+            let pages = PAGES.iter().map(|&(page, _)| page);
+            let pages = pages.filter(|&page| page != Page::Joined || any);
+            let pages: heapless::Vec<Page, { PAGES.len() }> = pages.collect();
+            let n = pages.iter().position(|&page| page == self.page);
+            let by = if pressed.right { 1 } else { pages.len() - 1 };
+            self.page = pages[(n.unwrap_or(0) + by) % pages.len()];
             self.cursor = 0;
         }
         // What was there may be gone since.
@@ -192,7 +201,9 @@ impl Bag {
                 (self.cursor, self.ticks),
                 (|_| u8::MAX, party),
                 |entry| match entry {
-                    Entry::Scroll(item) => (ui::count(inventory[item]), WHITE),
+                    Entry::Joined(item) | Entry::Scroll(item) => {
+                        (ui::count(inventory[item]), WHITE)
+                    }
                     Entry::Skill(..) => (heapless::String::new(), WHITE),
                 },
             ),
@@ -212,7 +223,7 @@ fn draw_piles<D: DrawTarget<Color = Rgb565>>(
     let corner = Point::new(area.center().x - wide / 2, area.top_left.y + 24);
     for (n, tile) in (0..).zip((0..Tile::COUNT as u8).map(Tile)) {
         let at = corner + apart.component_mul(Point::new(n % signs, n / signs));
-        draw_pile(d, tile, at, inventory[item_of(tile)])?;
+        draw_pile(d, &[tile], at, inventory[item_of(tile)])?;
     }
     Ok(())
 }
@@ -261,7 +272,7 @@ mod tests {
         let down = Buttons { down: true, ..NONE };
         let rows = |bag: &Bag, bagged: &[u8]| {
             let item = |entry| match entry {
-                Entry::Scroll(item) => item,
+                Entry::Joined(item) | Entry::Scroll(item) => item,
                 Entry::Skill(skill, _) => skills::scroll_of(skill),
             };
             bag.rows(bagged, &party).map(item).collect::<Vec<_>>()

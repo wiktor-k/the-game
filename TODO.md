@@ -68,11 +68,9 @@ agreed.
   1. Curses out of tiles, `take always`; what `thunder always` would do; and
      doubles by one alone. Which gear has a board is the owner's to
      pick: the Rain Poncho and the Sword Guard so far.
-  2. Tiles of several signs, which cost as one, once there's somewhere to find
-     them.
-  3. Getting someone fallen back up (leaf, `od` and `po`).
-  Where the player gets the Tile Bag is the owner's: only in the clearing's cave
-  so far.
+  2. Getting someone fallen back up (leaf, `od` and `po`).
+  Where the player gets the Tile Bag, and tiles in one piece, is the owner's: only
+  in the clearing's cave so far.
 
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.

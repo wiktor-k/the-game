@@ -1,7 +1,8 @@
 //! `items.lisp`: items, gear and scrolls, and what they do.
 
 use defs::{
-    Bad, Bait, Boost, Curse, Effect, Growth, Kind, Passive, Row, Slot, Spell, Stat, Status, Tile,
+    Bad, Bait, Boost, Curse, Effect, Growth, Kind, MOST_ROWS, Passive, Row, SOUNDS, Slot, Spell,
+    Stat, Status, Tile,
 };
 
 use crate::{
@@ -114,8 +115,9 @@ pub struct Item {
     /// each; those it doesn't have are three plain rows. For another piece: the one
     /// it has, if it does.
     pub boards: Vec<Vec<[Option<u8>; defs::ACROSS]>>,
-    /// A tile, on its own: see [`tiles`].
+    /// A tile, on its own; or several in one piece, in a line: see [`add_tiles`].
     pub tile: Option<Tile>,
+    pub joined: Vec<Tile>,
 }
 
 /// What the id of gear, or a scroll, that isn't known yet starts with, then the id of
@@ -158,18 +160,42 @@ pub fn unknowns(items: &[Item], wanted: impl Fn(&str) -> bool) -> Vec<Item> {
 /// What a tile's id starts with, as an item, then its letters: `tile-rt`.
 pub const TILE: &str = "tile-";
 
-/// Each tile as an item, in the order of their numbers, for scripts to give,
-/// to ask for and to sell as they do the rest. In the bag they're in the Tile
-/// Bag.
-pub fn tiles() -> impl Iterator<Item = Item> {
-    (0..Tile::COUNT as u8).map(Tile).map(|tile| Item {
-        id: format!("{TILE}{}", String::from_iter(tile.letters())),
+/// Each tile as an item, for scripts to give, to ask for and to sell as they do
+/// the rest: the single ones in the order of their numbers, then those in one
+/// piece there are among `items`, last of them all. In the bag they're in the
+/// Tile Bag.
+pub fn add_tiles(items: &mut Vec<Item>) {
+    items.extend((0..Tile::COUNT as u8).map(Tile).map(|tile| Item {
         name: "Tile".to_owned(),
+        tile: Some(tile),
+        ..tile_item(&[tile])
+    }));
+    items.sort_by_key(|item| !item.joined.is_empty());
+}
+
+/// `tiles` in one piece as an item, called as they sound: `tile-rt-rw`, a
+/// "Rami".
+fn tile_item(tiles: &[Tile]) -> Item {
+    let letters: Vec<String> = (tiles.iter())
+        .map(|tile| String::from_iter(tile.letters()))
+        .collect();
+    let mut name: String = tiles.iter().map(|tile| SOUNDS[tile.sign()]).collect();
+    name[..1].make_ascii_uppercase();
+    Item {
+        id: format!("{TILE}{}", letters.join("-")),
+        name,
         description: "A piece of a scroll.".to_owned(),
         most: 99,
-        tile: Some(tile),
         ..Item::default()
-    })
+    }
+}
+
+/// The tiles of a `(joined rt rw …)`.
+fn joined(tiles: &[Expr]) -> Option<Vec<Tile>> {
+    let tiles = tiles.iter().map(|tile| Tile::named(symbol(tile).ok()?));
+    tiles
+        .collect::<Option<Vec<Tile>>>()
+        .filter(|tiles| (2..=MOST_ROWS).contains(&tiles.len()))
 }
 
 /// The ids of what's given unknown in `src`, a script or a map: in a
@@ -387,6 +413,27 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  and (most n), how many the bag holds, 250 at most"
             )
         };
+        if head == "joined" {
+            let joined = joined(args).ok_or_else(|| {
+                format!(
+                    "line {line}: expected two tiles to {MOST_ROWS}, each by its colour's letter \
+                     and its sign's: (joined rt rw rx)"
+                )
+            })?;
+            // Turned it's the same piece.
+            let back: Vec<Tile> = joined.iter().rev().copied().collect();
+            if items
+                .iter()
+                .any(|item| item.joined == joined || item.joined == back)
+            {
+                return Err(format!("line {line}: these are joined already"));
+            }
+            items.push(Item {
+                joined: joined.clone(),
+                ..tile_item(&joined)
+            });
+            continue;
+        }
         let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
             return Err(usage());
         };
@@ -829,6 +876,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             unknown: None,
             boards,
             tile: None,
+            joined: Vec::new(),
         });
     }
     // A seed grows into something; nothing else does.
@@ -917,5 +965,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
     if items.len() > usize::from(u16::MAX) {
         return Err("too many items".into());
     }
+    // Last, wherever they're written: see `add_tiles`.
+    items.sort_by_key(|item| !item.joined.is_empty());
     Ok(items)
 }

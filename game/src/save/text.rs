@@ -132,7 +132,8 @@ fn person_text(who: u32) -> String {
     }
 }
 
-/// Tiles on a board, and which of them are at home there, a bit for each.
+/// Tiles on a board, and which of them are at home there, a bit for each; and
+/// which are in one piece, if some are, as [`Board::joined`] has it.
 fn laid_text(laid: Option<&Laid>) -> String {
     let Some(laid) = laid else {
         return "none".into();
@@ -142,7 +143,11 @@ fn laid_text(laid: Option<&Laid>) -> String {
         None => String::from(".."),
     };
     let rows = (laid.tiles.iter()).map(|row| format!("{:?}", row.each_ref().map(tile).join(" ")));
-    format!("({} {})", rows.collect::<Vec<_>>().join(" "), laid.home)
+    let rows = rows.collect::<Vec<_>>().join(" ");
+    match laid.tiles.joined() {
+        0 => format!("({rows} {})", laid.home),
+        joined => format!("({rows} {} {joined})", laid.home),
+    }
 }
 
 /// Someone of the party, or who left it, as `head` says.
@@ -452,23 +457,25 @@ fn laid(expr: &Expr) -> Read<Option<Laid>> {
     let usage = || {
         wrong(
             expr,
-            "expected none, or (\"rt ..\" … home), a row for each four",
+            "expected none, or (\"rt ..\" … home), four rows, and after that what's joined",
         )
     };
     let Expr::List(parts, _) = expr else {
         return Ok(None);
     };
-    let [rows @ .., home] = &parts[..] else {
+    let rows = parts.iter().map_while(|part| match part {
+        Expr::Str(src, _) => Some(defs::row(src)),
+        _ => None,
+    });
+    let Some(tiles) = rows.collect::<Option<Vec<_>>>() else {
         return usage();
     };
-    let mut tiles = Vec::new();
-    for row in rows {
-        match row {
-            Expr::Str(src, _) if let Some(row) = defs::row(src) => tiles.push(row),
-            _ => return usage(),
-        }
-    }
-    Ok(Some(Laid::at_home(defs::board(&tiles), number(home)?)))
+    let (home, joined) = match &parts[tiles.len()..] {
+        [home] => (number(home)?, 0),
+        [home, joined] => (number(home)?, number(joined)?),
+        _ => return usage(),
+    };
+    Ok(Some(Laid::at_home(Board::new(&tiles), home).join(joined)))
 }
 
 /// Someone, after `member` or `away`.

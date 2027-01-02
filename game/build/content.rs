@@ -492,7 +492,7 @@ fn check_written(ctx: &Context, item: &script::Item, skill: usize) {
     let Some(written) = ctx.skills[skill].written else {
         return;
     };
-    let said = script::read_tiles(&script::board(&item.tiles), 0);
+    let said = script::read_tiles(&script::Board::new(&item.tiles), 0);
     assert!(
         said.is_ok_and(|said| said.meaning == written),
         "items.lisp: {}'s tiles don't say {}, (written …) in skills.lisp: {:?}, not {written:?}",
@@ -516,6 +516,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
         let icon_path = Path::new(ITEM_ICONS).join(&item.icon);
         let icon = match item.tile {
             Some(script::Tile(n)) => format!("SIGNS[{n}]"),
+            None if !item.joined.is_empty() => look::strip_name(&item.id),
             None => {
                 let icon = format!("ICON_{}", icon.to_uppercase());
                 ctx.sheets.insert(icon.clone(), asset(&icon_path));
@@ -698,7 +699,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
     let first = first.expect("there are tiles");
     writeln!(
         code,
-        "/// The first of the tiles, the rest after it by their numbers.\npub const FIRST_TILE: usize = {first};"
+        "/// The first of the tiles, the rest after it by their numbers, then those in one\n/// piece.\npub const FIRST_TILE: usize = {first};"
     )
     .unwrap();
     // Saves name things, so they still load after the lists change.

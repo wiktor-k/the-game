@@ -46,6 +46,7 @@ pub const fn rgb565(r: u8, g: u8, b: u8) -> u16 {
 
 /// A picture's pixels, RGB565, row by row; [`TRANSPARENT`] where there's
 /// nothing.
+#[derive(Clone)]
 pub struct Image {
     pub width: u32,
     pub pixels: Vec<u16>,
@@ -139,6 +140,40 @@ pub fn cut(image: &Image, side: u32) -> Vec<Image> {
             pixels: square(corner).copied().collect(),
         })
         .collect()
+}
+
+/// The icon of some tiles in one piece, by their pictures as [`cut`] out of
+/// [`SIGNS`]: a strip of their colours with a dot on each, small enough for a
+/// list.
+pub fn strip(tiles: &[&Image]) -> Image {
+    const WIDTH: usize = 7;
+    const HEIGHT: usize = 12;
+    let inside = HEIGHT - 2;
+    let from = |n: usize| 1 + n * inside / tiles.len();
+    let edge = tiles[0].pixels[1];
+    let mut pixels = vec![edge; WIDTH * HEIGHT];
+    for (n, tile) in tiles.iter().enumerate() {
+        // By the edge, under the sign.
+        let color = tile.pixels[(tile.width * (SIGN_SIDE - 3) + 2) as usize];
+        for y in from(n)..from(n + 1) {
+            pixels[y * WIDTH + 1..(y + 1) * WIDTH - 1].fill(color);
+        }
+        let middle = (from(n) + from(n + 1) - 1) / 2;
+        pixels[middle * WIDTH + WIDTH / 2] = rgb565(255, 255, 255);
+    }
+    // Round corners.
+    for (x, y) in [
+        (0, 0),
+        (WIDTH - 1, 0),
+        (0, HEIGHT - 1),
+        (WIDTH - 1, HEIGHT - 1),
+    ] {
+        pixels[y * WIDTH + x] = TRANSPARENT;
+    }
+    Image {
+        width: WIDTH as u32,
+        pixels,
+    }
 }
 
 /// `image` cut down to what's drawn in it, if anything is.

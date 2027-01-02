@@ -5,7 +5,7 @@
 //! does: [`def`] says what's in it, [`base`] which skill it is at heart. What
 //! says nothing is a skill too, of sorts: see [`Noise`] and [`Clash`].
 
-use defs::{Board, Far, Nonsense, Reading, Root, SIGNS, Ways};
+use defs::{Board, Far, Nonsense, Reading, Root, SOUNDS, Ways};
 
 use super::*;
 use crate::habits::Worn;
@@ -190,9 +190,6 @@ impl Made {
     }
 }
 
-/// How each sign sounds, in the order of [`SIGNS`].
-const SOUNDS: [&str; SIGNS.len()] = ["ra", "mi", "zo", "lo", "do", "ba"];
-
 /// What nonsense is at heart: the spell of no element.
 fn thud() -> usize {
     let void = |s: &SkillDef| matches!(s.kind, Kind::Void(_));
@@ -209,7 +206,7 @@ pub(super) fn plain(root: Root) -> usize {
 impl Noise {
     fn of(tiles: &Board, size: usize) -> Self {
         let all = || tiles.iter().flatten().flatten();
-        let signs = all().map(|tile| usize::from(tile.0) % SIGNS.len() + 1);
+        let signs = all().map(|tile| tile.sign() + 1);
         let suits = all().fold(0u8, |suits, tile| suits | 1 << tile.suit());
         Self {
             sounds: signs.take(6).fold(0, |sounds, sign| sounds * 7 + sign),
@@ -407,7 +404,8 @@ fn extra(said: &Reading) -> i32 {
     let [swell, fades, focus] = [said.swell, said.fades, said.focus].map(i32::from);
     let [home, idle] = [said.home, said.idle].map(i32::from);
     let longer = if swell > 0 { 10 + 30 * swell } else { 0 };
-    longer + 15 * focus + 5 * home - 15 * idle - 70 * fades
+    // All of a piece that says something: a little more, as it's harder to lay.
+    longer + 15 * focus + 5 * home + 10 * i32::from(said.whole) - 15 * idle - 70 * fades
 }
 
 /// How strong gear does by itself what's `said`, in a hundred. Where it's said to
@@ -470,6 +468,8 @@ pub(crate) fn meant(said: &Reading) -> Option<usize> {
     for _ in 0..fades {
         mp = mp * 55 / 100;
     }
+    // Several tiles in one piece take less than each would, by one MP at least.
+    mp = mp * (100 - 10 * i32::from(said.spared)) / 100;
     let own = Own {
         base,
         power: power.max(25) as u32,
@@ -609,7 +609,7 @@ mod tests {
 
     fn board(rows: &[&str]) -> Board {
         let rows: Vec<defs::Row> = rows.iter().map(|r| defs::row(r).unwrap()).collect();
-        defs::board(&rows)
+        Board::new(&rows)
     }
 
     /// What these rows say, `home` of them at home.
@@ -679,6 +679,20 @@ mod tests {
         let stings = is(&["rt ..", "rw ro", "rx rp"]);
         let often = |skill| def(skill).inflicts.unwrap().1;
         assert!(often(stings) > often(plain));
+    }
+
+    /// In one piece it's a bit stronger, for less MP, and takes fewer AP to learn.
+    #[test]
+    fn better_in_one_piece() {
+        let single = Laid::at_home(board(&["rt ..", "rw ..", "rx .."]), 0);
+        let mut joined = Board::default();
+        let fire = ["rt", "rw", "rx"].map(|name| Tile::named(name).unwrap());
+        joined.lay(fire.into_iter(), 0, true);
+        let joined = Laid::at_home(joined, 0);
+        assert!(joined.learn() < single.learn());
+        let [single, joined] = [single, joined].map(|laid| laid.skill().unwrap());
+        assert_eq!(base(single), base(joined));
+        assert!(def(joined).mp < def(single).mp && strength(joined) > strength(single));
     }
 
     /// What only is or isn't is the same skill a scroll teaches, and two

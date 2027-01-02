@@ -687,11 +687,11 @@ each (t triangle, w waves, x cross, o ring, d diamond, p plus), two across and
 up to four rows: `(tiles ".. rt" "rd rw" ".. rx")` in `items.lisp`, `..` where
 there's none, pictured by `Ui/Tiles.png`, a colour a row. The Tile Bag
 (`tile-bag`, a key item; `src/tiles/bag.rs`) opens from the bag, left and right
-turning its pages: the tiles there are, those there are none of faint; the
-scrolls in the bag, A taking one apart, its tiles kept and the scroll gone; and
+turning its pages: the tiles there are, those there are none of faint; those in
+one piece, if there are any; the scrolls in the bag, A taking one apart, its tiles kept and the scroll gone; and
 the skills anyone's learnt, each with what it's written in, by the scroll that
 teaches it, and who knows it. A scroll that isn't known isn't in it. Each tile
-is an item too (`script::tiles`), `tile-rt` a red triangle, to give, sell or ask
+is an item too (`script::add_tiles`), `tile-rt` a red triangle, to give, sell or ask
 for as any, but in no list of the bag's. What the buttons do is in the corner
 where there's more than usual (`Menu::draw_hints`). Who has it finds "Edit board" under each
 piece with a board to lay tiles on in the Equip tab (`src/tiles/boards.rs`): a
@@ -711,6 +711,17 @@ learnt asks first. A weapon says what its boards are like, `(board "#b" "b#"
 `#` or the colour that's at home there; other gear has one only if it says so.
 Tiles on it go back in the bag as it's taken off (`Stats::pieces`, and
 `src/skills/laid.rs` for what's on any gear).
+
+Some tiles are two or more in one piece, in a line, of a colour or two: `(joined rt rw
+bx)` in `items.lisp`, each an item after the single ones, `tile-rt-rw-bx`, called as
+it sounds, Ramizo. In the editor they're past the four colours, if there are any. In
+hand Y turns one, a quarter round, or a half if it's too long for a row; laid over
+others, those are back in the bag, whole; and it's lifted as one (`defs::Board`
+knows which tiles are one). It counts as one for the AP to learn what's laid. If all
+on it says something, that's a tenth stronger, for a tenth less MP for each tile past
+its first, one MP at least; if only some does, the rest does no harm. What's learnt
+by a scroll is laid again in single tiles, one's own as it was. They don't come out
+of scrolls.
 
 What tiles say is read by `defs::read_tiles`, along the rows and down the columns,
 as in a crossword; a word counts if all its tiles hang together with what it's

@@ -6,6 +6,9 @@
 pub const SUITS: &str = "rbgy";
 pub const SIGNS: &str = "twxodp";
 
+/// How each sign sounds, in the order of [`SIGNS`].
+pub const SOUNDS: [&str; SIGNS.len()] = ["ra", "mi", "zo", "lo", "do", "ba"];
+
 /// A tile, by its number: a colour's all in a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
@@ -34,6 +37,11 @@ impl Tile {
     /// Its colour's number.
     pub fn suit(self) -> u8 {
         self.0 / SIGNS.len() as u8
+    }
+
+    /// Its sign's number.
+    pub fn sign(self) -> usize {
+        usize::from(self.0) % SIGNS.len()
     }
 
     /// The letters it's [`named`](Self::named) by.

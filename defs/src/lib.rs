@@ -13,6 +13,7 @@ use std::string::{String, ToString as _};
 
 mod affinity;
 mod anims;
+mod board;
 mod breaks;
 mod habits;
 mod items;
@@ -26,6 +27,7 @@ mod written;
 
 pub use affinity::*;
 pub use anims::*;
+pub use board::*;
 pub use breaks::*;
 pub use habits::*;
 pub use items::*;

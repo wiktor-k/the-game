@@ -19,15 +19,76 @@ enum At {
     Tiles,
 }
 
+/// A tile in hand, or several in one piece: which item, and how it's turned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Held {
+    item: usize,
+    /// Down a column, not along a row.
+    down: bool,
+    /// Its last tile first.
+    back: bool,
+}
+
+impl Held {
+    /// As it's first taken: along a row, if there's room on a board, which puts it
+    /// down a column otherwise.
+    fn new(item: usize) -> Self {
+        Self {
+            item,
+            down: line_of(item).len() > 1,
+            back: false,
+        }
+    }
+
+    /// The `piece` of `board` that's `item`, as it lies there.
+    fn off(board: &Board, item: usize, piece: u8) -> Self {
+        let first = piece.trailing_zeros() as usize;
+        Self {
+            item,
+            down: board.goes_on(first, true),
+            back: !board.tiles(piece).eq(line_of(item).iter().copied()),
+        }
+    }
+
+    /// Its tiles, from the left or the top on.
+    fn tiles(self) -> impl Iterator<Item = Tile> + Clone {
+        let line = line_of(self.item);
+        let last = line.len() - 1;
+        (0..line.len()).map(move |n| line[if self.back { last - n } else { n }])
+    }
+
+    /// How many rows and columns it takes.
+    fn size(self) -> (usize, usize) {
+        match (self.down, line_of(self.item).len()) {
+            (true, long) => (long, 1),
+            (false, long) => (1, long),
+        }
+    }
+
+    /// A quarter turn to the right, or a half, if it's too long for a row.
+    fn turned(self) -> Self {
+        let turned = Self {
+            down: !self.down,
+            // Its top goes right, its left up.
+            back: self.back ^ self.down,
+            ..self
+        };
+        match turned.size().1 > ACROSS {
+            true => turned.turned(),
+            false => turned,
+        }
+    }
+}
+
 /// Something to do to a slot, that what's being learnt there is lost by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Change {
     /// The scroll out of it, into the bag.
     Out,
-    /// The tile with the cursor off the board.
+    /// The tile with the cursor off the board, and all in one piece with it.
     Lift,
     /// This one onto it, in place of any there.
-    Lay(Tile),
+    Lay(Held),
     /// All of these in place of what's there, those there are.
     All(Board),
 }
@@ -41,13 +102,17 @@ pub struct Boards {
     at: At,
     /// The tile in hand, for the place with the cursor: out of the bag, or off
     /// the board.
-    held: Option<Tile>,
+    held: Option<Held>,
     /// Whether the list of what's been learnt is open.
     list: bool,
-    /// The place with the cursor: slot, row and column.
+    /// The place with the cursor, or where the first of what's in hand would go:
+    /// slot, row and column.
     place: (usize, usize, usize),
-    /// The tile with the cursor.
-    tile: Tile,
+    /// The tile with the cursor: its colour and sign; or past the colours, which of
+    /// those in one piece in the bag.
+    suit: usize,
+    sign: usize,
+    joined: usize,
     /// Which skill has it.
     skill: usize,
     /// Asking whether to go on and lose what's been learnt: the answer so far.
@@ -59,21 +124,29 @@ impl Boards {
     /// Those of what `stats` has on in `gear`: on the first without a scroll, if
     /// there's one, and on the tiles to lay there, if there are any.
     pub fn new(gear: Slot, inventory: &[u8], stats: &Stats) -> Self {
-        let tiles = (0..Tile::COUNT as u8).map(Tile);
-        let tile = tiles.into_iter().find(|&tile| inventory[item_of(tile)] > 0);
+        let single = (0..Tile::COUNT as u8).map(Tile);
+        let tile = single
+            .into_iter()
+            .find(|&tile| inventory[item_of(tile)] > 0);
+        let joined = joined_in(inventory).next();
         let free = |&n: &usize| !matches!(stats.in_slot(gear, n), InSlot::Scroll(_));
         let slot = (0..stats.boards(gear)).find(free);
         Self {
             gear,
             lays: stats.lays(gear),
-            at: match slot.and(tile) {
+            at: match slot.and(tile.map(item_of).or(joined)) {
                 Some(_) => At::Tiles,
                 None => At::Board,
             },
             held: None,
             list: false,
             place: (slot.unwrap_or(0), 0, 0),
-            tile: tile.unwrap_or(Tile(0)),
+            suit: match (tile, joined) {
+                (None, Some(_)) => SUITS.len(),
+                _ => tile.map_or(0, |tile| tile.suit().into()),
+            },
+            sign: tile.map_or(0, Tile::sign),
+            joined: 0,
             skill: 0,
             sure: None,
             ticks: 0,
@@ -94,6 +167,37 @@ impl Boards {
             InSlot::Tiles(laid) => laid.tiles,
             _ => Board::default(),
         }
+    }
+
+    /// The tile with the cursor, as an item: none past those in one piece, if
+    /// they're gone.
+    fn chosen(&self, inventory: &[u8]) -> Option<usize> {
+        match self.suit < SUITS.len() {
+            true => Some(item_of(Tile((self.suit * LETTERS.len() + self.sign) as u8))),
+            false => joined_in(inventory).nth(self.joined),
+        }
+    }
+
+    /// How many rows and columns there are for the cursor in slot `n`, or for the
+    /// corner of what's in hand.
+    fn room_for(&self, stats: &Stats, n: usize) -> (usize, usize) {
+        let (high, wide) = self.held.map_or((1, 1), Held::size);
+        let rows = stats.places(self.gear, n).len();
+        ((rows + 1).saturating_sub(high).max(1), ACROSS + 1 - wide)
+    }
+
+    /// Whether what's in hand could be laid in the slot with the cursor.
+    fn fits(&self, stats: &Stats, held: Held) -> bool {
+        let slot = self.place.0;
+        let rows = stats.places(self.gear, slot).len();
+        self.scroll(stats, slot).is_none() && self.place.1 + held.size().0 <= rows
+    }
+
+    /// Back onto the board, if what's in hand now would reach over its edge.
+    fn settle(&mut self, stats: &Stats) {
+        let (slot, row, column) = self.place;
+        let (rows, columns) = self.room_for(stats, slot);
+        self.place = (slot, row.min(rows - 1), column.min(columns - 1));
     }
 
     /// What's in the slot with the cursor does something: a skill to learn, in a
@@ -133,13 +237,23 @@ impl Boards {
                 }
             };
         }
-        let before = (self.place, self.tile, self.skill);
+        let cursor = |boards: &Self| {
+            let tile = (boards.suit, boards.sign, boards.joined);
+            (boards.place, tile, boards.skill)
+        };
+        let before = cursor(self);
         let sound = match (self.held, self.at) {
             _ if self.list => self.choose_skill(pressed, inventory, party, m),
-            (Some(tile), _) if pressed.a => match self.scroll(stats, self.place.0) {
-                Some(_) => Some(Sfx::Denied),
-                None => self.ask(Change::Lay(tile), inventory, stats),
+            (Some(held), _) if pressed.a => match self.fits(stats, held) {
+                false => Some(Sfx::Denied),
+                true => self.ask(Change::Lay(held), inventory, stats),
             },
+            // One tile's the same whichever way.
+            (Some(held), _) if pressed.y && line_of(held.item).len() > 1 => {
+                self.held = Some(held.turned());
+                self.settle(stats);
+                Some(Sfx::Cursor)
+            }
             // It's in the bag till it's laid.
             (Some(_), _) if pressed.b => {
                 self.held = None;
@@ -169,16 +283,19 @@ impl Boards {
                 None => None,
             },
             (_, At::Board) => self.walk(pressed, stats),
-            (_, At::Tiles) if pressed.a => match inventory[item_of(self.tile)] {
-                0 => Some(Sfx::Denied),
-                _ => {
-                    self.held = Some(self.tile);
-                    Some(Sfx::Cursor)
+            (_, At::Tiles) if pressed.a => {
+                match self.chosen(inventory).filter(|&item| inventory[item] > 0) {
+                    None => Some(Sfx::Denied),
+                    Some(item) => {
+                        self.held = Some(Held::new(item));
+                        self.settle(stats);
+                        Some(Sfx::Cursor)
+                    }
                 }
-            },
-            (_, At::Tiles) => self.choose(pressed),
+            }
+            (_, At::Tiles) => self.choose(pressed, inventory),
         };
-        if before == (self.place, self.tile, self.skill) {
+        if before == cursor(self) {
             return (true, sound);
         }
         self.ticks = 0;
@@ -210,18 +327,25 @@ impl Boards {
         None
     }
 
-    /// Left and right choose a sign, up and down a colour.
-    fn choose(&mut self, pressed: Buttons) -> Option<Sfx> {
-        let (signs, suits) = (LETTERS.len(), SUITS.len());
-        let (suit, sign) = (usize::from(self.tile.suit()), self.tile.0 as usize % signs);
+    /// Left and right choose a sign, up and down a colour; or past them, if there
+    /// are any, one of those in one piece.
+    fn choose(&mut self, pressed: Buttons, inventory: &[u8]) -> Option<Sfx> {
+        let joined = joined_in(inventory).count();
+        let suits = SUITS.len() + usize::from(joined > 0);
         let by = |less: bool, more: bool, n: usize, count: usize| match (less, more) {
             (true, _) => (n + count - 1) % count,
             (_, true) => (n + 1) % count,
             _ => n,
         };
-        let suit = by(pressed.up, pressed.down, suit, suits);
-        let sign = by(pressed.left, pressed.right, sign, signs);
-        self.tile = Tile((suit * signs + sign) as u8);
+        // The last of those may have been laid.
+        self.suit = by(pressed.up, pressed.down, self.suit.min(suits - 1), suits);
+        match self.suit < SUITS.len() {
+            true => self.sign = by(pressed.left, pressed.right, self.sign, LETTERS.len()),
+            false => {
+                let at = self.joined.min(joined - 1);
+                self.joined = by(pressed.left, pressed.right, at, joined);
+            }
+        }
         None
     }
 
@@ -231,12 +355,12 @@ impl Boards {
         let (slot, row, column) = self.place;
         let slots = stats.boards(self.gear).max(1);
         let one = self.scroll(stats, slot).is_some();
-        let high = stats.places(self.gear, slot).len().max(1);
-        let (slot, row, column) = match () {
+        let (high, wide) = self.room_for(stats, slot);
+        self.place = match () {
             _ if pressed.left && (one || column == 0) => {
-                ((slot + slots - 1) % slots, row, ACROSS - 1)
+                ((slot + slots - 1) % slots, row, usize::MAX)
             }
-            _ if pressed.right && (one || column == ACROSS - 1) => ((slot + 1) % slots, row, 0),
+            _ if pressed.right && (one || column + 1 >= wide) => ((slot + 1) % slots, row, 0),
             _ if pressed.left => (slot, row, column - 1),
             _ if pressed.right => (slot, row, column + 1),
             _ if one => return None,
@@ -244,8 +368,7 @@ impl Boards {
             _ if pressed.down => (slot, (row + 1) % high, column),
             _ => return None,
         };
-        let high = stats.places(self.gear, slot).len().max(1);
-        self.place = (slot, row.min(high - 1), column);
+        self.settle(stats);
         None
     }
 
@@ -271,19 +394,15 @@ impl Boards {
     /// Which of `tiles` there are, in the bag or in the slot with the cursor: a
     /// bit for each place, on where there's none to lay too.
     fn there(&self, tiles: &Board, inventory: &[u8], stats: &Stats) -> u8 {
-        let slot = self.laid(stats, self.place.0);
-        let count = |tiles: &[Option<Tile>], tile| {
-            tiles.iter().filter(|&&other| other == Some(tile)).count()
-        };
-        let tiles = tiles.as_flattened();
-        let mut there = 0;
-        for (n, tile) in tiles.iter().enumerate() {
+        let laid = self.laid(stats, self.place.0);
+        let mut there = u8::MAX;
+        for (n, (item, piece)) in items_on(tiles).enumerate() {
             // As many as there are, from the first on.
-            let has = tile.is_none_or(|tile| {
-                let all = usize::from(inventory[item_of(tile)]) + count(slot.as_flattened(), tile);
-                count(&tiles[..n], tile) < all
-            });
-            there |= u8::from(has) << n;
+            let same = |&(other, _): &(usize, u8)| other == item;
+            let all = usize::from(inventory[item]) + items_on(&laid).filter(same).count();
+            if items_on(tiles).take(n).filter(same).count() >= all {
+                there &= !piece;
+            }
         }
         there
     }
@@ -311,25 +430,26 @@ impl Boards {
                 return Sfx::Close;
             }
             Change::Lift => {
-                let Some(tile) = tiles[row][column].take() else {
+                let piece = tiles.piece(row * ACROSS + column);
+                let Some((item, _)) = items_on(&tiles).find(|&(_, other)| other == piece) else {
                     return Sfx::Denied;
                 };
-                (self.held, self.tile) = (Some(tile), tile);
+                self.held = Some(Held::off(&tiles, item, piece));
+                let first = piece.trailing_zeros() as usize;
+                self.place = (slot, first / ACROSS, first % ACROSS);
+                tiles.take_off(piece);
                 stats.lay(inventory, (self.gear, slot), tiles);
+                self.find(item, inventory);
                 return Sfx::Cursor;
             }
-            Change::Lay(tile) => {
-                tiles[row][column] = Some(tile);
+            Change::Lay(held) => {
+                tiles.lay(held.tiles(), row * ACROSS + column, held.down);
                 self.held = None;
             }
             Change::All(all) => {
                 let there = self.there(&all, inventory, stats);
                 tiles = all;
-                for (n, tile) in tiles.iter_mut().flatten().enumerate() {
-                    if there & 1 << n == 0 {
-                        *tile = None;
-                    }
-                }
+                tiles.take_off(!there);
             }
         }
         stats.lay(inventory, (self.gear, slot), tiles);
@@ -337,6 +457,17 @@ impl Boards {
         match self.says(stats) {
             Some(now) if said != Some(now) => Sfx::Ding,
             _ => Sfx::Equip,
+        }
+    }
+
+    /// The cursor on `item` among the tiles in the bag.
+    fn find(&mut self, item: usize, inventory: &[u8]) {
+        match joined_in(inventory).position(|other| other == item) {
+            Some(n) => (self.suit, self.joined) = (SUITS.len(), n),
+            None => {
+                let tile = line_of(item)[0];
+                (self.suit, self.sign) = (tile.suit().into(), tile.sign());
+            }
         }
     }
 
@@ -403,7 +534,8 @@ impl Boards {
         match self.at {
             At::Board => self.draw_about(d, under, stats),
             At::Tiles => {
-                self.draw_suits(d, Point::new(area.top_left.x + 6, top + 16))?;
+                let any = joined_in(inventory).next().is_some();
+                self.draw_suits(d, Point::new(area.top_left.x + 6, top + 16), any)?;
                 let under = under - Point::new(0, 2);
                 self.draw_tiles(d, Point::new(area.center().x, under.y), inventory)?;
                 let under = under + Point::new(0, SIDE + 3);
@@ -429,9 +561,12 @@ impl Boards {
         for n in 0..stats.boards(self.gear) {
             let scroll = self.scroll(stats, n).map(|scroll| ITEMS[scroll].tiles);
             let places = stats.places(self.gear, n);
-            let tiles = self.laid(stats, n);
-            let (paper, rows) = match scroll {
-                Some(rows) if !rows.is_empty() => (Paper::scroll(), rows),
+            let tiles = match scroll {
+                Some(rows) => Board::new(rows),
+                None => self.laid(stats, n),
+            };
+            let (paper, high) = match scroll {
+                Some(rows) if !rows.is_empty() => (Paper::scroll(), rows.len()),
                 // One that isn't known, or the Empty Scroll: how big it is.
                 _ => {
                     let paper = Paper {
@@ -440,11 +575,11 @@ impl Boards {
                         home: defs::at_home(&tiles, places),
                         ..Paper::scroll()
                     };
-                    (paper, &tiles[..places.len().clamp(1, MOST_ROWS)])
+                    (paper, places.len().clamp(1, MOST_ROWS))
                 }
             };
             // In the middle of where the longest would be.
-            let down = (MOST_ROWS - rows.len()) as i32 * SIDE / 2;
+            let down = (MOST_ROWS - high) as i32 * SIDE / 2;
             let at = Point::new(start + n as i32 * (wide + apart), top.y + down);
             if self.shut(stats, n) {
                 let mut dim = Dim {
@@ -458,28 +593,30 @@ impl Boards {
                         on: &on,
                     },
                     at,
-                    rows,
+                    (&tiles, high),
                 )?;
             } else {
-                paper.draw(d, at, rows)?;
+                paper.draw(d, at, (&tiles, high))?;
             }
             let (slot, row, column) = self.place;
             let here = slot == n && (self.at == At::Board || self.held.is_some());
             if here && scroll.is_some() {
-                ui::corners(d, &Rectangle::new(at, size(rows.len())).offset(1), 4)?;
+                ui::corners(d, &Rectangle::new(at, size(high)).offset(1), 4)?;
             }
             if self.shut(stats, n) {
-                draw_lock(d, at + size(rows.len()) - Point::new(5, 5))?;
+                draw_lock(d, at + size(high) - Point::new(5, 5))?;
             }
             if !here || scroll.is_some() {
                 continue;
             }
             let at = place(at, row, column);
-            let mut around = Rectangle::new(at, Size::new_equal(SIDE as u32)).offset(1);
-            if let Some(tile) = self.held {
+            let (high, wide) = self.held.map_or((1, 1), Held::size);
+            let tiled = Size::new(wide as u32, high as u32) * SIDE as u32;
+            let mut around = Rectangle::new(at, tiled).offset(1);
+            if let Some(held) = self.held {
                 // Above where it'd go.
                 let lifted = at - Point::new(0, 3);
-                SIGNS[usize::from(tile.0)].draw_all(d, lifted)?;
+                draw_line(d, held.tiles(), lifted, held.down)?;
                 around.top_left.y -= 3;
             }
             ui::corners(d, &around, 4)?;
@@ -487,45 +624,72 @@ impl Boards {
         Ok(())
     }
 
-    /// The colours, the one to choose from with a frame.
+    /// The colours, the one to choose from with a frame; and under them all four at
+    /// once, for those in one piece, if there are `any`.
     fn draw_suits<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         at: Point,
+        any: bool,
     ) -> Result<(), D::Error> {
-        for (n, color) in COLORS.into_iter().enumerate() {
-            let at = at + Point::new(0, n as i32 * 14);
+        let apart = if any { 12 } else { 14 };
+        for n in 0..COLORS.len() + usize::from(any) {
+            let at = at + Point::new(0, n as i32 * apart);
             let area = Rectangle::new(at, Size::new_equal(10));
-            let chosen = n == usize::from(self.tile.suit());
-            d.fill_solid(&area.offset(1), if chosen { WHITE } else { INK })?;
-            d.fill_solid(&area, INK)?;
-            d.fill_solid(&area.offset(-1), color)?;
+            d.fill_solid(&area.offset(1), INK)?;
+            if n == self.suit {
+                d.fill_solid(&area.offset(1), WHITE)?;
+                d.fill_solid(&area, INK)?;
+            }
+            let inside = area.offset(-1);
+            match COLORS.get(n) {
+                Some(&color) => d.fill_solid(&inside, color)?,
+                None => {
+                    for (n, color) in (0..).zip(COLORS) {
+                        let corner = inside.top_left + Point::new(n % 2, n / 2) * 4;
+                        d.fill_solid(&Rectangle::new(corner, Size::new_equal(4)), color)?;
+                    }
+                }
+            }
         }
         Ok(())
     }
 
-    /// How many there are of each tile of the colour chosen, but for the one
-    /// held, the middle of their top at `top`.
+    /// How many there are of each tile of the colour chosen, or of those in one
+    /// piece, but for the one held, the middle of their top at `top`.
     fn draw_tiles<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         top: Point,
         inventory: &[u8],
     ) -> Result<(), D::Error> {
-        let (signs, step) = (LETTERS.len() as u8, SIDE + 3);
-        let start = top.x - (i32::from(signs) * step - 3) / 2;
-        for sign in 0..signs {
-            let tile = Tile(self.tile.suit() * signs + sign);
-            let at = Point::new(start + i32::from(sign) * step, top.y);
-            let held = self.held == Some(tile);
-            let many = inventory[item_of(tile)].saturating_sub(held.into());
-            draw_pile(d, tile, at, many)?;
-            if self.held.is_none() && tile == self.tile {
-                ui::corners(
-                    d,
-                    &Rectangle::new(at, Size::new_equal(SIDE as u32)).offset(1),
-                    4,
-                )?;
+        const APART: i32 = 3;
+        let room = LETTERS.len() as i32 * (SIDE + APART) - APART;
+        let left = top.x - room / 2;
+        let first = item_of(Tile((self.suit.min(SUITS.len() - 1) * LETTERS.len()) as u8));
+        let joined = self.suit >= SUITS.len();
+        let single = (first..first + LETTERS.len()).filter(|_| !joined);
+        let all = single.chain(joined_in(inventory).filter(|_| joined));
+        let wide = |item: usize| line_of(item).len() as i32 * SIDE;
+        let chosen = self.chosen(inventory);
+        // Those past the edge, with the one chosen on it, are off to the left.
+        let before = all.clone().take_while(|&item| Some(item) != chosen);
+        let before: i32 = before.map(|item| wide(item) + APART).sum();
+        let off = (before + chosen.map_or(0, wide) - room).max(0);
+        let mut x = -off;
+        for item in all {
+            let (at, width) = (Point::new(left + x, top.y), wide(item));
+            let seen = x >= 0 && x + width <= room;
+            x += width + APART;
+            if !seen {
+                continue;
+            }
+            let held = self.held.is_some_and(|held| held.item == item);
+            let many = inventory[item].saturating_sub(held.into());
+            draw_pile(d, line_of(item), at, many)?;
+            if self.held.is_none() && Some(item) == chosen {
+                let around = Rectangle::new(at, Size::new(width as u32, SIDE as u32));
+                ui::corners(d, &around.offset(1), 4)?;
             }
         }
         Ok(())
@@ -664,9 +828,10 @@ impl Boards {
                 let lay = entry.is_some_and(|entry| self.room(stats, entry));
                 [None, None, lay.then_some("LAY"), back]
             }
-            _ if self.held.is_some() => {
-                let free = self.scroll(stats, slot).is_none();
-                [None, None, free.then_some("LAY"), Some("PUT AWAY")]
+            _ if let Some(held) = self.held => {
+                let turns = line_of(held.item).len() > 1;
+                let lay = self.fits(stats, held).then_some("LAY");
+                [None, turns.then_some("TURN"), lay, Some("PUT AWAY")]
             }
             At::Board => {
                 let a = match self.scroll(stats, slot) {
@@ -708,7 +873,7 @@ fn draw_lock<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), 
 mod tests {
     use super::*;
     use crate::{
-        assets::{ITEM_COUNT, SKILL_IDS},
+        assets::{ITEM_COUNT, JOINED, SKILL_IDS},
         skills::MAX_SLOTS,
     };
 
@@ -731,6 +896,10 @@ mod tests {
     const UP: Buttons = Buttons { up: true, ..NONE };
     const DOWN: Buttons = Buttons { down: true, ..NONE };
     const LEFT: Buttons = Buttons { left: true, ..NONE };
+    const RIGHT: Buttons = Buttons {
+        right: true,
+        ..NONE
+    };
 
     /// Someone with a weapon of two slots, and a bag with this many of each
     /// tile.
@@ -782,6 +951,66 @@ mod tests {
         let (open, sound) = press(&mut bag, &mut party, A);
         assert_eq!((open, sound, boards.at), (true, None, At::Board));
         assert!(!boards.update(B, &mut bag, &mut party, 0).0);
+    }
+
+    /// Several in one piece, out of the bag past the colours: down a column, turned
+    /// along a row if it's short enough, upside down if not; over another, that's
+    /// back in the bag whole; and off again as it lay.
+    #[test]
+    fn a_piece_goes_as_one() {
+        let (mut party, mut bag) = someone(0);
+        let index = |long| JOINED.iter().position(|tiles| tiles.len() == long).unwrap();
+        let [two, three] = [index(2), index(3)].map(|n| FIRST_JOINED + n);
+        (bag[two], bag[three]) = (1, 1);
+        let mut boards = Boards::new(Slot::Weapon, &bag, &party[0]);
+        assert_eq!((boards.at, boards.suit), (At::Tiles, SUITS.len()));
+        boards.find(three, &bag);
+        let tiles = |item: usize| line_of(item).to_vec();
+        let on = |party: &[Stats]| {
+            let board = party[0].laid(0).map(|laid| laid.tiles).unwrap_or_default();
+            let pieces: Vec<Vec<Tile>> = board.pieces().map(|p| board.tiles(p).collect()).collect();
+            pieces
+        };
+        let press = |boards: &mut Boards, bag: &mut _, party: &mut _, all: &[Buttons]| {
+            for &pressed in all {
+                boards.update(pressed, bag, party, 0);
+            }
+        };
+        press(&mut boards, &mut bag, &mut party, &[A, Y, A]);
+        let mut back = tiles(three);
+        back.reverse();
+        assert_eq!((on(&party), bag[three]), (vec![back.clone()], 0));
+        // The one left is the one there is now, whatever had the cursor.
+        press(&mut boards, &mut bag, &mut party, &[LEFT, A, Y]);
+        let held = boards.held.unwrap();
+        assert_eq!((held.item, held.down, held.size()), (two, false, (1, 2)));
+        press(&mut boards, &mut bag, &mut party, &[DOWN, A]);
+        assert_eq!((bag[two], bag[three]), (0, 1), "the other's back whole");
+        assert_eq!(on(&party).len(), 1);
+        // Off it again: turned as it was, and where.
+        press(&mut boards, &mut bag, &mut party, &[Y, RIGHT, A]);
+        assert_eq!((boards.held, boards.place), (Some(held), (0, 1, 0)));
+        assert_eq!((on(&party).len(), bag[two]), (0, 1));
+    }
+
+    /// Turned all the way round, a piece is as it was.
+    #[test]
+    fn a_piece_turns_round() {
+        for (n, tiles) in JOINED.iter().enumerate() {
+            let held = Held::new(FIRST_JOINED + n);
+            let mut turned = held;
+            let turns = if tiles.len() > ACROSS { 2 } else { 4 };
+            for turn in 0..turns {
+                assert!(turn == 0 || turned != held, "{tiles:?}");
+                let mut board = Board::default();
+                assert!(board.lay(turned.tiles(), 0, turned.down));
+                let piece = board.pieces().next().unwrap();
+                assert_eq!(items_on(&board).next(), Some((held.item, piece)));
+                assert_eq!(Held::off(&board, held.item, piece), turned);
+                turned = turned.turned();
+            }
+            assert_eq!(turned, held);
+        }
     }
 
     /// A scroll's taken out at once, or once it's sure if it's learnt from.
@@ -851,7 +1080,7 @@ mod tests {
         for many in [3, 0] {
             let (mut party, mut bag) = someone(many);
             party[0].learnt[fire] = 1;
-            let tiles = defs::board(ITEMS[fire_scroll()].tiles);
+            let tiles = Board::new(ITEMS[fire_scroll()].tiles);
             // One there, at least.
             let one = tiles.iter().flatten().flatten().next().copied().unwrap();
             bag[item_of(one)] = bag[item_of(one)].max(1);

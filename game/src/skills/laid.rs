@@ -1,6 +1,8 @@
 //! Tiles laid on gear: in a weapon's slots, where they teach a skill of one's
 //! own, or on another piece's board, where they do something by themselves.
 
+use core::num::NonZeroU32;
+
 use defs::{Board, Habit, Places};
 
 use super::{own::come_to, *};
@@ -13,7 +15,8 @@ use crate::habits::{self, Worn};
 pub struct Laid {
     pub tiles: Board,
     pub home: u8,
-    skill: Option<u32>,
+    /// One more than its number, so that none takes no room.
+    skill: Option<NonZeroU32>,
     worn: Option<Worn>,
 }
 
@@ -29,15 +32,21 @@ impl Laid {
         Self {
             tiles,
             home,
-            skill: skill.map(|n| n as u32),
+            skill: skill.and_then(|n| NonZeroU32::new(n as u32 + 1)),
             worn,
         }
+    }
+
+    /// The same tiles, those in one piece that `joined` says.
+    pub(crate) fn join(self, joined: u16) -> Self {
+        let tiles = crate::tiles::known_pieces(self.tiles.join(joined));
+        Self::at_home(tiles, self.home)
     }
 
     /// The skill they come to, to learn in a weapon, if there are any: none, if
     /// they say when.
     pub fn skill(&self) -> Option<usize> {
-        self.skill.map(|n| n as usize)
+        self.skill.map(|n| n.get() as usize - 1)
     }
 
     /// What they do by themselves, if they say when.
@@ -74,15 +83,15 @@ impl Laid {
         shown.unwrap_or((ITEMS[OWN_SCROLL].icon, Name::default()))
     }
 
-    /// How many there are.
+    /// How many pieces there are: those in one piece count once.
     pub fn count(&self) -> usize {
-        self.tiles.iter().flatten().flatten().count()
+        self.tiles.pieces().count()
     }
 
     /// Each back into `inventory`.
     pub(super) fn give_back(&self, inventory: &mut [u8]) {
-        for tile in self.tiles.iter().flatten().flatten() {
-            crate::items::add(inventory, crate::tiles::item_of(*tile), 1);
+        for (item, _) in crate::tiles::items_on(&self.tiles) {
+            crate::items::add(inventory, item, 1);
         }
     }
 
@@ -94,9 +103,26 @@ impl Laid {
     #[cfg(test)]
     pub(super) fn of_skill(skill: usize) -> Self {
         Self {
-            skill: Some(skill as u32),
+            skill: NonZeroU32::new(skill as u32 + 1),
             ..Self::default()
         }
+    }
+}
+
+/// As many as [`Stats::all_laid`] has.
+pub(crate) const MOST_LAID: usize = MAX_SLOTS + 2 + MOST_OWN;
+
+impl Stats {
+    /// Everywhere they have tiles laid, or keep what they've learnt out of some:
+    /// their weapon's slots, their armor and accessory, then that.
+    pub(crate) fn all_laid(&self) -> impl Iterator<Item = &Option<Laid>> + Clone {
+        self.laid.iter().chain(&self.pieces).chain(&self.own)
+    }
+
+    /// The `n`th of those.
+    pub(crate) fn nth_laid(&mut self, n: usize) -> Option<&mut Laid> {
+        let gear = self.laid.iter_mut().chain(&mut self.pieces);
+        gear.chain(&mut self.own).nth(n)?.as_mut()
     }
 }
 
@@ -197,8 +223,8 @@ impl Stats {
         if let Some(had) = had {
             had.give_back(inventory);
         }
-        for tile in tiles.iter().flatten().flatten() {
-            inventory[crate::tiles::item_of(*tile)] -= 1;
+        for (item, _) in crate::tiles::items_on(&tiles) {
+            inventory[item] -= 1;
         }
         let laid = Laid::new(tiles, self.places(slot, n));
         let laid = (laid.count() > 0).then_some(laid);

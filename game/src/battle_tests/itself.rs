@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::{battle::MonsterDef, npc::Op, skills::Laid};
-use defs::{Affinity, MOST_ROWS, Spell, Status};
+use defs::{Affinity, Board, MOST_ROWS, Spell, Status};
 
 /// Fire struck, strike, once; leaf and steel once; fire struck take; fire struck
 /// cure.
@@ -18,7 +18,7 @@ const PROOF: &[&str] = &["rt rp", "rw ro", "rx .."];
 /// `rows` of tiles on it.
 fn wearing(rows: &[&str], op: Op) -> Game {
     let rows: heapless::Vec<_, MOST_ROWS> = rows.iter().map(|r| defs::row(r).unwrap()).collect();
-    let laid = Laid::at_home(defs::board(&rows), 0);
+    let laid = Laid::at_home(Board::new(&rows), 0);
     assert!(laid.worn().is_some());
     let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(46, 46));
     let _ = game.party.push(Stats::new(1));

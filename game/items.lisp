@@ -667,6 +667,28 @@
 (item cookbook "Cookbook" "Object/Cookbook.png" key
   "What you've cooked, and what goes in it.")
 
+; Tiles in one piece, in a line: each is an item by its tiles, tile-rt-rw-bx, called
+; as it sounds, and lies on a board as one, turned any way. It counts as one tile
+; for the AP it takes to learn what's laid; and if all on it says something, that's
+; stronger, for less MP.
+(joined ro rx rp)
+(joined ro rd)
+(joined bt bw bx)
+(joined bo bd)
+(joined bd bp)
+(joined gt gx gw)
+(joined go gp)
+(joined yx yt yw)
+(joined yo yd)
+(joined yt yd)
+; Of two colours.
+(joined rt rw bx)
+(joined gt gx yw)
+(joined ro gd)
+(joined bp yt)
+(joined rd yx)
+(joined bo gp)
+
 ; In a weapon's slot where tiles are laid: never given. Its name's what they
 ; say, once they do.
 (item own-scroll "Tiles" "Object/ScrollWritten.png" key

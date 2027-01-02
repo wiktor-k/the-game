@@ -6,7 +6,7 @@ use crate::{
     npc::Op,
     skills::{Laid, MAX_SLOTS},
 };
-use defs::{Kind, MOST_ROWS};
+use defs::{Board, Kind, MOST_ROWS};
 
 const FOE: Fighter = Fighter::Enemy(0);
 
@@ -14,7 +14,7 @@ const FOE: Fighter = Fighter::Enemy(0);
 /// `foes`, who don't do a thing.
 fn knowing(rows: &[&str], foes: &[u16]) -> (Game, usize) {
     let rows: heapless::Vec<_, MOST_ROWS> = rows.iter().map(|r| defs::row(r).unwrap()).collect();
-    let laid = Laid::at_home(defs::board(&rows), 0);
+    let laid = Laid::at_home(Board::new(&rows), 0);
     let mut game = Game::with_map(Map::new(arena_of(foes)), Point::new(46, 46));
     let _ = game.party.push(Stats::new(1));
     game.party[0].own[0] = Some(laid);

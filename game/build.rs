@@ -177,7 +177,7 @@ fn main() {
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     look::pictures(&mut ctx);
     code += &look::cloud();
-    code += &look::signs(&out);
+    code += &look::signs(&ctx, &out);
     writeln!(
         code,
         "/// Set on the days it rains, or snows hard.\npub const RAINING: u16 = {};",

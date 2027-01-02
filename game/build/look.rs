@@ -34,18 +34,44 @@ pub fn pictures(ctx: &mut Context) {
     }
 }
 
-/// The tiles scrolls are written in, `SIGNS`, by number.
-pub fn signs(out: &Path) -> String {
+/// The tiles scrolls are written in, `SIGNS`, by number; and those in one piece,
+/// `JOINED`, in the order of their items, with their icons.
+pub fn signs(ctx: &Context, out: &Path) -> String {
     let all = pictures::cut(&decode(&asset(pictures::SIGNS)), pictures::SIGN_SIDE);
     assert_eq!(all.len(), script::Tile::COUNT, "{}", pictures::SIGNS);
     let mut code = format!("pub static SIGNS: [Sheet; {}] = [\n", all.len());
-    for (n, image) in all.iter().enumerate() {
-        let bin = out.join(format!("SIGN_{n}.bin"));
+    let sheet = |name: String, image: &pictures::Image| {
+        let bin = out.join(name + ".bin");
         fs::write(&bin, to_bytes(&image.pixels)).unwrap();
-        let width = image.width;
-        writeln!(code, "    Sheet::new({width}, include_bytes!({bin:?})),").unwrap();
+        format!("Sheet::new({}, include_bytes!({bin:?}))", image.width)
+    };
+    for (n, image) in all.iter().enumerate() {
+        writeln!(code, "    {},", sheet(format!("SIGN_{n}"), image)).unwrap();
     }
-    code + "];\n"
+    code += "];\n";
+    let joined = || ctx.items.iter().filter(|item| !item.joined.is_empty());
+    code += "pub static JOINED: &[&[defs::Tile]] = &[\n";
+    for item in joined() {
+        let tiles: Vec<String> = (item.joined.iter())
+            .map(|tile| format!("defs::Tile({})", tile.0))
+            .collect();
+        writeln!(code, "    &[{}],", tiles.join(", ")).unwrap();
+    }
+    code += "];\n";
+    for item in joined() {
+        let signs: Vec<&pictures::Image> = (item.joined.iter())
+            .map(|tile| &all[usize::from(tile.0)])
+            .collect();
+        let name = strip_name(&item.id);
+        let sheet = sheet(name.clone(), &pictures::strip(&signs));
+        writeln!(code, "pub static {name}: Sheet = {sheet};").unwrap();
+    }
+    code
+}
+
+/// What the icon of the tiles in one piece with this `id` is called.
+pub fn strip_name(id: &str) -> String {
+    format!("ICON_{}", id.to_uppercase().replace('-', "_"))
 }
 
 /// A cloud's shadow as bits, and its middle, two pixels in from the edge,

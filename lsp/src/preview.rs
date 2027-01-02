@@ -298,8 +298,10 @@ impl<'a> Shown<'a> {
             self.dialogue = self.dialogue.of(item, have);
         }
         let signs = read(Path::new(pictures::SIGNS)).ok();
-        let signs = signs.map_or(Vec::new(), |all| pictures::cut(&all, pictures::SIGN_SIDE));
-        let signs: Vec<(u32, Vec<u8>)> = signs.into_iter().map(|sign| bytes(Some(sign))).collect();
+        let cut = signs.map_or(Vec::new(), |all| pictures::cut(&all, pictures::SIGN_SIDE));
+        let signs: Vec<(u32, Vec<u8>)> = (cut.iter().cloned())
+            .map(|sign| bytes(Some(sign)))
+            .collect();
         let pictured = self.texts.iter().flat_map(|text| text.chars());
         let pictured = pictured.filter_map(|c| match Picture::of(c)? {
             Picture::Item(n) => Some(n),
@@ -310,6 +312,13 @@ impl<'a> Shown<'a> {
             let item = data.items.get(n)?;
             if let Some(tile) = item.tile {
                 return Some((n, signs.get(usize::from(tile.0))?.clone()));
+            }
+            if !item.joined.is_empty() {
+                let tiles = item.joined.iter().map(|tile| cut.get(usize::from(tile.0)));
+                return Some((
+                    n,
+                    bytes(Some(pictures::strip(&tiles.collect::<Option<Vec<_>>>()?))),
+                ));
             }
             let mut icon = read(&Path::new(ITEM_ICONS).join(&item.icon)).ok()?;
             if let Some(tint) = item.tint {

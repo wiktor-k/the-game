@@ -1,5 +1,5 @@
-//! The tiles scrolls are written in, a colour and a sign each, and where
-//! they're shown: the Tile Bag (the `tile-bag` item), opened from the bag, and
+//! The tiles scrolls are written in, a colour and a sign each, some of them several
+//! in one piece, and where they're shown: the Tile Bag (the `tile-bag` item), opened from the bag, and
 //! the boards of a weapon's slots, from the Equip tab, for who has it. A tile's
 //! an item too, see `script::tiles`.
 
@@ -22,7 +22,7 @@ use defs::{ACROSS, Board, MOST_ROWS, Places, Row, SIGNS as LETTERS, SUITS, Tile}
 
 use crate::{
     Buttons,
-    assets::{CHARACTERS, FIRST_TILE, ITEMS, SIGNS, SKILLS, Sfx},
+    assets::{CHARACTERS, FIRST_TILE, ITEMS, JOINED, SIGNS, SKILLS, Sfx},
     habits::Worn,
     items::{self, Slot, Stats},
     menu::{EFFECT, divider, owned},
@@ -63,9 +63,113 @@ const COLORS: [Rgb565; SUITS.len()] = [
     Rgb565::new(27, 37, 1),
 ];
 
+/// A tile's edge, round its colour.
+const CREAM: Rgb565 = Rgb565::new(31, 61, 27);
+
 /// `tile` as an item.
 pub fn item_of(tile: Tile) -> usize {
     FIRST_TILE + usize::from(tile.0)
+}
+
+/// The first of those in one piece as items, in the order of [`JOINED`].
+const FIRST_JOINED: usize = FIRST_TILE + Tile::COUNT;
+
+/// Each tile, by its number.
+static SINGLE: [Tile; Tile::COUNT] = {
+    let mut all = [Tile(0); Tile::COUNT];
+    let mut n = 0;
+    while n < all.len() {
+        all[n] = Tile(n as u8);
+        n += 1;
+    }
+    all
+};
+
+/// What's on `item`, one tile or several in one piece, in a line.
+fn line_of(item: usize) -> &'static [Tile] {
+    match item.checked_sub(FIRST_JOINED) {
+        Some(n) => JOINED[n],
+        None => &SINGLE[item - FIRST_TILE..][..1],
+    }
+}
+
+/// The item that is these tiles in one piece, either way round, if there's one.
+fn joined_item(tiles: impl DoubleEndedIterator<Item = Tile> + Clone) -> Option<usize> {
+    let same = |line: &[Tile]| {
+        let line = line.iter().copied();
+        line.clone().eq(tiles.clone()) || line.eq(tiles.clone().rev())
+    };
+    Some(FIRST_JOINED + JOINED.iter().position(|line| same(line))?)
+}
+
+/// Those in one piece that are in the bag, by item.
+fn joined_in(inventory: &[u8]) -> impl Iterator<Item = usize> + Clone + '_ {
+    let all = FIRST_JOINED..FIRST_JOINED + JOINED.len();
+    all.filter(|&item| inventory[item] > 0)
+}
+
+/// What's on `board`, piece by piece: the item, and its places.
+pub fn items_on(board: &Board) -> impl Iterator<Item = (usize, u8)> + '_ {
+    board.pieces().map(|piece| {
+        let mut tiles = board.tiles(piece);
+        let single = tiles.next().map_or(FIRST_TILE, item_of);
+        let joined = (piece.count_ones() > 1).then(|| joined_item(board.tiles(piece)));
+        (joined.flatten().unwrap_or(single), piece)
+    })
+}
+
+/// `board`, out of a save, with the tiles on their own of any piece there isn't
+/// any more.
+pub fn known_pieces(board: Board) -> Board {
+    let gone = |piece: &u8| piece.count_ones() > 1 && joined_item(board.tiles(*piece)).is_none();
+    let apart = (board.pieces().filter(gone)).fold(0, |all, piece| all | u16::from(piece));
+    board.join(board.joined() & !(apart | apart << u8::BITS))
+}
+
+/// `tiles` in one piece, in a line from `at` on, along a row or `down` a column.
+fn draw_line<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    tiles: impl Iterator<Item = Tile> + Clone,
+    at: Point,
+    down: bool,
+) -> Result<(), D::Error> {
+    let step = if down {
+        Point::new(0, SIDE)
+    } else {
+        Point::new(SIDE, 0)
+    };
+    for (n, tile) in (0..).zip(tiles.clone()) {
+        SIGNS[usize::from(tile.0)].draw_all(d, at + step * n)?;
+    }
+    for (n, both) in (0..).zip(tiles.clone().zip(tiles.skip(1))) {
+        draw_join(d, at + step * n, both, down)?;
+    }
+    Ok(())
+}
+
+/// Two tiles one piece, the first's corner at `at`, the other next to it, or if
+/// `down`, under it: no edge between them.
+fn draw_join<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    (one, other): (Tile, Tile),
+    down: bool,
+) -> Result<(), D::Error> {
+    // Along the seam, two pixels of each, and across it, an edge at both ends.
+    let mut part = |along: i32, across: i32, size: (u32, u32), color| {
+        let (x, y) = (SIDE - 2 + along, across);
+        let (corner, size) = match down {
+            false => (Point::new(x, y), Size::new(size.0, size.1)),
+            true => (Point::new(y, x), Size::new(size.1, size.0)),
+        };
+        d.fill_solid(&Rectangle::new(at + corner, size), color)
+    };
+    for (across, color) in [(0, INK), (1, CREAM), (SIDE - 2, CREAM), (SIDE - 1, INK)] {
+        part(0, across, (4, 1), color)?;
+    }
+    let inside = SIDE as u32 - 4;
+    part(0, 2, (2, inside), COLORS[usize::from(one.suit())])?;
+    part(2, 2, (2, inside), COLORS[usize::from(other.suit())])
 }
 
 /// The tiles in `rows`, row by row.
@@ -109,38 +213,36 @@ impl Paper {
         }
     }
 
-    /// Draws it, its corner at `at`, and the tiles in `rows` on it.
+    /// Draws it, its corner at `at`, so many rows `high`, and the tiles of `board`
+    /// on it.
     fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         at: Point,
-        rows: &[Row],
+        (board, high): (&Board, usize),
     ) -> Result<(), D::Error> {
         let [edge, cloth, line] = self.colors;
-        let area = Rectangle::new(at, size(rows.len()));
+        let area = Rectangle::new(at, size(high));
         d.fill_solid(&area, INK)?;
         d.fill_solid(&area.offset(-1), edge)?;
         d.fill_solid(&area.offset(-EDGE), cloth)?;
         let mut places = self.places.iter().flatten();
-        for (n, tile) in rows.iter().flatten().enumerate() {
-            let at = place(at, n / ACROSS, n % ACROSS);
-            let bit = |mask: u8| mask & 1 << n != 0;
+        let corner = |n: usize| place(at, n / ACROSS, n % ACROSS);
+        let light = |n: usize| if self.there >> n & 1 > 0 { 8 } else { 3 };
+        let tiles = board[..high.min(MOST_ROWS)].as_flattened();
+        for (n, tile) in tiles.iter().enumerate() {
+            let at = corner(n);
             if let Some(&Some(suit)) = places.next() {
                 let inside = Rectangle::new(at, Size::new_equal(SIDE as u32)).offset(-1);
                 d.fill_solid(&inside, HOMES[usize::from(suit) % HOMES.len()])?;
             }
             match tile {
                 Some(tile) => {
-                    let sheet = &SIGNS[usize::from(tile.0)];
-                    match bit(self.there) {
-                        true => sheet.draw_all(d, at)?,
-                        false => sheet.draw_all(&mut Dim { inner: d, light: 3 }, at)?,
-                    }
-                    if bit(self.home) {
-                        let ring = Rectangle::new(at, Size::new_equal(SIDE as u32));
-                        ring.into_styled(PrimitiveStyle::with_stroke(skills::YELLOW, 1))
-                            .draw(d)?;
-                    }
+                    let mut dim = Dim {
+                        inner: d,
+                        light: light(n),
+                    };
+                    SIGNS[usize::from(tile.0)].draw_all(&mut dim, at)?;
                 }
                 // Dots round it.
                 None => {
@@ -151,6 +253,25 @@ impl Paper {
                     d.draw_iter(dots.map(|(x, y)| Pixel(at + Point::new(x, y), line)))?;
                 }
             }
+        }
+        for (n, &tile) in tiles.iter().enumerate() {
+            for down in [false, true]
+                .into_iter()
+                .filter(|&down| board.goes_on(n, down))
+            {
+                let next = tiles.get(n + if down { ACROSS } else { 1 });
+                let both = tile.zip(next.copied().flatten());
+                let mut dim = Dim {
+                    inner: d,
+                    light: light(n),
+                };
+                both.map_or(Ok(()), |both| draw_join(&mut dim, corner(n), both, down))?;
+            }
+        }
+        for n in (0..tiles.len()).filter(|n| self.home >> n & 1 > 0) {
+            let ring = Rectangle::new(corner(n), Size::new_equal(SIDE as u32));
+            ring.into_styled(PrimitiveStyle::with_stroke(skills::YELLOW, 1))
+                .draw(d)?;
         }
         Ok(())
     }
@@ -166,26 +287,27 @@ const DIGITS: [u16; 10] = [
     0o75557, 0o26227, 0o71747, 0o71717, 0o55711, 0o74717, 0o74757, 0o71111, 0o75757, 0o75717,
 ];
 
-/// A tile at `at`, and in its corner how many there are of it, unless it's one;
-/// faint if there are none.
+/// Tiles in one piece along the row from `at` on, or one on its own, and in the
+/// last's corner how many there are of that, unless it's one; faint if there are
+/// none.
 fn draw_pile<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    tile: Tile,
+    tiles: &[Tile],
     at: Point,
     many: u8,
 ) -> Result<(), D::Error> {
-    let sheet = &SIGNS[usize::from(tile.0)];
     if many == 0 {
-        return sheet.draw_all(&mut Dim { inner: d, light: 2 }, at);
+        let mut dim = Dim { inner: d, light: 2 };
+        return draw_line(&mut dim, tiles.iter().copied(), at, false);
     }
-    sheet.draw_all(d, at)?;
+    draw_line(d, tiles.iter().copied(), at, false)?;
     // Nothing for one.
     let count = ui::count(many);
     if count.is_empty() {
         return Ok(());
     }
     let size = Size::new(4 * count.len() as u32 + 1, 7);
-    let corner = at + Point::new_equal(SIDE) - size;
+    let corner = at + Point::new(tiles.len() as i32 * SIDE, SIDE) - size;
     d.fill_solid(&Rectangle::new(corner, size), INK)?;
     for (n, digit) in count.bytes().enumerate() {
         let digit = DIGITS[usize::from(digit - b'0') % DIGITS.len()];
