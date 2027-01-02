@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="23" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="61">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="24" height="23" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="67">
  <properties>
   <property name="announced" type="bool" value="true"/>
   <property name="clouds" type="int" value="2"/>
@@ -104,8 +104,8 @@
  <layer id="4" name="objects" width="24" height="23">
   <data encoding="csv">
 0,0,0,0,1075,1076,1075,1076,1075,1076,1075,1076,1075,1076,1075,1076,1075,1076,0,0,0,0,0,0,
-1076,0,1304,1305,0,2740,2746,2741,2745,2746,2741,2745,2746,2741,2745,2746,2741,2742,0,0,0,0,0,0,
-1087,1088,1328,1329,0,2760,2766,2761,2765,2766,2761,2765,2766,2761,2765,2766,2761,2762,1087,1088,0,0,0,0,
+1076,0,0,0,0,2740,2746,2741,2745,2746,2741,2745,2746,2741,2745,2746,2741,2742,0,0,0,0,0,0,
+1087,1088,0,0,0,2760,2766,2761,2765,2766,2761,2765,2766,2761,2765,2766,2761,2762,1087,1088,0,0,0,0,
 1088,0,0,0,0,2780,2786,2781,2785,2786,2781,2785,2786,2781,2785,2786,2781,2782,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,1414,0,0,0,1389,1391,2162,0,0,0,0,0,0,0,0,0,
 1076,0,0,0,2040,2041,2042,2043,1413,0,0,0,1582,1583,1584,1585,0,0,0,0,0,0,0,0,
@@ -185,8 +185,8 @@
  <layer id="7" name="collision" width="24" height="23" opacity="0.5">
   <data encoding="csv">
 3425,0,0,0,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,0,0,3425,3425,3425,3425,
-3425,0,3425,3425,0,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,0,0,3425,3425,3425,3425,
-3425,3425,3425,3425,0,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,
+3425,0,0,0,0,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,0,0,3425,3425,3425,3425,
+3425,3425,0,0,0,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,3425,
 3425,0,0,0,0,3425,3425,3425,3425,3425,0,3425,3425,3425,3425,3425,3425,3425,0,3425,3425,3425,3425,3425,
 3425,0,0,0,0,0,0,0,3425,0,0,0,3425,3425,3425,0,0,0,0,3425,3425,3425,3425,3425,
 3425,0,0,0,3425,3425,3425,3425,3425,0,0,0,3425,3425,3425,3425,0,0,0,3425,3425,3425,3425,3425,
@@ -242,10 +242,50 @@
     <property name="to" value="entrance"/>
    </properties>
   </object>
-  <object id="12" name="rocks" x="32" y="16" width="32" height="32">
+  <object id="12" name="rocks" gid="1304" x="32" y="32" width="16" height="16">
    <properties>
     <property name="script" value='(on interact "look" (say "The way up the mountain, under rocks. They came down not long ago."))'/>
+    <property name="unless" value="kurogane-home"/>
    </properties>
+  </object>
+  <object id="61" name="rocks" gid="1305" x="48" y="32" width="16" height="16">
+   <properties>
+    <property name="script" value='(on interact "look" (say "The way up the mountain, under rocks. They came down not long ago."))'/>
+    <property name="unless" value="kurogane-home"/>
+   </properties>
+  </object>
+  <object id="62" name="rocks" gid="1328" x="32" y="48" width="16" height="16">
+   <properties>
+    <property name="script" value='(on interact "look" (say "The way up the mountain, under rocks. They came down not long ago."))'/>
+    <property name="unless" value="kurogane-home"/>
+   </properties>
+  </object>
+  <object id="63" name="rocks" gid="1329" x="48" y="48" width="16" height="16">
+   <properties>
+    <property name="script" value='(on interact "look" (say "The way up the mountain, under rocks. They came down not long ago."))'/>
+    <property name="unless" value="kurogane-home"/>
+   </properties>
+  </object>
+  <object id="64" name="to-mountain" x="32" y="0" width="32" height="16">
+   <properties>
+    <property name="map" value="kuro-road"/>
+    <property name="to" value="entrance"/>
+   </properties>
+  </object>
+  <object id="65" name="mountain" x="48" y="30">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="66" name="digger" x="72" y="46">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="digger.lisp"/>
+    <property name="sprite" value="Villager4"/>
+    <property name="when" value="kurogane-home"/>
+   </properties>
+   <point/>
   </object>
   <object id="21" name="mine" x="168" y="94">
    <properties>

@@ -85,6 +85,10 @@ Drawn or changed for this game, in the pack's style:
 - `Items/Treasure/FrogMedal.png`: drawn.
 - `Backgrounds/Tilesets/TilesetPool.png`: the pack's cave pool, from its
   `TilesetWater.png`, without the ground round it, and a small one drawn like it.
+- `Backgrounds/Tilesets/TilesetMountain.png`: drawn, prints of a sandal with
+  one tooth. `Actor/Character/Hermit`: the pack's `OldMan3` in the colours of its
+  `Tengu`. `Actor/Character/BlackShip`: `Hayate` in black.
+  `Items/Resource/FeatherRed.png`: the pack's feather in red.
 - `Backgrounds/Tilesets/TilesetKurogane.png`: drawn, a pair of sandals, a
   bar across a door, a window, and bellows, both ways.
 - `Actor/Boss/KuroganeCold` and `KuroganeHot`: the pack's

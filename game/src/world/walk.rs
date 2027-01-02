@@ -76,11 +76,25 @@ impl Have {
         match need {
             _ if self.lacking == Some(need) => false,
             Need::Flag(f) => self.flags.contains_key(&f),
-            Need::Item(i) => self.items.contains_key(&i),
+            Need::Item(i) => self.items.contains_key(&i) || self.comes_apart(i),
             Need::Member(c) => self.members.contains_key(&c),
             Need::Code(code) => self.codes.contains_key(code),
             Need::Skill(s) => (self.items.keys()).any(|&i| teaches(i, s)),
         }
+    }
+
+    /// Whether rune `i`, an item, is in a scroll there is, to be taken apart.
+    fn comes_apart(&self, i: u16) -> bool {
+        let runes = |&s: &u16| {
+            assets::ITEMS[usize::from(s)]
+                .runes
+                .iter()
+                .flatten()
+                .flatten()
+        };
+        (usize::from(i) >= assets::FIRST_RUNE)
+            && (self.items.keys().flat_map(runes))
+                .any(|&rune| crate::runes::item_of(rune) == usize::from(i))
     }
 
     /// Whether what the `(on song …)` event `e` waits for can be played: the

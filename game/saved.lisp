@@ -463,6 +463,18 @@
 (flag 411 cooked:gold-tamago)
 (flag 412 cooked:gold-ramen)
 (flag 413 place:clearing:9)
+(flag 414 hermit-met)
+(flag 415 tengu-lesson)
+(flag 416 hermit-gone)
+(flag 417 hermit-bump)
+(flag 418 tengu-beaten)
+(flag 419 plume-taken)
+(flag 420 place:kuro-ledge:10)
+(flag 421 chest:kuro-road:15)
+(flag 422 chest:kuro-road:16)
+(flag 423 chest:kuro-summit:5)
+(flag 424 chest:kuro-summit:6)
+(flag 425 tengu-met)
 
 ; Items.
 (item 0 onigiri)
@@ -697,6 +709,8 @@
 (item 229 rune-bp-yt)
 (item 230 rune-rd-yx)
 (item 231 rune-bo-gp)
+(item 232 red-plume)
+(item 233 unknown:dash-scroll)
 
 ; What objects keep, by map and object: the garden's squares.
 (self 0 village:45:bens)

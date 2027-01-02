@@ -325,7 +325,8 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
             );
         }
     }
-    for i in unobtainable(have) {
+    let nowhere = unobtainable(have);
+    for &i in &nowhere {
         find(
             format!("unobtainable {}", item(i)),
             format!("item {}: nothing that's reached gives it", item(i)),
@@ -347,6 +348,8 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
     for n in needed {
         let missing = match n {
             Need::Flag(f) => !set.contains(&f) && !flag(f).starts_with("chest:"),
+            // Said above already; or a rune, out of scrolls found by chance too.
+            Need::Item(i) if nowhere.contains(&i) || usize::from(i) >= assets::FIRST_RUNE => false,
             _ => !have.has(n),
         };
         if missing {

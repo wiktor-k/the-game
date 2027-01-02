@@ -186,6 +186,7 @@ fn rune_item(runes: &[Rune]) -> Item {
         id: format!("{RUNE}{}", letters.join("-")),
         name,
         description: "A piece of a scroll.".to_owned(),
+        kinds: vec!["rune".to_owned()],
         most: 99,
         ..Item::default()
     }

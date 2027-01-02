@@ -25,6 +25,9 @@
 (allow way-around shio-passage shio-seal-gone)
 (allow way-around shiohama tomorrow:shio-iced)
 
+; The mountain's: small stones that come down here and there.
+(allow way-around kuro-road tengu-beaten)
+
 ; The auction's: a cushion's for sitting down on.
 (allow way-around shio-auction here:sat)
 
@@ -46,8 +49,6 @@
 (allow untold village at-456-365)
 (allow unobtainable frog-medal)
 ; Only on clearing-cave so far, to try.
-(allow unobtainable runes)
-(allow unobtainable rune-ro-rx-rp)
 (allow unobtainable rune-ro-rd)
 (allow unobtainable rune-bt-bw-bx)
 (allow unobtainable rune-bo-bd)
@@ -65,8 +66,6 @@
 (allow unobtainable rune-bo-gp)
 ; Never in the bag: what a slot has where runes are laid.
 (allow unobtainable own-scroll)
-(allow missing frog-medal)
-(allow missing runes)
 (allow repeatable clearing-cave clearing-shop)
 (allow cheap clearing-cave katana)
 (allow cheap clearing-cave big-sword)

@@ -345,6 +345,20 @@
 (tech both-blades "Both Blades" (hit 90) (zone spin) (mp 3) (anim both-blades)
   (uncopyable) (runes "bw bt bx" "rw rt rx" "rt rd")
   "Cuts a foe and those near.")
+; The Tengu's: each he reads out, braced behind it, is what he's made of from
+; then on. What it's called lies; what it's written in doesn't.
+(stance cold-bath "Cold Bath" (answer 110) (mp 0)
+  (uncopyable) (runes "rt rw rx" "rd rt" "ro rx rp")
+  "So he says.")
+(stance hot-soup "Hot Soup" (answer 110) (mp 0)
+  (uncopyable) (runes "bx bw bt" "bd bt" "bo bx bp")
+  "So he says.")
+(stance clear-sky "Clear Sky" (answer 110) (mp 0)
+  (uncopyable) (runes "yt yx yw" "yd yt" "yo yx yp")
+  "So he says.")
+(stance soft-bed "Soft Bed" (answer 110) (mp 0)
+  (uncopyable) (runes "yw yx yt" "yd yt" "yo yx yp")
+  "So he says.")
 (drain drain "Drain" (hit 50) (mp 1) (runes "gx .." "gt .." "gw gd" ".. go")
   "Bites a foe, and heals the biter.")
 

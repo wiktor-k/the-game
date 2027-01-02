@@ -538,6 +538,57 @@
   (boss) (immune ice) (immune status)
   (knows high-blade both-blades))
 
+; The Tengu, on the mountain's summit, out of a hermit's hat: whatever scroll he
+; reads is what he's made of, till he puffs into the next. Hard for blows, soft
+; for what's the opposite, and READ tells which; what it's called doesn't.
+(monster tengu "Tengu" "TenguRed" (hp 1300) (mp 60) (attack 38) (defense 30) (speed 14) (ap 900) (gold 1200)
+  (about "Proud of his nose, and of his scrolls. Reads aloud.")
+  (anim swoop)
+  (music "17 - Fight") (boss) (immune fire) (immune status)
+  (on turn
+    (when (= (turn) 1) (skill cold-bath))
+    (when (> (turn) 4) (one-of (become tengu-ice) (become tengu-thunder) (become tengu-rock)))
+    (when (and (> (turn) 2) (hp-below 40)) (one-of (become tengu-ice) (become tengu-thunder) (become tengu-rock)))
+    (if (= (turn) 3) (skill falling-petals) (attack)))
+  (on dead (drop tengu-card 100) (drop question-seed 2)))
+(monster tengu-ice "Tengu" "TenguRed" (hp 1300) (mp 60) (attack 38) (defense 30) (speed 14) (ap 900) (gold 1200)
+  (about "Proud of his nose, and of his scrolls. Reads aloud.")
+  (anim swoop)
+  (music "17 - Fight") (boss) (immune ice) (immune status)
+  (on turn
+    (when (= (turn) 1) (skill hot-soup))
+    (when (> (turn) 4) (one-of (become tengu) (become tengu-thunder) (become tengu-rock)))
+    (when (and (> (turn) 2) (hp-below 40)) (one-of (become tengu) (become tengu-thunder) (become tengu-rock)))
+    (if (= (turn) 3) (skill falling-petals) (attack)))
+  (on dead (drop tengu-card 100) (drop question-seed 2)))
+(monster tengu-thunder "Tengu" "TenguRed" (hp 1300) (mp 60) (attack 38) (defense 30) (speed 14) (ap 900) (gold 1200)
+  (about "Proud of his nose, and of his scrolls. Reads aloud.")
+  (anim swoop)
+  (music "17 - Fight") (boss) (immune thunder) (immune status)
+  (on turn
+    (when (= (turn) 1) (skill clear-sky))
+    (when (> (turn) 4) (one-of (become tengu) (become tengu-ice) (become tengu-rock)))
+    (when (and (> (turn) 2) (hp-below 40)) (one-of (become tengu) (become tengu-ice) (become tengu-rock)))
+    (if (= (turn) 3) (skill falling-petals) (attack)))
+  (on dead (drop tengu-card 100) (drop question-seed 2)))
+(monster tengu-rock "Tengu" "TenguRed" (hp 1300) (mp 60) (attack 38) (defense 30) (speed 14) (ap 900) (gold 1200)
+  (about "Proud of his nose, and of his scrolls. Reads aloud.")
+  (anim swoop)
+  (music "17 - Fight") (boss) (immune rock) (immune status)
+  (on turn
+    (when (= (turn) 1) (skill soft-bed))
+    (when (> (turn) 4) (one-of (become tengu) (become tengu-ice) (become tengu-thunder)))
+    (when (and (> (turn) 2) (hp-below 40)) (one-of (become tengu) (become tengu-ice) (become tengu-thunder)))
+    (if (= (turn) 3) (skill falling-petals) (attack)))
+  (on dead (drop tengu-card 100) (drop question-seed 2)))
+
+; Never fought: how he is in his card, with a scroll he likes.
+(monster tengu-read "Tengu" "TenguRed" (hp 220) (mp 40) (attack 19) (defense 12) (speed 14) (ap 0) (gold 0)
+  (about "Proud of his nose. On your side, today.")
+  (anim swoop)
+  (boss) (immune status)
+  (knows falling-petals pinwheel haste))
+
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (mp 8) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)
   (about "Saps MP.")
   (anim swoop) (anim sap wisp)

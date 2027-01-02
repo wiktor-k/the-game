@@ -215,6 +215,21 @@
   (lines "Fastest ship on this coast, standing still." "The day she has both, we're going after that one."
     "Nine days. I've named the barnacles."))
 
+; On the mountain over Kurogane: the hermit by his pond, and the Tengu on the
+; summit. They've never met.
+(cast Hermit "Hermit"
+  (grew-up "On the mountain. Ask again, and it's another mountain.")
+  (wants "To be read, cover to cover, by somebody who means it.")
+  (likes "Steep roads. Poems. Hearing of the Tengu.")
+  (hates "Hurry.")
+  (bad-at "Losing. Not boasting.")
+  (hides "His nose.")
+  (changes "From throwing stones at whoever comes up to waiting for them.")
+  (talks "Short, and asks rather than tells. The Tengu comes up, and always looks well in it.")
+  (never "Admits it.")
+  (lines "You climb the way you read. Straight past everything." "And handsome, they say."
+    "This bump? I slipped. On a leaf."))
+
 ; A mimic, hiccupping in the Low Tide, then a shop that comes when it's called.
 (cast Hako "Hako"
   (grew-up "In a cave, as a chest. People came for what was in him, and nobody stayed.")

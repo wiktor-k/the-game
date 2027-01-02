@@ -206,7 +206,7 @@
     (becomes thorn-blade smoke-bomb)))
 
 ; Kurogane's, the island and the one under it.
-(row island (scales 32)
+(row island (scales 50)
   (card akane-card "Akane" "SorcererBlack" (strength 7) (arrows n ne e s w)
     "Sees to everyone else first, then beats you."
     unique
@@ -214,4 +214,8 @@
   (card kurogane-card "Kurogane" "NinjaBlue" (strength 9) (arrows n e se sw w)
     "The island's named after him. Or the other way round."
     unique
-    (becomes wall-scroll gold-mochi) (calls kurogane-woken)))
+    (becomes wall-scroll gold-mochi) (calls kurogane-woken))
+  (card tengu-card "Tengu" "Tengu" (strength 9) (arrows n ne e se w nw)
+    "Terribly strong. And handsome, they say."
+    unique
+    (becomes dash-scroll haste-scroll) (calls tengu-read)))

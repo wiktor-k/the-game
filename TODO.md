@@ -81,9 +81,8 @@ someone whose shop grows, a monster or two aboard, the frog's statue, and more.
 - Many more places before Tsukishiro, as in Lufia: the goal points there
   after the shrine, but it's the end of the road, with the master
   (`black-hall.tmx` is his). The Hayate sails to the first, Kurogane;
-  its lines are drafts. To come, once agreed, its mountain, shut by rocks so
-  far (the Tengu?). To plan with the owner: what sends the party on from
-  there, and what the polite man off the black ship did in the mine. The shrine mended step by step, by flags on
+  its lines, and its mountain's, are drafts. To plan with the owner: what the
+  polite man off the black ship did in the mine. The shrine mended step by step, by flags on
   `shrine.tmx`, its lotus door opened.
 - Tsukishiro's judge, who reads out what was taken on the way, as the
   stone frog hints at (`frog.lisp`): `elder-jar`, `shop-basket`,

@@ -871,6 +871,11 @@
   "First to the fish, every time."
   (price 200))
 
+;   Where the hermit sat.
+(item red-plume "Red Plume" "Resource/FeatherRed.png" (accessory (speed 2) (luck 5))
+  "Somebody's proud of it."
+  (price 300))
+
 (item coral-ring "Coral Ring" "Gear/RingCoral.png" (accessory (burned ice-scroll life-scroll))
   "Grew in cold water, and minds it no more."
   (price 200))
