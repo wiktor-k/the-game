@@ -278,6 +278,7 @@ pub fn read(r: &mut Reader) -> Option<Save> {
     let journal = r.journal().unwrap_or_default();
     let mut held = HELD_START;
     garden(&had, 0, &mut held);
+    let feet = grown(map, feet);
     Some(Save {
         held,
         journal,
@@ -304,6 +305,15 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         log: Log::default(),
         spots: [None; SPOT_NAMES.len()],
     })
+}
+
+/// Where `feet` on `map` are now, saved before the world's map grew: what there
+/// was of it is further right and down, with new lands round it.
+pub fn grown(map: usize, feet: Point) -> Point {
+    match MAPS[map].id {
+        "overworld" => feet + Point::new(43, 48) * crate::map::TILE,
+        _ => feet,
+    }
 }
 
 /// The squares of the garden in the village, by their objects' numbers, and
@@ -488,7 +498,8 @@ mod tests {
     /// nobody was stolen from and no limit breaks were learnt, a byte each at
     /// the end, nor how many nights were slept, two, and that nothing was
     /// caught and no places are held, one each, nor what objects keep, nor that
-    /// nobody laid any tiles, three, nor what's been found out, one.
+    /// nobody laid any tiles, three, nor what's been found out, and that the
+    /// world's map has grown, one each.
     fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let now = save.encode();
         let mut w = Writer(heapless::Vec::new());
@@ -501,12 +512,12 @@ mod tests {
         let mut kept = Writer(heapless::Vec::new());
         kept.kept(&save.held);
         let kept = kept.0.len();
-        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 3 + 1 + 4;
+        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 3 + 2 + 4;
         let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
         w.put(&now[start + numbered..now.len() - after - marks]);
         let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
         w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
-        w.put(&now[now.len() - after..now.len() - 9 - kept - 3 - 1 - 4]);
+        w.put(&now[now.len() - after..now.len() - 9 - kept - 3 - 2 - 4]);
         w.seal()
     }
 
@@ -550,7 +561,7 @@ mod tests {
             let mut kept = Writer(heapless::Vec::new());
             kept.kept(&save.held);
             let mut w = Writer(heapless::Vec::new());
-            w.put(&now[..now.len() - 4 - 1 - 3 - kept.0.len()]);
+            w.put(&now[..now.len() - 4 - 2 - 3 - kept.0.len()]);
             // The flags' bits are after where the party stands.
             let flags = 5 + 4 + 4 + 4 + 2 * 2 + 2 + 4 + 2;
             for n in set {
@@ -580,6 +591,25 @@ mod tests {
         assert_eq!(of(&held, "47"), [0, 0, 5, 0, 0]);
         assert_eq!(of(&held, "48"), [0, 0, 4, 0, 0]);
         assert_eq!(of(&held, "49"), [item("gold-turnip"), 1, 7, 0, 0]);
+    }
+
+    /// Saved on the world's map before it grew, the party's still at the same
+    /// spot of it; saved since, or elsewhere, it stays where it was.
+    #[test]
+    fn the_world_grew() {
+        let mut save = save();
+        let there = save.feet;
+        let before = |save: &Save| {
+            let now = save.encode();
+            let mut w = Writer(heapless::Vec::new());
+            w.put(&now[..now.len() - 4 - 1]);
+            Save::decode(&w.seal()).expect("didn't load").feet
+        };
+        assert_eq!(before(&save), there);
+        save.map = MAPS.iter().position(|map| map.id == "overworld").unwrap();
+        assert_eq!(before(&save), there + Point::new(688, 768));
+        let back = Save::decode(&save.encode()).expect("didn't load");
+        assert_eq!(back.feet, there);
     }
 
     /// A flag saved under its older name is the one it's now.

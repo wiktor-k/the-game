@@ -43,6 +43,11 @@ Drawn or changed for this game, in the pack's style:
   its edge to `TilesetWater.png`'s, by corners; `Water Ripples` recoloured.
   The edge's light water is a shade off the pack's, so that it doesn't
   freeze either: nobody's to stand half over the deep.
+- `Backgrounds/Tilesets/TilesetWorld.png`: for the lands over the sea. The
+  pack's: the coast of `TilesetWater.png` in snow and in ash, lava for water,
+  and out of its map of a world, two and three times as big, the castle, the
+  volcano, the skull and the mushroom house. `Hayate` in black. Drawn: the
+  pyramids, the step temple, the whirlpool and the smoke.
 - `Items/Object/StarQube.png`: drawn, a blue glass cube with a yellow star
   inside, the game's emblem in small.
 - `Backgrounds/Animated/Campfire`: put together from the camp tileset's

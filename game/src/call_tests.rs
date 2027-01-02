@@ -745,13 +745,7 @@ fn its_mp_goes_by_the_cards_level() {
 #[test]
 fn no_status_sticks_to_it() {
     let kind = |c: usize| kind_of(CARDS[c].calls[0]);
-    let tough = waker(
-        sleeper(|c| kind(c).no_status && kind(c).flinch.is_some()),
-        true,
-    );
-    let plain = callable(|c| !kind(c).no_status);
-    let plain = caller(plain, &[Card::plain(plain); 2]);
-    for (mut game, poisoned) in [(tough, false), (plain, true)] {
+    let bitten = |mut game: Box<Game>, poisoned: bool| {
         press_all(&mut game, &[A, A]);
         till_command(&mut game);
         let hp = game.party[0].hp;
@@ -766,7 +760,11 @@ fn no_status_sticks_to_it() {
         assert_eq!(battle.party_status(0).is_some(), poisoned);
         let look = battle.look(Fighter::Party(0), &game.party);
         assert_eq!(look.act.is_some(), !poisoned);
-    }
+    };
+    let tough = sleeper(|c| kind(c).no_status && kind(c).flinch.is_some());
+    bitten(Box::new(waker(tough, true)), false);
+    let plain = callable(|c| !kind(c).no_status);
+    bitten(Box::new(caller(plain, &[Card::plain(plain); 2])), true);
 }
 
 /// Its scroll goes in the weapon of whoever's enough at home in leaf magic,

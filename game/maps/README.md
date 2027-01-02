@@ -209,7 +209,9 @@ map. The way in, `entrance`, is for you to join to another map.
   port town, in the south, is one; Grod's south edge and Shiohama's
   north gate lead out to it. South of it is a smaller island, Kurogane's,
   only seen from the ship that sails there, see `ride` in
-  [`script/README.md`](../../script/README.md).
+  [`script/README.md`](../../script/README.md). Over the sea are more lands,
+  of snow, desert, ash and jungle, where the ship can't land: each has shallow
+  water round it and deep sea after that, so nobody gets there over ice.
 - A map property `as`, a sprite's name as an NPC's, has them walk there,
   alone, in the party's place, with no menu, spells or battles: someone's
   memory, or a scene elsewhere. `faded`, a bool, fades its colours like an

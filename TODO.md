@@ -62,14 +62,12 @@ agreed.
 
 ## Next
 
-The owner's next three, in this order, each to be planned with them first:
+The owner's next two, in this order, each to be planned with them first:
 
-1. The world map much bigger and more varied: deserts, snow, and a few islands
-   that can't be landed on yet, some with cities on them.
-2. The road up Kurogane's mountain, three maps or so: near the top a hermit, who
+1. The road up Kurogane's mountain, three maps or so: near the top a hermit, who
    has the party look closer at things, scrolls come apart too, and gives them the
    Tile Bag; at the summit, a boss. And what tiles are called: letters, runes?
-3. The ship of one's own (above): someone whose shop grows, a monster or two
+2. The ship of one's own (above): someone whose shop grows, a monster or two
    aboard, the frog's statue, and more.
 
 - **Skills of one's own, out of tiles.** Agreed with the owner, and tried out in

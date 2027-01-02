@@ -11,6 +11,8 @@ use crate::{
 
 /// The height levels told apart, 0 and 1.
 const LEVELS: usize = 2;
+/// The most places on the edge of what's been looked at, at a time.
+const EDGE: usize = 2048;
 /// The most tiles a way has.
 pub const LONGEST: usize = 256;
 pub type Way = heapless::Vec<Point, LONGEST>;
@@ -73,23 +75,23 @@ pub fn way(
     let place = |(at, level): (Point, u8)| {
         (at.y * columns + at.x) as usize + usize::from(level) * MAX_CELLS
     };
-    // How each place was reached: one more than the direction's number, 0
-    // for not at all; and from which level.
+    // How each place was reached: one more than the direction's number, and
+    // after all those, the same from the level above; 0 for not at all. In a
+    // byte, as the world's map is big and the console's memory isn't.
     let mut came = [0u8; MAX_CELLS * LEVELS];
-    let mut came_from = [0u8; MAX_CELLS * LEVELS];
-    let mut queue: heapless::Vec<(i16, i16, u8), { MAX_CELLS * LEVELS }> = heapless::Vec::new();
-    let _ = queue.push((from.0.x as i16, from.0.y as i16, from.1));
-    let mut next = 0;
-    while let Some(&(x, y, level)) = queue.get(next) {
-        next += 1;
+    let ways = DIRS.len() as u8;
+    let mut queue: heapless::Deque<(i16, i16, u8), EDGE> = heapless::Deque::new();
+    let _ = queue.push_back((from.0.x as i16, from.0.y as i16, from.1));
+    while let Some((x, y, level)) = queue.pop_front() {
         let at = (Point::new(x.into(), y.into()), level);
         if goals.contains(&at.0) {
             let mut way = Way::new();
             let mut back = at;
             while back != from {
                 way.push(back.0).ok()?;
-                let dir = DIRS[usize::from(came[place(back)]) - 1];
-                back = (back.0 - dir.delta(), came_from[place(back)]);
+                let how = came[place(back)] - 1;
+                let dir = DIRS[usize::from(how % ways)];
+                back = (back.0 - dir.delta(), how / ways);
             }
             way.reverse();
             return Some(way);
@@ -101,8 +103,8 @@ pub fn way(
             };
             let to = (tile, on);
             if to != from && came[place(to)] == 0 {
-                (came[place(to)], came_from[place(to)]) = (n as u8 + 1, level);
-                let _ = queue.push((tile.x as i16, tile.y as i16, on));
+                came[place(to)] = n as u8 + 1 + level * ways;
+                let _ = queue.push_back((tile.x as i16, tile.y as i16, on));
             }
         }
     }

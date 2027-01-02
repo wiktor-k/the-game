@@ -692,6 +692,8 @@ impl Save {
             }
         }
         w.put(&[u8::from(self.found.hit) | u8::from(self.found.block) << 1]);
+        // That it's since the world's map grew, see `old::grown`.
+        w.put(&[1]);
         w.seal()
     }
 
@@ -845,6 +847,10 @@ impl Save {
         let found = Found {
             hit: found & 1 > 0,
             block: found & 2 > 0,
+        };
+        let feet = match r.u8() {
+            Some(_) => feet,
+            None => old::grown(map, feet),
         };
         Some(Self {
             ticks,
