@@ -32,12 +32,12 @@
 ;   add a hidden (counter n): n chances in a hundred of striking back when
 ;   a monster hits; or (parry n): n MP back for each blow its wearer parries,
 ;   A pressed as it lands. A weapon may hold scrolls: (slots 1) or (slots 2).
-;   With the Tile Bag tiles are laid there too, on a board: (board "#b" "b#"
+;   With the Runes, runes are laid there too, on a board: (board "#b" "b#"
 ;   "##") in the weapon, for each slot no scroll is burned into, three or four
-;   rows of two places, each # or the letter of a colour (see tiles below) that's
-;   at home there: a tile that is makes what they say a bit stronger, and its
+;   rows of two places, each # or the letter of a colour (see runes below) that's
+;   at home there: a rune that is makes what they say a bit stronger, and its
 ;   colour doesn't make it reach further. Three rows of plain places unless given.
-;   Armor and accessories may have one too, but then it's always given: tiles
+;   Armor and accessories may have one too, but then it's always given: runes
 ;   there teach nothing, but do what habits.lisp says while it's worn, if they say
 ;   when; in a weapon's slots too.
 ;   (burned scroll …) burns scrolls into its first slots: their dots filled
@@ -109,9 +109,9 @@
 ; - (cooked (item item) …): for a dish, what it's made of, two things, each
 ;   pair another way: by who cooks it, (cook …) in script/README.md, and from
 ;   then on by the cookbook.
-; - (tiles "row" …): for a scroll that teaches nothing, a dark one say, what it's
-;   written in, as the Tile Bag and a weapon's board show it: up to four rows of
-;   two places, each a tile or .. for none, as skills have them, skills.lisp; one
+; - (runes "row" …): for a scroll that teaches nothing, a dark one say, what it's
+;   written in, as the Runes and a weapon's board show it: up to four rows of
+;   two places, each a rune or .. for none, as skills have them, skills.lisp; one
 ;   that teaches is written as its skill is.
 ; - (size from to): for what's caught, how long one is, in cm, by chance: the
 ;   longer, the bigger its shadow and the harder it fights; the Fishing Log
@@ -119,10 +119,8 @@
 ; - (bait): fishing bait, in a rod's slot; (bait big), only fish of 40 cm
 ;   and up go for it, from farther.
 
-; The bag shows them in this order: the Cards on top, as they're looked at
-; most.
-(item card-case "Cards" "Object/Cards.png" key
-  "All your cards. Use it to look through them.")
+; The bag shows them in this order, but for key items, which come after all the
+; rest.
 
 ; Food heals, and brings back the fallen: healing items are always food,
 ; from Items/Food, never potions or the like.
@@ -493,35 +491,35 @@
 (item blood-scroll "Blood Scroll" "Object/ScrollDark.png" scroll
   "Written in something red."
   (curse (blood 2))
-  (tiles ".. rx" ".. rt" "rx rw" "rd ro"))
+  (runes ".. rx" ".. rt" "rx rw" "rd ro"))
 
 (item bane-scroll "Bane Scroll" "Object/ScrollDark.png" scroll
   "The letters have thorns."
   (curse (recoil 8))
-  (tiles "rt ro" "rw .." "rx .." "rd ro"))
+  (runes "rt ro" "rw .." "rx .." "rd ro"))
 
 ; Two that ask for less.
 (item nick-scroll "Nick Scroll" "Object/ScrollDark.png" scroll
   "Every line ends in a scratch."
   (curse (recoil 16))
-  (tiles "rt .." "rw rp" "rx rx" "rd ro"))
+  (runes "rt .." "rw rp" "rx rx" "rd ro"))
 
 (item vein-scroll "Vein Scroll" "Object/ScrollDark.png" scroll
   "The ink runs, slowly, one way."
   (curse (blood 1))
-  (tiles "rx rd" "rt ro" "rw rt"))
+  (runes "rx rd" "rt ro" "rw rt"))
 
 ; Bad scrolls: burned into bad gear beside a good one, a penalty while
 ; it's worn.
 (item leak-scroll "Leak Scroll" "Object/ScrollIce.png" scroll
   "Damp, and it drips."
   (bad (leak 3)) (purifies sap-scroll)
-  (tiles "bx bd" "bw bo" "bt bo"))
+  (runes "bx bd" "bw bo" "bt bo"))
 
 (item sloth-scroll "Sloth Scroll" "Object/ScrollWritten.png" scroll
   "Heavy as a wet blanket."
   (bad (speed -3)) (purifies haste-scroll)
-  (tiles "yt yw" "yx yd" "yw yo"))
+  (runes "yt yw" "yx yd" "yw yo"))
 
 (item skip-scroll "Skip Scroll" "Object/ScrollWritten.png" scroll
   "Ripples drawn in a row."
@@ -574,15 +572,15 @@
 (item double-scroll "AP x2 Scroll" "Object/ScrollWritten.png" scroll
   "Two hands copied it."
   (ap-times 2)
-  (tiles "yw yd" "yt .." "yx yd"))
+  (runes "yw yd" "yt .." "yx yd"))
 
 (item triple-scroll "AP x3 Scroll" "Object/ScrollWritten.png" scroll
   "Three hands copied it."
   (ap-times 3)
-  (tiles "yo yw" "yx yt" "yp yx" ".. yd"))
+  (runes "yo yw" "yx yt" "yp yx" ".. yd"))
 
 ; In a weapon's slot: a monster's spell or technique hitting who holds it turns
-; it into the scroll of that, right there, if its tiles fit on the slot's board.
+; it into the scroll of that, right there, if its runes fit on the slot's board.
 (item empty-scroll "Empty Scroll" "Object/ScrollEmpty.png" scroll
   "Waiting for words."
   (empty))
@@ -635,8 +633,8 @@
 (item cookbook "Cookbook" "Object/Cookbook.png" key
   "What you've cooked, and what goes in it.")
 
-; Tiles in one piece, in a line: each is an item by its tiles, tile-rt-rw-bx, called
-; as it sounds, and lies on a board as one, turned any way. It counts as one tile
+; Runes in one piece, in a line: each is an item by its runes, rune-rt-rw-bx, called
+; as it sounds, and lies on a board as one, turned any way. It counts as one rune
 ; for the AP it takes to learn what's laid; and if all on it says something, that's
 ; stronger, for less MP.
 (joined ro rx rp)
@@ -657,13 +655,10 @@
 (joined rd yx)
 (joined bo gp)
 
-; In a weapon's slot where tiles are laid: never given. Its name's what they
+; In a weapon's slot where runes are laid: never given. Its name's what they
 ; say, once they do.
-(item own-scroll "Tiles" "Object/ScrollWritten.png" key
-  "Tiles of your own, saying nothing yet.")
-
-(item tile-bag "Tile Bag" "Object/TileBag.png" key
-  "Scrolls and skills, tile by tile.")
+(item own-scroll "Loose Runes" "Object/ScrollWritten.png" key
+  "Runes of your own, saying nothing yet.")
 
 (item pan-flute "Pan Flute" "Object/PanFlute.png" key
   "Seven reeds, a note on each button. Use it to play.")
@@ -934,3 +929,11 @@
 
 (item room-key "Ship key" "Treasure/SilverKey.png" key
   "opens door in the ship.")
+
+; These stay last: at the bottom of the bag they're easy to get to, up from the
+; top.
+(item runes "Runes" "Object/Runes.png" key
+  "Scrolls and skills, rune by rune.")
+
+(item card-case "Cards" "Object/Cards.png" key
+  "All your cards. Use it to look through them.")

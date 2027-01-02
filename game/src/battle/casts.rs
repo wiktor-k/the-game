@@ -47,7 +47,7 @@ impl Battle {
             return Some(Sfx::Denied);
         }
         self.did_skill(Fighter::Party(member), skill);
-        // One out of tiles may be held back, as a charge is.
+        // One out of runes may be held back, as a charge is.
         if let (Some(_), Fighter::Enemy(e)) = (skills::late(skill), target) {
             let (who, at) = (Fighter::Party(member), Some(e));
             self.held[member] = Some(Held { skill, power, at });
@@ -395,7 +395,7 @@ impl Battle {
             }
             Fighter::Enemy(_) => self.someone(held.at, party).map(Fighter::Party),
         };
-        // A spell or a technique out of tiles, as it'd have been at once.
+        // A spell or a technique out of runes, as it'd have been at once.
         if let (true, Fighter::Party(m), Some(target)) = (late, who, target) {
             return self.perform(party, m, (held.skill, held.power), target);
         }

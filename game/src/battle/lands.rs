@@ -399,7 +399,7 @@ impl Battle {
         Some((Fighter::Party(fallen), Impact::Heal { hp, cures: false }))
     }
 
-    /// What party member `m`'s `weapon`, and tiles on any gear, do besides, their
+    /// What party member `m`'s `weapon`, and runes on any gear, do besides, their
     /// Attack having hit `target` for `damage`, the `last` of it or not.
     fn gear_does(
         &mut self,
@@ -418,7 +418,7 @@ impl Battle {
         if !last {
             return;
         }
-        // Its own, and what tiles say.
+        // Its own, and what runes say.
         let own = inflicts.map(|(status, often)| (status, often.into()));
         for (status, often) in own.into_iter().chain(party[m].leaves()) {
             if self.may_have(target, party) && self.sticks(often.into()) {
@@ -726,7 +726,7 @@ impl Battle {
             return;
         }
         let sticks = match self.practising {
-            // One out of tiles as often as they say.
+            // One out of runes as often as they say.
             Some((_, skill)) if skills::own(skill) => {
                 let often = skills::def(skill).inflicts.map_or(0, |(_, often)| often);
                 self.sticks(often.into())

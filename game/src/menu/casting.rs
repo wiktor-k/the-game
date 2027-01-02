@@ -221,7 +221,7 @@ pub fn casts(
     for (m, stats) in party.iter().enumerate() {
         for (skill, progress) in stats.spells() {
             let kind = skills::def(skill).kind;
-            // On the map one out of tiles does what it is at heart.
+            // On the map one out of runes does what it is at heart.
             let heart = skills::def(skills::base(skill)).kind;
             let listed = match sneak {
                 // At a monster: what hurts it, takes from it or catches it,

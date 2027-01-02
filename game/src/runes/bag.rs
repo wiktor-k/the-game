@@ -1,4 +1,4 @@
-//! The Tile Bag, over the bag: the tiles there are, and those of several in one
+//! The Runes, over the bag: the runes there are, and those of several in one
 //! piece; the scrolls in the bag, to take apart; and the skills anyone's learnt, each with what it's written in.
 
 use super::{
@@ -6,12 +6,12 @@ use super::{
     *,
 };
 
-/// A page of the Tile Bag.
+/// A page of the Runes.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 enum Page {
-    /// The tiles there are.
+    /// The runes there are.
     #[default]
-    Tiles,
+    Runes,
     /// Those in one piece, if there are any.
     Joined,
     /// The scrolls in the bag.
@@ -22,8 +22,8 @@ enum Page {
 
 /// In the order they're turned.
 const PAGES: [(Page, &str); 4] = [
-    (Page::Tiles, "Tiles"),
-    (Page::Joined, "Big tiles"),
+    (Page::Runes, "Runes"),
+    (Page::Joined, "Big runes"),
     (Page::Scrolls, "Scrolls"),
     (Page::Skills, "Skills"),
 ];
@@ -47,14 +47,14 @@ impl Bag {
     }
 
     /// What's on the page that's open: scrolls that aren't known keep their
-    /// tiles to themselves.
+    /// runes to themselves.
     fn rows<'a>(
         &self,
         inventory: &'a [u8],
         party: &'a [Stats],
     ) -> impl Iterator<Item = Entry> + Clone + use<'a> {
         let page = self.page;
-        let scrolls = owned(inventory).filter(|&item| !ITEMS[item].tiles.is_empty());
+        let scrolls = owned(inventory).filter(|&item| !ITEMS[item].runes.is_empty());
         let scrolls = scrolls.map(Entry::Scroll);
         let scrolls = scrolls.filter(move |_| page == Page::Scrolls);
         let learnt = list::learnt(party).filter(move |_| page == Page::Skills);
@@ -93,8 +93,8 @@ impl Bag {
                     self.apart = None;
                     let scroll = self.scroll(inventory, party)?;
                     inventory[scroll] -= 1;
-                    for tile in tiles_in(ITEMS[scroll].tiles) {
-                        items::add(inventory, item_of(tile), 1);
+                    for rune in runes_in(ITEMS[scroll].runes) {
+                        items::add(inventory, item_of(rune), 1);
                     }
                     Some(Sfx::Page)
                 }
@@ -131,7 +131,7 @@ impl Bag {
     }
 
     /// Fills `area`, a window, with the page, and over it the question, if it's
-    /// asking: with the tiles there'd be.
+    /// asking: with the runes there'd be.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -148,14 +148,14 @@ impl Bag {
         };
         self.draw_page(&mut dim, area, inventory, party)?;
         let scroll = self.scroll(inventory, party);
-        let tiles = tiles_in(scroll.map_or(&[], |scroll| ITEMS[scroll].tiles));
+        let runes = runes_in(scroll.map_or(&[], |scroll| ITEMS[scroll].runes));
         let (across, step) = (4, SIDE + 2);
-        let high = (tiles.clone().count() as i32 + across - 1) / across * step + 3;
+        let high = (runes.clone().count() as i32 + across - 1) / across * step + 3;
         let choices = ["Yes", "No"];
         let at = ui::ask(d, &["Take apart?"], high, choices, area.center(), yes)?;
-        for (n, tile) in (0..).zip(tiles) {
+        for (n, rune) in (0..).zip(runes) {
             let place = at + Point::new(n % across, n / across) * step + Point::new(0, 2);
-            SIGNS[usize::from(tile.0)].draw_all(d, place)?;
+            SIGNS[usize::from(rune.0)].draw_all(d, place)?;
         }
         Ok(())
     }
@@ -193,7 +193,7 @@ impl Bag {
         ui::arrow(d, Point::new(right, top + 4), false)?;
         divider(d, area, top + 11)?;
         match self.page {
-            Page::Tiles => draw_piles(d, area, inventory),
+            Page::Runes => draw_piles(d, area, inventory),
             _ => list::draw(
                 d,
                 area,
@@ -211,7 +211,7 @@ impl Bag {
     }
 }
 
-/// How many there are of each tile, under the page's title: a colour a row, a
+/// How many there are of each rune, under the page's title: a colour a row, a
 /// sign a column.
 fn draw_piles<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
@@ -221,9 +221,9 @@ fn draw_piles<D: DrawTarget<Color = Rgb565>>(
     let (apart, signs) = (Point::new(18, 22), LETTERS.len() as i32);
     let wide = (signs - 1) * apart.x + SIDE;
     let corner = Point::new(area.center().x - wide / 2, area.top_left.y + 24);
-    for (n, tile) in (0..).zip((0..Tile::COUNT as u8).map(Tile)) {
+    for (n, rune) in (0..).zip((0..Rune::COUNT as u8).map(Rune)) {
         let at = corner + apart.component_mul(Point::new(n % signs, n / signs));
-        draw_pile(d, &[tile], at, inventory[item_of(tile)])?;
+        draw_pile(d, &[rune], at, inventory[item_of(rune)])?;
     }
     Ok(())
 }
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn a_page_of_scrolls_and_one_of_skills() {
         let scrolls: Vec<usize> = (0..ITEMS.len())
-            .filter(|&i| !ITEMS[i].tiles.is_empty() && skills::taught(i).is_some())
+            .filter(|&i| !ITEMS[i].runes.is_empty() && skills::taught(i).is_some())
             .collect();
         let mut inventory = [0; ITEM_COUNT];
         for &item in &scrolls[1..3] {
@@ -289,10 +289,10 @@ mod tests {
         assert!(!bag.open);
     }
 
-    /// A scroll's taken apart once it's asked: it's gone, its tiles there.
+    /// A scroll's taken apart once it's asked: it's gone, its runes there.
     #[test]
     fn a_scroll_comes_apart() {
-        let scroll = (0..ITEMS.len()).find(|&i| !ITEMS[i].tiles.is_empty());
+        let scroll = (0..ITEMS.len()).find(|&i| !ITEMS[i].runes.is_empty());
         let scroll = scroll.unwrap();
         let mut inventory = [0; ITEM_COUNT];
         inventory[scroll] = 1;
@@ -309,10 +309,10 @@ mod tests {
             bag.update(pressed, &mut inventory, &party);
         }
         assert_eq!(inventory[scroll], 0);
-        let tiles = || tiles_in(ITEMS[scroll].tiles);
-        for tile in tiles() {
-            let many = tiles().filter(|&t| t == tile).count();
-            assert_eq!(usize::from(inventory[item_of(tile)]), many);
+        let runes = || runes_in(ITEMS[scroll].runes);
+        for rune in runes() {
+            let many = runes().filter(|&t| t == rune).count();
+            assert_eq!(usize::from(inventory[item_of(rune)]), many);
         }
     }
 }

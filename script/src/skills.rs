@@ -3,7 +3,7 @@
 
 use defs::{
     ACROSS, Board, Boost, Duet, Growth, Kind, MOST_ROWS, Master, Meaning, NORMAL_RANK, Reach, Root,
-    Row, Spell, Spread, Stat, Status, Tile, Ways,
+    Row, Rune, Spell, Spread, Stat, Status, Ways,
 };
 
 use crate::read::{Expr, Pos, ascii, form, int, read, string, symbol};
@@ -47,69 +47,69 @@ pub struct Skill {
     /// A technique's: what status it may leave, so many times in a hundred,
     /// `(inflicts poison 60)`.
     pub inflicts: Option<(Status, u8)>,
-    /// What it's written in, a line after the other, `(tiles "rt rw" …)`: as its
+    /// What it's written in, a line after the other, `(runes "rt rw" …)`: as its
     /// scroll is, if one teaches it, and as it's read when a monster does it.
-    pub tiles: Vec<Vec<Option<Tile>>>,
+    pub runes: Vec<Vec<Option<Rune>>>,
     /// What those say, and so what laid by hand comes to it: none for what's not
     /// written, or says what one before it does, only more or less of it.
     pub written: Option<Meaning>,
     /// Nobody gets it off a monster, `(uncopyable)`: no scroll teaches it, and its
-    /// tiles fit on no board.
+    /// runes fit on no board.
     pub uncopyable: bool,
-    /// What one out of tiles is called, weaker, stronger and strongest,
+    /// What one out of runes is called, weaker, stronger and strongest,
     /// `(grades "Ember" "Blaze" "Wildfire")`; its own name if it has none.
     pub grades: Option<[String; 3]>,
 }
 
-/// A skill's `(tiles …)`, each line a board's width at least.
-fn lines(args: &[Expr], line: Pos) -> Result<Vec<Vec<Option<Tile>>>, String> {
+/// A skill's `(runes …)`, each line a board's width at least.
+fn lines(args: &[Expr], line: Pos) -> Result<Vec<Vec<Option<Rune>>>, String> {
     let wrong = || {
         format!(
-            "line {line}: expected (tiles \"rt rw\" …), a line each: a tile is a colour, r b g or \
+            "line {line}: expected (runes \"rt rw\" …), a line each: a rune is a colour, r b g or \
              y, and a sign, t w x o d or p, and .. none"
         )
     };
     if args.is_empty() {
         return Err(wrong());
     }
-    let tiles = |expr| {
-        let tiles: Option<Vec<_>> = defs::line(string(expr)?).collect();
-        let mut tiles = tiles.ok_or_else(wrong)?;
-        tiles.resize(tiles.len().max(ACROSS), None);
-        Ok(tiles)
+    let runes = |expr| {
+        let runes: Option<Vec<_>> = defs::line(string(expr)?).collect();
+        let mut runes = runes.ok_or_else(wrong)?;
+        runes.resize(runes.len().max(ACROSS), None);
+        Ok(runes)
     };
-    args.iter().map(tiles).collect()
+    args.iter().map(runes).collect()
 }
 
-/// What skill `id`'s own `tiles` say, if something; they're to fit on a board and
+/// What skill `id`'s own `runes` say, if something; they're to fit on a board and
 /// mean one thing, or if it's `uncopyable`, not to fit, and be all words.
 fn said(
     id: &str,
-    tiles: &[Vec<Option<Tile>>],
+    runes: &[Vec<Option<Rune>>],
     uncopyable: bool,
 ) -> Result<Option<Meaning>, String> {
-    if tiles.is_empty() {
+    if runes.is_empty() {
         return Ok(None);
     }
-    let rows = tiles.iter().map(|line| line.as_slice().try_into().ok());
+    let rows = runes.iter().map(|line| line.as_slice().try_into().ok());
     let rows: Option<Vec<Row>> = rows.collect();
     let rows = rows.filter(|rows| rows.len() <= MOST_ROWS);
     match (rows, uncopyable) {
         (Some(_), true) => Err(format!(
-            "{id} is (uncopyable), but its tiles fit on a board: longer lines, or more than \
+            "{id} is (uncopyable), but its runes fit on a board: longer lines, or more than \
              {MOST_ROWS}"
         )),
         (None, false) => Err(format!(
-            "{id}'s tiles fit on no board, {ACROSS} wide and {MOST_ROWS} high: fewer, or \
+            "{id}'s runes fit on no board, {ACROSS} wide and {MOST_ROWS} high: fewer, or \
              (uncopyable)"
         )),
-        (None, true) => match tiles.iter().find(|line| !defs::words_only(line)) {
-            Some(_) => Err(format!("{id}'s tiles aren't all words, one after another")),
+        (None, true) => match runes.iter().find(|line| !defs::words_only(line)) {
+            Some(_) => Err(format!("{id}'s runes aren't all words, one after another")),
             None => Ok(None),
         },
-        (Some(rows), false) => match defs::read_tiles(&Board::new(&rows), 0) {
+        (Some(rows), false) => match defs::read_runes(&Board::new(&rows), 0) {
             Ok(said) => Ok(Some(said.meaning)),
-            Err(_) => Err(format!("{id}'s tiles don't say one thing")),
+            Err(_) => Err(format!("{id}'s runes don't say one thing")),
         },
     }
 }
@@ -118,7 +118,7 @@ fn said(
 const LONGEST: usize = 12;
 
 impl Skill {
-    /// What ones out of tiles are called: by how strong they are, weaker, plain,
+    /// What ones out of runes are called: by how strong they are, weaker, plain,
     /// stronger and strongest; then by how far they reach, one, a line, a zone
     /// and all; then by how soon they come, as usual, quicker and a turn late.
     /// None, if they're always called as it is.
@@ -262,8 +262,8 @@ pub(crate) fn master(args: &[Expr], kind: Kind, line: Pos) -> Result<Master, Str
 /// ```
 pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
     let mut skills: Vec<Skill> = Vec::new();
-    // What's said of each's tiles, by its number: once they're all there.
-    let mut tiled = Vec::new();
+    // What's said of each's runes, by its number: once they're all there.
+    let mut runed = Vec::new();
     for expr in read(src)? {
         let (head, all, line) = form(&expr)?;
         // A spell's rank, a technique's reach and how a skill's mastered,
@@ -276,7 +276,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let mut map = None;
         let mut cures = false;
         let (mut inflicts, mut grades) = (None, None);
-        let (mut tiles, mut uncopyable) = (Vec::new(), false);
+        let (mut runes, mut uncopyable) = (Vec::new(), false);
         let mut args = Vec::new();
         for arg in all {
             match form(arg) {
@@ -289,7 +289,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                     ))?;
                     inflicts = Some((status, int(n, 1..=100)? as u8));
                 }
-                Ok(("tiles", what, line)) => tiles = lines(what, line)?,
+                Ok(("runes", what, line)) => runes = lines(what, line)?,
                 Ok(("uncopyable", [], _)) => uncopyable = true,
                 Ok(("grades", [weaker, stronger, strongest], _)) => {
                     let name = |expr: &Expr| Ok(ascii(string(expr)?, expr.pos())?.to_owned());
@@ -370,7 +370,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 "line {line}: only a technique inflicts a status; a spell leaves its element's"
             ));
         }
-        tiled.push((skills.len(), tiles, uncopyable, line));
+        runed.push((skills.len(), runes, uncopyable, line));
         if later.is_some() && head != "tech" {
             return Err(format!(
                 "line {line}: only a technique makes a foe's turn later"
@@ -639,7 +639,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             map,
             cures,
             inflicts,
-            tiles: Vec::new(),
+            runes: Vec::new(),
             written: None,
             uncopyable: false,
             grades,
@@ -679,10 +679,10 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         skills.push(skill);
         skills.extend(star);
     }
-    for (n, tiles, uncopyable, line) in tiled {
+    for (n, runes, uncopyable, line) in runed {
         let (before, skill) = skills.split_at_mut(n);
         let skill = &mut skill[0];
-        let said = said(&skill.id, &tiles, uncopyable).map_err(|e| format!("line {line}: {e}"))?;
+        let said = said(&skill.id, &runes, uncopyable).map_err(|e| format!("line {line}: {e}"))?;
         if uncopyable && skill.learn > 0 {
             return Err(format!(
                 "line {line}: nobody learns {}, it's (uncopyable)",
@@ -693,7 +693,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let gain = matches!(skill.kind, Kind::Gain(..));
         let meant = said.filter(|said| gain || !said.ways.has(Ways::WHEN));
         skill.written = meant.filter(|_| before.iter().all(|other| other.written != meant));
-        (skill.tiles, skill.uncopyable) = (tiles, uncopyable);
+        (skill.runes, skill.uncopyable) = (runes, uncopyable);
     }
     Ok(skills)
 }
@@ -749,7 +749,7 @@ fn spread(skills: &[Skill], args: &[Expr], line: Pos) -> Result<Skill, String> {
         map: None,
         cures: false,
         inflicts: None,
-        tiles: Vec::new(),
+        runes: Vec::new(),
         written: None,
         uncopyable: false,
         grades: None,
@@ -819,7 +819,7 @@ pub(crate) fn double(
         map: None,
         cures: false,
         inflicts: None,
-        tiles: Vec::new(),
+        runes: Vec::new(),
         written: None,
         uncopyable: false,
         grades: None,
@@ -881,7 +881,7 @@ pub(crate) fn beside(
         map: None,
         cures: false,
         inflicts: None,
-        tiles: Vec::new(),
+        runes: Vec::new(),
         written: None,
         uncopyable: false,
         grades: None,

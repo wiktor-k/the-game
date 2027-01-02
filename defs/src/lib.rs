@@ -19,10 +19,10 @@ mod habits;
 mod items;
 mod limits;
 mod ops;
+mod runes;
 mod skills;
 mod songs;
 mod text;
-mod tiles;
 mod written;
 
 pub use affinity::*;
@@ -33,10 +33,10 @@ pub use habits::*;
 pub use items::*;
 pub use limits::*;
 pub use ops::*;
+pub use runes::*;
 pub use skills::*;
 pub use songs::*;
 pub use text::*;
-pub use tiles::*;
 pub use written::*;
 
 /// FNV-1a: a name by number, for saves.

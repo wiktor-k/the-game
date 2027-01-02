@@ -1,8 +1,8 @@
-//! What a monster's doing, named as it does it, and read, by who has the Tile
+//! What a monster's doing, named as it does it, and read, by who has the Rune
 //! Bag: its scroll unrolls on X, and the fight waits till it's put away.
 
 use super::*;
-use crate::tiles::{Lines, UNROLLED};
+use crate::runes::{Lines, UNROLLED};
 
 /// How long what a monster does is named, at least: a second, to read it.
 const NAMED: u16 = crate::TICKS_PER_SECOND as u16;
@@ -12,7 +12,7 @@ pub(super) struct Doing {
     pub(super) who: usize,
     pub(super) skill: usize,
     /// What it's written in: copying, what's copied.
-    tiles: Lines,
+    runes: Lines,
     /// The battle's tick it began in.
     since: u16,
 }
@@ -20,7 +20,7 @@ pub(super) struct Doing {
 /// A scroll being read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scroll {
-    pub(super) tiles: Lines,
+    pub(super) runes: Lines,
     /// How far it's unrolled.
     pub(super) open: u8,
     /// Put away: it's rolling up.
@@ -33,7 +33,7 @@ impl Battle {
         self.doing = Some(Doing {
             who,
             skill,
-            tiles: skills::def(copied.unwrap_or(skill)).tiles,
+            runes: skills::def(copied.unwrap_or(skill)).runes,
             since: self.tick,
         });
     }
@@ -44,11 +44,14 @@ impl Battle {
         self.doing.as_ref().is_some_and(|d| since(d) < NAMED)
     }
 
-    /// What a monster's doing is written in, if it can be read: with the Tile Bag,
+    /// What a monster's doing is written in, if it can be read: with the Runes,
     /// while it's named.
     pub(super) fn readable(&self) -> Option<Lines> {
-        let doing = self.doing.as_ref().filter(|_| self.tiled && self.busy())?;
-        Some(doing.tiles).filter(|tiles| !tiles.is_empty())
+        let doing = self
+            .doing
+            .as_ref()
+            .filter(|_| self.has_runes && self.busy())?;
+        Some(doing.runes).filter(|runes| !runes.is_empty())
     }
 
     /// Whether a scroll's out, the fight waiting.
@@ -60,9 +63,9 @@ impl Battle {
     /// stays till any of A, B and X puts it away. Whether the fight waits for it.
     pub fn read(&mut self, pressed: Buttons) -> bool {
         let Some(scroll) = &mut self.scroll else {
-            if let Some(tiles) = self.readable().filter(|_| pressed.x) {
+            if let Some(runes) = self.readable().filter(|_| pressed.x) {
                 self.scroll = Some(Scroll {
-                    tiles,
+                    runes,
                     open: 0,
                     shut: false,
                 });

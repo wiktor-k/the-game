@@ -1,4 +1,4 @@
-//! Skills out of tiles laid by hand on a weapon's board: one from
+//! Skills out of runes laid by hand on a weapon's board: one from
 //! `skills.lisp`, by what they say, and changed by what else they do: stronger
 //! or weaker, reaching further, quicker, or held back a turn. Each is a number
 //! of its own, its changes packed into it, so that it goes wherever a skill's
@@ -13,15 +13,15 @@ use crate::habits::Worn;
 /// How many someone can know: one more, and the first they learnt is gone.
 pub const MOST_OWN: usize = 16;
 
-/// What `tiles`, `home` of them at home, come to: nothing if there are none; what
+/// What `runes`, `home` of them at home, come to: nothing if there are none; what
 /// gear does by itself, if they say when; or a skill, if only nonsense.
-pub(super) fn come_to(tiles: &Board, home: u8) -> (Option<usize>, Option<Worn>) {
-    let size = tiles.iter().flatten().flatten().count();
+pub(super) fn come_to(runes: &Board, home: u8) -> (Option<usize>, Option<Worn>) {
+    let size = runes.iter().flatten().flatten().count();
     if size == 0 {
         return (None, None);
     }
-    let noise = || Noise::of(tiles, size);
-    let skill = match defs::read_tiles(tiles, home) {
+    let noise = || Noise::of(runes, size);
+    let skill = match defs::read_runes(runes, home) {
         Ok(said) => {
             let (skill, worn) = (meant(&said), Worn::of(&said));
             if skill.is_some() || worn.is_some() {
@@ -41,7 +41,7 @@ pub(super) fn come_to(tiles: &Board, home: u8) -> (Option<usize>, Option<Worn>) 
     (Some(skill.skill()), None)
 }
 
-/// When a skill out of tiles comes.
+/// When a skill out of runes comes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pace {
     Usual,
@@ -50,7 +50,7 @@ enum Pace {
     Late,
 }
 
-/// A skill out of tiles.
+/// A skill out of runes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Own {
     /// What it is at heart, an index into `SKILLS`.
@@ -67,7 +67,7 @@ struct Own {
     grade: usize,
 }
 
-/// What tiles that say nothing come to, as in Treasure of the Rudras: a dull
+/// What runes that say nothing come to, as in Treasure of the Rudras: a dull
 /// thud of no element, the further the more colours, for a lot of MP. It's called
 /// as its signs sound, read out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,11 +75,11 @@ struct Noise {
     /// The first six of them, each a digit from 1 on; none for a blank card.
     sounds: usize,
     far: Far,
-    /// How many tiles there are.
+    /// How many runes there are.
     size: usize,
 }
 
-/// What tiles that say two things come to, or one and its opposite: each by
+/// What runes that say two things come to, or one and its opposite: each by
 /// turns, at whoever it likes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Clash {
@@ -87,7 +87,7 @@ struct Clash {
     size: usize,
 }
 
-/// A skill out of tiles, whichever.
+/// A skill out of runes, whichever.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Made {
     Own(Own),
@@ -95,7 +95,7 @@ enum Made {
     Clash(Clash),
 }
 
-/// A skill out of tiles has this bit, above what's packed into it: first what it
+/// A skill out of runes has this bit, above what's packed into it: first what it
 /// is at heart, or that it's nonsense, [`BASE`] bits.
 const OWN: usize = 1 << 30;
 const BASE: u32 = 7;
@@ -123,7 +123,7 @@ fn unpack(rest: &mut usize, bits: u32) -> usize {
 const FARS: [Far; 4] = [Far::One, Far::Line, Far::Zone, Far::All];
 
 impl Made {
-    /// What `skill` is, if it's one out of tiles.
+    /// What `skill` is, if it's one out of runes.
     fn of(skill: usize) -> Option<Self> {
         if skill & OWN == 0 {
             return None;
@@ -204,10 +204,10 @@ pub(super) fn plain(root: Root) -> usize {
 }
 
 impl Noise {
-    fn of(tiles: &Board, size: usize) -> Self {
-        let all = || tiles.iter().flatten().flatten();
-        let signs = all().map(|tile| tile.sign() + 1);
-        let suits = all().fold(0u8, |suits, tile| suits | 1 << tile.suit());
+    fn of(runes: &Board, size: usize) -> Self {
+        let all = || runes.iter().flatten().flatten();
+        let signs = all().map(|rune| rune.sign() + 1);
+        let suits = all().fold(0u8, |suits, rune| suits | 1 << rune.suit());
         Self {
             sounds: signs.take(6).fold(0, |sounds, sign| sounds * 7 + sign),
             far: FARS[suits.count_ones().max(1) as usize - 1],
@@ -368,7 +368,7 @@ impl Own {
             anim,
             cures: self.cures,
             inflicts: self.inflicts(),
-            tiles: &[],
+            runes: &[],
             written: None,
             names: &[],
             ..plain
@@ -422,7 +422,7 @@ pub(crate) fn strong(said: &Reading) -> u16 {
 
 /// The skill that what's read on a board comes to, if there's one. What only is
 /// or isn't, like Steal, or a stat's gain, is that skill itself, no different out
-/// of tiles.
+/// of runes.
 pub(crate) fn meant(said: &Reading) -> Option<usize> {
     let base = SKILLS
         .iter()
@@ -469,7 +469,7 @@ pub(crate) fn meant(said: &Reading) -> Option<usize> {
     for _ in 0..fades {
         mp = mp * 55 / 100;
     }
-    // Several tiles in one piece take less than each would, by one MP at least.
+    // Several runes in one piece take less than each would, by one MP at least.
     mp = mp * (100 - 10 * i32::from(said.spared)) / 100;
     let own = Own {
         base,
@@ -490,12 +490,12 @@ pub(crate) fn meant(said: &Reading) -> Option<usize> {
     Some(Made::Own(own).skill())
 }
 
-/// What `skill` is, one out of tiles too.
+/// What `skill` is, one out of runes too.
 pub fn def(skill: usize) -> SkillDef {
     Made::of(skill).map_or_else(|| SKILLS[skill], Made::def)
 }
 
-/// What `skill` is at heart: itself, or one out of tiles', the one they say; a
+/// What `skill` is at heart: itself, or one out of runes', the one they say; a
 /// thud if that's nothing.
 pub fn base(skill: usize) -> usize {
     match Made::of(skill) {
@@ -514,7 +514,7 @@ pub fn strength(skill: usize) -> u32 {
     }
 }
 
-/// What breaks `skill`, if it's one out of tiles held back a turn: an element,
+/// What breaks `skill`, if it's one out of runes held back a turn: an element,
 /// or a blow taking so much of their HP.
 pub fn late(skill: usize) -> Option<(Option<Spell>, Option<u8>)> {
     let Some(Made::Own(own)) = Made::of(skill) else {
@@ -524,17 +524,17 @@ pub fn late(skill: usize) -> Option<(Option<Spell>, Option<u8>)> {
     Some((element, element.is_none().then_some(1)))
 }
 
-/// Whether `skill` is out of tiles that say nothing, or two things at once.
+/// Whether `skill` is out of runes that say nothing, or two things at once.
 pub fn nonsense(skill: usize) -> bool {
     matches!(Made::of(skill), Some(Made::Noise(_) | Made::Clash(_)))
 }
 
-/// Whether `skill` is out of tiles.
+/// Whether `skill` is out of runes.
 pub fn own(skill: usize) -> bool {
     skill & OWN != 0
 }
 
-/// Whether two skills out of tiles do the same, only stronger or for more MP:
+/// Whether two skills out of runes do the same, only stronger or for more MP:
 /// learning one, the other's forgotten.
 fn alike(one: usize, other: usize) -> bool {
     match (Made::of(one), Made::of(other)) {
@@ -549,7 +549,7 @@ fn alike(one: usize, other: usize) -> bool {
 }
 
 impl Stats {
-    /// How many times they've learnt `skill`: for one out of tiles, once.
+    /// How many times they've learnt `skill`: for one out of runes, once.
     pub fn times(&self, skill: usize) -> u8 {
         match own(skill) {
             true => self.own().any(|laid| laid.skill() == Some(skill)).into(),
@@ -557,13 +557,13 @@ impl Stats {
         }
     }
 
-    /// Whether they know `skill`, as it is or out of tiles: enough for a double.
+    /// Whether they know `skill`, as it is or out of runes: enough for a double.
     pub fn at_heart(&self, skill: usize) -> bool {
         let own = |laid: &Laid| laid.skill().is_some_and(|own| base(own) == skill);
         self.learnt[skill] > 0 || self.own().any(own)
     }
 
-    /// What `skill` costs them, if they know it, as it is or out of tiles: the
+    /// What `skill` costs them, if they know it, as it is or out of runes: the
     /// cheapest way.
     pub fn cheapest(&self, skill: usize) -> Option<u16> {
         let own = self.own().filter_map(Laid::skill);
@@ -576,12 +576,12 @@ impl Stats {
             .min()
     }
 
-    /// The tiles of the skills they've learnt out of some.
+    /// The runes of the skills they've learnt out of some.
     pub fn own(&self) -> impl Iterator<Item = &Laid> + Clone {
         self.own.iter().flatten()
     }
 
-    /// They've learnt what `laid` says, out of tiles.
+    /// They've learnt what `laid` says, out of runes.
     pub(super) fn learn_own(&mut self, laid: Laid) {
         let Some(skill) = laid.skill() else {
             return;
@@ -601,7 +601,7 @@ impl Stats {
 mod tests {
     use super::*;
     use crate::assets::{ITEM_COUNT, SKILL_IDS};
-    use defs::Tile;
+    use defs::Rune;
     use std::vec::Vec;
 
     fn skill_of(id: &str) -> usize {
@@ -618,7 +618,7 @@ mod tests {
         Laid::at_home(board(rows), home).skill()
     }
 
-    /// Every one out of tiles is what it was packed from.
+    /// Every one out of runes is what it was packed from.
     #[test]
     fn packed_and_back() {
         for (base, pace) in [(0, Pace::Usual), (SKILL_COUNT - 1, Pace::Late)] {
@@ -687,7 +687,7 @@ mod tests {
     fn better_in_one_piece() {
         let single = Laid::at_home(board(&["rt ..", "rw ..", "rx .."]), 0);
         let mut joined = Board::default();
-        let fire = ["rt", "rw", "rx"].map(|name| Tile::named(name).unwrap());
+        let fire = ["rt", "rw", "rx"].map(|name| Rune::named(name).unwrap());
         joined.lay(fire.into_iter(), 0, true);
         let joined = Laid::at_home(joined, 0);
         assert!(joined.learn() < single.learn());
@@ -706,7 +706,7 @@ mod tests {
     }
 
     /// What says nothing is called as it sounds: a thud, the more MP the more
-    /// tiles, the further the more colours. Two things at once are half of each.
+    /// runes, the further the more colours. Two things at once are half of each.
     #[test]
     fn nonsense_has_a_name() {
         let is = |rows: &[&str]| def(said(rows, 0).unwrap());
@@ -727,7 +727,7 @@ mod tests {
         assert_eq!(said(&[".. .."], 0), None);
     }
 
-    /// Laid, learnt and known: the tiles out of the bag and onto the board, used
+    /// Laid, learnt and known: the runes out of the bag and onto the board, used
     /// up once it's learnt; another as strong of the same takes its place.
     #[test]
     fn laid_and_learnt() {
@@ -736,8 +736,8 @@ mod tests {
         stats.gear[Slot::Weapon as usize] = Some(staff.unwrap() as u16);
         (stats.scrolls, stats.learnt) = ([None; _], [0; _]);
         let mut bag = [0; ITEM_COUNT];
-        for tile in 0..Tile::COUNT as u8 {
-            bag[crate::tiles::item_of(Tile(tile))] = 2;
+        for rune in 0..Rune::COUNT as u8 {
+            bag[crate::runes::item_of(Rune(rune))] = 2;
         }
         let had = bag;
         let fire = board(&["rt ..", "rw ..", "rx .."]);
@@ -746,7 +746,7 @@ mod tests {
         let (skill, progress) = stats.learning(1).unwrap();
         assert_eq!((base(skill), progress.ap), (skill_of("fire"), 0));
         assert!(stats.spells().iter().any(|&(s, _)| s == skill), "already");
-        // A tile more, and it's something else: from the start again.
+        // A rune more, and it's something else: from the start again.
         stats.teach(progress.needed / 2);
         assert!(stats.learning(1).unwrap().1.ap > 0);
         stats.lay(
@@ -785,24 +785,24 @@ mod tests {
         assert_eq!(stats.own().count(), MOST_OWN);
     }
 
-    /// Another weapon: its tiles are back in the bag.
+    /// Another weapon: its runes are back in the bag.
     #[test]
-    fn tiles_come_out_with_the_weapon() {
+    fn runes_come_out_with_the_weapon() {
         let staff = (0..ITEM_COUNT).find(|&i| ITEMS[i].slots == 2 && ITEMS[i].burned.is_empty());
         let mut stats = Stats::new(0);
         stats.gear[Slot::Weapon as usize] = Some(staff.unwrap() as u16);
         stats.scrolls = [None; _];
         let mut bag = [0; ITEM_COUNT];
-        let tiles = [0, 1, 2].map(|n| crate::tiles::item_of(Tile(n)));
-        tiles.iter().for_each(|&tile| bag[tile] = 1);
+        let runes = [0, 1, 2].map(|n| crate::runes::item_of(Rune(n)));
+        runes.iter().for_each(|&rune| bag[rune] = 1);
         stats.lay(
             &mut bag,
             (Slot::Weapon, 0),
             board(&["rt ..", "rw ..", "rx .."]),
         );
-        assert!(tiles.iter().all(|&tile| bag[tile] == 0));
+        assert!(runes.iter().all(|&rune| bag[rune] == 0));
         stats.unequip(&mut bag, Slot::Weapon);
-        assert!(tiles.iter().all(|&tile| bag[tile] == 1));
+        assert!(runes.iter().all(|&rune| bag[rune] == 1));
         assert_eq!((stats.scrolls, stats.laid), ([None; _], [None; _]));
     }
 }

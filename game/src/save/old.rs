@@ -498,7 +498,7 @@ mod tests {
     /// nobody was stolen from and no limit breaks were learnt, a byte each at
     /// the end, nor how many nights were slept, two, and that nothing was
     /// caught and no places are held, one each, nor what objects keep, nor that
-    /// nobody laid any tiles, three, nor what's been found out, and that the
+    /// nobody laid any runes, three, nor what's been found out, and that the
     /// world's map has grown, one each.
     fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let now = save.encode();
@@ -521,9 +521,9 @@ mod tests {
         w.seal()
     }
 
-    /// Without tiles laid, or skills out of them, nor anything found out: those
+    /// Without runes laid, or skills out of them, nor anything found out: those
     /// came later.
-    fn untiled(save: &mut Save) {
+    fn unruned(save: &mut Save) {
         save.found = Found::default();
         let stats = &mut save.party[1];
         (stats.scrolls[0], stats.laid, stats.own) = (None, [None; _], [None; _]);
@@ -542,7 +542,7 @@ mod tests {
         save.log.catches.clear();
         save.spots.fill(None);
         save.party[1].limit = None;
-        untiled(&mut save);
+        unruned(&mut save);
         let old = encode_named(&save);
         assert_ne!(old, save.encode());
         let back = Save::decode(&old).expect("didn't load");
@@ -555,7 +555,7 @@ mod tests {
     fn the_garden_is_as_it_was() {
         let mut save = save();
         (save.nights, save.held) = (6, HELD_START);
-        untiled(&mut save);
+        unruned(&mut save);
         let was = |set: &[usize]| {
             let now = save.encode();
             let mut kept = Writer(heapless::Vec::new());
@@ -647,7 +647,7 @@ mod tests {
         save.log.catches.clear();
         save.spots.fill(None);
         save.party[1].limit = None;
-        untiled(&mut save);
+        unruned(&mut save);
         save.inventory = [0; ITEM_COUNT];
         let [a, b, c, other, more] = items_then()[..5].try_into().unwrap();
         (save.inventory[a], save.inventory[b], save.inventory[c]) = (1, 2, 1);
@@ -785,7 +785,7 @@ mod tests {
         save.log.catches.clear();
         save.spots.fill(None);
         save.party[1].limit = None;
-        untiled(&mut save);
+        unruned(&mut save);
         let back = Save::decode(&encode(&save)).expect("didn't load");
         assert_eq!(back.encode(), save.encode());
     }

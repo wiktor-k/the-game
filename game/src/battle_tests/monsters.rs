@@ -1367,20 +1367,20 @@ fn rank_counts_for_monsters() {
 }
 
 /// A monster doing a skill hops, whether it casts or strikes, and the skill's
-/// name is all that's said. With the Tile Bag, X takes out what it's written in,
+/// name is all that's said. With the Runes, X takes out what it's written in,
 /// and the fight waits till it's put away; without the bag, nothing.
 #[test]
 fn what_a_monster_does_can_be_read() {
-    let tiled = |kind: fn(&defs::Kind) -> bool| {
-        let fits = |&s: &usize| kind(&assets::SKILLS[s].kind) && crate::tiles::written(s).is_some();
+    let runed = |kind: fn(&defs::Kind) -> bool| {
+        let fits = |&s: &usize| kind(&assets::SKILLS[s].kind) && crate::runes::written(s).is_some();
         (0..assets::SKILL_COUNT).find(fits).unwrap()
     };
-    let spell = tiled(|kind| matches!(kind, defs::Kind::Spell(..)));
-    let tech = tiled(|kind| matches!(kind, defs::Kind::Tech(_, defs::Reach::One)));
-    let unrolled = crate::tiles::UNROLLED;
+    let spell = runed(|kind| matches!(kind, defs::Kind::Spell(..)));
+    let tech = runed(|kind| matches!(kind, defs::Kind::Tech(_, defs::Reach::One)));
+    let unrolled = crate::runes::UNROLLED;
     for (skill, bag) in [(spell, true), (tech, true), (tech, false)] {
         let mut game = fight(monster("Slime"));
-        game.inventory[assets::TILE_BAG] = u8::from(bag);
+        game.inventory[assets::RUNES] = u8::from(bag);
         (game.party[0].hp, game.party[0].max_hp) = (999, 999);
         let uses = vec![crate::npc::Op::Skill(skill as u16), crate::npc::Op::End];
         let battle = game.battle.as_mut().unwrap();
@@ -1405,7 +1405,7 @@ fn what_a_monster_does_can_be_read() {
         for _ in 0..600 {
             game.update(PRESS_NONE);
         }
-        let read = bag.then_some((assets::SKILLS[skill].tiles, unrolled));
+        let read = bag.then_some((assets::SKILLS[skill].runes, unrolled));
         assert_eq!(now(&game).1, read);
         assert_eq!(game.party[0].hp == 999, bag);
         if !bag {
@@ -1421,7 +1421,7 @@ fn what_a_monster_does_can_be_read() {
     }
 }
 
-/// Whatever a monster does against the party is written in tiles; but for
+/// Whatever a monster does against the party is written in runes; but for
 /// copying, which is read as what's copied is.
 #[test]
 fn all_monsters_do_is_written() {
@@ -1433,7 +1433,7 @@ fn all_monsters_do_is_written() {
             let def = skills::def(skill.into());
             let mimes = matches!(def.kind, defs::Kind::Mime { .. });
             assert_eq!(
-                def.tiles.is_empty(),
+                def.runes.is_empty(),
                 mimes,
                 "{}'s {}",
                 monster.name,

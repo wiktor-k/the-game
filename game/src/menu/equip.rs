@@ -7,7 +7,7 @@ impl Menu {
     /// or [`CHARM`].
     pub(super) fn equip_slot(&self, party: &[Stats]) -> Option<usize> {
         let stats = party.get(self.member)?;
-        match equip_rows(stats, self.tiled).get(self.equip_row?) {
+        match equip_rows(stats, self.has_runes).get(self.equip_row?) {
             Some(&EquipRow::Scroll(n)) => Some(n),
             Some(EquipRow::Charm) => Some(charm_slot(stats)),
             _ => None,
@@ -33,7 +33,7 @@ impl Menu {
         }
         let members = party.len();
         let last = |member: usize| {
-            equip_rows(&party[member], self.tiled)
+            equip_rows(&party[member], self.has_runes)
                 .len()
                 .saturating_sub(1)
         };
@@ -47,7 +47,7 @@ impl Menu {
             self.equip_row = None;
             return Action::None;
         };
-        let rows = equip_rows(stats, self.tiled);
+        let rows = equip_rows(stats, self.has_runes);
         let row = row.min(rows.len().saturating_sub(1));
         let chosen = ui::step(row, pressed, rows.len());
         self.equip_row = Some(chosen);
@@ -111,7 +111,7 @@ impl Menu {
                 }
                 Action::Play(Sfx::Open)
             }
-            EquipRow::Tiles(slot)
+            EquipRow::Runes(slot)
                 if pressed.y
                     && let Some(laid) = stats.piece(SLOTS[slot])
                     && laid.worn().is_some() =>
@@ -121,7 +121,7 @@ impl Menu {
                 (self.details, self.about) = (true, About::Does(SLOTS[slot], n));
                 Action::Play(Sfx::Open)
             }
-            EquipRow::Board(slot) | EquipRow::Tiles(slot) if pressed.a => {
+            EquipRow::Board(slot) | EquipRow::Runes(slot) if pressed.a => {
                 self.boards = Some(Boards::new(SLOTS[slot], inventory, stats));
                 Action::Play(Sfx::Open)
             }
@@ -282,11 +282,11 @@ impl Menu {
 pub(super) enum EquipRow {
     Gear(usize),
     Scroll(usize),
-    /// The boards of the piece in slot `.0`, under it: to lay tiles on, or only to
+    /// The boards of the piece in slot `.0`, under it: to lay runes on, or only to
     /// look at.
     Board(usize),
-    /// The tiles on the board of the piece in slot `.0`, not a weapon.
-    Tiles(usize),
+    /// The runes on the board of the piece in slot `.0`, not a weapon.
+    Runes(usize),
     /// The nth scroll burned into the piece in slot `.0`, not a weapon.
     Burned(usize, usize),
     /// The accessory's slot to purify a bad scroll in, the Lotus Charm's.
@@ -302,11 +302,11 @@ pub(super) fn charm_slot(stats: &Stats) -> usize {
 }
 
 /// The rows of the Equip tab for one of the party: each piece of gear,
-/// the weapon's slots under it, and their boards if they're `tiled`, with the
-/// Tile Bag; and an accessory's burned scrolls, or its slot to purify in.
+/// the weapon's slots under it, and their boards if they're `has_runes`, with the
+/// Runes; and an accessory's burned scrolls, or its slot to purify in.
 pub(super) fn equip_rows(
     stats: &Stats,
-    tiled: bool,
+    has_runes: bool,
 ) -> heapless::Vec<EquipRow, { 2 * SLOTS.len() + 2 * skills::MAX_SLOTS + 3 }> {
     let mut rows = heapless::Vec::new();
     for (slot, &kind) in SLOTS.iter().enumerate() {
@@ -318,11 +318,11 @@ pub(super) fn equip_rows(
             }
             _ => {
                 rows.extend((0..burned).map(|n| EquipRow::Burned(slot, n)));
-                let tiles = tiled && stats.lays(kind);
-                rows.extend(tiles.then_some(EquipRow::Tiles(slot)));
+                let runes = has_runes && stats.lays(kind);
+                rows.extend(runes.then_some(EquipRow::Runes(slot)));
             }
         }
-        let boards = tiled && stats.boards(kind) > 0;
+        let boards = has_runes && stats.boards(kind) > 0;
         rows.extend(boards.then_some(EquipRow::Board(slot)));
         if kind == Slot::Accessory && stats.purifies() {
             let _ = rows.push(EquipRow::Charm);

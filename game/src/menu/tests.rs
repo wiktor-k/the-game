@@ -969,8 +969,22 @@ fn unknown_gear_tells_nothing() {
     }
 }
 
+/// In the bag key items come after the rest, the Runes and the Cards last of
+/// all: up from the top gets to those.
+#[test]
+fn key_items_last() {
+    let mut inventory = [1; ITEM_COUNT];
+    let listed: Vec<usize> = owned(&inventory).collect();
+    let key = |&item: &usize| ITEMS[item].effect == Effect::Key;
+    assert!(listed.is_sorted_by_key(key) && listed.iter().any(|item| !key(item)));
+    assert!(listed.ends_with(&[RUNES, CARD_CASE]));
+    let mut menu = Menu::new(None);
+    press(&mut menu, UP, &mut inventory, &mut [Stats::new(0)]);
+    assert_eq!(menu.cursor(), listed.len() - 1);
+}
+
 /// The boards of a weapon's slots, a row under them in the Equip tab, only
-/// for who has the Tile Bag: A opens them, left and right go from one to the
+/// for who has the Runes: A opens them, left and right go from one to the
 /// other, B goes back to the row.
 #[test]
 fn a_weapons_boards() {
@@ -985,9 +999,9 @@ fn a_weapons_boards() {
     for button in [RIGHT, A, DOWN, DOWN, DOWN] {
         press(&mut menu, button, &mut inventory, &mut party);
     }
-    let on = |menu: &Menu, party: &[Stats]| equip_rows(&party[0], menu.tiled)[3];
+    let on = |menu: &Menu, party: &[Stats]| equip_rows(&party[0], menu.has_runes)[3];
     assert!(matches!(on(&menu, &party), EquipRow::Gear(_)));
-    inventory[TILE_BAG] = 1;
+    inventory[RUNES] = 1;
     press(&mut menu, NONE, &mut inventory, &mut party);
     assert_eq!(on(&menu, &party), EquipRow::Board(0));
     press(&mut menu, A, &mut inventory, &mut party);
@@ -1001,7 +1015,7 @@ fn a_weapons_boards() {
 }
 
 /// Any other gear's boards have a row too: to look at, or with what's on the one
-/// to lay tiles on first.
+/// to lay runes on first.
 #[test]
 fn other_gears_boards() {
     let wears = |slot: Slot, which: fn(&items::ItemDef) -> bool| {
@@ -1019,7 +1033,7 @@ fn other_gears_boards() {
     );
     assert_eq!(
         wears(Slot::Accessory, |i| !i.boards.is_empty()),
-        [EquipRow::Tiles(n), EquipRow::Board(n)]
+        [EquipRow::Runes(n), EquipRow::Board(n)]
     );
     let none = |i: &items::ItemDef| i.dots() == 0;
     assert_eq!(wears(Slot::Accessory, none), []);

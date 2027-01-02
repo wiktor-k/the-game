@@ -87,7 +87,7 @@ impl Battle {
             Did::Attack => Deed::Attack(100),
             Did::Defend => Deed::Defend,
             Did::Skill(skill) => {
-                // Monsters do a mastered one, or one out of tiles, as the plain
+                // Monsters do a mastered one, or one out of runes, as the plain
                 // one.
                 let skill = skills::base(skill);
                 let skill = match skills::def(skill).kind {

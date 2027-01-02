@@ -1,5 +1,5 @@
-; What gear does by itself while it's worn, where the tiles on its board say when
-; (game/README.md): what tiles say with no when is a skill, skills.lisp's, to
+; What gear does by itself while it's worn, where the runes on its board say when
+; (game/README.md): what runes say with no when is a skill, skills.lisp's, to
 ; learn in a weapon.
 ;
 ; (habit "Name" (written root when way…) what "About.")
@@ -7,7 +7,7 @@
 ;   lands; struck, as a foe's blow lands on them; once, as a battle starts; or
 ;   always. Where struck, cure and fade may be there too, guarding against what
 ;   it's about.
-; - what: how much is for tiles that say that and no more: stronger ones, and
+; - what: how much is for runes that say that and no more: stronger ones, and
 ;   gear it belongs in (strike a weapon, struck armor, once and always an
 ;   accessory), do more.
 ;   - As in items.lisp for a weapon: (element fire), (inflicts burn n),
@@ -18,7 +18,7 @@
 ;   - (proof burn n), (steady n): that status doesn't stick, or none, n times
 ;     in a hundred.
 ;   - (ap n): n in a hundred more AP from battles.
-;   - (casts n): the skill the tiles say besides when is done as it happens, n
+;   - (casts n): the skill the runes say besides when is done as it happens, n
 ;     times in a hundred, for its MP if they have it; or (casts n free).
 ;   - (first): their first turn comes at once. (rise n): fallen, they get up
 ;     again, once a battle, with n in a hundred of their HP. (light): it's light

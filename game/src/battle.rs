@@ -1197,9 +1197,9 @@ pub struct Battle {
     /// hopped, with its sound.
     doing: Option<Doing>,
     then: Option<(Phase, Option<Sfx>)>,
-    /// Whether the party has the Tile Bag, to read what monsters do with; and the
+    /// Whether the party has the Runes, to read what monsters do with; and the
     /// scroll that's being read.
-    pub tiled: bool,
+    pub has_runes: bool,
     scroll: Option<Scroll>,
     /// What the player's found out about timing, before this battle and in it.
     pub found: Found,
@@ -1295,7 +1295,7 @@ impl Battle {
             using: None,
             doing: None,
             then: None,
-            tiled: false,
+            has_runes: false,
             scroll: None,
             found: Found::default(),
             message: Message::new(),

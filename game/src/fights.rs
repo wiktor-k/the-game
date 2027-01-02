@@ -630,7 +630,7 @@ impl Game {
         if input.any() {
             battle.hurry();
         }
-        battle.tiled = self.inventory[assets::TILE_BAG] > 0;
+        battle.has_runes = self.inventory[assets::RUNES] > 0;
         battle.found = self.found;
         // Nothing goes on while a monster's scroll is read.
         if battle.read(pressed) {

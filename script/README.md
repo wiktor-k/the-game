@@ -51,8 +51,8 @@ and its tests, so a choice asked and answered is written once:
 
 `{icon id}` in what's said, asked (its choices too), thought or on a page is
 a picture: a button's key, `down left right up a b x y`, an item's icon, by
-its id, or a tile, as scrolls are written in, by its colour's letter and its
-sign's, as in `items.lisp`'s `(tiles …)`. It's as tall as the letters and counts as two of them where a
+its id, or a rune, as scrolls are written in, by its colour's letter and its
+sign's, as in `items.lisp`'s `(runes …)`. It's as tall as the letters and counts as two of them where a
 line breaks; in a battle's message it's as big as icons are there:
 
 ```lisp
@@ -61,8 +61,8 @@ line breaks; in a battle's message it's as big as icons are there:
      "Fire's written {icon rt}{icon rw}{icon rx}.")
 ```
 
-A `(const …)` may have pictures in it too, so what's told in tiles has a name:
-`consts.lisp` has the elements, `{tiles-fire}` and so on.
+A `(const …)` may have pictures in it too, so what's told in runes has a name:
+`consts.lisp` has the elements, `{runes-fire}` and so on.
 
 `{highlight text}` in the same places, but not in battle, stands out: yellow
 in a text box, red in a thought. Names and pictures can be in it. It takes no

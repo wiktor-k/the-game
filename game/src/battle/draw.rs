@@ -842,7 +842,7 @@ impl Battle {
         if let Some(scroll) = self.scroll {
             let under = area.top_left.y + area.size.height as i32 + 2;
             let at = Point::new(2, if top { under } else { 2 });
-            crate::tiles::draw_scroll(d, at, scroll.tiles, scroll.open)?;
+            crate::runes::draw_scroll(d, at, scroll.runes, scroll.open)?;
         }
         Ok(())
     }

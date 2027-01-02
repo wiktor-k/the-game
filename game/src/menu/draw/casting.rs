@@ -264,7 +264,7 @@ pub(super) fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
     draw_about(d, area, shown, (def.description, &effect, status))
 }
 
-/// All about what tiles on the `n`th board of what `stats` has on in `slot` do by
+/// All about what runes on the `n`th board of what `stats` has on in `slot` do by
 /// themselves, as [`draw_worn_details`] has it, with the MP it takes each time.
 fn draw_does<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
@@ -272,7 +272,7 @@ fn draw_does<D: DrawTarget<Color = Rgb565>>(
     stats: &Stats,
     (slot, n): (Slot, usize),
 ) -> Result<(), D::Error> {
-    let skills::InSlot::Tiles(laid) = stats.in_slot(slot, n) else {
+    let skills::InSlot::Runes(laid) = stats.in_slot(slot, n) else {
         return Ok(());
     };
     let Some(worn) = laid.worn() else {

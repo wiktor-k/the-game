@@ -4,7 +4,7 @@
 
 use crate::{
     limits::{BOX_LINES, PAGE_COLUMNS},
-    tiles::Tile,
+    runes::Rune,
 };
 
 /// What ends a sentence.
@@ -14,10 +14,10 @@ const SENTENCE: &[char] = &['.', '!', '?'];
 pub const BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x", "y"];
 
 /// Where characters standing for pictures begin, among those no font has:
-/// items' icons, by number, the keys of [`BUTTONS`], and tiles.
+/// items' icons, by number, the keys of [`BUTTONS`], and runes.
 const ITEM_PICTURES: u32 = 0xE000;
 const BUTTON_PICTURES: u32 = 0xF010;
-const TILE_PICTURES: u32 = 0xF030;
+const RUNE_PICTURES: u32 = 0xF030;
 
 /// A picture in text, written `{icon …}` in scripts: one character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,8 +26,8 @@ pub enum Picture {
     Item(usize),
     /// The key of one of [`BUTTONS`].
     Button(usize),
-    /// A tile, as scrolls are written in.
-    Tile(Tile),
+    /// A rune, as scrolls are written in.
+    Rune(Rune),
 }
 
 impl Picture {
@@ -36,7 +36,7 @@ impl Picture {
         let code = match self {
             Self::Item(n) => ITEM_PICTURES + n as u32,
             Self::Button(n) => BUTTON_PICTURES + n as u32,
-            Self::Tile(Tile(n)) => TILE_PICTURES + u32::from(n),
+            Self::Rune(Rune(n)) => RUNE_PICTURES + u32::from(n),
         };
         char::from_u32(code).unwrap_or(' ')
     }
@@ -44,8 +44,8 @@ impl Picture {
     /// The picture `c` stands for, if it's one's.
     pub fn of(c: char) -> Option<Self> {
         let from = |first: u32| (c as u32).checked_sub(first).map(|n| n as usize);
-        if let Some(n) = from(TILE_PICTURES) {
-            return (n < Tile::COUNT).then_some(Self::Tile(Tile(n as u8)));
+        if let Some(n) = from(RUNE_PICTURES) {
+            return (n < Rune::COUNT).then_some(Self::Rune(Rune(n as u8)));
         }
         match from(BUTTON_PICTURES) {
             Some(n) => (n < BUTTONS.len()).then_some(Self::Button(n)),

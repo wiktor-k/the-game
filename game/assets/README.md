@@ -61,7 +61,7 @@ Drawn or changed for this game, in the pack's style:
 - `Items/Gear/UnknownWeapon.png`, `UnknownArmor.png`,
   `UnknownAccessory.png` and `UnknownScroll.png`: drawn, in the colours of
   `QuestionSeed.png`.
-- `Ui/Tiles.png` and `Ui/Board.png`: drawn, the tiles scrolls are written in
+- `Ui/Runes.png` and `Ui/Board.png`: drawn, the runes scrolls are written in
   and a weapon's board.
 - `Items/Gear/Lotus.png`: `Charm.png` recoloured white and pink, for the
   Lotus Charm.

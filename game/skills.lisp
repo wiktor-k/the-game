@@ -52,16 +52,16 @@
 ; (inflicts status n), optional, in a technique: what it may leave on whoever
 ;   it hits, stun, burn, slow, shock, sleep or poison, n times in a hundred.
 ;
-; (tiles "line" …), optional: what it's written in, as its scroll is, if one
+; (runes "line" …), optional: what it's written in, as its scroll is, if one
 ;   teaches it, and as it's read when a monster does it: up to four lines of two
-;   places, each a tile, its colour (r b g y) and its sign (t triangle, w waves, x
+;   places, each a rune, its colour (r b g y) and its sign (t triangle, w waves, x
 ;   cross, o ring, d diamond, p plus), or .. for none. They've to say something
 ;   (game/README.md has the words), and who lays the same by hand gets this skill,
 ;   changed by what else is said; the first one here, where several say it. By
 ;   itself, with strike, struck, once or always, it's what gear does instead,
 ;   habits.lisp's, but for a gain.
 ; (uncopyable), optional: nobody's to have it off a monster. The build sees to it
-;   that no scroll teaches it, and that its tiles, longer lines or more of them, fit
+;   that no scroll teaches it, and that its runes, longer lines or more of them, fit
 ;   on no board: they're there to be read, a word after the other.
 ; (grades "Ember" "Blaze" "Wildfire"), optional, beside those: what one laid by
 ;   hand is called, weaker, stronger and strongest; else always as it is. Its
@@ -209,75 +209,75 @@
 
 ; Mastering: a long grind, a few thousand HP of uses.
 (spell fire "Fire" (fire 40) (mp 4) (learn 150) (master 4000 (zone) (mp 8) (power 120) (anim fire-star))
-  (map light) (tiles ".. rt" "rd rw" ".. rx") (grades "Ember" "Blaze" "Wildfire")
+  (map light) (runes ".. rt" "rd rw" ".. rx") (grades "Ember" "Blaze" "Wildfire")
   "Burns a foe.")
 (spell ice "Ice" (ice 50) (mp 5) (learn 160) (master 4000 (line) (mp 9) (anim ice-star)) (map freeze)
-  (tiles ".. bx" "bp bw" ".. bt") (grades "Frost" "Hail" "Glacier")
+  (runes ".. bx" "bp bw" ".. bt") (grades "Frost" "Hail" "Glacier")
   "Freezes a foe.")
 (spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) (master 5000 (all) (mp 14))
-  (tiles "yx yt" "yo yx" "yp yw") (grades "Spark" "Storm" "Tempest")
+  (runes "yx yt" "yo yx" "yp yw") (grades "Spark" "Storm" "Tempest")
   "Lightning strikes a foe.")
 (spell rock "Rock" (rock 45) (mp 5) (learn 160) (master 4000 (power 150))
-  (tiles "yw .." "yx yo" "yt ..") (grades "Pebble" "Crag" "Rockfall")
+  (runes "yw .." "yx yo" "yt ..") (grades "Pebble" "Crag" "Rockfall")
   "Drops a boulder on a foe.")
 ; Care: leaf magic. Its id stays heal, for saves.
 (spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (cures)
-  (tiles "gp gx" "go gt" "gw gw") (grades "Salve" "Mend" "Bloom")
+  (runes "gp gx" "go gt" "gw gw") (grades "Salve" "Mend" "Bloom")
   "Heals someone, and what ails them.")
 ; The Lotus Wand's.
 (spread tend "Tend" (of heal) (all) (power 50) (mp 3)
-  (tiles "rx gp" "gt yx" "gw bo")
+  (runes "rx gp" "gt yx" "gw bo")
   "Heals everyone a little.")
 (spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
-  (tiles "bo bx" "bd bw" "bw bt")
+  (runes "bo bx" "bd bw" "bw bt")
   "Sends spells back for a while.")
-; What tiles come to that say nothing (game/README.md): weak, and all the more MP
+; What runes come to that say nothing (game/README.md): weak, and all the more MP
 ; the more of them there are.
 (spell thud "Thud" (void 8) (mp 8) (anim thud) "A dull thud, for all that MP.")
 ; From bad scrolls purified: free MP for a turn, and a quicker ally.
-(spell sap "Sap" (sap 4) (mp 0) (learn 120) (tiles "bw bx" "bd bw" "bo bt")
+(spell sap "Sap" (sap 4) (mp 0) (learn 120) (runes "bw bx" "bd bw" "bo bt")
   "Draws MP out of a foe.")
-(spell haste "Haste" (boost haste) (mp 6) (learn 150) (tiles "yo yt" "yo yx" "yd yw")
+(spell haste "Haste" (boost haste) (mp 6) (learn 150) (runes "yo yt" "yo yx" "yd yw")
   "Hurries someone for a while.")
-; No scroll teaches these yet: only tiles say them.
-(spell might "Might" (boost power) (mp 6) (tiles "rt ro" "rw rd" "rx ..")
+; No scroll teaches these yet: only runes say them.
+(spell might "Might" (boost power) (mp 6) (runes "rt ro" "rw rd" "rx ..")
   "Someone hits harder for a while.")
-(spell guard "Guard" (boost guard) (mp 6) (tiles "yw .." "yx .." "yt .." "yo yd")
+(spell guard "Guard" (boost guard) (mp 6) (runes "yw .." "yx .." "yt .." "yo yd")
   "Someone shrugs off hits for a while.")
-(spell regen "Regen" (boost regen) (mp 6) (tiles "gx .." "gt go" "gw gd")
+(spell regen "Regen" (boost regen) (mp 6) (runes "gx .." "gt go" "gw gd")
   "Someone heals bit by bit for a while.")
-(spell focus "Focus" (boost focus) (mp 6) (tiles "yw .." "yt .." "yx .." "yo yd")
+(spell focus "Focus" (boost focus) (mp 6) (runes "yw .." "yt .." "yx .." "yo yd")
   "Someone strikes truer for a while.")
 
 ; The master's, for Rin: quicker than a plain attack, and harder.
 ; Not to be mastered, quick as it is.
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2)
-  (anim quick-draw) (tiles ".. bw" ".. bt" "bw bx" "bd bp")
+  (anim quick-draw) (runes ".. bw" ".. bt" "bw bx" "bd bp")
   "A quick cut, harder than most.")
 ; A trickster's: hardly a scratch, but its turn can wait.
 (tech trip "Trip" (hit 80) (later 50) (mp 2) (learn 140) (master 2000 (rank 2)) (anim trip)
-  (tiles ".. yt" ".. yx" "yd yw" "yo yx")
+  (runes ".. yt" ".. yx" "yd yw" "yo yx")
   "Trips a foe. Its turn comes later.")
 ; At more than one foe: harder than a plain attack too, as they cost MP and
 ; a longer wait.
 (tech passing-cut "Passing Cut" (hit 160) (line dash) (mp 3) (learn 180) (rank 4)
-  (master 4000 (power 150)) (tiles "yw yw" "yt yd" "yx ..") "Cuts through a line of foes.")
+  (master 4000 (power 150)) (runes "yw yw" "yt yd" "yx ..") "Cuts through a line of foes.")
 (tech stone-skip "Stone Skip" (hit 130) (line stone) (mp 2) (learn 150)
   (master 4000 (power 150))
-  (tiles "bx bw" ".. yt" ".. bx")
+  (runes "bx bw" ".. yt" ".. bx")
   "Skips a stone down a line of foes.")
 (tech pinwheel "Pinwheel" (hit 150) (zone shuriken) (mp 3) (learn 180) (rank 4)
-  (master 4000 (power 150)) (tiles ".. bw" ".. gt" "gp yx") "A shuriken round a foe and those near.")
+  (master 4000 (power 150)) (runes ".. bw" ".. gt" "gp yx") "A shuriken round a foe and those near.")
 (tech falling-petals "Falling Petals" (hit 220) (zone spin) (mp 4) (learn 240) (rank 5)
-  (master 4000 (rank 3)) (tiles "rw rw" "gt ro" "rx yx" ".. bp") "A spinning cut at a foe and those near.")
-; No scroll teaches these yet: only tiles say them.
-(tech cut "Cut" (hit 130) (mp 2) (anim cut) (tiles "yw .." "yt .." "yx ..") (grades "Nick" "Great Cut" "Great Cut")
+  (master 4000 (rank 3)) (runes "rw rw" "gt ro" "rx yx" ".. bp") "A spinning cut at a foe and those near.")
+; No scroll teaches these yet: only runes say them.
+(tech cut "Cut" (hit 130) (mp 2) (anim cut) (runes "yw .." "yt .." "yx ..") (grades "Nick" "Great Cut" "Great Cut")
   "A cut, harder than most.")
-(tech daunt "Daunt" (hit 60) (mp 3) (inflicts stun 60) (anim claw) (tiles "rt .." "rw rd" "rx ro")
+(tech daunt "Daunt" (hit 60) (mp 3) (inflicts stun 60) (anim claw) (runes "rt .." "rw rd" "rx ro")
   "A scare. It may lose its turn.")
-(tech crack "Crack" (hit 80) (mp 3) (inflicts shock 70) (anim heavy-cut) (tiles "yw yd" "yx yo" "yt ..")
+(tech crack "Crack" (hit 80) (mp 3) (inflicts shock 70) (anim heavy-cut) (runes "yw yd" "yx yo" "yt ..")
   "Cracks a foe's guard.")
-(tech nettle "Nettle" (hit 50) (mp 2) (inflicts poison 70) (anim puff) (tiles "gx .." "gt go" "gw gp")
+(tech nettle "Nettle" (hit 50) (mp 2) (inflicts poison 70) (anim puff) (runes "gx .." "gt go" "gw gp")
   "Stings a foe. It may be poisoned.")
 ; Doubles: `just doubles` says what they do in the time they take, beside the
 ; two apart: about as much at two foes, a little more at three or four, less
@@ -295,15 +295,15 @@
 ; Healing: the shuriken round the party instead, everyone healed by 130 in a
 ; hundred of the partner's Care.
 (double leaf-wheel "Leaf Wheel" (of pinwheel heal) (heal 130) (rank 4) (anim leaf-wheel) (cures)
-  (uncopyable) (tiles "gx gt gw" "yw yt yx" "gt gd")
+  (uncopyable) (runes "gx gt gw" "yw yt yx" "gt gd")
   "Heals everyone, and what ails them.")
 
-(steal steal "Steal" (mp 2) (learn 120) (master 100) (tiles "bw bd" "bt bo" "bx bw")
+(steal steal "Steal" (mp 2) (learn 120) (master 100) (runes "bw bd" "bt bo" "bx bw")
   "Takes something a foe has.")
 
 ; Rin's: a scratch, and it's gone.
 (charge still-blade "Still Blade" (hit 500) (broken 1) (mp 8) (learn 240)
-  (master 4000 (rank 2)) (anim still-blade) (tiles "yp .." "yd yw" ".. yt" "yx yx")
+  (master 4000 (rank 2)) (anim still-blade) (runes "yp .." "yd yw" ".. yt" "yx yx")
   "One great cut, next turn. A scratch breaks it.")
 
 ; Two spells, a blow hurried, and what a Mirror's good for.
@@ -318,10 +318,10 @@
 
 ; Monsters'.
 (charge slam "Slam" (hit 250) (broken rock 8) (mp 5)
-  (uncopyable) (tiles "yw yx yt" "yp yd" "yo yx yp")
+  (uncopyable) (runes "yw yx yt" "yp yd" "yo yx yp")
   "A great blow, next turn. Rock breaks it, or a hard hit.")
 (charge two-fists "Two Fists" (hit 300) (broken fire) (mp 6) (rank 4)
-  (uncopyable) (tiles "bx bw bt" "bx bw bt" "bp bd")
+  (uncopyable) (runes "bx bw bt" "bx bw bt" "bp bd")
   "A great blow, next turn. Fire breaks it.")
 ; A card's, too: the Rock's.
 (spell rockfall "Rockfall" (rock 140) (mp 12) (anim rockfall)
@@ -333,67 +333,67 @@
 (mime me-too "Me Too" (of allies) (mp 0)
   "Does what your side did last, again.")
 (stance coil "Coil" (answer 150) (mp 1) (rank 2)
-  (tiles "yw yw" "yt yp" "yx ..")
+  (runes "yw yw" "yt yp" "yx ..")
   "Defends, and strikes back once.")
 (charge crush "Crush" (hit 350) (broken thunder) (mp 7) (rank 5)
-  (uncopyable) (tiles "gw gt gx" "gp gd" "go gx gx gp")
+  (uncopyable) (runes "gw gt gx" "gp gd" "go gx gx gp")
   "A great blow, next turn. Lightning breaks it.")
 ; Kurogane's, and his glaive's; and his alone, once he's hot.
 (charge high-blade "High Blade" (hit 220) (broken thunder) (mp 5) (rank 4) (anim high-blade)
-  (tiles "yp yd" "yx yw" "yo yt" ".. yx")
+  (runes "yp yd" "yx yw" "yo yt" ".. yx")
   "A great blow, next turn. Lightning breaks it.")
 (tech both-blades "Both Blades" (hit 90) (zone spin) (mp 3) (anim both-blades)
-  (uncopyable) (tiles "bw bt bx" "rw rt rx" "rt rd")
+  (uncopyable) (runes "bw bt bx" "rw rt rx" "rt rd")
   "Cuts a foe and those near.")
-(drain drain "Drain" (hit 50) (mp 1) (tiles "gx .." "gt .." "gw gd" ".. go")
+(drain drain "Drain" (hit 50) (mp 1) (runes "gx .." "gt .." "gw gd" ".. go")
   "Bites a foe, and heals the biter.")
 
-(scan scan "Scan" (mp 1) (learn 100) (master 60) (tiles "bd bw" "bw bd" "bx ..")
+(scan scan "Scan" (mp 1) (learn 100) (master 60) (runes "bd bw" "bw bd" "bx ..")
   "Sees into a foe, or into a mind.")
 
 (reveal scan-star "Scan" (of scan) (mp 1)
   "Reveals what's hidden around.")
 
-(card card "Card" (mp 4) (learn 150) (master 12) (tiles "gd gw" "go gt" "gt go")
+(card card "Card" (mp 4) (learn 150) (master 12) (runes "gd gw" "go gt" "gt go")
   "Turns a weak foe into its card.")
 
 (redeem card-star "Card" (of card) (mp 1) (rank 2)
   "Redeems a card for two items.")
 
-(call call "Call" (mp 0) (learn 120) (master 40) (tiles "go gt" "gt go" "gw gd")
+(call call "Call" (mp 0) (learn 120) (master 40) (runes "go gt" "gt go" "gw gd")
   "Wakes what sleeps in a card, in your place.")
 (wake call-star "Call" (of call) (mp 0)
   "Wakes who sleeps in a card there's only one of. It rests till morning.")
 ; The Cyclops's: Call, as fire has it, by the look of its scroll.
 (recall fire-call "Call" (of fire) (mp 8) (anim fire-call)
-  (uncopyable) (tiles "rt rw rx" "rp ro" "rt rd")
+  (uncopyable) (runes "rt rw rx" "rp ro" "rt rd")
   "Calls its own again, out of the fire.")
 (cover cover "Cover" (mp 3) (rank 2)
   "Takes the blows meant for the others.")
-(forage forage "Forage" (mp 2) (tiles "gd gw" "gw gd" ".. go")
+(forage forage "Forage" (mp 2) (runes "gd gw" "gw gd" ".. go")
   "Finds something that grows or lies about.")
 
 ; Weapons' own, burned into them (items.lisp): there while they're held, and
 ; cheap, as the weapon does half of it; what's no harder than a plain attack,
 ; free.
 (tech skewer "Skewer" (hit 90) (line dash) (mp 0)
-  (tiles "bp bw" "yx bt" "bo bx")
+  (runes "bp bw" "yx bt" "bo bx")
   "Runs through a line of foes.")
 (spread blaze "Blaze" (of fire) (line) (power 75) (mp 3) (anim fire-star)
-  (tiles ".. rt" "rt rw" ".. yx")
+  (runes ".. rt" "rt rw" ".. yx")
   "Burns a line of foes.")
 (tech eight-arms "Eight Arms" (hit 110) (later 30) (zone spin) (mp 2) (rank 4) (anim eight-arms)
-  (tiles "bw bd" "gt bd" "bx ..")
+  (runes "bw bd" "gt bd" "bx ..")
   "Cuts a foe and those near. Their turns come later.")
 (drain feast "Feast" (hit 100) (mp 2) (anim bite)
-  (tiles "rd ro" ".. rx" ".. rt" "rw rw")
+  (runes "rd ro" ".. rx" ".. rt" "rw rw")
   "Strikes a foe, and heals the striker.")
 (charge last-laugh "Last Laugh" (hit 420) (broken 10) (mp 3) (rank 5) (anim last-laugh)
-  (tiles "rw ro" "rt rx" "rx rp" ".. rd")
+  (runes "rw ro" "rt rx" "rx rp" ".. rd")
   "One great blow, next turn. A hard hit breaks it.")
 
-(gain fury "Fury" (attack 3) (learn 100) (tiles "rt rw" "rw ro" "rx rd") "Hits harder.")
-(gain wall "Wall" (defense 6) (learn 100) (tiles "yw yo" "yx yd" "yt yw") "Shrugs off hits.")
-(gain dash "Dash" (speed 2) (learn 150) (tiles "yt yo" "yx yd" "yw yw") "Moves sooner.")
-(gain mind "Mind" (max-mp 5) (learn 100) (tiles "bo bo" "bx bd" "bw .." "bt ..") "More MP.")
-(gain life "Life" (max-hp 15) (learn 100) (tiles ".. go" "gx gd" "gt .." "gw gw") "More HP.")
+(gain fury "Fury" (attack 3) (learn 100) (runes "rt rw" "rw ro" "rx rd") "Hits harder.")
+(gain wall "Wall" (defense 6) (learn 100) (runes "yw yo" "yx yd" "yt yw") "Shrugs off hits.")
+(gain dash "Dash" (speed 2) (learn 150) (runes "yt yo" "yx yd" "yw yw") "Moves sooner.")
+(gain mind "Mind" (max-mp 5) (learn 100) (runes "bo bo" "bx bd" "bw .." "bt ..") "More MP.")
+(gain life "Life" (max-hp 15) (learn 100) (runes ".. go" "gx gd" "gt .." "gw gw") "More HP.")

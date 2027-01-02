@@ -1,4 +1,4 @@
-//! What can be read tile by tile, in a list: the tiles in one piece and the
+//! What can be read rune by rune, in a list: the runes in one piece and the
 //! scrolls in the bag, and the skills anyone's learnt. Under it, the one with the
 //! cursor.
 
@@ -9,7 +9,7 @@ const ROW: i32 = 12;
 /// How many rows it shows.
 const VISIBLE: usize = 3;
 
-/// Tiles in one piece or a scroll in the bag, by item; or a skill, and the tiles
+/// Runes in one piece or a scroll in the bag, by item; or a skill, and the runes
 /// it's out of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Entry {
@@ -20,15 +20,15 @@ pub(super) enum Entry {
 
 impl Entry {
     /// What it's written in.
-    pub fn tiles(self) -> Board {
+    pub fn runes(self) -> Board {
         match self {
             Self::Joined(item) => {
                 let mut board = Board::default();
                 board.lay(line_of(item).iter().copied(), 0, true);
                 board
             }
-            Self::Scroll(item) => Board::new(ITEMS[item].tiles),
-            Self::Skill(_, tiles) => tiles,
+            Self::Scroll(item) => Board::new(ITEMS[item].runes),
+            Self::Skill(_, runes) => runes,
         }
     }
 
@@ -54,7 +54,7 @@ impl Entry {
     }
 }
 
-/// What anyone in `party` has learnt that's written in tiles: by a scroll, then
+/// What anyone in `party` has learnt that's written in runes: by a scroll, then
 /// out of their own.
 pub(super) fn learnt(party: &[Stats]) -> impl Iterator<Item = Entry> + Clone + '_ {
     let knows = |party: &[Stats], skill| party.iter().any(|stats| stats.times(skill) > 0);
@@ -64,15 +64,15 @@ pub(super) fn learnt(party: &[Stats]) -> impl Iterator<Item = Entry> + Clone + '
     let own = party.iter().enumerate().flat_map(move |(m, stats)| {
         let own = stats
             .own()
-            .filter_map(|laid| Some((laid.skill()?, laid.tiles)));
+            .filter_map(|laid| Some((laid.skill()?, laid.runes)));
         own.filter(move |&(skill, _)| !knows(&party[..m], skill))
     });
-    by_scroll.chain(own.map(|(skill, tiles)| Entry::Skill(skill, tiles)))
+    by_scroll.chain(own.map(|(skill, runes)| Entry::Skill(skill, runes)))
 }
 
 /// Fills `area`, a window, under its title, with `entries`, the cursor on one of
 /// them for so many `ticks`; and under them what that's written in, those of its
-/// tiles faint that aren't `there`, what it's about, and who of `party` knows it.
+/// runes faint that aren't `there`, what it's about, and who of `party` knows it.
 /// Each has on its right, and in its colour, what `beside` says.
 pub(super) fn draw<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
@@ -108,13 +108,13 @@ pub(super) fn draw<D: DrawTarget<Color = Rgb565>>(
         return ui::text(d, "Nothing yet.", Point::new(left + 7, list + 1), GREY);
     };
 
-    let tiles = entry.tiles();
+    let runes = entry.runes();
     let paper = Paper {
         there: there(entry),
         ..Paper::scroll()
     };
     let corner = Point::new(left - 1, under + 2);
-    paper.draw(d, corner, (&tiles, rows(&tiles)))?;
+    paper.draw(d, corner, (&runes, rows(&runes)))?;
     let at = Point::new(left + size(1).width as i32 + 2, under + 4);
     let line = Point::new(0, CHAR.height as i32);
     let room = (right - at.x + 1) as u32;

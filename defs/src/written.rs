@@ -1,22 +1,22 @@
-//! What tiles say, on a scroll or on a weapon's board: words, read along the
+//! What runes say, on a scroll or on a weapon's board: words, read along the
 //! rows and down the columns as in a crossword. One's what it's about, an
 //! element or a square; the rest, touching it, say what becomes of it.
 
 use crate::{
     board::Board,
-    tiles::{ACROSS, MOST_ROWS, SIGNS, Tile},
+    runes::{ACROSS, MOST_ROWS, Rune, SIGNS},
 };
 
 /// The places of a slot's board, row by row, each with its colour if it's one
-/// that tiles of that colour are at home on.
+/// that runes of that colour are at home on.
 pub type Places = [[Option<u8>; ACROSS]];
 
-/// Which of `board`'s tiles are at home on `places`, a bit for each, along the
+/// Which of `board`'s runes are at home on `places`, a bit for each, along the
 /// rows.
 pub fn at_home(board: &Board, places: &Places) -> u8 {
     let pairs = board.iter().flatten().zip(places.iter().flatten());
-    pairs.enumerate().fold(0, |home, (n, (tile, place))| {
-        let same = place.is_some() && *place == tile.map(Tile::suit);
+    pairs.enumerate().fold(0, |home, (n, (rune, place))| {
+        let same = place.is_some() && *place == rune.map(Rune::suit);
         home | u8::from(same) << n
     })
 }
@@ -126,7 +126,7 @@ impl Ways {
 }
 
 /// What's meant, in a word or a few: `(written fire strike)` in `habits.lisp`, or
-/// what a skill's own tiles say.
+/// what a skill's own runes say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
 pub struct Meaning {
@@ -171,17 +171,17 @@ pub struct Reading {
     pub focus: u8,
     /// What it's about is there twice.
     pub twice: bool,
-    /// How many pieces there are that say nothing at all, and how many tiles that
+    /// How many pieces there are that say nothing at all, and how many runes that
     /// say something are at home.
     pub idle: u8,
     pub home: u8,
-    /// How many pieces of more than one tile say something with each, and how
-    /// many tiles there are in those beyond one.
+    /// How many pieces of more than one rune say something with each, and how
+    /// many runes there are in those beyond one.
     pub whole: u8,
     pub spared: u8,
 }
 
-/// Tiles that say nothing one can do: nothing at all, or two things at once, or
+/// Runes that say nothing one can do: nothing at all, or two things at once, or
 /// one of them and its opposite, the same twice then.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Nonsense {
@@ -248,16 +248,16 @@ fn word(signs: &[u8]) -> Option<Word> {
 }
 
 /// Whether `line`, of any length, is words and nothing else, each on its own.
-pub fn words_only(line: &[Option<Tile>]) -> bool {
+pub fn words_only(line: &[Option<Rune>]) -> bool {
     let mut words = line.split(Option::is_none).filter(|w| !w.is_empty());
-    words.all(|tiles| {
-        let signs = tiles.iter().flatten().map(|t| SIGNS.as_bytes()[t.sign()]);
+    words.all(|runes| {
+        let signs = runes.iter().flatten().map(|t| SIGNS.as_bytes()[t.sign()]);
         let signs: heapless::Vec<u8, LONGEST> = signs.take(LONGEST).collect();
-        signs.len() == tiles.len() && word(&signs).is_some()
+        signs.len() == runes.len() && word(&signs).is_some()
     })
 }
 
-/// The longest word, in tiles, on a line that's on no board.
+/// The longest word, in runes, on a line that's on no board.
 const LONGEST: usize = 8;
 
 /// The most words there can be: along four rows and down two columns, every
@@ -273,8 +273,8 @@ fn bit(row: usize, column: usize) -> u8 {
 fn words(board: &Board) -> heapless::Vec<(Word, u8), MOST_WORDS> {
     let mut found = heapless::Vec::new();
     let sign = |r: usize, c: usize| {
-        let tile = (*board.get(r)?.get(c)?)?;
-        Some(SIGNS.as_bytes()[tile.sign()])
+        let rune = (*board.get(r)?.get(c)?)?;
+        Some(SIGNS.as_bytes()[rune.sign()])
     };
     for start in 0..MOST_ROWS * ACROSS {
         let (r, c) = (start / ACROSS, start % ACROSS);
@@ -315,11 +315,11 @@ fn beside(at: u8) -> u8 {
     at | at << ACROSS | at >> ACROSS | (at & left) << 1 | (at & !left) >> 1
 }
 
-/// What the tiles on `board` say, one thing about one element or a square; or
+/// What the runes on `board` say, one thing about one element or a square; or
 /// what nonsense it is. Those in `home` are [`at_home`].
-pub fn read_tiles(board: &Board, home: u8) -> Result<Reading, Nonsense> {
-    let tile = |n: usize| board[n / ACROSS][n % ACROSS];
-    let there = (0..MOST_ROWS * ACROSS).filter(|&n| tile(n).is_some());
+pub fn read_runes(board: &Board, home: u8) -> Result<Reading, Nonsense> {
+    let rune = |n: usize| board[n / ACROSS][n % ACROSS];
+    let there = (0..MOST_ROWS * ACROSS).filter(|&n| rune(n).is_some());
     let lying = there.clone().fold(0u8, |at, n| at | 1 << n);
     let words = words(board);
 
@@ -336,7 +336,7 @@ pub fn read_tiles(board: &Board, home: u8) -> Result<Reading, Nonsense> {
     }
     let twice = roots().any(|(_, at)| at & first == 0);
 
-    // What's heard: words all of tiles that hang together with those.
+    // What's heard: words all of runes that hang together with those.
     let mut heard = roots().fold(0, |all, (_, at)| all | at);
     loop {
         let more = beside(heard) & lying;
@@ -361,8 +361,8 @@ pub fn read_tiles(board: &Board, home: u8) -> Result<Reading, Nonsense> {
     let used = said().fold(0, |all, &(_, at)| all | at);
     // Each colour more reaches further, and each word for it.
     let away = there.filter(|&n| used & !home & 1 << n != 0);
-    let colours = (away.filter_map(tile))
-        .fold(0u8, |all, tile| all | 1 << tile.suit())
+    let colours = (away.filter_map(rune))
+        .fold(0u8, |all, rune| all | 1 << rune.suit())
         .count_ones() as i32;
     let steps = (colours - 1).max(0) + i32::from(spread) - i32::from(focus);
     let far = match steps {
@@ -433,7 +433,7 @@ pub fn read_tiles(board: &Board, home: u8) -> Result<Reading, Nonsense> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tiles::{Row, places, row};
+    use crate::runes::{Row, places, row};
 
     /// What these rows say on a plain board.
     fn said(rows: &[&str]) -> Result<Reading, Nonsense> {
@@ -445,7 +445,7 @@ mod tests {
         let rows: std::vec::Vec<Row> = rows.iter().map(|r| row(r).unwrap()).collect();
         let on: std::vec::Vec<_> = on.iter().map(|r| places(r).unwrap()).collect();
         let board = Board::new(&rows);
-        read_tiles(&board, at_home(&board, &on))
+        read_runes(&board, at_home(&board, &on))
     }
 
     /// The element's read down a column, backwards it's the opposite; another
@@ -516,29 +516,29 @@ mod tests {
         assert_eq!(said(&["gt gw", "gw gt"]), Err(Nonsense::Noise));
     }
 
-    /// In one piece, and it's all said: whole, and so many tiles spared; if some
+    /// In one piece, and it's all said: whole, and so many runes spared; if some
     /// of it says nothing, neither; and if none of it does, it's one idle.
     #[test]
     fn in_one_piece() {
-        let tiles = |names: &str| -> std::vec::Vec<Tile> {
-            names.split(' ').map(|n| Tile::named(n).unwrap()).collect()
+        let runes = |names: &str| -> std::vec::Vec<Rune> {
+            names.split(' ').map(|n| Rune::named(n).unwrap()).collect()
         };
         let mut board = Board::default();
-        board.lay(tiles("rt rw rx").into_iter(), 0, true);
+        board.lay(runes("rt rw rx").into_iter(), 0, true);
         let read = |board: &Board| {
-            let said = read_tiles(board, 0).unwrap();
+            let said = read_runes(board, 0).unwrap();
             (said.whole, said.spared, said.idle)
         };
         assert_eq!(read(&board), (1, 2, 0));
-        let fire = read_tiles(&board, 0).unwrap();
+        let fire = read_runes(&board, 0).unwrap();
         assert_eq!(fire.meaning.root, Root::Fire);
         // A triangle and waves beside it say nothing.
         let mut idle = board;
-        idle.lay(tiles("rt rw").into_iter(), 1, true);
+        idle.lay(runes("rt rw").into_iter(), 1, true);
         assert_eq!(read(&idle), (1, 2, 1));
         // A ring and a plus do, the waves that go on from there don't.
         let mut part = board;
-        part.lay(tiles("ro rp rw").into_iter(), 1, true);
+        part.lay(runes("ro rp rw").into_iter(), 1, true);
         assert_eq!(read(&part), (1, 2, 0));
     }
 

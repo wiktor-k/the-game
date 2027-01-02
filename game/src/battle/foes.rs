@@ -986,7 +986,7 @@ impl Battle {
         } else {
             damage
         };
-        // A monster called strikes as its kind does, the rest as their tiles say,
+        // A monster called strikes as its kind does, the rest as their runes say,
         // or their weapon.
         let element = match party[member].monster() {
             Some(def) => def.strikes_in(),

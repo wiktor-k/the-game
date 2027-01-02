@@ -62,6 +62,7 @@ mod pastimes;
 mod poison;
 mod prints;
 mod rich;
+mod runes;
 mod save;
 mod scene;
 #[cfg(test)]
@@ -75,7 +76,6 @@ mod stealing;
 mod sweep;
 #[cfg(test)]
 mod tests;
-mod tiles;
 mod title;
 #[cfg(debug_assertions)]
 pub mod trace;

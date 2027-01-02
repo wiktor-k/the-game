@@ -27,8 +27,8 @@ impl Menu {
         if self.log.open {
             return self.log.draw(d, &window(d));
         }
-        if self.tiles.open {
-            return self.tiles.draw(d, &window(d), inventory, party);
+        if self.runes.open {
+            return self.runes.draw(d, &window(d), inventory, party);
         }
         if let Some(boards) = &self.boards {
             return boards.draw(d, &window(d), inventory, (party, self.member));
@@ -154,7 +154,7 @@ impl Menu {
     ) -> Result<(), D::Error> {
         let area = window(screen);
         match &self.boards {
-            _ if self.tiles.open => self.tiles.draw_hints(screen, &area, inventory, party),
+            _ if self.runes.open => self.runes.draw_hints(screen, &area, inventory, party),
             Some(boards) => boards.draw_hints(screen, &area, (party, self.member)),
             None => Ok(()),
         }
@@ -262,7 +262,7 @@ impl Menu {
                     if party.len() > 1 {
                         let _ = write!(page, "{}/{}", self.member + 1, party.len());
                     }
-                    let rows = (self.equip_row, &self.equip_first, self.tiled);
+                    let rows = (self.equip_row, &self.equip_first, self.has_runes);
                     draw_equip(d, &body, stats, rows, &page)?;
                     // What a piece or a scroll says, over the bottom.
                     if self.message_ticks > 0 {
@@ -563,7 +563,7 @@ impl Menu {
                 let opens = item == CARD_CASE
                     || item == FISHING_LOG
                     || item == COOKBOOK
-                    || item == TILE_BAG
+                    || item == RUNES
                     || item == PAN_FLUTE
                     || (self.escape && def.effect == Effect::Flee)
                     || def.effect == Effect::Script;

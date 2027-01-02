@@ -62,23 +62,18 @@ agreed.
 
 ## Next
 
-The owner's next two, in this order, each to be planned with them first:
+Next, to be planned with the owner first: the ship of one's own (above), with
+someone whose shop grows, a monster or two aboard, the frog's statue, and more.
 
-1. The road up Kurogane's mountain, three maps or so: near the top a hermit, who
-   has the party look closer at things, scrolls come apart too, and gives them the
-   Tile Bag; at the summit, a boss. And what tiles are called: letters, runes?
-2. The ship of one's own (above): someone whose shop grows, a monster or two
-   aboard, the frog's statue, and more.
-
-- **Skills of one's own, out of tiles.** Agreed with the owner, and tried out in
+- **Skills of one's own, out of runes.** Agreed with the owner, and tried out in
   a mock-up of his, "Spell tiles". They're laid, learnt and cast, and do things by
   themselves on gear (README: what the signs say); next:
-  1. Curses out of tiles, `take always`; what `thunder always` would do; and
+  1. Curses out of runes, `take always`; what `thunder always` would do; and
      doubles by one alone. Which gear has a board is the owner's to
      pick: the Rain Poncho and the Sword Guard so far.
   2. Getting someone fallen back up (leaf, `od` and `po`).
-  Where the player gets tiles in one piece is the owner's: only in the clearing's
-  cave so far, as the Tile Bag is till the hermit has it.
+  Where the player gets runes in one piece is the owner's: only in the clearing's
+  cave so far.
 
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.

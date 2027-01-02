@@ -18,5 +18,5 @@ pub static LOOK: Look = Look {
     empty: &KEY_EMPTY,
     coin: &GOLD,
     item: &|item| ITEMS.get(item).map(|item| item.icon),
-    tiles: &SIGNS,
+    runes: &SIGNS,
 };

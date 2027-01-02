@@ -1,4 +1,4 @@
-//! What gear does by itself while it's worn, where the tiles on its board say
+//! What gear does by itself while it's worn, where the runes on its board say
 //! when: `habits.lisp`. In a weapon's slots too; what has no when is a skill, for
 //! a weapon to teach.
 
@@ -13,18 +13,18 @@ use crate::{
 /// A habit, from `habits.lisp`.
 pub struct HabitDef {
     pub name: &'static str,
-    /// What tiles say for it.
+    /// What runes say for it.
     pub written: Meaning,
     pub does: Habit,
     pub about: &'static str,
 }
 
-/// What tiles that say when come to.
+/// What runes that say when come to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Worn {
     /// An index into `HABITS`.
     habit: u8,
-    /// How strong, in a hundred of what the plainest tiles do.
+    /// How strong, in a hundred of what the plainest runes do.
     strength: u16,
 }
 
@@ -86,7 +86,7 @@ pub fn cast(said: &Reading) -> Option<usize> {
 pub struct Active<'a> {
     pub def: &'static HabitDef,
     strength: u16,
-    /// The tiles that say it.
+    /// The runes that say it.
     pub laid: &'a Laid,
 }
 
@@ -159,7 +159,7 @@ impl Stats {
         })
     }
 
-    /// The element their Attacks are of, by tiles.
+    /// The element their Attacks are of, by runes.
     pub fn edge(&self) -> Option<Spell> {
         self.habits().find_map(|habit| match habit.def.does {
             Habit::Element(spell) => Some(spell),
@@ -167,7 +167,7 @@ impl Stats {
         })
     }
 
-    /// The statuses their Attacks may leave, by tiles, each so many times in a
+    /// The statuses their Attacks may leave, by runes, each so many times in a
     /// hundred.
     pub fn leaves(&self) -> impl Iterator<Item = (Status, u16)> + '_ {
         self.habits().filter_map(|habit| match habit.def.does {
@@ -176,7 +176,7 @@ impl Stats {
         })
     }
 
-    /// How much of their Attacks' damage is back as HP, in a hundred, by tiles.
+    /// How much of their Attacks' damage is back as HP, in a hundred, by runes.
     pub fn drains(&self) -> u16 {
         self.gives(|habit, does| match does {
             Habit::Drains(n) => Some(habit.many(n, 100)),
@@ -257,7 +257,7 @@ mod tests {
         Board::new(&rows)
     }
 
-    /// Someone with an accessory, and armor if `armor`, with these tiles on it.
+    /// Someone with an accessory, and armor if `armor`, with these runes on it.
     fn wearing(rows: &[&str], armor: bool) -> Stats {
         let mut stats = Stats::new(0);
         (stats.scrolls, stats.laid) = ([None; _], [None; _]);
@@ -270,7 +270,7 @@ mod tests {
     /// that would be.
     #[test]
     fn there_is_something_to_cast() {
-        let fire = defs::read_tiles(&board(&["rt ..", "rw ..", "rx .."]), 0).unwrap();
+        let fire = defs::read_runes(&board(&["rt ..", "rw ..", "rx .."]), 0).unwrap();
         for habit in HABITS {
             if let Habit::Casts { .. } = habit.does {
                 let said = Reading {
@@ -287,7 +287,7 @@ mod tests {
     fn more_where_it_belongs() {
         // Steel struck fade: of the same colour, no further.
         let ward = ["yw yt", "yt yp", "yx yx", ".. yo"];
-        let said = defs::read_tiles(&board(&ward), 0).unwrap();
+        let said = defs::read_runes(&board(&ward), 0).unwrap();
         let does = Worn::of(&said).unwrap().def().does;
         assert!(matches!(does, Habit::Gain(Growth::Stat(Stat::Defense), _)));
         let [armor, other] = [true, false].map(|armor| {

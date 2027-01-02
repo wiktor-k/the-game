@@ -1,4 +1,4 @@
-//! What gear does by itself in a battle, where its tiles say when: what they say
+//! What gear does by itself in a battle, where its runes say when: what they say
 //! besides is done as it starts, as a strike lands, or as one's struck, once what's
 //! going on is over.
 

@@ -9,7 +9,7 @@ use super::*;
 #[test]
 fn the_empty_scroll_catches_what_hits() {
     let empty = item_index("empty-scroll");
-    let rows = |i: usize| ITEMS[i].tiles.len();
+    let rows = |i: usize| ITEMS[i].runes.len();
     let of = |skill: &str| skills::scroll_of(skill_index(skill));
     // One in four rows, whatever it is.
     let long = (0..assets::SKILL_COUNT).find(|&s| {

@@ -34,7 +34,7 @@ use crate::{
 };
 
 pub use defs::hash;
-use defs::{ACROSS, Board, MOST_ROWS, Tile};
+use defs::{ACROSS, Board, MOST_ROWS, Rune};
 
 /// How many places a board has at most.
 const BOARD: usize = MOST_ROWS * ACROSS;
@@ -210,16 +210,16 @@ impl Writer {
             None => self.put(&[0; 7]),
         }
     }
-    /// Tiles laid on a board: a bit for each place, on where there's one, then
+    /// Runes laid on a board: a bit for each place, on where there's one, then
     /// those, then those at home; only the bits for none.
     fn laid(&mut self, laid: Option<&Laid>) {
-        let tiles = || {
+        let runes = || {
             laid.into_iter()
-                .flat_map(|laid| laid.tiles.iter().flatten())
+                .flat_map(|laid| laid.runes.iter().flatten())
         };
-        self.marks((0..BOARD).map(|n| tiles().nth(n).is_some_and(|tile| tile.is_some())));
-        for tile in tiles().flatten() {
-            self.put(&[tile.0]);
+        self.marks((0..BOARD).map(|n| runes().nth(n).is_some_and(|rune| rune.is_some())));
+        for rune in runes().flatten() {
+            self.put(&[rune.0]);
         }
         if let Some(laid) = laid {
             self.put(&[laid.home]);
@@ -354,13 +354,13 @@ impl Reader<'_> {
         if there == 0 {
             return Some(None);
         }
-        let mut tiles = Board::default();
-        for (n, tile) in tiles.iter_mut().flatten().enumerate() {
+        let mut runes = Board::default();
+        for (n, rune) in runes.iter_mut().flatten().enumerate() {
             if there >> n & 1 > 0 {
-                *tile = Some(Tile(self.u8()? % Tile::COUNT as u8));
+                *rune = Some(Rune(self.u8()? % Rune::COUNT as u8));
             }
         }
-        Some(Some(Laid::at_home(tiles, self.u8()?)))
+        Some(Some(Laid::at_home(runes, self.u8()?)))
     }
 
     /// Skills learnt: how many, then each and how far.
@@ -650,12 +650,12 @@ impl Save {
             w.name(SCRIPT_WARP_NAMES[usize::from(place)]);
         }
         w.kept(&self.held);
-        // Who's laid tiles, or learnt skills out of some: their slots', then
+        // Who's laid runes, or learnt skills out of some: their slots', then
         // how many they know, and those.
         let all = || self.party.iter().chain(&self.bench);
-        let tiled = || all().filter(|s| s.laid.iter().flatten().chain(s.own()).next().is_some());
-        w.put(&[tiled().count() as u8]);
-        for stats in tiled() {
+        let runed = || all().filter(|s| s.laid.iter().flatten().chain(s.own()).next().is_some());
+        w.put(&[runed().count() as u8]);
+        for stats in runed() {
             w.name(CHARACTER_IDS[usize::from(stats.character)]);
             for laid in &stats.laid {
                 w.laid(laid.as_ref());
@@ -665,7 +665,7 @@ impl Save {
                 w.laid(Some(laid));
             }
         }
-        // Whose armor or accessory has tiles on it.
+        // Whose armor or accessory has runes on it.
         let pieced = || all().filter(|s| s.pieces.iter().any(Option::is_some));
         w.put(&[pieced().count() as u8]);
         for stats in pieced() {
@@ -674,11 +674,11 @@ impl Save {
                 w.laid(laid.as_ref());
             }
         }
-        // Which of all those tiles are in one piece: whose, then how many boards,
+        // Which of all those runes are in one piece: whose, then how many boards,
         // which, and how.
         let joined = |s: &Stats| {
             let all = s.all_laid().enumerate();
-            let all = all.filter_map(|(n, laid)| Some((n as u8, laid.as_ref()?.tiles.joined())));
+            let all = all.filter_map(|(n, laid)| Some((n as u8, laid.as_ref()?.runes.joined())));
             let all: heapless::Vec<(u8, u16), MOST_LAID> = all.filter(|&(_, j)| j != 0).collect();
             all
         };
@@ -1187,7 +1187,7 @@ pub(super) mod tests {
             .filter(|&i| ITEMS[usize::from(i)].effect == items::Effect::Scroll);
         let mut learnt = [0; SKILL_COUNT];
         learnt[SKILL_COUNT - 1] = 3;
-        let row = |n| [Some(Tile(n)), None];
+        let row = |n| [Some(Rune(n)), None];
         let laid = |n| Laid::at_home(Board::new(&[row(n), row(n + 1), row(0), row(2)]), n & 3);
         let mut joined = Board::default();
         joined.lay(crate::assets::JOINED[0].iter().copied(), 1, true);
@@ -1566,13 +1566,13 @@ pub(super) mod tests {
         let mut full = Board::default();
         let two = crate::assets::JOINED
             .iter()
-            .find(|tiles| tiles.len() == ACROSS)
+            .find(|runes| runes.len() == ACROSS)
             .unwrap();
         for row in 0..MOST_ROWS {
             full.lay(two.iter().copied(), row * ACROSS, false);
         }
         let laid = Laid::at_home(full, 0);
-        assert!(laid.tiles.joined() > 0);
+        assert!(laid.runes.joined() > 0);
         let knowing = Stats {
             own: [Some(laid); MOST_OWN],
             laid: [Some(laid); _],

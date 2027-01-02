@@ -31,8 +31,8 @@ use crate::{
     Buttons,
     actor::Actor,
     assets::{
-        CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, COOKBOOK, FIRST_TILE, FISHING_LOG, GOLD,
-        ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE, SKILL_COUNT, Sfx, Sheet, TILE_BAG,
+        CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, COOKBOOK, FIRST_RUNE, FISHING_LOG, GOLD,
+        ITEM_COUNT, ITEMS, PAN_FLUTE, RUNES, SCALE, SKILL_COUNT, Sfx, Sheet,
     },
     cards::{self, Card, Collection},
     case::Case,
@@ -44,10 +44,10 @@ use crate::{
     },
     journal,
     npc::{Dishes, Shop},
+    runes::{Bag, Boards},
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
     skills::{self, Kind, Progress, YELLOW},
-    tiles::{Bag, Boards},
     ui::{self, After, CHAR, GREY, WHITE},
     unseen::Unseen,
 };
@@ -240,10 +240,10 @@ pub struct Menu {
     pub journal: journal::Page,
     /// The Fishing Log, as the menu opened, up or not.
     pub log: log::Page,
-    /// The Tile Bag, up or not; whether they have it, as of the last tick; and
+    /// The Runes, up or not; whether they have it, as of the last tick; and
     /// the boards of the weapon of whoever's shown, open over the Equip tab.
-    tiles: Bag,
-    tiled: bool,
+    runes: Bag,
+    has_runes: bool,
     boards: Option<Boards>,
     /// What's marked as new, see [`Menu::looking`].
     pub unseen: Unseen,
@@ -301,8 +301,8 @@ impl Menu {
             case: None,
             journal: journal::Page::default(),
             log: log::Page::default(),
-            tiles: Bag::default(),
-            tiled: false,
+            runes: Bag::default(),
+            has_runes: false,
             boards: None,
             unseen: Unseen::default(),
             browsed: false,
@@ -619,7 +619,7 @@ impl Menu {
         saves: &[Option<Save>; save::SLOTS],
     ) -> Action {
         self.message_ticks = self.message_ticks.saturating_sub(1);
-        self.tiled = inventory[TILE_BAG] > 0;
+        self.has_runes = inventory[RUNES] > 0;
         // Casting or a scroll: left and right between them.
         let tabs = self.tabs(party);
         if self.spells.is_some() && (pressed.left || pressed.right) && tabs.len() > 1 {
@@ -663,8 +663,8 @@ impl Menu {
         if self.log.open {
             return self.log.update(pressed).map_or(Action::None, Action::Play);
         }
-        if self.tiles.open {
-            let sound = self.tiles.update(pressed, inventory, party);
+        if self.runes.open {
+            let sound = self.runes.update(pressed, inventory, party);
             return sound.map_or(Action::None, Action::Play);
         }
         // The Cards: see [`Menu::case_update`].
@@ -816,8 +816,8 @@ impl Menu {
                     self.log.open();
                     Sfx::Open
                 }
-                Tab::Items if item == TILE_BAG => {
-                    self.tiles.open();
+                Tab::Items if item == RUNES => {
+                    self.runes.open();
                     Sfx::Open
                 }
                 // Something to use or put on: choose who, or see everyone
@@ -1039,13 +1039,16 @@ fn sellable(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
     owned(inventory).filter(|&item| ITEMS[item].price.is_some())
 }
 
-/// Items the player has at least one of; not tiles, they're in the Tile Bag.
+/// Items the player has at least one of, key items last; not runes, they're in
+/// the Runes.
 pub(crate) fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + Clone + '_ {
-    inventory[..FIRST_TILE]
-        .iter()
-        .enumerate()
-        .filter(|(_, n)| **n > 0)
-        .map(|(item, _)| item)
+    let there = move |key| {
+        let kind = move |&item: &usize| matches!(ITEMS[item].effect, Effect::Key) == key;
+        (0..FIRST_RUNE)
+            .filter(move |&item| inventory[item] > 0)
+            .filter(kind)
+    };
+    there(false).chain(there(true))
 }
 
 /// What the details in the Skills and Equip tabs are about.
@@ -1065,6 +1068,6 @@ enum About {
     /// A scroll burned into what they wear, for what it does to them, not
     /// a skill: dark, bad, or an accessory's; or in their charm's slot.
     Worn(usize),
-    /// What tiles on the nth board of the piece in this slot do by themselves.
+    /// What runes on the nth board of the piece in this slot do by themselves.
     Does(Slot, usize),
 }

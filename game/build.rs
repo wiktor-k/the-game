@@ -38,7 +38,7 @@ const JOURNAL: &str = "Items/Object/Book.png";
 const ROCK: &str = "Items/Resource/Rock.png";
 /// Liar's dice: the dice, a cup, who plays, see `src/dice/draw.rs`.
 const DICE: &str = "Ui/Dice.png";
-/// A weapon's board with tiles on it, small.
+/// A weapon's board with runes on it, small.
 const BOARD: &str = "Ui/Board.png";
 /// A falling leaf's turns, side by side.
 const LEAF: &str = "FX/Particle/Leaf.png";
@@ -65,8 +65,8 @@ const BAIT: &str = "worms";
 /// Has what's been cooked, to cook from.
 const COOKBOOK: &str = "cookbook";
 /// Shows what scrolls are written in, and opens a weapon's boards.
-const TILE_BAG: &str = "tile-bag";
-/// What a slot has in it where tiles are laid: a scroll of one's own.
+const RUNES: &str = "runes";
+/// What a slot has in it where runes are laid: a scroll of one's own.
 const OWN_SCROLL: &str = "own-scroll";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "Ui/Emote/emote20.png";

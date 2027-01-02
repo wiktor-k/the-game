@@ -11,13 +11,13 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     body: &Rectangle,
     stats: &Stats,
-    (cursor, first, tiled): (Option<usize>, &Cell<usize>, bool),
+    (cursor, first, has_runes): (Option<usize>, &Cell<usize>, bool),
     page: &str,
 ) -> Result<(), D::Error> {
     let (left, top) = (body.top_left.x, body.top_left.y);
     let (right, bottom) = body.bottom_right().map_or((left, top), |p| (p.x, p.y));
     draw_header(d, body, stats, page, Paging::Sideways(cursor.is_some()))?;
-    let rows = equip_rows(stats, tiled);
+    let rows = equip_rows(stats, has_runes);
     let list_top = top + HEADER;
     let visible = ((bottom + 1 - list_top) / (ROW + 1)).max(1) as usize;
     // As before, moved only as far as the cursor needs.
@@ -71,7 +71,7 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                 ui::text(d, what, Point::new(x + 14, y + 1), WHITE)?;
                 x
             }
-            EquipRow::Tiles(slot) => {
+            EquipRow::Runes(slot) => {
                 let x = branch(d, line, y, last)?;
                 let at = Point::new(x + 14, y + 1);
                 match stats.piece(SLOTS[slot]) {
@@ -123,7 +123,7 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                         // doing nothing. A stuck one, coming loose.
                         let learning = stats.learning(slot).or(stats.mastering(slot));
                         let learning = learning.or(stats.sticking(slot));
-                        // Or tiles that do something by themselves, or an Empty
+                        // Or runes that do something by themselves, or an Empty
                         // Scroll waiting.
                         let does = stats.laid(slot).is_some_and(|laid| laid.skill().is_none())
                             || stats.waiting(Slot::Weapon, slot);

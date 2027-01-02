@@ -19,8 +19,8 @@ impl Battle {
     /// Whether what a monster's doing can be read now; and what is, as it's
     /// written, and how far its scroll's unrolled.
     #[cfg(test)]
-    pub fn read_now(&self) -> (bool, Option<(crate::tiles::Lines, u8)>) {
-        let scroll = self.scroll.map(|scroll| (scroll.tiles, scroll.open));
+    pub fn read_now(&self) -> (bool, Option<(crate::runes::Lines, u8)>) {
+        let scroll = self.scroll.map(|scroll| (scroll.runes, scroll.open));
         (self.readable().is_some(), scroll)
     }
 

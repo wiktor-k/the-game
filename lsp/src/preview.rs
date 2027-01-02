@@ -305,19 +305,19 @@ impl<'a> Shown<'a> {
         let pictured = self.texts.iter().flat_map(|text| text.chars());
         let pictured = pictured.filter_map(|c| match Picture::of(c)? {
             Picture::Item(n) => Some(n),
-            Picture::Button(_) | Picture::Tile(_) => None,
+            Picture::Button(_) | Picture::Rune(_) => None,
         });
         let pictured = pictured.chain(asked.map(|(item, _)| item));
         let icons = pictured.filter_map(|n| {
             let item = data.items.get(n)?;
-            if let Some(tile) = item.tile {
-                return Some((n, signs.get(usize::from(tile.0))?.clone()));
+            if let Some(rune) = item.rune {
+                return Some((n, signs.get(usize::from(rune.0))?.clone()));
             }
             if !item.joined.is_empty() {
-                let tiles = item.joined.iter().map(|tile| cut.get(usize::from(tile.0)));
+                let runes = item.joined.iter().map(|rune| cut.get(usize::from(rune.0)));
                 return Some((
                     n,
-                    bytes(Some(pictures::strip(&tiles.collect::<Option<Vec<_>>>()?))),
+                    bytes(Some(pictures::strip(&runes.collect::<Option<Vec<_>>>()?))),
                 ));
             }
             let mut icon = read(&Path::new(ITEM_ICONS).join(&item.icon)).ok()?;
@@ -332,13 +332,13 @@ impl<'a> Shown<'a> {
         let coin = sheet(&coin);
         let icons: BTreeMap<usize, Sheet> =
             icons.iter().map(|(&n, icon)| (n, sheet(icon))).collect();
-        let tiles: Vec<Sheet> = signs.iter().map(sheet).collect();
+        let runes: Vec<Sheet> = signs.iter().map(sheet).collect();
         let look = Look {
             keys: buttons.each_ref(),
             empty,
             coin: &coin,
             item: &|n| icons.get(&n),
-            tiles: &tiles,
+            runes: &runes,
         };
 
         let width = SIDE / SCALE;

@@ -133,19 +133,19 @@ fn person_text(who: u32) -> String {
     }
 }
 
-/// Tiles on a board, and which of them are at home there, a bit for each; and
+/// Runes on a board, and which of them are at home there, a bit for each; and
 /// which are in one piece, if some are, as [`Board::joined`] has it.
 fn laid_text(laid: Option<&Laid>) -> String {
     let Some(laid) = laid else {
         return "none".into();
     };
-    let tile = |tile: &Option<Tile>| match tile {
-        Some(tile) => tile.letters().iter().collect(),
+    let rune = |rune: &Option<Rune>| match rune {
+        Some(rune) => rune.letters().iter().collect(),
         None => String::from(".."),
     };
-    let rows = (laid.tiles.iter()).map(|row| format!("{:?}", row.each_ref().map(tile).join(" ")));
+    let rows = (laid.runes.iter()).map(|row| format!("{:?}", row.each_ref().map(rune).join(" ")));
     let rows = rows.collect::<Vec<_>>().join(" ");
-    match laid.tiles.joined() {
+    match laid.runes.joined() {
         0 => format!("({rows} {})", laid.home),
         joined => format!("({rows} {} {joined})", laid.home),
     }
@@ -458,7 +458,7 @@ fn person(expr: &Expr) -> Read<u32> {
     }
 }
 
-/// Tiles on a board, see [`laid_text`].
+/// Runes on a board, see [`laid_text`].
 fn laid(expr: &Expr) -> Read<Option<Laid>> {
     let usage = || {
         wrong(
@@ -473,15 +473,15 @@ fn laid(expr: &Expr) -> Read<Option<Laid>> {
         Expr::Str(src, _) => Some(defs::row(src)),
         _ => None,
     });
-    let Some(tiles) = rows.collect::<Option<Vec<_>>>() else {
+    let Some(runes) = rows.collect::<Option<Vec<_>>>() else {
         return usage();
     };
-    let (home, joined) = match &parts[tiles.len()..] {
+    let (home, joined) = match &parts[runes.len()..] {
         [home] => (number(home)?, 0),
         [home, joined] => (number(home)?, number(joined)?),
         _ => return usage(),
     };
-    Ok(Some(Laid::at_home(Board::new(&tiles), home).join(joined)))
+    Ok(Some(Laid::at_home(Board::new(&runes), home).join(joined)))
 }
 
 /// Someone, after `member` or `away`.
@@ -505,8 +505,8 @@ fn member(name: &Expr, about: &[Expr]) -> Read<Stats> {
             }
             ("own", learnt) => {
                 stats.own = [None; MOST_OWN];
-                for (own, tiles) in stats.own.iter_mut().zip(learnt) {
-                    *own = laid(tiles)?;
+                for (own, runes) in stats.own.iter_mut().zip(learnt) {
+                    *own = laid(runes)?;
                 }
             }
             ("laid", [one, two]) => stats.laid = [laid(one)?, laid(two)?],

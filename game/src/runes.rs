@@ -1,7 +1,7 @@
-//! The tiles scrolls are written in, a colour and a sign each, some of them several
-//! in one piece, and where they're shown: the Tile Bag (the `tile-bag` item), opened from the bag, and
-//! the boards of a weapon's slots, from the Equip tab, for who has it. A tile's
-//! an item too, see `script::tiles`.
+//! The runes scrolls are written in, a colour and a sign each, some of them several
+//! in one piece, and where they're shown: the Runes (the `runes` item), opened from the bag, and
+//! the boards of a weapon's slots, from the Equip tab, for who has it. A rune's
+//! an item too, see `script::runes`.
 
 mod bag;
 mod boards;
@@ -18,11 +18,11 @@ use embedded_graphics::{
     primitives::{PrimitiveStyle, Rectangle},
 };
 
-use defs::{ACROSS, Board, MOST_ROWS, Places, Row, SIGNS as LETTERS, SUITS, Tile};
+use defs::{ACROSS, Board, MOST_ROWS, Places, Row, Rune, SIGNS as LETTERS, SUITS};
 
 use crate::{
     Buttons,
-    assets::{CHARACTERS, FIRST_TILE, ITEMS, JOINED, SIGNS, SKILLS, Sfx},
+    assets::{CHARACTERS, FIRST_RUNE, ITEMS, JOINED, SIGNS, SKILLS, Sfx},
     habits::Worn,
     items::{self, Slot, Stats},
     menu::{EFFECT, divider, owned},
@@ -31,7 +31,7 @@ use crate::{
     ui::{self, CHAR, GREY, HINT_FONT, Pad, WHITE},
 };
 
-/// How wide and high a tile is.
+/// How wide and high a rune is.
 const SIDE: i32 = 14;
 /// Around a board or a scroll's paper, and around that again.
 const EDGE: i32 = 2;
@@ -48,7 +48,7 @@ const PAPER: [Rgb565; 3] = [
     Rgb565::new(30, 49, 17),
     Rgb565::new(27, 41, 13),
 ];
-/// Places tiles of a colour are at home on, and those colours themselves, in
+/// Places runes of a colour are at home on, and those colours themselves, in
 /// the order of [`SUITS`].
 const HOMES: [Rgb565; SUITS.len()] = [
     Rgb565::new(26, 34, 13),
@@ -63,41 +63,41 @@ const COLORS: [Rgb565; SUITS.len()] = [
     Rgb565::new(27, 37, 1),
 ];
 
-/// A tile's edge, round its colour.
+/// A rune's edge, round its colour.
 const CREAM: Rgb565 = Rgb565::new(31, 61, 27);
 
-/// `tile` as an item.
-pub fn item_of(tile: Tile) -> usize {
-    FIRST_TILE + usize::from(tile.0)
+/// `rune` as an item.
+pub fn item_of(rune: Rune) -> usize {
+    FIRST_RUNE + usize::from(rune.0)
 }
 
 /// The first of those in one piece as items, in the order of [`JOINED`].
-const FIRST_JOINED: usize = FIRST_TILE + Tile::COUNT;
+const FIRST_JOINED: usize = FIRST_RUNE + Rune::COUNT;
 
-/// Each tile, by its number.
-static SINGLE: [Tile; Tile::COUNT] = {
-    let mut all = [Tile(0); Tile::COUNT];
+/// Each rune, by its number.
+static SINGLE: [Rune; Rune::COUNT] = {
+    let mut all = [Rune(0); Rune::COUNT];
     let mut n = 0;
     while n < all.len() {
-        all[n] = Tile(n as u8);
+        all[n] = Rune(n as u8);
         n += 1;
     }
     all
 };
 
-/// What's on `item`, one tile or several in one piece, in a line.
-fn line_of(item: usize) -> &'static [Tile] {
+/// What's on `item`, one rune or several in one piece, in a line.
+fn line_of(item: usize) -> &'static [Rune] {
     match item.checked_sub(FIRST_JOINED) {
         Some(n) => JOINED[n],
-        None => &SINGLE[item - FIRST_TILE..][..1],
+        None => &SINGLE[item - FIRST_RUNE..][..1],
     }
 }
 
-/// The item that is these tiles in one piece, either way round, if there's one.
-fn joined_item(tiles: impl DoubleEndedIterator<Item = Tile> + Clone) -> Option<usize> {
-    let same = |line: &[Tile]| {
+/// The item that is these runes in one piece, either way round, if there's one.
+fn joined_item(runes: impl DoubleEndedIterator<Item = Rune> + Clone) -> Option<usize> {
+    let same = |line: &[Rune]| {
         let line = line.iter().copied();
-        line.clone().eq(tiles.clone()) || line.eq(tiles.clone().rev())
+        line.clone().eq(runes.clone()) || line.eq(runes.clone().rev())
     };
     Some(FIRST_JOINED + JOINED.iter().position(|line| same(line))?)
 }
@@ -111,25 +111,25 @@ fn joined_in(inventory: &[u8]) -> impl Iterator<Item = usize> + Clone + '_ {
 /// What's on `board`, piece by piece: the item, and its places.
 pub fn items_on(board: &Board) -> impl Iterator<Item = (usize, u8)> + '_ {
     board.pieces().map(|piece| {
-        let mut tiles = board.tiles(piece);
-        let single = tiles.next().map_or(FIRST_TILE, item_of);
-        let joined = (piece.count_ones() > 1).then(|| joined_item(board.tiles(piece)));
+        let mut runes = board.runes(piece);
+        let single = runes.next().map_or(FIRST_RUNE, item_of);
+        let joined = (piece.count_ones() > 1).then(|| joined_item(board.runes(piece)));
         (joined.flatten().unwrap_or(single), piece)
     })
 }
 
-/// `board`, out of a save, with the tiles on their own of any piece there isn't
+/// `board`, out of a save, with the runes on their own of any piece there isn't
 /// any more.
 pub fn known_pieces(board: Board) -> Board {
-    let gone = |piece: &u8| piece.count_ones() > 1 && joined_item(board.tiles(*piece)).is_none();
+    let gone = |piece: &u8| piece.count_ones() > 1 && joined_item(board.runes(*piece)).is_none();
     let apart = (board.pieces().filter(gone)).fold(0, |all, piece| all | u16::from(piece));
     board.join(board.joined() & !(apart | apart << u8::BITS))
 }
 
-/// `tiles` in one piece, in a line from `at` on, along a row or `down` a column.
+/// `runes` in one piece, in a line from `at` on, along a row or `down` a column.
 fn draw_line<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    tiles: impl Iterator<Item = Tile> + Clone,
+    runes: impl Iterator<Item = Rune> + Clone,
     at: Point,
     down: bool,
 ) -> Result<(), D::Error> {
@@ -138,21 +138,21 @@ fn draw_line<D: DrawTarget<Color = Rgb565>>(
     } else {
         Point::new(SIDE, 0)
     };
-    for (n, tile) in (0..).zip(tiles.clone()) {
-        SIGNS[usize::from(tile.0)].draw_all(d, at + step * n)?;
+    for (n, rune) in (0..).zip(runes.clone()) {
+        SIGNS[usize::from(rune.0)].draw_all(d, at + step * n)?;
     }
-    for (n, both) in (0..).zip(tiles.clone().zip(tiles.skip(1))) {
+    for (n, both) in (0..).zip(runes.clone().zip(runes.skip(1))) {
         draw_join(d, at + step * n, both, down)?;
     }
     Ok(())
 }
 
-/// Two tiles one piece, the first's corner at `at`, the other next to it, or if
+/// Two runes one piece, the first's corner at `at`, the other next to it, or if
 /// `down`, under it: no edge between them.
 fn draw_join<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
-    (one, other): (Tile, Tile),
+    (one, other): (Rune, Rune),
     down: bool,
 ) -> Result<(), D::Error> {
     // Along the seam, two pixels of each, and across it, an edge at both ends.
@@ -172,8 +172,8 @@ fn draw_join<D: DrawTarget<Color = Rgb565>>(
     part(2, 2, (2, inside), COLORS[usize::from(other.suit())])
 }
 
-/// The tiles in `rows`, row by row.
-fn tiles_in(rows: &[Row]) -> impl Iterator<Item = Tile> + Clone + '_ {
+/// The runes in `rows`, row by row.
+fn runes_in(rows: &[Row]) -> impl Iterator<Item = Rune> + Clone + '_ {
     rows.iter().flatten().flatten().copied()
 }
 
@@ -183,23 +183,23 @@ fn size(rows: usize) -> Size {
     Size::new(wide as u32, (rows as i32 * SIDE + 2 * EDGE) as u32)
 }
 
-/// How many rows `tiles` are on, up to the last there's one on.
-fn rows(tiles: &Board) -> usize {
-    let last = tiles
+/// How many rows `runes` are on, up to the last there's one on.
+fn rows(runes: &Board) -> usize {
+    let last = runes
         .iter()
         .rposition(|row| row.iter().any(Option::is_some));
     last.map_or(1, |last| last + 1)
 }
 
-/// What tiles lie on: a scroll's paper, or a slot's board.
+/// What runes lie on: a scroll's paper, or a slot's board.
 struct Paper {
     /// Its edge, what it's covered in, and where its places are.
     colors: [Rgb565; 3],
-    /// Its places that are coloured, and the tiles at home there, which are
+    /// Its places that are coloured, and the runes at home there, which are
     /// ringed: a bit for each.
     places: &'static Places,
     home: u8,
-    /// Which tiles are there: the others are faint.
+    /// Which runes are there: the others are faint.
     there: u8,
 }
 
@@ -225,7 +225,7 @@ impl Paper {
         d.fill_solid(&area.offset(-EDGE), cloth)
     }
 
-    /// Draws it, its corner at `at`, so many rows `high`, and the tiles of `board`
+    /// Draws it, its corner at `at`, so many rows `high`, and the runes of `board`
     /// on it.
     fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
@@ -238,20 +238,20 @@ impl Paper {
         let mut places = self.places.iter().flatten();
         let corner = |n: usize| place(at, n / ACROSS, n % ACROSS);
         let light = |n: usize| if self.there >> n & 1 > 0 { 8 } else { 3 };
-        let tiles = board[..high.min(MOST_ROWS)].as_flattened();
-        for (n, tile) in tiles.iter().enumerate() {
+        let runes = board[..high.min(MOST_ROWS)].as_flattened();
+        for (n, rune) in runes.iter().enumerate() {
             let at = corner(n);
             if let Some(&Some(suit)) = places.next() {
                 let inside = Rectangle::new(at, Size::new_equal(SIDE as u32)).offset(-1);
                 d.fill_solid(&inside, HOMES[usize::from(suit) % HOMES.len()])?;
             }
-            match tile {
-                Some(tile) => {
+            match rune {
+                Some(rune) => {
                     let mut dim = Dim {
                         inner: d,
                         light: light(n),
                     };
-                    SIGNS[usize::from(tile.0)].draw_all(&mut dim, at)?;
+                    SIGNS[usize::from(rune.0)].draw_all(&mut dim, at)?;
                 }
                 // Dots round it.
                 None => {
@@ -263,13 +263,13 @@ impl Paper {
                 }
             }
         }
-        for (n, &tile) in tiles.iter().enumerate() {
+        for (n, &rune) in runes.iter().enumerate() {
             for down in [false, true]
                 .into_iter()
                 .filter(|&down| board.goes_on(n, down))
             {
-                let next = tiles.get(n + if down { ACROSS } else { 1 });
-                let both = tile.zip(next.copied().flatten());
+                let next = runes.get(n + if down { ACROSS } else { 1 });
+                let both = rune.zip(next.copied().flatten());
                 let mut dim = Dim {
                     inner: d,
                     light: light(n),
@@ -277,7 +277,7 @@ impl Paper {
                 both.map_or(Ok(()), |both| draw_join(&mut dim, corner(n), both, down))?;
             }
         }
-        for n in (0..tiles.len()).filter(|n| self.home >> n & 1 > 0) {
+        for n in (0..runes.len()).filter(|n| self.home >> n & 1 > 0) {
             let ring = Rectangle::new(corner(n), Size::new_equal(SIDE as u32));
             ring.into_styled(PrimitiveStyle::with_stroke(skills::YELLOW, 1))
                 .draw(d)?;
@@ -286,8 +286,8 @@ impl Paper {
     }
 }
 
-/// Lines of tiles, as a skill's written in.
-pub type Lines = &'static [&'static [Option<Tile>]];
+/// Lines of runes, as a skill's written in.
+pub type Lines = &'static [&'static [Option<Rune>]];
 
 /// `lines` as on a board, if there's one they'd fit on.
 fn on_board(lines: Lines) -> Option<Board> {
@@ -301,7 +301,7 @@ fn on_board(lines: Lines) -> Option<Board> {
 
 /// What `skill` is written in, if it is, and fits on a board.
 pub fn written(skill: usize) -> Option<Board> {
-    on_board(SKILLS.get(skill)?.tiles)
+    on_board(SKILLS.get(skill)?.runes)
 }
 
 /// How far a scroll's unrolled, all the way, for [`draw_scroll`].
@@ -331,9 +331,9 @@ pub fn draw_scroll<D: DrawTarget<Color = Rgb565>>(
     }
     paper.sheet(d, &Rectangle::new(at, size))?;
     for (row, line) in lines.iter().enumerate() {
-        for (column, tile) in line.iter().enumerate() {
-            if let Some(tile) = tile {
-                SIGNS[usize::from(tile.0)].draw_all(d, place(at, row, column))?;
+        for (column, rune) in line.iter().enumerate() {
+            if let Some(rune) = rune {
+                SIGNS[usize::from(rune.0)].draw_all(d, place(at, row, column))?;
             }
         }
     }
@@ -350,27 +350,27 @@ const DIGITS: [u16; 10] = [
     0o75557, 0o26227, 0o71747, 0o71717, 0o55711, 0o74717, 0o74757, 0o71111, 0o75757, 0o75717,
 ];
 
-/// Tiles in one piece along the row from `at` on, or one on its own, and in the
+/// Runes in one piece along the row from `at` on, or one on its own, and in the
 /// last's corner how many there are of that, unless it's one; faint if there are
 /// none.
 fn draw_pile<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    tiles: &[Tile],
+    runes: &[Rune],
     at: Point,
     many: u8,
 ) -> Result<(), D::Error> {
     if many == 0 {
         let mut dim = Dim { inner: d, light: 2 };
-        return draw_line(&mut dim, tiles.iter().copied(), at, false);
+        return draw_line(&mut dim, runes.iter().copied(), at, false);
     }
-    draw_line(d, tiles.iter().copied(), at, false)?;
+    draw_line(d, runes.iter().copied(), at, false)?;
     // Nothing for one.
     let count = ui::count(many);
     if count.is_empty() {
         return Ok(());
     }
     let size = Size::new(4 * count.len() as u32 + 1, 7);
-    let corner = at + Point::new(tiles.len() as i32 * SIDE, SIDE) - size;
+    let corner = at + Point::new(runes.len() as i32 * SIDE, SIDE) - size;
     d.fill_solid(&Rectangle::new(corner, size), INK)?;
     for (n, digit) in count.bytes().enumerate() {
         let digit = DIGITS[usize::from(digit - b'0') % DIGITS.len()];
@@ -445,16 +445,16 @@ mod tests {
     use super::*;
     use crate::items::{Effect, ItemDef};
 
-    /// Every scroll is written in tiles, no two in the same, but the Empty
+    /// Every scroll is written in runes, no two in the same, but the Empty
     /// Scroll and one that isn't known.
     #[test]
-    fn every_scroll_has_its_tiles() {
+    fn every_scroll_has_its_runes() {
         let blank = |item: &ItemDef| item.empty || item.unknown.is_some();
         let scroll = |item: &&ItemDef| item.effect == Effect::Scroll || item.teaches.is_some();
         let all: Vec<_> = (ITEMS.iter().filter(scroll)).collect();
         for (n, item) in all.iter().enumerate() {
-            assert_eq!(item.tiles.is_empty(), blank(item), "{}", item.name);
-            let same = all[..n].iter().find(|other| other.tiles == item.tiles);
+            assert_eq!(item.runes.is_empty(), blank(item), "{}", item.name);
+            let same = all[..n].iter().find(|other| other.runes == item.runes);
             let same = same.filter(|_| !blank(item));
             assert!(same.is_none(), "{} as {}", item.name, same.unwrap().name);
         }

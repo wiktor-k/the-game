@@ -1,4 +1,4 @@
-//! Tiles laid on gear: in a weapon's slots, where they teach a skill of one's
+//! Runes laid on gear: in a weapon's slots, where they teach a skill of one's
 //! own, or on another piece's board, where they do something by themselves.
 
 use core::num::NonZeroU32;
@@ -8,12 +8,12 @@ use defs::{Board, Habit, Places};
 use super::{own::come_to, *};
 use crate::habits::{self, Worn};
 
-/// Tiles laid on a board: which, those of them that were at home on it, and what
+/// Runes laid on a board: which, those of them that were at home on it, and what
 /// they come to, worked out once: a skill, or what gear does by itself, if they
 /// say when.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Laid {
-    pub tiles: Board,
+    pub runes: Board,
     pub home: u8,
     /// One more than its number, so that none takes no room.
     skill: Option<NonZeroU32>,
@@ -22,25 +22,25 @@ pub struct Laid {
 
 impl Laid {
     /// These on a board with these `places`.
-    pub fn new(tiles: Board, places: &Places) -> Self {
-        Self::at_home(tiles, defs::at_home(&tiles, places))
+    pub fn new(runes: Board, places: &Places) -> Self {
+        Self::at_home(runes, defs::at_home(&runes, places))
     }
 
     /// These, `home` of them at home.
-    pub fn at_home(tiles: Board, home: u8) -> Self {
-        let (skill, worn) = come_to(&tiles, home);
+    pub fn at_home(runes: Board, home: u8) -> Self {
+        let (skill, worn) = come_to(&runes, home);
         Self {
-            tiles,
+            runes,
             home,
             skill: skill.and_then(|n| NonZeroU32::new(n as u32 + 1)),
             worn,
         }
     }
 
-    /// The same tiles, those in one piece that `joined` says.
+    /// The same runes, those in one piece that `joined` says.
     pub(crate) fn join(self, joined: u16) -> Self {
-        let tiles = crate::tiles::known_pieces(self.tiles.join(joined));
-        Self::at_home(tiles, self.home)
+        let runes = crate::runes::known_pieces(self.runes.join(joined));
+        Self::at_home(runes, self.home)
     }
 
     /// The skill they come to, to learn in a weapon, if there are any: none, if
@@ -56,7 +56,7 @@ impl Laid {
 
     /// The skill they say besides when: done as it happens, by gear that casts.
     pub fn casts(&self) -> Option<usize> {
-        habits::cast(&defs::read_tiles(&self.tiles, self.home).ok()?)
+        habits::cast(&defs::read_runes(&self.runes, self.home).ok()?)
     }
 
     /// The MP that takes each time, if it takes any.
@@ -85,12 +85,12 @@ impl Laid {
 
     /// How many pieces there are: those in one piece count once.
     pub fn count(&self) -> usize {
-        self.tiles.pieces().count()
+        self.runes.pieces().count()
     }
 
     /// Each back into `inventory`.
     pub(super) fn give_back(&self, inventory: &mut [u8]) {
-        for (item, _) in crate::tiles::items_on(&self.tiles) {
+        for (item, _) in crate::runes::items_on(&self.runes) {
             crate::items::add(inventory, item, 1);
         }
     }
@@ -113,7 +113,7 @@ impl Laid {
 pub(crate) const MOST_LAID: usize = MAX_SLOTS + 2 + MOST_OWN;
 
 impl Stats {
-    /// Everywhere they have tiles laid, or keep what they've learnt out of some:
+    /// Everywhere they have runes laid, or keep what they've learnt out of some:
     /// their weapon's slots, their armor and accessory, then that.
     pub(crate) fn all_laid(&self) -> impl Iterator<Item = &Option<Laid>> + Clone {
         self.laid.iter().chain(&self.pieces).chain(&self.own)
@@ -132,18 +132,18 @@ pub enum InSlot {
     Nothing,
     /// This scroll, an item.
     Scroll(usize),
-    Tiles(Laid),
+    Runes(Laid),
 }
 
 /// The boards of what they wear: a weapon's slots; another piece's burned
-/// scrolls, then the board it has for tiles, if it has one.
+/// scrolls, then the board it has for runes, if it has one.
 impl Stats {
-    /// The tiles in weapon slot `n`, if that's what's in it.
+    /// The runes in weapon slot `n`, if that's what's in it.
     pub fn laid(&self, n: usize) -> Option<&Laid> {
         self.laid[n].as_ref()
     }
 
-    /// The tiles on the board of the piece in `slot`, not a weapon.
+    /// The runes on the board of the piece in `slot`, not a weapon.
     pub fn piece(&self, slot: Slot) -> Option<&Laid> {
         match slot {
             Slot::Weapon => None,
@@ -161,7 +161,7 @@ impl Stats {
         }
     }
 
-    /// Whether tiles can be laid on any of them.
+    /// Whether runes can be laid on any of them.
     pub fn lays(&self, slot: Slot) -> bool {
         (0..self.boards(slot)).any(|n| !self.locked(slot, n))
     }
@@ -182,14 +182,14 @@ impl Stats {
 
     /// What's on the `n`th.
     pub fn in_slot(&self, slot: Slot, n: usize) -> InSlot {
-        let tiles = |laid: Option<&Laid>| laid.copied().map(InSlot::Tiles);
+        let runes = |laid: Option<&Laid>| laid.copied().map(InSlot::Runes);
         let (laid, scroll) = match slot {
-            Slot::Weapon => (tiles(self.laid(n)), self.scrolls[n].map(|s| s.scroll)),
+            Slot::Weapon => (runes(self.laid(n)), self.scrolls[n].map(|s| s.scroll)),
             _ => {
                 let burned = self.worn(slot).map_or(&[][..], |item| ITEMS[item].burned);
                 let board = n == burned.len();
                 let laid = self.piece(slot).filter(|_| board);
-                (tiles(laid), burned.get(n).copied())
+                (runes(laid), burned.get(n).copied())
             }
         };
         let scroll = scroll.map(|scroll| InSlot::Scroll(scroll.into()));
@@ -208,12 +208,12 @@ impl Stats {
         n.and_then(|n| def.boards.get(n)).copied().unwrap_or(&[])
     }
 
-    /// Lays these `tiles` on the `n`th, which takes what was there off it into
+    /// Lays these `runes` on the `n`th, which takes what was there off it into
     /// `inventory`, and those out of it; what a skill there has had of AP is lost
     /// if they say something else. Nothing's left there if there are none.
-    pub fn lay(&mut self, inventory: &mut [u8], (slot, n): (Slot, usize), tiles: Board) {
+    pub fn lay(&mut self, inventory: &mut [u8], (slot, n): (Slot, usize), runes: Board) {
         let had = match self.in_slot(slot, n) {
-            InSlot::Tiles(had) => Some(had),
+            InSlot::Runes(had) => Some(had),
             InSlot::Scroll(_) => {
                 self.socket(inventory, n, None);
                 None
@@ -223,10 +223,10 @@ impl Stats {
         if let Some(had) = had {
             had.give_back(inventory);
         }
-        for (item, _) in crate::tiles::items_on(&tiles) {
+        for (item, _) in crate::runes::items_on(&runes) {
             inventory[item] -= 1;
         }
-        let laid = Laid::new(tiles, self.places(slot, n));
+        let laid = Laid::new(runes, self.places(slot, n));
         let laid = (laid.count() > 0).then_some(laid);
         match slot {
             Slot::Armor => self.pieces[0] = laid,
@@ -258,12 +258,12 @@ impl Stats {
     }
 
     /// As a save's read: what scrolls are burned into their weapon may have
-    /// changed since, and so which slots tiles are in.
+    /// changed since, and so which slots runes are in.
     pub(crate) fn laid_again(&mut self) {
-        let mut tiles = self.laid.into_iter().flatten();
+        let mut runes = self.laid.into_iter().flatten();
         for (slot, laid) in self.scrolls.iter_mut().zip(&mut self.laid) {
             let here = slot.is_some_and(|slot| usize::from(slot.scroll) == OWN_SCROLL);
-            *laid = if here { tiles.next() } else { None };
+            *laid = if here { runes.next() } else { None };
             slot.take_if(|_| here && laid.is_none());
         }
     }

@@ -1,5 +1,5 @@
-//! Skills out of tiles of one's own, in battle: each as what it is at heart,
-//! but for what else its tiles say.
+//! Skills out of runes of one's own, in battle: each as what it is at heart,
+//! but for what else its runes say.
 
 use super::*;
 use crate::{
@@ -10,7 +10,7 @@ use defs::{Board, Kind, MOST_ROWS};
 
 const FOE: Fighter = Fighter::Enemy(0);
 
-/// What these rows of tiles say, known by party member 0 of a fight with
+/// What these rows of runes say, known by party member 0 of a fight with
 /// `foes`, who don't do a thing.
 fn knowing(rows: &[&str], foes: &[u16]) -> (Game, usize) {
     let rows: heapless::Vec<_, MOST_ROWS> = rows.iter().map(|r| defs::row(r).unwrap()).collect();
@@ -154,7 +154,7 @@ fn nonsense_does_something() {
     assert!(ours > 0 && healed > 0);
 }
 
-/// A technique that leaves a status, as a scroll's or out of tiles.
+/// A technique that leaves a status, as a scroll's or out of runes.
 #[test]
 fn a_technique_leaves_a_status() {
     let leaves = |&s: &usize| assets::SKILLS[s].inflicts.is_some();

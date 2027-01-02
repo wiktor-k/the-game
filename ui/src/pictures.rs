@@ -35,9 +35,9 @@ pub const KEY_ICONS: [(&str, &str); 9] = [
     ("KEY_Y", "Ui/Input/Keyboard/KeyY.png"),
     ("KEY_EMPTY", "Ui/Input/Keyboard/KeyEmpty.png"),
 ];
-/// The tiles scrolls are written in, by `defs::Tile`'s number, each so wide
+/// The runes scrolls are written in, by `defs::Rune`'s number, each so wide
 /// and high.
-pub const SIGNS: &str = "Ui/Tiles.png";
+pub const SIGNS: &str = "Ui/Runes.png";
 pub const SIGN_SIDE: u32 = 14;
 /// A colour in the screen's pixels.
 pub const fn rgb565(r: u8, g: u8, b: u8) -> u16 {
@@ -142,19 +142,19 @@ pub fn cut(image: &Image, side: u32) -> Vec<Image> {
         .collect()
 }
 
-/// The icon of some tiles in one piece, by their pictures as [`cut`] out of
+/// The icon of some runes in one piece, by their pictures as [`cut`] out of
 /// [`SIGNS`]: a strip of their colours with a dot on each, small enough for a
 /// list.
-pub fn strip(tiles: &[&Image]) -> Image {
+pub fn strip(runes: &[&Image]) -> Image {
     const WIDTH: usize = 7;
     const HEIGHT: usize = 12;
     let inside = HEIGHT - 2;
-    let from = |n: usize| 1 + n * inside / tiles.len();
-    let edge = tiles[0].pixels[1];
+    let from = |n: usize| 1 + n * inside / runes.len();
+    let edge = runes[0].pixels[1];
     let mut pixels = vec![edge; WIDTH * HEIGHT];
-    for (n, tile) in tiles.iter().enumerate() {
+    for (n, rune) in runes.iter().enumerate() {
         // By the edge, under the sign.
-        let color = tile.pixels[(tile.width * (SIGN_SIDE - 3) + 2) as usize];
+        let color = rune.pixels[(rune.width * (SIGN_SIDE - 3) + 2) as usize];
         for y in from(n)..from(n + 1) {
             pixels[y * WIDTH + 1..(y + 1) * WIDTH - 1].fill(color);
         }

@@ -1,8 +1,8 @@
 //! `items.lisp`: items, gear and scrolls, and what they do.
 
 use defs::{
-    Bad, Bait, Boost, Curse, Effect, Growth, Kind, MOST_ROWS, Passive, Row, SOUNDS, Slot, Spell,
-    Stat, Status, Tile,
+    Bad, Bait, Boost, Curse, Effect, Growth, Kind, MOST_ROWS, Passive, Row, Rune, SOUNDS, Slot,
+    Spell, Stat, Status,
 };
 
 use crate::{
@@ -105,20 +105,20 @@ pub struct Item {
     pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
-    /// For a scroll: the tiles it's written in, row by row, what it teaches's, see
-    /// [`burn_in`], or if that's nothing its own, `(tiles "rt rw" …)`.
-    pub tiles: Vec<Row>,
+    /// For a scroll: the runes it's written in, row by row, what it teaches's, see
+    /// [`burn_in`], or if that's nothing its own, `(runes "rt rw" …)`.
+    pub runes: Vec<Row>,
     /// Gear or a scroll that isn't known yet: what it is, by id. See
     /// [`unknowns`].
     pub unknown: Option<String>,
     /// For a weapon: its slots' boards, row by row, each place with its colour,
-    /// if tiles of that colour are at home there, `(board "#b" "y#" …)` for
+    /// if runes of that colour are at home there, `(board "#b" "y#" …)` for
     /// each; those it doesn't have are three plain rows. For another piece: the one
     /// it has, if it does.
     pub boards: Vec<Vec<[Option<u8>; defs::ACROSS]>>,
-    /// A tile, on its own; or several in one piece, in a line: see [`add_tiles`].
-    pub tile: Option<Tile>,
-    pub joined: Vec<Tile>,
+    /// A rune, on its own; or several in one piece, in a line: see [`add_runes`].
+    pub rune: Option<Rune>,
+    pub joined: Vec<Rune>,
 }
 
 /// What the id of gear, or a scroll, that isn't known yet starts with, then the id of
@@ -158,32 +158,32 @@ pub fn unknowns(items: &[Item], wanted: impl Fn(&str) -> bool) -> Vec<Item> {
     wanted.filter_map(made).collect()
 }
 
-/// What a tile's id starts with, as an item, then its letters: `tile-rt`.
-pub const TILE: &str = "tile-";
+/// What a rune's id starts with, as an item, then its letters: `rune-rt`.
+pub const RUNE: &str = "rune-";
 
-/// Each tile as an item, for scripts to give, to ask for and to sell as they do
+/// Each rune as an item, for scripts to give, to ask for and to sell as they do
 /// the rest: the single ones in the order of their numbers, then those in one
 /// piece there are among `items`, last of them all. In the bag they're in the
-/// Tile Bag.
-pub fn add_tiles(items: &mut Vec<Item>) {
-    items.extend((0..Tile::COUNT as u8).map(Tile).map(|tile| Item {
-        name: "Tile".to_owned(),
-        tile: Some(tile),
-        ..tile_item(&[tile])
+/// Runes.
+pub fn add_runes(items: &mut Vec<Item>) {
+    items.extend((0..Rune::COUNT as u8).map(Rune).map(|rune| Item {
+        name: "Rune".to_owned(),
+        rune: Some(rune),
+        ..rune_item(&[rune])
     }));
     items.sort_by_key(|item| !item.joined.is_empty());
 }
 
-/// `tiles` in one piece as an item, called as they sound: `tile-rt-rw`, a
+/// `runes` in one piece as an item, called as they sound: `rune-rt-rw`, a
 /// "Rami".
-fn tile_item(tiles: &[Tile]) -> Item {
-    let letters: Vec<String> = (tiles.iter())
-        .map(|tile| String::from_iter(tile.letters()))
+fn rune_item(runes: &[Rune]) -> Item {
+    let letters: Vec<String> = (runes.iter())
+        .map(|rune| String::from_iter(rune.letters()))
         .collect();
-    let mut name: String = tiles.iter().map(|tile| SOUNDS[tile.sign()]).collect();
+    let mut name: String = runes.iter().map(|rune| SOUNDS[rune.sign()]).collect();
     name[..1].make_ascii_uppercase();
     Item {
-        id: format!("{TILE}{}", letters.join("-")),
+        id: format!("{RUNE}{}", letters.join("-")),
         name,
         description: "A piece of a scroll.".to_owned(),
         most: 99,
@@ -191,12 +191,12 @@ fn tile_item(tiles: &[Tile]) -> Item {
     }
 }
 
-/// The tiles of a `(joined rt rw …)`.
-fn joined(tiles: &[Expr]) -> Option<Vec<Tile>> {
-    let tiles = tiles.iter().map(|tile| Tile::named(symbol(tile).ok()?));
-    tiles
-        .collect::<Option<Vec<Tile>>>()
-        .filter(|tiles| (2..=MOST_ROWS).contains(&tiles.len()))
+/// The runes of a `(joined rt rw …)`.
+fn joined(runes: &[Expr]) -> Option<Vec<Rune>> {
+    let runes = runes.iter().map(|rune| Rune::named(symbol(rune).ok()?));
+    runes
+        .collect::<Option<Vec<Rune>>>()
+        .filter(|runes| (2..=MOST_ROWS).contains(&runes.len()))
 }
 
 /// The ids of what's given unknown in `src`, a script or a map: in a
@@ -318,9 +318,9 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
         if skill.uncopyable {
             return Err(format!("{id} teaches {}, which is (uncopyable)", skill.id));
         }
-        let rows = skill.tiles.iter().map(|line| line.as_slice().try_into());
+        let rows = skill.runes.iter().map(|line| line.as_slice().try_into());
         let rows: Result<Vec<Row>, _> = rows.collect();
-        item.tiles = rows.map_err(|_| format!("{id}: {}'s tiles fit on no scroll", skill.id))?;
+        item.runes = rows.map_err(|_| format!("{id}: {}'s runes fit on no scroll", skill.id))?;
     }
     for i in 0..items.len() {
         // Each burned scroll: whether it's dark, its skill or what's bad
@@ -425,19 +425,19 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  for a dish, (cooked (item item) …); \
                  for a weapon, (tint \"light\" \"middle\" \"dark\"), each like \"ffecaa\", \
                  and (forged weapon card gold) or (finer weapon level); \
-                 for a scroll, (tiles \"rt rw\" …), up to four rows of two; \
+                 for a scroll, (runes \"rt rw\" …), up to four rows of two; \
                  and (most n), how many the bag holds, 250 at most"
             )
         };
         if head == "joined" {
             let joined = joined(args).ok_or_else(|| {
                 format!(
-                    "line {line}: expected two tiles to {MOST_ROWS}, each by its colour's letter \
+                    "line {line}: expected two runes to {MOST_ROWS}, each by its colour's letter \
                      and its sign's: (joined rt rw rx)"
                 )
             })?;
             // Turned it's the same piece.
-            let back: Vec<Tile> = joined.iter().rev().copied().collect();
+            let back: Vec<Rune> = joined.iter().rev().copied().collect();
             if items
                 .iter()
                 .any(|item| item.joined == joined || item.joined == back)
@@ -446,7 +446,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             }
             items.push(Item {
                 joined: joined.clone(),
-                ..tile_item(&joined)
+                ..rune_item(&joined)
             });
             continue;
         }
@@ -461,7 +461,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut empty, mut bait, mut only_scroll) = (false, None, None);
         let mut size = None;
         let (mut tint, mut forged, mut finer) = (None, None, None);
-        let (mut cooked, mut tiles) = (Vec::new(), Vec::new());
+        let (mut cooked, mut runes) = (Vec::new(), Vec::new());
         once_each(rest, &["kind"])?;
         for option in rest {
             match form(option)? {
@@ -531,16 +531,16 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     };
                     cooked = pairs.iter().map(pair).collect::<Result<_, _>>()?;
                 }
-                ("tiles", rows, line) if (1..=defs::MOST_ROWS).contains(&rows.len()) => {
+                ("runes", rows, line) if (1..=defs::MOST_ROWS).contains(&rows.len()) => {
                     let row = |expr| {
                         defs::row(string(expr)?).ok_or_else(|| {
                             format!(
-                                "line {line}: a row of tiles is two places, like \"rt ..\": a \
+                                "line {line}: a row of runes is two places, like \"rt ..\": a \
                                  colour, r b g or y, and a sign, t w x o d or p, or .. for none"
                             )
                         })
                     };
-                    tiles = rows.iter().map(row).collect::<Result<_, String>>()?;
+                    runes = rows.iter().map(row).collect::<Result<_, String>>()?;
                 }
                 ("finer", [weapon, level], _) => {
                     finer = Some((symbol(weapon)?.to_owned(), int(level, 1..=3)? as u8));
@@ -708,7 +708,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                 if rows.len() < 3 {
                                     return Err(format!(
                                         "line {line}: a board with fewer than three rows has no \
-                                         room for an element, three tiles in a column"
+                                         room for an element, three runes in a column"
                                     ));
                                 }
                                 boards.push(rows.iter().map(row).collect::<Result<_, String>>()?);
@@ -820,9 +820,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             ));
         }
         let scroll = effect == Effect::Scroll || teaches.is_some();
-        if !tiles.is_empty() && (!scroll || teaches.is_some()) {
+        if !runes.is_empty() && (!scroll || teaches.is_some()) {
             return Err(format!(
-                "line {line}: only a scroll that teaches nothing has (tiles …) of its own: the \
+                "line {line}: only a scroll that teaches nothing has (runes …) of its own: the \
                  others' are the skill's, in skills.lisp"
             ));
         }
@@ -891,10 +891,10 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             purifies,
             burned,
             boost,
-            tiles,
+            runes,
             unknown: None,
             boards,
-            tile: None,
+            rune: None,
             joined: Vec::new(),
         });
     }
@@ -984,7 +984,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
     if items.len() > usize::from(u16::MAX) {
         return Err("too many items".into());
     }
-    // Last, wherever they're written: see `add_tiles`.
+    // Last, wherever they're written: see `add_runes`.
     items.sort_by_key(|item| !item.joined.is_empty());
     Ok(items)
 }

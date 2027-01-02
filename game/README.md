@@ -146,12 +146,12 @@ Techniques', Card's and Call's have none, so they can't be burned into one. The 
 (Sap, a secret chest in Ben's house, Scan★ shows it) are such, and those
 found in Shiohama; the Thief Gloves are in another at its auction. No accessory has an open slot for one.
 
-The Empty Scroll, `(empty)`, goes in a weapon's slot, and no tiles on that slot's
+The Empty Scroll, `(empty)`, goes in a weapon's slot, and no runes on that slot's
 board while it's there: greyed, as what's burned in, but it comes out. A monster's
 spell, Sap, scroll or technique at who holds it (`Battle::catch`, after a Mirror's
 bounce) turns it into the first item teaching that skill once it's over, right
 there (`Stats::catch`), to learn and cast at once: the scroll shows over their
-head, and it's said after the battle. But only if its tiles have no more rows than
+head, and it's said after the battle. But only if its runes have no more rows than
 the slot's board, and a dark scroll beside it doesn't keep it out: else there's a
 puff, and it stays empty. The blow lands all the same. The Burrow's snake sells
 them, and there's one in a chest on a pillar in the mine, and in Shiohama's store.
@@ -209,8 +209,9 @@ Refiner's `(refine)` splits a piece of bad gear in the bag into its two
 scrolls, the piece gone (script/README.md).
 
 Gear can come unknown, `(give-unknown …)` (script/README.md): an item the
-build makes (`script::unknowns`), last in the list, so last in the bag and
-among what fits. `ItemDef::unknown` says what it is, `items::known` too;
+build makes (`script::unknowns`), last in the list, so last among what fits,
+and in the bag before key items, which come after everything else there
+(`menu::owned`). `ItemDef::unknown` says what it is, `items::known` too;
 worn (`Stats::put_on`), it's that from then on, and says so. So can scrolls
 that teach, and bad ones, till they're in a weapon's slot (`Stats::socket`).
 A bad one is stuck there (`Stats::stuck`): it won't come out, nor the weapon
@@ -608,10 +609,10 @@ a bubble over it that stays till then (`emote` in
 
 A monster doing a skill hops first, or as it casts (`Phase::Hop`), and the skill's
 scroll and name are shown for a second at least (`Battle::doing`, `NAMED`), beside
-what its script has it say; copying, the one it copies by. With the Tile Bag in
+what its script has it say; copying, the one it copies by. With the Runes in
 the bag X is `READ` meanwhile (`battle/reading.rs`): what the skill, or the one
 it copies, is written in unrolls in the corner, and nothing goes on till A, B or
-X puts it away. All that monsters do is written in tiles, a test checks.
+X puts it away. All that monsters do is written in runes, a test checks.
 
 ### Animations
 
@@ -691,50 +692,50 @@ aside), scrolling with up and down when taller than the menu; what mastering
 brings stays a surprise. Y on a piece of gear in the Equip tab shows all
 about it, as in the item list.
 
-Scrolls are written in tiles (`defs::Tile`), a colour (r b g y) and a sign
+Scrolls are written in runes (`defs::Rune`), a colour (r b g y) and a sign
 each (t triangle, w waves, x cross, o ring, d diamond, p plus), two across and
-up to four rows: `(tiles ".. rt" "rd rw" ".. rx")`, `..` where there's none, on the
+up to four rows: `(runes ".. rt" "rd rw" ".. rx")`, `..` where there's none, on the
 skill it teaches, in `skills.lisp`, or on a dark one itself, in `items.lisp`. They're
-pictured by `Ui/Tiles.png`, a colour a row. The Tile Bag
-(`tile-bag`, a key item; `src/tiles/bag.rs`) opens from the bag, left and right
-turning its pages: the tiles there are, those there are none of faint; those in
-one piece, if there are any; the scrolls in the bag, A taking one apart, its tiles kept and the scroll gone; and
+pictured by `Ui/Runes.png`, a colour a row. The Runes
+(`runes`, a key item; `src/runes/bag.rs`) open from the bag, left and right
+turning its pages: the runes there are, those there are none of faint; those in
+one piece, if there are any; the scrolls in the bag, A taking one apart, its runes kept and the scroll gone; and
 the skills anyone's learnt, each with what it's written in, the scroll that
-teaches it, and who knows it. A scroll that isn't known isn't in it. Each tile
-is an item too (`script::add_tiles`), `tile-rt` a red triangle, to give, sell or ask
+teaches it, and who knows it. A scroll that isn't known isn't in them. Each rune
+is an item too (`script::add_runes`), `rune-rt` a red triangle, to give, sell or ask
 for as any, but in no list of the bag's. What the buttons do is in the corner
 where there's more than usual (`Menu::draw_hints`). Who has it finds "Edit board" under each
-piece with a board to lay tiles on in the Equip tab (`src/tiles/boards.rs`): a
+piece with a board to lay runes on in the Equip tab (`src/runes/boards.rs`): a
 weapon's, one for each slot, the scroll's paper over it if there's one, which A
-takes out; or armor's and an accessory's own, where tiles teach nothing but do
+takes out; or armor's and an accessory's own, where runes teach nothing but do
 something by themselves (below). What's burned in is there too, greyed, with a
 little padlock; where that's all there is, the row says "View board", and left and right
-only go from one to the next. Y goes from the boards to the tiles in
+only go from one to the next. Y goes from the boards to the runes in
 the bag and back, and nothing else does: on the boards arrows go from place to
-place, and A lifts a tile to lay it elsewhere; on the tiles left and right go by
+place, and A lifts a rune to lay it elsewhere; on the runes left and right go by
 sign, up and down by colour, and A takes one to lay. B puts away what's in hand.
 X lists the skills
-anyone's learnt, as the Tile Bag does, grey without all the tiles or the room for
+anyone's learnt, as the Runes do, grey without all the runes or the room for
 it, those missing faint: A lays what there is. What would lose what's been
 learnt asks first. A weapon says what its boards are like, `(board "#b" "b#"
 "##")` for each slot no scroll's burned into: three or four rows of two places,
 `#` or the colour that's at home there; other gear has one only if it says so.
-Tiles on it go back in the bag as it's taken off (`Stats::pieces`, and
+Runes on it go back in the bag as it's taken off (`Stats::pieces`, and
 `src/skills/laid.rs` for what's on any gear).
 
-Some tiles are two or more in one piece, in a line, of a colour or two: `(joined rt rw
-bx)` in `items.lisp`, each an item after the single ones, `tile-rt-rw-bx`, called as
+Some runes are two or more in one piece, in a line, of a colour or two: `(joined rt rw
+bx)` in `items.lisp`, each an item after the single ones, `rune-rt-rw-bx`, called as
 it sounds, Ramizo. In the editor they're past the four colours, if there are any. In
 hand Y turns one, a quarter round, or a half if it's too long for a row; laid over
 others, those are back in the bag, whole; and it's lifted as one (`defs::Board`
-knows which tiles are one). It counts as one for the AP to learn what's laid. If all
-on it says something, that's a tenth stronger, for a tenth less MP for each tile past
+knows which runes are one). It counts as one for the AP to learn what's laid. If all
+on it says something, that's a tenth stronger, for a tenth less MP for each rune past
 its first, one MP at least; if only some does, the rest does no harm. What's learnt
-by a scroll is laid again in single tiles, one's own as it was. They don't come out
+by a scroll is laid again in single runes, one's own as it was. They don't come out
 of scrolls.
 
-What tiles say is read by `defs::read_tiles`, along the rows and down the columns,
-as in a crossword; a word counts if all its tiles hang together with what it's
+What runes say is read by `defs::read_runes`, along the rows and down the columns,
+as in a crossword; a word counts if all its runes hang together with what it's
 about, and backwards it's the opposite:
 
 | signs | | signs | |
@@ -751,16 +752,16 @@ those round it, all; what helps, everyone.
 The rest is nonsense, and does something all the same, as in Treasure of the
 Rudras: what says nothing is called as its signs sound (ra, mi, zo, lo, do, ba:
 Ralomi), a weak thud of no element, `thud` in `skills.lisp`, for 4 MP and 4 more a
-tile; the editor's board tells if one tile more would make it say something. Two
+rune; the editor's board tells if one rune more would make it say something. Two
 things at once (Fice?), or a word and its opposite (Fire?), hit four of those
 standing, whoever they are, the party too, with the one and the other by turns,
 half as strong: Care heals whoever it gets to. They're learnt as any, and cost no
 fewer AP.
 
-Which skill that is, the skills' own tiles say: the first whose mean the same, as
+Which skill that is, the skills' own runes say: the first whose mean the same, as
 fire, fire give or steel line; the others that do, like Skewer, a weaker Passing
 Cut, are only learnt from their scrolls. What's `(uncopyable)` is never it: nobody's
-to have it off a monster, so its tiles, a word a line, fit on no board, and no
+to have it off a monster, so its runes, a word a line, fit on no board, and no
 scroll teaches it, the build checks; it's only to be read, and its words tried.
 What can't be more or less, like Steal, or a stat's gain, is that skill
 itself. Any other is a skill of one's own (`src/skills/own.rs`): that one, its
@@ -768,19 +769,19 @@ itself. Any other is a skill of one's own (`src/skills/own.rs`): that one, its
 late, all packed into a number that goes wherever a skill's does (`skills::def`).
 Its name comes from its base's `(grades …)`, how far it reaches and when it comes
 (Quick Fire, Blaze Line; `Skill::names` in the script crate). It's cast while it's
-being learnt, as a scroll's; learnt, for 60 AP and 30 more for each tile, the tiles
+being learnt, as a scroll's; learnt, for 60 AP and 30 more for each rune, the runes
 crumble. Someone knows sixteen of their own at most, and of two that do the same,
 only as strong as each other or for other MP, the later. Doubles, and what a spell
 does on the map, take it for its base; Mime as it is, but monsters the base. Held
 back, it's lost to the opposite element, or if it has none, to any scratch. It
 can't be mastered.
 
-With a when, tiles are what gear does by itself while it's worn, a habit, in a
+With a when, runes are what gear does by itself while it's worn, a habit, in a
 weapon's slot too: `habits.lisp` (`src/habits.rs`) has each, `(habit "Burning Edge"
 (written fire strike sting) (inflicts burn 20) "Strikes may burn.")`. As one
 strikes, only with Attack; as one's struck, by a blow that lands; once, as a battle
 starts; always. Struck, a cure or a weaker word guards against what it's about. Most
-are more of what gear or scrolls do anyway. `(casts n)` does the skill the tiles say
+are more of what gear or scrolls do anyway. `(casts n)` does the skill the runes say
 besides (`src/battle/itself.rs`), n times in a hundred, after what's going on and
 before the next turn: harm at who was struck or struck them, or the first foe as a
 battle starts, healing for who's worst off, if anyone's hurt, the rest for its

@@ -5,7 +5,7 @@ use core::{fmt, ops::Deref};
 /// How many letters one made up has at most.
 const MOST: usize = 12;
 
-/// A skill's name: as `skills.lisp` has it, or made up, for what nonsense tiles
+/// A skill's name: as `skills.lisp` has it, or made up, for what nonsense runes
 /// come to.
 #[derive(Clone, Copy)]
 pub enum Name {

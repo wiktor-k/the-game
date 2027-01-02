@@ -99,8 +99,8 @@ pub struct ItemDef {
     pub burned: &'static [u16],
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
-    /// For a scroll: the tiles it's written in.
-    pub tiles: &'static [Row],
+    /// For a scroll: the runes it's written in.
+    pub runes: &'static [Row],
     /// For a weapon: the board of each of its slots.
     pub boards: &'static [&'static Places],
     /// Gear or a scroll that isn't known yet: what it is, an index into
@@ -343,7 +343,7 @@ impl ItemDef {
     }
 
     /// How many slots gear has, those with a scroll burned in too, and a board for
-    /// tiles.
+    /// runes.
     pub fn dots(&self) -> usize {
         let slots = usize::from(self.slots);
         match self.effect {
@@ -511,12 +511,12 @@ pub struct Stats {
     /// How many times they've learnt each skill: spells once, gains again
     /// and again.
     pub learnt: [u8; SKILL_COUNT],
-    /// The skills they've learnt out of tiles, in the order they did.
+    /// The skills they've learnt out of runes, in the order they did.
     pub own: [Option<Laid>; MOST_OWN],
-    /// The tiles laid in their weapon's slots: where there are some, the slot
+    /// The runes laid in their weapon's slots: where there are some, the slot
     /// has an `OWN_SCROLL`.
     pub laid: [Option<Laid>; MAX_SLOTS],
-    /// The tiles on the boards of their armor and their accessory.
+    /// The runes on the boards of their armor and their accessory.
     pub pieces: [Option<Laid>; 2],
     /// How at home with each element they are, -50 to 50, in the order of
     /// [`Spell`], then leaf magic (healing, `skills::LEAF`, with no
@@ -616,8 +616,8 @@ impl Stats {
             _ => 0,
         });
         let purifying: i32 = purifying.sum();
-        let tiles = i32::from(self.raised(stat));
-        (i32::from(base) + gear + purifying + tiles).max(0) as u16
+        let runes = i32::from(self.raised(stat));
+        (i32::from(base) + gear + purifying + runes).max(0) as u16
     }
 
     /// The scrolls in their charm and in their weapon's slots: a bad one there
@@ -638,7 +638,7 @@ impl Stats {
         burned.iter().map(|&scroll| &ITEMS[usize::from(scroll)])
     }
 
-    /// What those give them, and what tiles do the same.
+    /// What those give them, and what runes do the same.
     pub fn passives(&self) -> impl Iterator<Item = Passive> {
         let scrolls = self.worn_scrolls().filter_map(|scroll| scroll.passive);
         scrolls.chain(self.given())

@@ -37,14 +37,14 @@ pub(crate) fn stole(loot: defs::Loot) -> Line {
 }
 
 /// What's said of the scrolls that taught `skill`, gone from someone's slots,
-/// `left` as they are now, with what they `had`; or of tiles. Two scrolls of a spell or technique learn and master
+/// `left` as they are now, with what they `had`; or of runes. Two scrolls of a spell or technique learn and master
 /// it together, and crumble together, but one burned into the weapon, that
 /// stays; a gain's, each its own.
 fn crumble(skill: usize, had: &Stats, left: &Stats) -> &'static str {
     let of = |&n: &usize| had.teaches(n) == Some(skill) && left.scrolls[n].is_none();
     let gone = || (0..MAX_SLOTS).filter(of);
     if gone().all(|n| had.laid(n).is_some()) {
-        return "The tiles crumble away.";
+        return "The runes crumble away.";
     }
     match gone().count() {
         2.. if !matches!(skills::def(skill).kind, Kind::Gain(..)) => "Both scrolls crumble away.",

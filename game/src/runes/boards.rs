@@ -1,5 +1,5 @@
-//! The boards of a piece of gear, over the Equip tab, for who has the Tile Bag:
-//! tiles out of it are laid there, to say something of one's own; or in a weapon,
+//! The boards of a piece of gear, over the Equip tab, for who has the Runes:
+//! runes out of it are laid there, to say something of one's own; or in a weapon,
 //! what's been learnt is laid again. A scroll in a slot is there to look at, or to
 //! take out, unless it's locked: burned in, as those of other gear are.
 
@@ -15,17 +15,17 @@ use super::{
 enum At {
     /// The boards: a place on them, or a scroll.
     Board,
-    /// The tiles in the bag, one colour at a time.
-    Tiles,
+    /// The runes in the bag, one colour at a time.
+    Runes,
 }
 
-/// A tile in hand, or several in one piece: which item, and how it's turned.
+/// A rune in hand, or several in one piece: which item, and how it's turned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Held {
     item: usize,
     /// Down a column, not along a row.
     down: bool,
-    /// Its last tile first.
+    /// Its last rune first.
     back: bool,
 }
 
@@ -46,12 +46,12 @@ impl Held {
         Self {
             item,
             down: board.goes_on(first, true),
-            back: !board.tiles(piece).eq(line_of(item).iter().copied()),
+            back: !board.runes(piece).eq(line_of(item).iter().copied()),
         }
     }
 
-    /// Its tiles, from the left or the top on.
-    fn tiles(self) -> impl Iterator<Item = Tile> + Clone {
+    /// Its runes, from the left or the top on.
+    fn runes(self) -> impl Iterator<Item = Rune> + Clone {
         let line = line_of(self.item);
         let last = line.len() - 1;
         (0..line.len()).map(move |n| line[if self.back { last - n } else { n }])
@@ -85,7 +85,7 @@ impl Held {
 enum Change {
     /// The scroll out of it, into the bag.
     Out,
-    /// The tile with the cursor off the board, and all in one piece with it.
+    /// The rune with the cursor off the board, and all in one piece with it.
     Lift,
     /// This one onto it, in place of any there.
     Lay(Held),
@@ -96,11 +96,11 @@ enum Change {
 pub struct Boards {
     /// The gear whose they are.
     gear: Slot,
-    /// Whether there's one to lay tiles on; or they're only to look at.
+    /// Whether there's one to lay runes on; or they're only to look at.
     lays: bool,
     /// Y goes from the one to the other, and nothing else does.
     at: At,
-    /// The tile in hand, for the place with the cursor: out of the bag, or off
+    /// The rune in hand, for the place with the cursor: out of the bag, or off
     /// the board.
     held: Option<Held>,
     /// Whether the list of what's been learnt is open.
@@ -108,7 +108,7 @@ pub struct Boards {
     /// The place with the cursor, or where the first of what's in hand would go:
     /// slot, row and column.
     place: (usize, usize, usize),
-    /// The tile with the cursor: its colour and sign; or past the colours, which of
+    /// The rune with the cursor: its colour and sign; or past the colours, which of
     /// those in one piece in the bag.
     suit: usize,
     sign: usize,
@@ -122,30 +122,30 @@ pub struct Boards {
 
 impl Boards {
     /// Those of what `stats` has on in `gear`: on the first without a scroll, if
-    /// there's one, and on the tiles to lay there, if there are any.
+    /// there's one, and on the runes to lay there, if there are any.
     pub fn new(gear: Slot, inventory: &[u8], stats: &Stats) -> Self {
-        let single = (0..Tile::COUNT as u8).map(Tile);
-        let tile = single
+        let single = (0..Rune::COUNT as u8).map(Rune);
+        let rune = single
             .into_iter()
-            .find(|&tile| inventory[item_of(tile)] > 0);
+            .find(|&rune| inventory[item_of(rune)] > 0);
         let joined = joined_in(inventory).next();
         let free = |&n: &usize| !matches!(stats.in_slot(gear, n), InSlot::Scroll(_));
         let slot = (0..stats.boards(gear)).find(free);
         Self {
             gear,
             lays: stats.lays(gear),
-            at: match slot.and(tile.map(item_of).or(joined)) {
-                Some(_) => At::Tiles,
+            at: match slot.and(rune.map(item_of).or(joined)) {
+                Some(_) => At::Runes,
                 None => At::Board,
             },
             held: None,
             list: false,
             place: (slot.unwrap_or(0), 0, 0),
-            suit: match (tile, joined) {
+            suit: match (rune, joined) {
                 (None, Some(_)) => SUITS.len(),
-                _ => tile.map_or(0, |tile| tile.suit().into()),
+                _ => rune.map_or(0, |rune| rune.suit().into()),
             },
-            sign: tile.map_or(0, Tile::sign),
+            sign: rune.map_or(0, Rune::sign),
             joined: 0,
             skill: 0,
             sure: None,
@@ -153,7 +153,7 @@ impl Boards {
         }
     }
 
-    /// The scroll in slot `n`, if that's what's there, not tiles.
+    /// The scroll in slot `n`, if that's what's there, not runes.
     fn scroll(&self, stats: &Stats, n: usize) -> Option<usize> {
         match stats.in_slot(self.gear, n) {
             InSlot::Scroll(scroll) => Some(scroll),
@@ -161,19 +161,19 @@ impl Boards {
         }
     }
 
-    /// The tiles laid in slot `n`.
+    /// The runes laid in slot `n`.
     fn laid(&self, stats: &Stats, n: usize) -> Board {
         match stats.in_slot(self.gear, n) {
-            InSlot::Tiles(laid) => laid.tiles,
+            InSlot::Runes(laid) => laid.runes,
             _ => Board::default(),
         }
     }
 
-    /// The tile with the cursor, as an item: none past those in one piece, if
+    /// The rune with the cursor, as an item: none past those in one piece, if
     /// they're gone.
     fn chosen(&self, inventory: &[u8]) -> Option<usize> {
         match self.suit < SUITS.len() {
-            true => Some(item_of(Tile((self.suit * LETTERS.len() + self.sign) as u8))),
+            true => Some(item_of(Rune((self.suit * LETTERS.len() + self.sign) as u8))),
             false => joined_in(inventory).nth(self.joined),
         }
     }
@@ -203,7 +203,7 @@ impl Boards {
     /// What's in the slot with the cursor does something: a skill to learn, in a
     /// weapon, but no nonsense, or something by itself.
     fn says(&self, stats: &Stats) -> Option<(Option<usize>, Option<Worn>)> {
-        let InSlot::Tiles(laid) = stats.in_slot(self.gear, self.place.0) else {
+        let InSlot::Runes(laid) = stats.in_slot(self.gear, self.place.0) else {
             return None;
         };
         let skill = laid.skill().filter(|_| self.gear == Slot::Weapon);
@@ -238,8 +238,8 @@ impl Boards {
             };
         }
         let cursor = |boards: &Self| {
-            let tile = (boards.suit, boards.sign, boards.joined);
-            (boards.place, tile, boards.skill)
+            let rune = (boards.suit, boards.sign, boards.joined);
+            (boards.place, rune, boards.skill)
         };
         let before = cursor(self);
         let sound = match (self.held, self.at) {
@@ -248,7 +248,7 @@ impl Boards {
                 false => Some(Sfx::Denied),
                 true => self.ask(Change::Lay(held), inventory, stats),
             },
-            // One tile's the same whichever way.
+            // One rune's the same whichever way.
             (Some(held), _) if pressed.y && line_of(held.item).len() > 1 => {
                 self.held = Some(held.turned());
                 self.settle(stats);
@@ -270,8 +270,8 @@ impl Boards {
             }
             _ if pressed.y => {
                 self.at = match self.at {
-                    At::Board => At::Tiles,
-                    At::Tiles => At::Board,
+                    At::Board => At::Runes,
+                    At::Runes => At::Board,
                 };
                 Some(Sfx::Cursor)
             }
@@ -283,7 +283,7 @@ impl Boards {
                 None => None,
             },
             (_, At::Board) => self.walk(pressed, stats),
-            (_, At::Tiles) if pressed.a => {
+            (_, At::Runes) if pressed.a => {
                 match self.chosen(inventory).filter(|&item| inventory[item] > 0) {
                     None => Some(Sfx::Denied),
                     Some(item) => {
@@ -293,7 +293,7 @@ impl Boards {
                     }
                 }
             }
-            (_, At::Tiles) => self.choose(pressed, inventory),
+            (_, At::Runes) => self.choose(pressed, inventory),
         };
         if before == cursor(self) {
             return (true, sound);
@@ -321,7 +321,7 @@ impl Boards {
                 return Some(Sfx::Denied);
             };
             self.list = false;
-            return self.ask(Change::All(entry.tiles()), inventory, stats);
+            return self.ask(Change::All(entry.runes()), inventory, stats);
         }
         self.skill = ui::step(self.skill, pressed, list::learnt(party).count());
         None
@@ -372,13 +372,13 @@ impl Boards {
         None
     }
 
-    /// The tile with the cursor on the board.
-    fn under(&self, stats: &Stats) -> Option<Tile> {
+    /// The rune with the cursor on the board.
+    fn under(&self, stats: &Stats) -> Option<Rune> {
         let (slot, row, column) = self.place;
         self.laid(stats, slot)[row][column]
     }
 
-    /// Whether no tiles go in slot `n`: what's there won't come off, or it's an
+    /// Whether no runes go in slot `n`: what's there won't come off, or it's an
     /// Empty Scroll, kept for a monster's.
     fn shut(&self, stats: &Stats, n: usize) -> bool {
         stats.locked(self.gear, n) || stats.waiting(self.gear, n)
@@ -388,19 +388,19 @@ impl Boards {
     /// comes out, unless it's an Empty Scroll, and the board's big enough.
     fn room(&self, stats: &Stats, entry: Entry) -> bool {
         let slot = self.place.0;
-        !self.shut(stats, slot) && rows(&entry.tiles()) <= stats.places(self.gear, slot).len()
+        !self.shut(stats, slot) && rows(&entry.runes()) <= stats.places(self.gear, slot).len()
     }
 
-    /// Which of `tiles` there are, in the bag or in the slot with the cursor: a
+    /// Which of `runes` there are, in the bag or in the slot with the cursor: a
     /// bit for each place, on where there's none to lay too.
-    fn there(&self, tiles: &Board, inventory: &[u8], stats: &Stats) -> u8 {
+    fn there(&self, runes: &Board, inventory: &[u8], stats: &Stats) -> u8 {
         let laid = self.laid(stats, self.place.0);
         let mut there = u8::MAX;
-        for (n, (item, piece)) in items_on(tiles).enumerate() {
+        for (n, (item, piece)) in items_on(runes).enumerate() {
             // As many as there are, from the first on.
             let same = |&(other, _): &(usize, u8)| other == item;
             let all = usize::from(inventory[item]) + items_on(&laid).filter(same).count();
-            if items_on(tiles).take(n).filter(same).count() >= all {
+            if items_on(runes).take(n).filter(same).count() >= all {
                 there &= !piece;
             }
         }
@@ -422,7 +422,7 @@ impl Boards {
 
     fn change(&mut self, change: Change, inventory: &mut [u8], stats: &mut Stats) -> Sfx {
         let (slot, row, column) = self.place;
-        let mut tiles = self.laid(stats, slot);
+        let mut runes = self.laid(stats, slot);
         let said = self.says(stats);
         match change {
             Change::Out => {
@@ -430,29 +430,29 @@ impl Boards {
                 return Sfx::Close;
             }
             Change::Lift => {
-                let piece = tiles.piece(row * ACROSS + column);
-                let Some((item, _)) = items_on(&tiles).find(|&(_, other)| other == piece) else {
+                let piece = runes.piece(row * ACROSS + column);
+                let Some((item, _)) = items_on(&runes).find(|&(_, other)| other == piece) else {
                     return Sfx::Denied;
                 };
-                self.held = Some(Held::off(&tiles, item, piece));
+                self.held = Some(Held::off(&runes, item, piece));
                 let first = piece.trailing_zeros() as usize;
                 self.place = (slot, first / ACROSS, first % ACROSS);
-                tiles.take_off(piece);
-                stats.lay(inventory, (self.gear, slot), tiles);
+                runes.take_off(piece);
+                stats.lay(inventory, (self.gear, slot), runes);
                 self.find(item, inventory);
                 return Sfx::Cursor;
             }
             Change::Lay(held) => {
-                tiles.lay(held.tiles(), row * ACROSS + column, held.down);
+                runes.lay(held.runes(), row * ACROSS + column, held.down);
                 self.held = None;
             }
             Change::All(all) => {
                 let there = self.there(&all, inventory, stats);
-                tiles = all;
-                tiles.take_off(!there);
+                runes = all;
+                runes.take_off(!there);
             }
         }
-        stats.lay(inventory, (self.gear, slot), tiles);
+        stats.lay(inventory, (self.gear, slot), runes);
         // Now it says something: a ding.
         match self.says(stats) {
             Some(now) if said != Some(now) => Sfx::Ding,
@@ -460,19 +460,19 @@ impl Boards {
         }
     }
 
-    /// The cursor on `item` among the tiles in the bag.
+    /// The cursor on `item` among the runes in the bag.
     fn find(&mut self, item: usize, inventory: &[u8]) {
         match joined_in(inventory).position(|other| other == item) {
             Some(n) => (self.suit, self.joined) = (SUITS.len(), n),
             None => {
-                let tile = line_of(item)[0];
-                (self.suit, self.sign) = (tile.suit().into(), tile.sign());
+                let rune = line_of(item)[0];
+                (self.suit, self.sign) = (rune.suit().into(), rune.sign());
             }
         }
     }
 
     /// Fills `area`, a window, with the boards of `party` member `m`'s gear,
-    /// each with what's in it, and about the one with the cursor; the tiles to
+    /// each with what's in it, and about the one with the cursor; the runes to
     /// lay under them; or the list of what's been learnt.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
@@ -506,8 +506,8 @@ impl Boards {
         if self.list {
             draw_title(d, area, "Skills")?;
             divider(d, area, area.top_left.y + 14)?;
-            let there = |entry: Entry| self.there(&entry.tiles(), inventory, stats);
-            // Grey, if they're short of its tiles, or it's too big.
+            let there = |entry: Entry| self.there(&entry.runes(), inventory, stats);
+            // Grey, if they're short of its runes, or it's too big.
             let all = |entry| self.room(stats, entry) && there(entry) == u8::MAX;
             return list::draw(
                 d,
@@ -533,11 +533,11 @@ impl Boards {
         );
         match self.at {
             At::Board => self.draw_about(d, under, stats),
-            At::Tiles => {
+            At::Runes => {
                 let any = joined_in(inventory).next().is_some();
                 self.draw_suits(d, Point::new(area.top_left.x + 6, top + 16), any)?;
                 let under = under - Point::new(0, 2);
-                self.draw_tiles(d, Point::new(area.center().x, under.y), inventory)?;
+                self.draw_runes(d, Point::new(area.center().x, under.y), inventory)?;
                 let under = under + Point::new(0, SIDE + 3);
                 self.draw_name(d, under, stats)?;
                 let (_, word) = self.about(stats);
@@ -548,7 +548,7 @@ impl Boards {
     }
 
     /// The slots' boards, side by side, the middle of their top at `top`, and
-    /// the cursor on them, unless it's on the tiles.
+    /// the cursor on them, unless it's on the runes.
     fn draw_boards<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -559,9 +559,9 @@ impl Boards {
         let (wide, apart) = (size(1).width as i32, SIDE);
         let start = top.x - (slots * wide + (slots - 1) * apart) / 2;
         for n in 0..stats.boards(self.gear) {
-            let scroll = self.scroll(stats, n).map(|scroll| ITEMS[scroll].tiles);
+            let scroll = self.scroll(stats, n).map(|scroll| ITEMS[scroll].runes);
             let places = stats.places(self.gear, n);
-            let tiles = match scroll {
+            let runes = match scroll {
                 Some(rows) => Board::new(rows),
                 None => self.laid(stats, n),
             };
@@ -572,7 +572,7 @@ impl Boards {
                     let paper = Paper {
                         colors: CLOTH,
                         places,
-                        home: defs::at_home(&tiles, places),
+                        home: defs::at_home(&runes, places),
                         ..Paper::scroll()
                     };
                     (paper, places.len().clamp(1, MOST_ROWS))
@@ -593,10 +593,10 @@ impl Boards {
                         on: &on,
                     },
                     at,
-                    (&tiles, high),
+                    (&runes, high),
                 )?;
             } else {
-                paper.draw(d, at, (&tiles, high))?;
+                paper.draw(d, at, (&runes, high))?;
             }
             let (slot, row, column) = self.place;
             let here = slot == n && (self.at == At::Board || self.held.is_some());
@@ -611,12 +611,12 @@ impl Boards {
             }
             let at = place(at, row, column);
             let (high, wide) = self.held.map_or((1, 1), Held::size);
-            let tiled = Size::new(wide as u32, high as u32) * SIDE as u32;
-            let mut around = Rectangle::new(at, tiled).offset(1);
+            let size = Size::new(wide as u32, high as u32) * SIDE as u32;
+            let mut around = Rectangle::new(at, size).offset(1);
             if let Some(held) = self.held {
                 // Above where it'd go.
                 let lifted = at - Point::new(0, 3);
-                draw_line(d, held.tiles(), lifted, held.down)?;
+                draw_line(d, held.runes(), lifted, held.down)?;
                 around.top_left.y -= 3;
             }
             ui::corners(d, &around, 4)?;
@@ -655,9 +655,9 @@ impl Boards {
         Ok(())
     }
 
-    /// How many there are of each tile of the colour chosen, or of those in one
+    /// How many there are of each rune of the colour chosen, or of those in one
     /// piece, but for the one held, the middle of their top at `top`.
-    fn draw_tiles<D: DrawTarget<Color = Rgb565>>(
+    fn draw_runes<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         top: Point,
@@ -666,7 +666,7 @@ impl Boards {
         const APART: i32 = 3;
         let room = LETTERS.len() as i32 * (SIDE + APART) - APART;
         let left = top.x - room / 2;
-        let first = item_of(Tile((self.suit.min(SUITS.len() - 1) * LETTERS.len()) as u8));
+        let first = item_of(Rune((self.suit.min(SUITS.len() - 1) * LETTERS.len()) as u8));
         let joined = self.suit >= SUITS.len();
         let single = (first..first + LETTERS.len()).filter(|_| !joined);
         let all = single.chain(joined_in(inventory).filter(|_| joined));
@@ -708,7 +708,7 @@ impl Boards {
             InSlot::Nothing => return ui::text(d, "Empty", at, GREY),
             InSlot::Scroll(scroll) => (Name::Given(ITEMS[scroll].name), false),
             // Doing something: not a skill in what's no weapon.
-            InSlot::Tiles(laid) => {
+            InSlot::Runes(laid) => {
                 let skill = weapon && laid.skill().is_some();
                 (laid.shown(self.gear).1, laid.worn().is_some() && !skill)
             }
@@ -731,23 +731,23 @@ impl Boards {
         Ok(())
     }
 
-    /// Whether the tiles in the slot with the cursor say nothing, but would with
+    /// Whether the runes in the slot with the cursor say nothing, but would with
     /// one more on a free place.
     fn nearly(&self, stats: &Stats) -> bool {
         let slot = self.place.0;
-        let says = |tiles: &Board| defs::read_tiles(tiles, 0) != Err(defs::Nonsense::Noise);
-        let mut tiles = self.laid(stats, slot);
+        let says = |runes: &Board| defs::read_runes(runes, 0) != Err(defs::Nonsense::Noise);
+        let mut runes = self.laid(stats, slot);
         let places = stats.places(self.gear, slot).len() * ACROSS;
-        let free = (0..places).filter(|&n| tiles.as_flattened()[n].is_none());
+        let free = (0..places).filter(|&n| runes.as_flattened()[n].is_none());
         let free: heapless::Vec<usize, { MOST_ROWS * ACROSS }> = free.collect();
         // Of one sign or another; in whatever colour.
-        !says(&tiles)
+        !says(&runes)
             && free.iter().any(|&n| {
                 let more = (0..LETTERS.len() as u8).any(|sign| {
-                    tiles.as_flattened_mut()[n] = Some(Tile(sign));
-                    says(&tiles)
+                    runes.as_flattened_mut()[n] = Some(Rune(sign));
+                    says(&runes)
                 });
-                tiles.as_flattened_mut()[n] = None;
+                runes.as_flattened_mut()[n] = None;
                 more
             })
     }
@@ -782,7 +782,7 @@ impl Boards {
                 }
                 return (def.description, word);
             }
-            InSlot::Tiles(laid) => laid,
+            InSlot::Runes(laid) => laid,
         };
         let nearly = self.nearly(stats);
         if let (Slot::Weapon, Some(skill)) = (self.gear, laid.skill()) {
@@ -839,9 +839,9 @@ impl Boards {
                     Some(_) => Some("OUT"),
                     None => self.under(stats).map(|_| "LIFT"),
                 };
-                [skills, Some("TILES"), a, back]
+                [skills, Some("RUNES"), a, back]
             }
-            At::Tiles => [skills, Some("BOARD"), Some("TAKE"), back],
+            At::Runes => [skills, Some("BOARD"), Some("TAKE"), back],
         };
         draw_buttons(screen, area, words)
     }
@@ -851,11 +851,11 @@ impl Boards {
 const NAME: u32 = 11 * CHAR.width;
 
 /// How grey a board that's shut is, out of `GRAY_FULL`, and how light, in eighths:
-/// its tiles' colours can still be told apart, to lay the same elsewhere.
+/// its runes' colours can still be told apart, to lay the same elsewhere.
 const LOCKED_GRAY: u8 = 8;
 const LOCKED_LIGHT: u8 = 6;
 
-/// A little padlock, its corner at `at`: no tiles go there.
+/// A little padlock, its corner at `at`: no runes go there.
 fn draw_lock<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), D::Error> {
     const LOCK: [&str; 8] = [
         " ##### ", "##...##", "#.###.#", "##.#.##", "#.....#", "#..#..#", "#.....#", "#######",
@@ -902,15 +902,15 @@ mod tests {
     };
 
     /// Someone with a weapon of two slots, and a bag with this many of each
-    /// tile.
+    /// rune.
     fn someone(many: u8) -> ([Stats; 1], [u8; ITEM_COUNT]) {
         let staff = (0..ITEM_COUNT).find(|&i| ITEMS[i].slots == 2 && ITEMS[i].burned.is_empty());
         let mut stats = Stats::new(0);
         stats.gear[Slot::Weapon as usize] = Some(staff.unwrap() as u16);
         (stats.scrolls, stats.learnt) = ([None; MAX_SLOTS], [0; _]);
         let mut bag = [0; ITEM_COUNT];
-        for tile in 0..Tile::COUNT as u8 {
-            bag[item_of(Tile(tile))] = many;
+        for rune in 0..Rune::COUNT as u8 {
+            bag[item_of(Rune(rune))] = many;
         }
         ([stats], bag)
     }
@@ -924,17 +924,17 @@ mod tests {
         (0..ITEM_COUNT).find(teaches).unwrap()
     }
 
-    /// A tile out of the bag onto a place, off it again, and back in the bag.
+    /// A rune out of the bag onto a place, off it again, and back in the bag.
     #[test]
-    fn a_tile_goes_and_comes_back() {
+    fn a_rune_goes_and_comes_back() {
         let (mut party, mut bag) = someone(1);
         let mut boards = Boards::new(Slot::Weapon, &bag, &party[0]);
         let mut press = |bag: &mut _, party: &mut _, pressed| boards.update(pressed, bag, party, 0);
         press(&mut bag, &mut party, A);
         press(&mut bag, &mut party, DOWN);
         press(&mut bag, &mut party, A);
-        let first = item_of(Tile(0));
-        assert_eq!(party[0].laid(0).unwrap().tiles[1][0], Some(Tile(0)));
+        let first = item_of(Rune(0));
+        assert_eq!(party[0].laid(0).unwrap().runes[1][0], Some(Rune(0)));
         assert_eq!(bag[first], 0);
         // None left: no.
         let (_, sound) = press(&mut bag, &mut party, A);
@@ -943,7 +943,7 @@ mod tests {
         for pressed in [Y, A, LEFT, A] {
             press(&mut bag, &mut party, pressed);
         }
-        assert_eq!(party[0].laid(1).unwrap().tiles[1][1], Some(Tile(0)));
+        assert_eq!(party[0].laid(1).unwrap().runes[1][1], Some(Rune(0)));
         press(&mut bag, &mut party, A);
         assert_eq!((party[0].laid(1), bag[first]), (None, 1));
         assert!(press(&mut bag, &mut party, B).0);
@@ -959,16 +959,16 @@ mod tests {
     #[test]
     fn a_piece_goes_as_one() {
         let (mut party, mut bag) = someone(0);
-        let index = |long| JOINED.iter().position(|tiles| tiles.len() == long).unwrap();
+        let index = |long| JOINED.iter().position(|runes| runes.len() == long).unwrap();
         let [two, three] = [index(2), index(3)].map(|n| FIRST_JOINED + n);
         (bag[two], bag[three]) = (1, 1);
         let mut boards = Boards::new(Slot::Weapon, &bag, &party[0]);
-        assert_eq!((boards.at, boards.suit), (At::Tiles, SUITS.len()));
+        assert_eq!((boards.at, boards.suit), (At::Runes, SUITS.len()));
         boards.find(three, &bag);
-        let tiles = |item: usize| line_of(item).to_vec();
+        let runes = |item: usize| line_of(item).to_vec();
         let on = |party: &[Stats]| {
-            let board = party[0].laid(0).map(|laid| laid.tiles).unwrap_or_default();
-            let pieces: Vec<Vec<Tile>> = board.pieces().map(|p| board.tiles(p).collect()).collect();
+            let board = party[0].laid(0).map(|laid| laid.runes).unwrap_or_default();
+            let pieces: Vec<Vec<Rune>> = board.pieces().map(|p| board.runes(p).collect()).collect();
             pieces
         };
         let press = |boards: &mut Boards, bag: &mut _, party: &mut _, all: &[Buttons]| {
@@ -977,7 +977,7 @@ mod tests {
             }
         };
         press(&mut boards, &mut bag, &mut party, &[A, Y, A]);
-        let mut back = tiles(three);
+        let mut back = runes(three);
         back.reverse();
         assert_eq!((on(&party), bag[three]), (vec![back.clone()], 0));
         // The one left is the one there is now, whatever had the cursor.
@@ -996,14 +996,14 @@ mod tests {
     /// Turned all the way round, a piece is as it was.
     #[test]
     fn a_piece_turns_round() {
-        for (n, tiles) in JOINED.iter().enumerate() {
+        for (n, runes) in JOINED.iter().enumerate() {
             let held = Held::new(FIRST_JOINED + n);
             let mut turned = held;
-            let turns = if tiles.len() > ACROSS { 2 } else { 4 };
+            let turns = if runes.len() > ACROSS { 2 } else { 4 };
             for turn in 0..turns {
-                assert!(turn == 0 || turned != held, "{tiles:?}");
+                assert!(turn == 0 || turned != held, "{runes:?}");
                 let mut board = Board::default();
-                assert!(board.lay(turned.tiles(), 0, turned.down));
+                assert!(board.lay(turned.runes(), 0, turned.down));
                 let piece = board.pieces().next().unwrap();
                 assert_eq!(items_on(&board).next(), Some((held.item, piece)));
                 assert_eq!(Held::off(&board, held.item, piece), turned);
@@ -1023,7 +1023,7 @@ mod tests {
             party[0].socket(&mut bag, 0, Some(scroll));
             party[0].teach(ap);
             let mut boards = Boards::new(Slot::Weapon, &bag, &party[0]);
-            // No tiles: on the boards, the empty one.
+            // No runes: on the boards, the empty one.
             for pressed in [LEFT, A] {
                 boards.update(pressed, &mut bag, &mut party, 0);
             }
@@ -1037,7 +1037,7 @@ mod tests {
         }
     }
 
-    /// Tiles are laid on another piece with a board too, and go back in the bag as
+    /// Runes are laid on another piece with a board too, and go back in the bag as
     /// it's taken off. None goes on one with only
     /// burned in scrolls: it's there to look at, and go on to the next.
     #[test]
@@ -1073,16 +1073,16 @@ mod tests {
         assert!(!boards.update(B, &mut bag, &mut party, 0).0);
     }
 
-    /// What anyone's learnt is laid as it's written, those tiles there are.
+    /// What anyone's learnt is laid as it's written, those runes there are.
     #[test]
     fn a_skill_is_laid_again() {
         let fire = skills::taught(fire_scroll()).unwrap();
         for many in [3, 0] {
             let (mut party, mut bag) = someone(many);
             party[0].learnt[fire] = 1;
-            let tiles = Board::new(ITEMS[fire_scroll()].tiles);
+            let runes = Board::new(ITEMS[fire_scroll()].runes);
             // One there, at least.
-            let one = tiles.iter().flatten().flatten().next().copied().unwrap();
+            let one = runes.iter().flatten().flatten().next().copied().unwrap();
             bag[item_of(one)] = bag[item_of(one)].max(1);
             let mut boards = Boards::new(Slot::Weapon, &bag, &party[0]);
             for pressed in [X, A] {
@@ -1091,7 +1091,7 @@ mod tests {
             let on = boards.laid(&party[0], 0);
             match many {
                 0 => assert_eq!(on.iter().flatten().flatten().collect::<Vec<_>>(), [&one]),
-                _ => assert_eq!(on, tiles, "{}", SKILL_IDS[fire]),
+                _ => assert_eq!(on, runes, "{}", SKILL_IDS[fire]),
             }
         }
     }

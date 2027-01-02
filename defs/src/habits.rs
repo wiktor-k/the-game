@@ -1,9 +1,9 @@
-//! What gear does by itself while it's worn, where its tiles say when:
+//! What gear does by itself while it's worn, where its runes say when:
 //! `habits.lisp`.
 
 use crate::{Growth, Passive, Spell, Status};
 
-/// Something gear does by itself. So many in a hundred, or so much, is for tiles
+/// Something gear does by itself. So many in a hundred, or so much, is for runes
 /// that say that and no more; the stronger they are, the more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
@@ -29,7 +29,7 @@ pub enum Habit {
     Steady(u8),
     /// So many in a hundred more AP from battles.
     Ap(u8),
-    /// The spell its tiles say besides when, cast as it happens, so many times in
+    /// The spell its runes say besides when, cast as it happens, so many times in
     /// a hundred: for its MP, if they have it, or `free`.
     Casts {
         often: u8,

@@ -335,7 +335,7 @@ pub fn describe_name(name: &str, own: &[(String, String)], data: &Data) -> Optio
     Some(format!("**{}** (a character's name)", c.name))
 }
 
-/// What could be a picture in text, `{icon …}`: a button, an item or a tile.
+/// What could be a picture in text, `{icon …}`: a button, an item or a rune.
 pub fn pictures(data: &Data) -> Vec<CompletionItem> {
     let buttons = script::BUTTONS.iter().map(|button| CompletionItem {
         label: (*button).to_owned(),
@@ -343,14 +343,14 @@ pub fn pictures(data: &Data) -> Vec<CompletionItem> {
         detail: Some("button".to_owned()),
         ..CompletionItem::default()
     });
-    let tiles = (0..script::Tile::COUNT as u8).map(|n| CompletionItem {
-        label: script::Tile(n).letters().iter().collect(),
+    let runes = (0..script::Rune::COUNT as u8).map(|n| CompletionItem {
+        label: script::Rune(n).letters().iter().collect(),
         kind: Some(CompletionItemKind::ENUM_MEMBER),
-        detail: Some("tile".to_owned()),
+        detail: Some("rune".to_owned()),
         ..CompletionItem::default()
     });
     (buttons.chain(candidates(script::Arg::Item, data)))
-        .chain(tiles)
+        .chain(runes)
         .collect()
 }
 
@@ -370,7 +370,7 @@ pub fn names(own: &[(String, String)], data: &Data) -> Vec<CompletionItem> {
     let more = [
         (
             PICTURE.trim_end(),
-            "a button's, an item's or a tile's picture",
+            "a button's, an item's or a rune's picture",
         ),
         ("highlight", "text that stands out"),
     ];
@@ -447,8 +447,8 @@ pub fn find_placeholder(src: &str, name: &str) -> Vec<(usize, usize)> {
     found
 }
 
-/// Adds to `items` those given unknown somewhere under `root`, and the tiles, as
-/// the build does: see `script::unknowns` and `script::add_tiles`.
+/// Adds to `items` those given unknown somewhere under `root`, and the runes, as
+/// the build does: see `script::unknowns` and `script::add_runes`.
 pub fn add_unknown(items: &mut Vec<script::Item>, root: &Path, open: &HashMap<PathBuf, String>) {
     let mut found = BTreeSet::new();
     for path in disk::scripts(root) {
@@ -457,7 +457,7 @@ pub fn add_unknown(items: &mut Vec<script::Item>, root: &Path, open: &HashMap<Pa
         found.extend(script::unknown_in(&src).map(str::to_owned));
     }
     items.extend(script::unknowns(items, |id| found.contains(id)));
-    script::add_tiles(items);
+    script::add_runes(items);
 }
 
 /// The flags that get set somewhere under `root` (open files as they're
@@ -980,7 +980,7 @@ pub fn describe(word: &str, head: bool, data: &Data) -> Option<String> {
             s.name, s.about, s.mp, s.learn
         );
         text += &match &s.written {
-            Some(said) => format!("\n\nIts tiles say: {said}"),
+            Some(said) => format!("\n\nIts runes say: {said}"),
             None => String::new(),
         };
         return Some(text);

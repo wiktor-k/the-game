@@ -1,7 +1,7 @@
 //! Names scripts use: the lists' ([`Defs`]), constants', sounds', emotes'; and
 //! what a command takes, for the language server.
 
-use defs::{BUTTONS, HIGHLIGHT, Picture, Tile};
+use defs::{BUTTONS, HIGHLIGHT, Picture, Rune};
 
 use crate::{
     cards::Card,
@@ -210,13 +210,13 @@ pub fn local_consts(forms: &[Expr]) -> Result<Vec<(String, String)>, String> {
 }
 
 /// The character `{icon id}` in text is written as: a button's key, by its
-/// name in [`BUTTONS`], an item's icon, or a tile, as scrolls are written in.
+/// name in [`BUTTONS`], an item's icon, or a rune, as scrolls are written in.
 pub(crate) fn picture(id: &str, items: &[Item]) -> Option<String> {
     let id = id.strip_prefix("icon ")?;
     let button = || BUTTONS.iter().position(|&b| b == id).map(Picture::Button);
     let item = || items.iter().position(|i| i.id == id).map(Picture::Item);
-    let tile = || Tile::named(id).map(Picture::Tile);
-    Some(button().or_else(item).or_else(tile)?.char().into())
+    let rune = || Rune::named(id).map(Picture::Rune);
+    Some(button().or_else(item).or_else(rune)?.char().into())
 }
 
 /// What `{highlight …}` in text starts with.

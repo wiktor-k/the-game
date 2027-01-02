@@ -14,13 +14,13 @@
 ; items, and how often, out of their sum.
 (const forage-anywhere "apple 60, cookie 25, spring-water 15")
 
-; How the elements are written in tiles, to be told: (say "{tiles-fire}, see?").
-(const tiles-fire "{icon rt}{icon rw}{icon rx}")
-(const tiles-ice "{icon bx}{icon bw}{icon bt}")
-(const tiles-bolt "{icon yt}{icon yx}{icon yw}")
-(const tiles-rock "{icon yw}{icon yx}{icon yt}")
-(const tiles-leaf "{icon gx}{icon gt}{icon gw}")
-(const tiles-steel "{icon rw}{icon rt}{icon rx}")
+; How the elements are written in runes, to be told: (say "{runes-fire}, see?").
+(const runes-fire "{icon rt}{icon rw}{icon rx}")
+(const runes-ice "{icon bx}{icon bw}{icon bt}")
+(const runes-bolt "{icon yt}{icon yx}{icon yw}")
+(const runes-rock "{icon yw}{icon yx}{icon yt}")
+(const runes-leaf "{icon gx}{icon gt}{icon gw}")
+(const runes-steel "{icon rw}{icon rt}{icon rx}")
 
 ; Chests, and what's kept in things. A card stays in them till there are
 ; the Cards to keep it in.

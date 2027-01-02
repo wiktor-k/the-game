@@ -438,13 +438,13 @@ pub fn songs(ctx: &mut Context) -> String {
     }
     writeln!(
         code,
-        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const FISHING_LOG: usize = {};\npub const COOKBOOK: usize = {};\npub const TILE_BAG: usize = {};\npub const OWN_SCROLL: usize = {};\n\
+        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const FISHING_LOG: usize = {};\npub const COOKBOOK: usize = {};\npub const RUNES: usize = {};\npub const OWN_SCROLL: usize = {};\n\
          pub const NO_BAIT_SAY: &str = {:?};\npub const NO_SLOTTED_BAIT_SAY: &str = {:?};",
         ctx.item_index(FISHING_ROD),
         ctx.item_index(BAIT),
         ctx.item_index(FISHING_LOG),
         ctx.item_index(COOKBOOK),
-        ctx.item_index(TILE_BAG),
+        ctx.item_index(RUNES),
         ctx.item_index(OWN_SCROLL),
         ctx.text("no-bait"),
         ctx.text("no-slotted-bait")
@@ -498,8 +498,8 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             None => item.id.replace('-', "_"),
         };
         let icon_path = Path::new(ITEM_ICONS).join(&item.icon);
-        let icon = match item.tile {
-            Some(script::Tile(n)) => format!("SIGNS[{n}]"),
+        let icon = match item.rune {
+            Some(script::Rune(n)) => format!("SIGNS[{n}]"),
             None if !item.joined.is_empty() => look::strip_name(&item.id),
             None => {
                 let icon = format!("ICON_{}", icon.to_uppercase());
@@ -625,7 +625,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
              price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, grows: {grows:?}, yields: {:?}, cooked: {cooked}, \
              counter: {}, parry: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, #[cfg(test)] food: {}, size: {:?}, bait: {bait}, rod: {}, \
-             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, tiles: {}, boards: &{}, unknown: {:?} }},",
+             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, runes: {}, boards: &{}, unknown: {:?} }},",
             item.name,
             effect,
             item.description,
@@ -667,7 +667,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             item.burned.iter().map(|id| ctx.item_index(id)).collect::<Vec<_>>(),
             item.boost
                 .map_or("None".into(), |boost| format!("Some(Boost::{boost:?})")),
-            script::rust(&item.tiles.as_slice()),
+            script::rust(&item.runes.as_slice()),
             boards(&item),
             item.unknown.as_ref().map(|id| ctx.item_index(id)),
         )
@@ -676,11 +676,11 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
     code += "];\n";
     code += &held_code;
     writeln!(code, "pub const ITEM_COUNT: usize = {};", ctx.items.len()).unwrap();
-    let first = ctx.items.iter().position(|i| i.tile.is_some());
-    let first = first.expect("there are tiles");
+    let first = ctx.items.iter().position(|i| i.rune.is_some());
+    let first = first.expect("there are runes");
     writeln!(
         code,
-        "/// The first of the tiles, the rest after it by their numbers, then those in one\n/// piece.\npub const FIRST_TILE: usize = {first};"
+        "/// The first of the runes, the rest after it by their numbers, then those in one\n/// piece.\npub const FIRST_RUNE: usize = {first};"
     )
     .unwrap();
     // Saves name things, so they still load after the lists change.
@@ -710,9 +710,9 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
     code
 }
 
-/// Lines of tiles, each as long as it is.
-fn lines(tiles: &[Vec<Option<script::Tile>>]) -> String {
-    let lines: Vec<String> = (tiles.iter())
+/// Lines of runes, each as long as it is.
+fn lines(runes: &[Vec<Option<script::Rune>>]) -> String {
+    let lines: Vec<String> = (runes.iter())
         .map(|line| script::rust(&line.as_slice()))
         .collect();
     format!("&[{}]", lines.join(", "))
@@ -743,7 +743,7 @@ pub fn skills(ctx: &Context) -> String {
         );
         writeln!(
             code,
-            "    SkillDef {{ name: Name::Given({:?}), kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?}, cures: {}, inflicts: {}, tiles: {}, written: {}, names: &{:?} }},",
+            "    SkillDef {{ name: Name::Given({:?}), kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?}, cures: {}, inflicts: {}, runes: {}, written: {}, names: &{:?} }},",
             skill.name,
             script::rust(&skill.kind),
             skill.mp,
@@ -755,7 +755,7 @@ pub fn skills(ctx: &Context) -> String {
             skill.anim().map(|name| ctx.anim(name)),
             skill.cures,
             script::rust(&skill.inflicts),
-            lines(&skill.tiles),
+            lines(&skill.runes),
             script::rust(&skill.written),
             skill.names(),
         )

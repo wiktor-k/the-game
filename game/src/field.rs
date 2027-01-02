@@ -754,7 +754,7 @@ impl Game {
             self.spell_fx = Some((skill, at, t + 1, caster));
         } else {
             self.spell_fx = None;
-            // One out of tiles is what it is at heart to whoever it's cast at.
+            // One out of runes is what it is at heart to whoever it's cast at.
             let skill = skills::base(skill);
             let light = assets::LIGHT_SPELLS.contains(&(skill as u16));
             self.pick = match self.pick {

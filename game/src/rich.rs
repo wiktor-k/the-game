@@ -1,5 +1,5 @@
 //! Text with pictures in it: a coin for $, items' and cards' icons, the
-//! buttons' keys, scrolls' tiles, the journal, each a character standing for it.
+//! buttons' keys, scrolls' runes, the journal, each a character standing for it.
 
 use defs::Picture;
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
@@ -34,7 +34,7 @@ fn icon_of(c: char) -> Option<&'static Sheet> {
         _ => match Picture::of(c)? {
             Picture::Item(item) => ITEMS.get(item).map(|item| item.icon),
             Picture::Button(button) => Some(LOOK.keys[button]),
-            Picture::Tile(tile) => SIGNS.get(usize::from(tile.0)),
+            Picture::Rune(rune) => SIGNS.get(usize::from(rune.0)),
         },
     }
 }

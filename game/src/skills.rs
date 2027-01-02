@@ -54,10 +54,10 @@ pub struct SkillDef {
     pub inflicts: Option<(Status, u8)>,
     /// What it's written in, line by line: on a board's rows, or longer, and then
     /// it's only to be read.
-    pub tiles: crate::tiles::Lines,
-    /// What tiles say for it, if they can.
+    pub runes: crate::runes::Lines,
+    /// What runes say for it, if they can.
     pub written: Option<Meaning>,
-    /// What ones out of tiles are called, by how strong they are, how far they
+    /// What ones out of runes are called, by how strong they are, how far they
     /// reach and how soon they come; none if always as it is.
     pub names: &'static [&'static str],
 }
@@ -241,7 +241,7 @@ impl Stats {
         Some((skill, progress))
     }
 
-    /// The skill the scroll in slot `n` teaches, or the tiles there say, if any.
+    /// The skill the scroll in slot `n` teaches, or the runes there say, if any.
     pub fn teaches(&self, n: usize) -> Option<usize> {
         match self.laid(n) {
             Some(laid) => laid.skill(),
@@ -338,7 +338,7 @@ impl Stats {
         mastered
     }
 
-    /// The scroll or the tiles in slot `n`, learnt or mastered with, used up:
+    /// The scroll or the runes in slot `n`, learnt or mastered with, used up:
     /// for anything but a gain, the same in the other slot too.
     fn used_up(&mut self, skill: usize, n: usize) {
         let gain = matches!(def(skill).kind, Kind::Gain(..));
@@ -631,11 +631,11 @@ impl Stats {
         (0..MAX_SLOTS).any(|n| self.waiting(Slot::Weapon, n))
     }
 
-    /// An Empty Scroll in their weapon turns into `scroll`, its tiles on that
+    /// An Empty Scroll in their weapon turns into `scroll`, its runes on that
     /// slot's board: the first they fit on, if nothing keeps it out of there.
     /// Whether there was one.
     pub fn catch(&mut self, scroll: usize) -> bool {
-        let rows = ITEMS[scroll].tiles.len();
+        let rows = ITEMS[scroll].runes.len();
         let fits = |&n: &usize| {
             self.waiting(Slot::Weapon, n) && rows <= self.places(Slot::Weapon, n).len()
         };
@@ -713,7 +713,7 @@ impl Stats {
         }
     }
 
-    /// Scroll `had`, or the tiles there are instead, back out of slot `n` into
+    /// Scroll `had`, or the runes there are instead, back out of slot `n` into
     /// `inventory`, what it's had of AP lost.
     fn give_back(&mut self, inventory: &mut [u8], n: usize, had: usize) {
         self.set_ap(n, 0);
@@ -844,7 +844,7 @@ impl Stats {
     /// as strong in an element they're at home in, down to half in one
     /// they aren't.
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
-        // One out of tiles: so much stronger or weaker than what it is at heart.
+        // One out of runes: so much stronger or weaker than what it is at heart.
         if own(skill) {
             let plain = u32::from(self.power(base(skill), progress));
             return ((plain * strength(skill) + 50) / 100).max(1) as u16;
@@ -970,7 +970,7 @@ pub fn scroll_of(skill: usize) -> usize {
         (Kind::Spell(a, _), Kind::Spell(b, _)) => a == b,
         _ => s == skill,
     };
-    // Only out of tiles: its element's.
+    // Only out of runes: its element's.
     let root = SKILLS[skill].written.map(|written| written.root);
     let plain = |s: usize| {
         let written = SKILLS[s].written;
