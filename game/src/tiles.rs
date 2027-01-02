@@ -26,7 +26,7 @@ use crate::{
     habits::Worn,
     items::{self, Slot, Stats},
     menu::{EFFECT, divider, owned},
-    scaled::{Dim, Scaled},
+    scaled::{Dim, Gray, Scaled},
     skills::{self, InSlot, Kind, Name, Price, Shown},
     ui::{self, CHAR, GREY, HINT_FONT, Pad, WHITE},
 };

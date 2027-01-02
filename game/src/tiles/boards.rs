@@ -3,6 +3,8 @@
 //! what's been learnt is laid again. A scroll in a slot is there to look at, or to
 //! take out, unless it's locked: burned in, as those of other gear are.
 
+use core::cell::Cell;
+
 use super::{
     list::{self, Entry},
     *,
@@ -439,7 +441,23 @@ impl Boards {
             // In the middle of where the longest would be.
             let down = (MOST_ROWS - rows.len()) as i32 * SIDE / 2;
             let at = Point::new(start + n as i32 * (wide + apart), top.y + down);
-            paper.draw(d, at, rows)?;
+            if stats.locked(self.gear, n) {
+                let mut dim = Dim {
+                    inner: d,
+                    light: LOCKED_LIGHT,
+                };
+                let on = Cell::new(LOCKED_GRAY);
+                paper.draw(
+                    &mut Gray {
+                        inner: &mut dim,
+                        on: &on,
+                    },
+                    at,
+                    rows,
+                )?;
+            } else {
+                paper.draw(d, at, rows)?;
+            }
             let (slot, row, column) = self.place;
             let here = slot == n && (self.at == At::Board || self.held.is_some());
             if here && scroll.is_some() {
@@ -658,6 +676,11 @@ impl Boards {
 
 /// How much room a name has, left of the buttons.
 const NAME: u32 = 11 * CHAR.width;
+
+/// How grey a board that's locked is, out of `GRAY_FULL`, and how light, in eighths:
+/// its tiles' colours can still be told apart, to lay the same elsewhere.
+const LOCKED_GRAY: u8 = 8;
+const LOCKED_LIGHT: u8 = 6;
 
 /// A little padlock, its corner at `at`: what's there won't come off.
 fn draw_lock<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), D::Error> {

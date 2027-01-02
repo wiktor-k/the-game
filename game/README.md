@@ -695,8 +695,8 @@ where there's more than usual (`Menu::draw_hints`). Who has it finds "Edit board
 piece with a board to lay tiles on in the Equip tab (`src/tiles/boards.rs`): a
 weapon's, one for each slot, the scroll's paper over it if there's one, which A
 takes out; or armor's and an accessory's own, where tiles teach nothing but do
-something by themselves (below). What's burned in is there too, with a little
-padlock; where that's all there is, the row says "View board", and left and right
+something by themselves (below). What's burned in is there too, greyed, with a
+little padlock; where that's all there is, the row says "View board", and left and right
 only go from one to the next. Y goes from the boards to the tiles in
 the bag and back, and nothing else does: on the boards arrows go from place to
 place, and A lifts a tile to lay it elsewhere; on the tiles left and right go by
