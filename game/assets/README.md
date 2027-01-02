@@ -99,6 +99,7 @@ Drawn or changed for this game, in the pack's style:
 - `Actor/Boss/KuroganeCold` and `KuroganeHot`: the pack's
   `GiantBlueSamurai` and `GiantRedSamurai`, one side of them, cut to square
   frames, their feet in one place.
+- `Actor/Boss/SlimeKing`: the pack's `GiantSlime`, cut to square frames.
 - `Actor/Boss/Brazier` and `BrazierCold`: the pillar of the pack's
   `TilesetDungeon` with the flames of `FX/Particle/Fire` in place of its orb,
   and with them out.

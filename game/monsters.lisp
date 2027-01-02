@@ -494,14 +494,14 @@
     (drop leak-scroll 100)
     (say "...Enough.")
     (retreat)))
-(monster slime3 "Slime3" "Slime3" (hp 700) (mp 35) (attack 27) (defense 13) (speed 9) (ap 600) (gold 800)
+(monster slime3 "Slime King" "SlimeKing" (hp 700) (mp 35) (attack 27) (defense 13) (speed 9) (ap 600) (gold 800)
   (about "A slime grown huge.")
   (anim squash)
   (music "34  - Fight") (boss) (absorb ice) (immune status)
   (on turn
     (when (= (% (turn) 4) 3) (emote alarm) (say "The slime swells up!") (skill crush))
     (attack))
-  (on dead (drop small-key 100) (drop mind-scroll 100) (drop question-seed 2)))
+  (on dead (drop small-key 100) (drop mind-scroll 100) (drop question-seed 2) (trigger king-falls)))
 
 ; The deepest mine's, on Kurogane: iron, cold or hot. Cold, blows hardly
 ; scratch him, and he holds a blade up high for whoever struck him last;

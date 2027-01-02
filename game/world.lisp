@@ -37,10 +37,6 @@
 
 ; To fix: we need ice on the water to reach that chest
 
-; To fix: these two slimes walk three tiles right, into a wall.
-(allow stuck grod at-151-119)
-(allow stuck grod at-51-136)
-
 ; The cave in the clearing hidden on the overworld is for trying things out:
 ; nobody tells its code, so what's in there counts for nothing here either.
 (allow untold clearing-cave clearing-cards)
