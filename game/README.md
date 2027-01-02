@@ -608,9 +608,10 @@ a bubble over it that stays till then (`emote` in
 
 A monster doing a skill hops first, or as it casts (`Phase::Hop`), and the skill's
 scroll and name are shown for a second at least (`Battle::doing`, `NAMED`), beside
-what its script has it say; copying, the one it copies by. If that's written in
-tiles and the Tile Bag's in the bag, X is `READ` meanwhile: held, the scroll
-unrolls in the corner (`Battle::read`), for as long, while the fight goes on.
+what its script has it say; copying, the one it copies by. With the Tile Bag in
+the bag X is `READ` meanwhile (`battle/reading.rs`): what the skill, or the one
+it copies, is written in unrolls in the corner, and nothing goes on till A, B or
+X puts it away. All that monsters do is written in tiles, a test checks.
 
 ### Animations
 
@@ -692,12 +693,13 @@ about it, as in the item list.
 
 Scrolls are written in tiles (`defs::Tile`), a colour (r b g y) and a sign
 each (t triangle, w waves, x cross, o ring, d diamond, p plus), two across and
-up to four rows: `(tiles ".. rt" "rd rw" ".. rx")` in `items.lisp`, `..` where
-there's none, pictured by `Ui/Tiles.png`, a colour a row. The Tile Bag
+up to four rows: `(tiles ".. rt" "rd rw" ".. rx")`, `..` where there's none, on the
+skill it teaches, in `skills.lisp`, or on a dark one itself, in `items.lisp`. They're
+pictured by `Ui/Tiles.png`, a colour a row. The Tile Bag
 (`tile-bag`, a key item; `src/tiles/bag.rs`) opens from the bag, left and right
 turning its pages: the tiles there are, those there are none of faint; those in
 one piece, if there are any; the scrolls in the bag, A taking one apart, its tiles kept and the scroll gone; and
-the skills anyone's learnt, each with what it's written in, by the scroll that
+the skills anyone's learnt, each with what it's written in, the scroll that
 teaches it, and who knows it. A scroll that isn't known isn't in it. Each tile
 is an item too (`script::add_tiles`), `tile-rt` a red triangle, to give, sell or ask
 for as any, but in no list of the bag's. What the buttons do is in the corner
@@ -755,9 +757,12 @@ standing, whoever they are, the party too, with the one and the other by turns,
 half as strong: Care heals whoever it gets to. They're learnt as any, and cost no
 fewer AP.
 
-Which skill that is, `skills.lisp` says: `(written fire)`, `(written fire give)`,
-`(written steel line)`; the build checks that scrolls' own tiles say what they
-teach. What can't be more or less, like Steal, or a stat's gain, is that skill
+Which skill that is, the skills' own tiles say: the first whose mean the same, as
+fire, fire give or steel line; the others that do, like Skewer, a weaker Passing
+Cut, are only learnt from their scrolls. What's `(uncopyable)` is never it: nobody's
+to have it off a monster, so its tiles, a word a line, fit on no board, and no
+scroll teaches it, the build checks; it's only to be read, and its words tried.
+What can't be more or less, like Steal, or a stat's gain, is that skill
 itself. Any other is a skill of one's own (`src/skills/own.rs`): that one, its
 `base`, stronger or weaker, for more MP or less, reaching further, sooner or a turn
 late, all packed into a number that goes wherever a skill's does (`skills::def`).

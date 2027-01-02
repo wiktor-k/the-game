@@ -105,7 +105,8 @@ pub struct Item {
     pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
-    /// For a scroll: the tiles it's written in, row by row, `(tiles "rt rw" …)`.
+    /// For a scroll: the tiles it's written in, row by row, what it teaches's, see
+    /// [`burn_in`], or if that's nothing its own, `(tiles "rt rw" …)`.
     pub tiles: Vec<Row>,
     /// Gear or a scroll that isn't known yet: what it is, by id. See
     /// [`unknowns`].
@@ -305,7 +306,22 @@ const MAX_BURNED: usize = 2;
 /// battle.
 /// Scrolls of a gain or with a passive burn into one, two stats at most
 /// with its own; a passive's, and a gain to HP or MP, are the game's.
+///
+/// And every scroll is written as the skill it teaches is.
 pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
+    for item in items.iter_mut() {
+        let teaches = |s: &&Skill| item.teaches.as_ref() == Some(&s.id);
+        let Some(skill) = skills.iter().find(teaches) else {
+            continue;
+        };
+        let id = &item.id;
+        if skill.uncopyable {
+            return Err(format!("{id} teaches {}, which is (uncopyable)", skill.id));
+        }
+        let rows = skill.tiles.iter().map(|line| line.as_slice().try_into());
+        let rows: Result<Vec<Row>, _> = rows.collect();
+        item.tiles = rows.map_err(|_| format!("{id}: {}'s tiles fit on no scroll", skill.id))?;
+    }
     for i in 0..items.len() {
         // Each burned scroll: whether it's dark, its skill or what's bad
         // about it; the good ones first, so the bad ones' penalties fall on
@@ -804,8 +820,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             ));
         }
         let scroll = effect == Effect::Scroll || teaches.is_some();
-        if !tiles.is_empty() && !scroll {
-            return Err(format!("line {line}: only a scroll has (tiles …)"));
+        if !tiles.is_empty() && (!scroll || teaches.is_some()) {
+            return Err(format!(
+                "line {line}: only a scroll that teaches nothing has (tiles …) of its own: the \
+                 others' are the skill's, in skills.lisp"
+            ));
         }
         if passive.is_some() && teaches.is_none() {
             return Err(format!(

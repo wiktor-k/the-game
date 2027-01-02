@@ -7,7 +7,7 @@ impl Battle {
     /// The skill a monster is doing, by name.
     #[cfg(test)]
     pub fn doing(&self) -> Option<skills::Name> {
-        self.doing.map(|(_, skill)| skills::def(skill).name)
+        Some(skills::def(self.doing.as_ref()?.skill).name)
     }
 
     /// What A does now, in a word, as the corner shows it.
@@ -16,11 +16,12 @@ impl Battle {
         self.buttons(party)?[2]
     }
 
-    /// Whether what a monster's doing can be read now; and the skill that is, and
-    /// how far its scroll's unrolled.
+    /// Whether what a monster's doing can be read now; and what is, as it's
+    /// written, and how far its scroll's unrolled.
     #[cfg(test)]
-    pub fn read_now(&self) -> (bool, Option<(usize, u8)>) {
-        (self.readable().is_some(), self.reading)
+    pub fn read_now(&self) -> (bool, Option<(crate::tiles::Lines, u8)>) {
+        let scroll = self.scroll.map(|scroll| (scroll.tiles, scroll.open));
+        (self.readable().is_some(), scroll)
     }
 
     /// How many ticks in what's playing is, and when the first of it lands,

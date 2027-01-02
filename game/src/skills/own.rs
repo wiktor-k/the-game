@@ -368,6 +368,7 @@ impl Own {
             anim,
             cures: self.cures,
             inflicts: self.inflicts(),
+            tiles: &[],
             written: None,
             names: &[],
             ..plain

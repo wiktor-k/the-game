@@ -310,11 +310,12 @@ impl Battle {
             self.spend(e, self.miming.unwrap_or(skill));
         }
         // Copying, that's what it's doing, whatever it copies.
-        let skill = self.miming.or(match deed {
+        let plain = match deed {
             Deed::Skill(skill) => Some(skill),
             Deed::Cast(item) => skills::taught(item),
             _ => None,
-        });
+        };
+        let (skill, copied) = (self.miming.or(plain), self.miming.and(plain));
         match deed {
             Deed::Attack(_) => self.did(who, Did::Attack),
             Deed::Defend => self.did(who, Did::Defend),
@@ -326,7 +327,7 @@ impl Battle {
         let Some(skill) = skill else {
             return (phase, sound);
         };
-        (self.doing, self.named) = (Some((e, skill)), self.tick);
+        self.do_named(e, skill, copied);
         // Casting, it hops as it is.
         if let Phase::Act(played, _) = phase
             && self.play(&played).raised(played.end, false).is_some()
@@ -335,25 +336,6 @@ impl Battle {
         }
         self.then = Some((phase, sound));
         (Phase::Hop(0), None)
-    }
-
-    /// The skill a monster's doing, if it can be read now: with the Tile Bag, and
-    /// written in tiles.
-    pub(super) fn readable(&self) -> Option<usize> {
-        let (_, skill) = self.doing?;
-        (self.tiled && crate::tiles::written(skill).is_some()).then_some(skill)
-    }
-
-    /// X is `held`, or not: what a monster's doing is read, for as long.
-    pub fn read(&mut self, held: bool) {
-        let now = self.readable().filter(|_| held);
-        self.reading = match self.reading {
-            // Another's begun.
-            Some((skill, _)) if now.is_some_and(|now| now != skill) => now.map(|now| (now, 0)),
-            Some((skill, open)) if held => Some((skill, (open + 1).min(crate::tiles::UNROLLED))),
-            Some((skill, open)) => open.checked_sub(1).map(|open| (skill, open)),
-            None => now.map(|now| (now, 0)),
-        };
     }
 
     /// A monster's spell or technique at one of the party with an Empty Scroll in

@@ -984,6 +984,43 @@ fn boards_for_tiles() {
     assert!(short.contains("three rows"), "{short}");
 }
 
+/// A skill's tiles are its scroll's too, and what they say is what's laid by hand
+/// to come to it, the first that says it. What nobody's to copy fits on no board,
+/// and no scroll teaches it.
+#[test]
+fn skills_in_tiles() {
+    let read = |tiles: &str| {
+        let src = format!(
+            r#"(tech cut "Cut" (hit 130) (mp 2) (tiles "yw .." "yt .." "yx ..") "")
+               (tech slash "Slash" (hit 90) (mp 2) {tiles} "")"#
+        );
+        skills(&src).map(|skills| skills[1].clone())
+    };
+    let said = |tiles: &str| read(tiles).unwrap().written.map(|said| said.to_string());
+    let give = r#"(tiles "rt ro" "rw rd" "rx")"#;
+    assert_eq!(said(give).as_deref(), Some("fire give"));
+    assert_eq!(said(r#"(tiles "bw" "bt" "bx")"#), None, "as Cut is");
+    assert_eq!(said(r#"(tiles "rt rp" "rw" "rx")"#), None, "by itself");
+    let long = r#"(uncopyable) (tiles "rt rw rx" "rp rd" "ro rx rp")"#;
+    let skill = read(long).unwrap();
+    assert!(skill.uncopyable && skill.written.is_none() && skill.tiles.len() == 3);
+    let wrong = |tiles: &str| read(tiles).unwrap_err();
+    assert!(wrong(r#"(tiles "rt rw rx")"#).contains("fit on no board"));
+    assert!(wrong(r#"(tiles "rt rw")"#).contains("don't say one thing"));
+    assert!(wrong(&format!("(uncopyable) {give}")).contains("fit on a board"));
+    assert!(wrong(r#"(uncopyable) (tiles "rt rw rw")"#).contains("aren't all words"));
+    assert!(wrong(r#"(tiles "rt rz")"#).contains("expected (tiles"));
+    let learnt = long.replace("(tiles", "(learn 9) (tiles");
+    assert!(wrong(&learnt).contains("nobody learns"));
+
+    let scroll = || items(r#"(item a "A" "a.png" scroll "" (teaches slash))"#).unwrap();
+    let mut written = scroll();
+    burn_in(&mut written, &[read(give).unwrap()]).unwrap();
+    assert_eq!(written[0].tiles.len(), 3);
+    let wrong = burn_in(&mut scroll(), &[skill]).unwrap_err();
+    assert!(wrong.contains("which is (uncopyable)"), "{wrong}");
+}
+
 /// Scrolls burned into an accessory are its stats: alone, with its own,
 /// or as its second; only gains to attack, defense or speed, two stats
 /// at most, and only dark scrolls in weapons.
@@ -1050,14 +1087,17 @@ fn burned_into_accessories() {
     assert_eq!(lesson.unwrap()[0].lesson, Some(8));
     let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (lesson 8))"#).unwrap_err();
     assert!(wrong.contains("only a scroll that teaches"), "{wrong}");
-    // The tiles it's written in, only a scroll's.
-    let tiles = items(r#"(item a "A" "a.png" scroll "" (teaches x) (tiles "rt .." ".. yp"))"#);
+    // The tiles it's written in, only a scroll's, and if it teaches, the skill's.
+    let tiles = items(r#"(item a "A" "a.png" scroll "" (ap-times 2) (tiles "rt .." ".. yp"))"#);
     let [red, yellow] = ["rt", "yp"].map(defs::Tile::named);
     assert_eq!(tiles.unwrap()[0].tiles, [[red, None], [None, yellow]]);
-    let wrong = items(r#"(item a "A" "a.png" scroll "" (teaches x) (tiles "rt"))"#).unwrap_err();
+    let wrong = items(r#"(item a "A" "a.png" scroll "" (ap-times 2) (tiles "rt"))"#).unwrap_err();
     assert!(wrong.contains("two places"), "{wrong}");
-    let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (tiles "rt .."))"#).unwrap_err();
-    assert!(wrong.contains("only a scroll has (tiles"), "{wrong}");
+    for wrong in ["(heal 1) \"\"", "scroll \"\" (teaches x)"] {
+        let src = format!(r#"(item a "A" "a.png" {wrong} (tiles "rt .."))"#);
+        let wrong = items(&src).unwrap_err();
+        assert!(wrong.contains("teaches nothing has (tiles"), "{wrong}");
+    }
     // One with a passive makes up for a bad one.
     assert!(gear("(accessory (burned heal-scroll leak-scroll))").is_ok());
     let passive = |what: &str| {

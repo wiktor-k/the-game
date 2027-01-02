@@ -975,10 +975,15 @@ pub fn describe(word: &str, head: bool, data: &Data) -> Option<String> {
         return Some(text);
     }
     if let Some(s) = data.skills.iter().find(|s| s.id == word) {
-        return Some(format!(
+        let mut text = format!(
             "**{}** (skill)\n\n{}\n\nMP {}, learnt in {} AP",
             s.name, s.about, s.mp, s.learn
-        ));
+        );
+        text += &match &s.written {
+            Some(said) => format!("\n\nIts tiles say: {said}"),
+            None => String::new(),
+        };
+        return Some(text);
     }
     if let Some(c) = data.characters.iter().find(|c| c.id == word) {
         return Some(format!(

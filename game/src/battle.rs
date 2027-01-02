@@ -20,6 +20,7 @@ mod mime;
 mod orders;
 #[cfg(test)]
 mod probes;
+mod reading;
 pub(crate) mod spoils;
 mod statuses;
 mod timing;
@@ -29,6 +30,7 @@ pub use draw::windows;
 pub(crate) use gauges::{draw_bars, draw_health};
 use itself::{PENDING, Pending};
 use mime::Did;
+use reading::{Doing, Scroll};
 use spoils::overkill_bonus;
 #[cfg(test)]
 pub(crate) use spoils::steal_practice;
@@ -314,8 +316,6 @@ const WILD: u8 = 4;
 const FOCUS_CRITICAL: u32 = 30;
 /// Ticks between an action's end and the next turn.
 const AFTER: u16 = 12;
-/// How long what a monster does is named, at least: a second, to read it.
-const NAMED: u16 = crate::TICKS_PER_SECOND as u16;
 /// How far before whoever's struck at the one covering them stands, in
 /// pixels, and how many ticks it takes to get there.
 const STEP_IN: i32 = 16;
@@ -1193,16 +1193,14 @@ pub struct Battle {
     pub summoned_from: Option<usize>,
     /// The item a monster is using, shown while it plays out.
     using: Option<usize>,
-    /// The skill monster `.0` is doing, named till the next turn; and its act, once
-    /// it's hopped, with its sound.
-    doing: Option<(usize, usize)>,
-    /// The battle's tick it was named in.
-    named: u16,
+    /// What a monster's doing, named till the next turn; and its act, once it's
+    /// hopped, with its sound.
+    doing: Option<Doing>,
     then: Option<(Phase, Option<Sfx>)>,
-    /// Whether the party has the Tile Bag, to read what monsters do with; the
-    /// skill that's read while X is held, and how far its scroll's unrolled.
+    /// Whether the party has the Tile Bag, to read what monsters do with; and the
+    /// scroll that's being read.
     pub tiled: bool,
-    reading: Option<(usize, u8)>,
+    scroll: Option<Scroll>,
     /// What the player's found out about timing, before this battle and in it.
     pub found: Found,
 }
@@ -1296,10 +1294,9 @@ impl Battle {
             summoned_from: None,
             using: None,
             doing: None,
-            named: 0,
             then: None,
             tiled: false,
-            reading: None,
+            scroll: None,
             found: Found::default(),
             message: Message::new(),
             spots: at,

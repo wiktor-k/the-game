@@ -213,6 +213,18 @@ impl Paper {
         }
     }
 
+    /// It with nothing on it, all over `area`.
+    fn sheet<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        area: &Rectangle,
+    ) -> Result<(), D::Error> {
+        let [edge, cloth, _] = self.colors;
+        d.fill_solid(area, INK)?;
+        d.fill_solid(&area.offset(-1), edge)?;
+        d.fill_solid(&area.offset(-EDGE), cloth)
+    }
+
     /// Draws it, its corner at `at`, so many rows `high`, and the tiles of `board`
     /// on it.
     fn draw<D: DrawTarget<Color = Rgb565>>(
@@ -221,11 +233,8 @@ impl Paper {
         at: Point,
         (board, high): (&Board, usize),
     ) -> Result<(), D::Error> {
-        let [edge, cloth, line] = self.colors;
-        let area = Rectangle::new(at, size(high));
-        d.fill_solid(&area, INK)?;
-        d.fill_solid(&area.offset(-1), edge)?;
-        d.fill_solid(&area.offset(-EDGE), cloth)?;
+        let [.., line] = self.colors;
+        self.sheet(d, &Rectangle::new(at, size(high)))?;
         let mut places = self.places.iter().flatten();
         let corner = |n: usize| place(at, n / ACROSS, n % ACROSS);
         let light = |n: usize| if self.there >> n & 1 > 0 { 8 } else { 3 };
@@ -277,30 +286,58 @@ impl Paper {
     }
 }
 
-/// What `skill` is written in, on a scroll that teaches it, if it's in tiles.
+/// Lines of tiles, as a skill's written in.
+pub type Lines = &'static [&'static [Option<Tile>]];
+
+/// `lines` as on a board, if there's one they'd fit on.
+fn on_board(lines: Lines) -> Option<Board> {
+    let rows = lines.iter().map(|&line| line.try_into().ok());
+    let rows: heapless::Vec<Row, MOST_ROWS> = match lines.len() {
+        1..=MOST_ROWS => rows.collect::<Option<_>>()?,
+        _ => return None,
+    };
+    Some(Board::new(&rows))
+}
+
+/// What `skill` is written in, if it is, and fits on a board.
 pub fn written(skill: usize) -> Option<Board> {
-    let teaches = |&item: &usize| skills::taught(item) == Some(skill);
-    let scrolls = (0..ITEMS.len()).filter(teaches).map(|i| ITEMS[i].tiles);
-    let mut tiles = scrolls.filter(|tiles| !tiles.is_empty());
-    tiles.next().map(Board::new)
+    on_board(SKILLS.get(skill)?.tiles)
 }
 
 /// How far a scroll's unrolled, all the way, for [`draw_scroll`].
 pub const UNROLLED: u8 = 10;
 
-/// The scroll `board` is written on, its corner at `at`, `open` so far out of
-/// [`UNROLLED`], up and down from its middle.
+/// The scroll `lines` are written on, its corner at `at`, `open` so far out of
+/// [`UNROLLED`], up and down from its middle. What fits on no board is on paper
+/// as wide as its longest line.
 pub fn draw_scroll<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
-    board: &Board,
+    lines: Lines,
     open: u8,
 ) -> Result<(), D::Error> {
-    let size = size(rows(board));
+    let wide = lines.iter().map(|line| line.len()).max().unwrap_or(0);
+    let size = Size::new(
+        (wide as i32 * SIDE + 2 * EDGE) as u32,
+        size(lines.len()).height,
+    );
     let high = size.height * u32::from(open.min(UNROLLED)) / u32::from(UNROLLED);
     let top = (size.height - high) / 2;
     let seen = Rectangle::new(at + Point::new(0, top as i32), Size::new(size.width, high));
-    Paper::scroll().draw(&mut d.clipped(&seen), at, (board, rows(board)))
+    let d = &mut d.clipped(&seen);
+    let paper = Paper::scroll();
+    if let Some(board) = on_board(lines) {
+        return paper.draw(d, at, (&board, lines.len()));
+    }
+    paper.sheet(d, &Rectangle::new(at, size))?;
+    for (row, line) in lines.iter().enumerate() {
+        for (column, tile) in line.iter().enumerate() {
+            if let Some(tile) = tile {
+                SIGNS[usize::from(tile.0)].draw_all(d, place(at, row, column))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Where the place in row `r`, column `c` is on a board with its corner at `at`.

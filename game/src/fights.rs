@@ -631,8 +631,11 @@ impl Game {
             battle.hurry();
         }
         battle.tiled = self.inventory[assets::TILE_BAG] > 0;
-        battle.read(input.x);
         battle.found = self.found;
+        // Nothing goes on while a monster's scroll is read.
+        if battle.read(pressed) {
+            return;
+        }
         let (outcome, sound) = battle.update(
             pressed,
             &mut self.party,

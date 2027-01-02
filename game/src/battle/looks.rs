@@ -128,8 +128,8 @@ impl Battle {
         if let Phase::Limit(t) = self.phase {
             self.look_limit(&mut look, who, t, self.kind(who, party));
         }
-        if let (Phase::Hop(t), Some((e, _))) = (self.phase, self.doing)
-            && who == Fighter::Enemy(e)
+        if let (Phase::Hop(t), Some(doing)) = (self.phase, &self.doing)
+            && who == Fighter::Enemy(doing.who)
         {
             look.hop = crate::hop(t);
         }

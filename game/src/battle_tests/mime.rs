@@ -114,6 +114,22 @@ fn a_monster_copies_the_party() {
     game.party.iter_mut().for_each(|s| s.hp = 900);
     fire(&mut game);
     let struck = std::cell::Cell::new(None);
+    game.inventory[assets::TILE_BAG] = 1;
+    fight_until(&mut game, &[], |game| {
+        let battle = game.battle.as_ref().unwrap();
+        struck.set(struck.get().or(battle.spell_at_party()));
+        battle.read_now().0
+    });
+    // Its name's Mime's, and what's read is Fire.
+    let battle = game.battle.as_ref().unwrap();
+    assert_eq!(battle.doing(), Some(skills::def(mime(false)).name));
+    press_all(&mut game, &[X]);
+    let read = game.battle.as_ref().unwrap().read_now().1;
+    assert_eq!(
+        read.map(|(tiles, _)| tiles),
+        Some(skills::def(skill_index("fire")).tiles)
+    );
+    press_all(&mut game, &[X]);
     fight_until(&mut game, &[], |game| {
         let battle = game.battle.as_ref().unwrap();
         struck.set(struck.get().or(battle.spell_at_party()));

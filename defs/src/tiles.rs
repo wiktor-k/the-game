@@ -66,16 +66,21 @@ pub fn places(src: &str) -> Option<[Option<u8>; ACROSS]> {
     letters.next().is_none().then_some(row)
 }
 
-/// A row as `items.lisp` has it, a tile or `..` for none in each place:
-/// `"rd .."`.
+/// A line of tiles, one or `..` for none in each place: `"rd .. rx"`; `None` in
+/// place of one that's neither.
+pub fn line(src: &str) -> impl Iterator<Item = Option<Option<Tile>>> + '_ {
+    src.split(' ').map(|name| match name {
+        ".." => Some(None),
+        name => Tile::named(name).map(Some),
+    })
+}
+
+/// A row as `items.lisp` has it, a [`line`] as long as a board's wide: `"rd .."`.
 pub fn row(src: &str) -> Option<Row> {
     let mut row = Row::default();
-    let mut places = src.split(' ');
+    let mut places = line(src);
     for place in &mut row {
-        *place = match places.next()? {
-            ".." => None,
-            name => Some(Tile::named(name)?),
-        };
+        *place = places.next()??;
     }
     places.next().is_none().then_some(row)
 }

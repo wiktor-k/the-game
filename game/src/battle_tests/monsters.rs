@@ -1367,8 +1367,8 @@ fn rank_counts_for_monsters() {
 }
 
 /// A monster doing a skill hops, whether it casts or strikes, and the skill's
-/// name is all that's said. With the Tile Bag it can be read, for as long as X is
-/// held, on into the party's turn; without it, or written nowhere in tiles, not.
+/// name is all that's said. With the Tile Bag, X takes out what it's written in,
+/// and the fight waits till it's put away; without the bag, nothing.
 #[test]
 fn what_a_monster_does_can_be_read() {
     let tiled = |kind: fn(&defs::Kind) -> bool| {
@@ -1377,10 +1377,7 @@ fn what_a_monster_does_can_be_read() {
     };
     let spell = tiled(|kind| matches!(kind, defs::Kind::Spell(..)));
     let tech = tiled(|kind| matches!(kind, defs::Kind::Tech(_, defs::Reach::One)));
-    let held = Buttons {
-        x: true,
-        ..PRESS_NONE
-    };
+    let unrolled = crate::tiles::UNROLLED;
     for (skill, bag) in [(spell, true), (tech, true), (tech, false)] {
         let mut game = fight(monster("Slime"));
         game.inventory[assets::TILE_BAG] = u8::from(bag);
@@ -1403,23 +1400,46 @@ fn what_a_monster_does_can_be_read() {
             let battle = game.battle.as_ref().unwrap();
             battle.look(foe, &game.party).hop > 0
         });
-        // Held, its scroll unrolls and stays, and the fight goes on.
+        // Out, it stays, and all else with it.
+        game.update(X);
         for _ in 0..600 {
-            if game.battle.as_ref().unwrap().commanding() {
-                break;
-            }
-            game.update(held);
-        }
-        assert!(game.party[0].hp < 999);
-        let read = bag.then_some((skill, crate::tiles::UNROLLED));
-        assert_eq!(now(&game), (false, read));
-        // Nor does it open the items; let go, it rolls up.
-        game.update(held);
-        assert!(game.battle.as_ref().unwrap().commanding());
-        for _ in 0..=crate::tiles::UNROLLED {
             game.update(PRESS_NONE);
         }
-        assert_eq!(now(&game), (false, None));
+        let read = bag.then_some((assets::SKILLS[skill].tiles, unrolled));
+        assert_eq!(now(&game).1, read);
+        assert_eq!(game.party[0].hp == 999, bag);
+        if !bag {
+            continue;
+        }
+        // Put away, it rolls up, and the blow lands.
+        game.update(A);
+        for _ in 0..unrolled {
+            game.update(PRESS_NONE);
+        }
+        assert_eq!(now(&game).1, None);
+        fight_until(&mut game, &[], |game| game.party[0].hp < 999);
+    }
+}
+
+/// Whatever a monster does against the party is written in tiles; but for
+/// copying, which is read as what's copied is.
+#[test]
+fn all_monsters_do_is_written() {
+    for monster in assets::MONSTERS {
+        for op in monster.ops {
+            let crate::npc::Op::Skill(skill) = *op else {
+                continue;
+            };
+            let def = skills::def(skill.into());
+            let mimes = matches!(def.kind, defs::Kind::Mime { .. });
+            assert_eq!(
+                def.tiles.is_empty(),
+                mimes,
+                "{}'s {}",
+                monster.name,
+                &*def.name
+            );
+        }
     }
 }
 

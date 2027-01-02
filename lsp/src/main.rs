@@ -1939,6 +1939,7 @@ mod tests {
         };
         assert!(shown("(give apple)", 8).starts_with("**Apple** (item)"));
         assert!(shown("(fight villain kagemaru)", 18).contains("a boss"));
+        assert!(shown("(skill fire)", 8).contains("Its tiles say: fire"));
         assert!(shown("(say \"Hi\")", 2).starts_with("## `say`"));
         assert_eq!(shown("(say \"Hi\")", 6), "");
         // But as a picture.

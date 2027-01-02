@@ -486,22 +486,6 @@ pub fn habits(ctx: &Context) -> String {
     code + "];\n"
 }
 
-/// What a scroll's tiles say has to be what it teaches, if that's written in
-/// tiles at all.
-fn check_written(ctx: &Context, item: &script::Item, skill: usize) {
-    let Some(written) = ctx.skills[skill].written else {
-        return;
-    };
-    let said = script::read_tiles(&script::Board::new(&item.tiles), 0);
-    assert!(
-        said.is_ok_and(|said| said.meaning == written),
-        "items.lisp: {}'s tiles don't say {}, (written …) in skills.lisp: {:?}, not {written:?}",
-        item.id,
-        ctx.skills[skill].id,
-        said.map(|said| said.meaning)
-    );
-}
-
 /// The items, `ITEMS`, and which of them are of use in battle.
 pub fn items(ctx: &mut Context, out: &Path) -> String {
     let mut code = String::new();
@@ -566,9 +550,6 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 )
             })
         });
-        if let Some(n) = teaches.filter(|_| !item.tiles.is_empty()) {
-            check_written(ctx, &item, n);
-        }
         if let (Some(_), Some(n)) = (item.lesson, teaches) {
             assert!(
                 ctx.skills[n].for_monsters(&ctx.skills),
@@ -729,6 +710,14 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
     code
 }
 
+/// Lines of tiles, each as long as it is.
+fn lines(tiles: &[Vec<Option<script::Tile>>]) -> String {
+    let lines: Vec<String> = (tiles.iter())
+        .map(|line| script::rust(&line.as_slice()))
+        .collect();
+    format!("&[{}]", lines.join(", "))
+}
+
 /// The skills, `SKILLS`, learnt from scrolls, each taught by some scroll;
 /// and those of use on the map.
 pub fn skills(ctx: &Context) -> String {
@@ -754,7 +743,7 @@ pub fn skills(ctx: &Context) -> String {
         );
         writeln!(
             code,
-            "    SkillDef {{ name: Name::Given({:?}), kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?}, cures: {}, inflicts: {}, written: {}, names: &{:?} }},",
+            "    SkillDef {{ name: Name::Given({:?}), kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?}, cures: {}, inflicts: {}, tiles: {}, written: {}, names: &{:?} }},",
             skill.name,
             script::rust(&skill.kind),
             skill.mp,
@@ -766,6 +755,7 @@ pub fn skills(ctx: &Context) -> String {
             skill.anim().map(|name| ctx.anim(name)),
             skill.cures,
             script::rust(&skill.inflicts),
+            lines(&skill.tiles),
             script::rust(&skill.written),
             skill.names(),
         )

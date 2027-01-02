@@ -52,6 +52,9 @@ pub struct SkillDef {
     pub cures: bool,
     /// A technique: what status it may leave, so many times in a hundred.
     pub inflicts: Option<(Status, u8)>,
+    /// What it's written in, line by line: on a board's rows, or longer, and then
+    /// it's only to be read.
+    pub tiles: crate::tiles::Lines,
     /// What tiles say for it, if they can.
     pub written: Option<Meaning>,
     /// What ones out of tiles are called, by how strong they are, how far they

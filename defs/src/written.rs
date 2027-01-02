@@ -48,19 +48,15 @@ impl Root {
         Self::Card,
     ];
 
-    /// As `skills.lisp` names it in `(written …)`.
+    /// What each is called, in the order of [`Root::ALL`].
+    const NAMES: [&str; 8] = [
+        "fire", "ice", "thunder", "rock", "leaf", "steel", "scan", "card",
+    ];
+
+    /// As `habits.lisp` names it in `(written …)`.
     pub fn named(name: &str) -> Option<Self> {
-        Some(match name {
-            "fire" => Self::Fire,
-            "ice" => Self::Ice,
-            "thunder" => Self::Thunder,
-            "rock" => Self::Rock,
-            "leaf" => Self::Leaf,
-            "steel" => Self::Steel,
-            "scan" => Self::Scan,
-            "card" => Self::Card,
-            _ => return None,
-        })
+        let n = Self::NAMES.iter().position(|&n| n == name)?;
+        Some(Self::ALL[n])
     }
 }
 
@@ -92,25 +88,28 @@ impl Ways {
     /// Any of when.
     pub const WHEN: Self = Self(Self::STRIKE.0 | Self::STRUCK.0 | Self::ONCE.0 | Self::ALWAYS.0);
 
-    /// As `skills.lisp` names one in `(written …)`.
+    /// What each is called.
+    const NAMES: [(&str, Self); 14] = [
+        ("give", Self::GIVE),
+        ("take", Self::TAKE),
+        ("sting", Self::STING),
+        ("quick", Self::QUICK),
+        ("held", Self::HELD),
+        ("line", Self::LINE),
+        ("zone", Self::ZONE),
+        ("all", Self::ALL),
+        ("strike", Self::STRIKE),
+        ("struck", Self::STRUCK),
+        ("once", Self::ONCE),
+        ("always", Self::ALWAYS),
+        ("cure", Self::CURE),
+        ("fade", Self::FADE),
+    ];
+
+    /// As `habits.lisp` names one in `(written …)`.
     pub fn named(name: &str) -> Option<Self> {
-        Some(match name {
-            "give" => Self::GIVE,
-            "take" => Self::TAKE,
-            "sting" => Self::STING,
-            "quick" => Self::QUICK,
-            "held" => Self::HELD,
-            "line" => Self::LINE,
-            "zone" => Self::ZONE,
-            "all" => Self::ALL,
-            "strike" => Self::STRIKE,
-            "struck" => Self::STRUCK,
-            "once" => Self::ONCE,
-            "always" => Self::ALWAYS,
-            "cure" => Self::CURE,
-            "fade" => Self::FADE,
-            _ => return None,
-        })
+        let named = Self::NAMES.iter().find(|(n, _)| *n == name);
+        named.map(|&(_, way)| way)
     }
 
     pub fn with(self, other: Self) -> Self {
@@ -126,12 +125,22 @@ impl Ways {
     }
 }
 
-/// Which skill is meant: `(written fire give)` in `skills.lisp`.
+/// What's meant, in a word or a few: `(written fire strike)` in `habits.lisp`, or
+/// what a skill's own tiles say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
 pub struct Meaning {
     pub root: Root,
     pub ways: Ways,
+}
+
+/// As `habits.lisp` has it: `fire give`.
+impl core::fmt::Display for Meaning {
+    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        f.write_str(Root::NAMES[self.root as usize])?;
+        let mut ways = Ways::NAMES.iter().filter(|&&(_, way)| self.ways.has(way));
+        ways.try_for_each(|(name, _)| write!(f, " {name}"))
+    }
 }
 
 /// How far what's written reaches.
@@ -237,6 +246,19 @@ fn word(signs: &[u8]) -> Option<Word> {
         _ => None,
     })
 }
+
+/// Whether `line`, of any length, is words and nothing else, each on its own.
+pub fn words_only(line: &[Option<Tile>]) -> bool {
+    let mut words = line.split(Option::is_none).filter(|w| !w.is_empty());
+    words.all(|tiles| {
+        let signs = tiles.iter().flatten().map(|t| SIGNS.as_bytes()[t.sign()]);
+        let signs: heapless::Vec<u8, LONGEST> = signs.take(LONGEST).collect();
+        signs.len() == tiles.len() && word(&signs).is_some()
+    })
+}
+
+/// The longest word, in tiles, on a line that's on no board.
+const LONGEST: usize = 8;
 
 /// The most words there can be: along four rows and down two columns, every
 /// stretch of two and up, and the squares.

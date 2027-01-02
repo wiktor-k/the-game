@@ -494,6 +494,9 @@ impl Battle {
     pub(super) fn buttons(&self, party: &Party) -> Option<[Option<&'static str>; 4]> {
         // What a monster does is there to read while it's at it; and a blow to be
         // on time for.
+        if self.reads() {
+            return Some([None, None, None, Some("BACK")]);
+        }
         if self.busy() {
             let read = self.readable().map(|_| "READ");
             let timed = self.timed_word();
@@ -836,12 +839,10 @@ impl Battle {
             ui::text(d, &name, at + Point::new(14, 0), WHITE)?;
         }
         // What's read, in the corner, under all that if it's at the top.
-        if let Some((skill, open)) = self.reading
-            && let Some(board) = crate::tiles::written(skill)
-        {
+        if let Some(scroll) = self.scroll {
             let under = area.top_left.y + area.size.height as i32 + 2;
             let at = Point::new(2, if top { under } else { 2 });
-            crate::tiles::draw_scroll(d, at, &board, open)?;
+            crate::tiles::draw_scroll(d, at, scroll.tiles, scroll.open)?;
         }
         Ok(())
     }
@@ -921,13 +922,13 @@ impl Battle {
         if let Some(item) = item {
             return Some((ITEMS[item].icon, skills::Name::Given(ITEMS[item].name)));
         }
-        let (_, skill) = self.doing.filter(|_| self.busy())?;
+        let skill = self.doing.as_ref().filter(|_| self.busy())?.skill;
         let icon = ITEMS[skills::scroll_of(skill)].icon;
         (!rich::has_icons(&self.message)).then(|| (icon, skills::def(skill).name))
     }
 
     /// Whether something's being done, or has just been.
-    fn busy(&self) -> bool {
+    pub(super) fn busy(&self) -> bool {
         matches!(self.phase, Phase::Hop(_) | Phase::Act(..) | Phase::Show(_))
     }
 
