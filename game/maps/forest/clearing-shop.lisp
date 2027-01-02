@@ -1,6 +1,6 @@
 ; The cave's other mailbox (see clearing-cards.lisp), the same code:
 ; scrolls and weapons for next to nothing, those with a scroll burned in, a
-; skill of their own or a dark one, apart.
+; skill of their own or a dark one, apart; and tiles for nothing, nine of each.
 (on interact "open"
   (code "SHOP, it says. The code?"
     ((up up down down x)
@@ -16,7 +16,12 @@
             (shop (lotus-wand 1) (harpoon 1) (ink-harpoon 1) (kraken-spear 1) (cinderbrand 1) (basilisk 1) (bloodwing 1)
                   (skullreaver 1) (study-tome 1) (prayer-wand 1) (night-fang 1) (thorn-blade 1) (wasp-sai 1)
                   (leech-lance 1)))
-          ("Nothing" (break)))))
+          ("Tile pack"
+            (unless (has tile-bag) (give tile-bag))
+            (give (tile-rt 9) (tile-rw 9) (tile-rx 9) (tile-ro 9) (tile-bt 9) (tile-bw 9) (tile-bx 9) (tile-bo 9))
+            (give (tile-gt 9) (tile-gw 9) (tile-gx 9) (tile-go 9) (tile-yt 9) (tile-yw 9) (tile-yx 9) (tile-yo 9))
+            (give (tile-rd 9) (tile-rp 9) (tile-bd 9) (tile-bp 9) (tile-gd 9) (tile-gp 9) (tile-yd 9) (tile-yp 9)))
+          (else (break)))))
     (else (say "Nothing clicks."))))
 
 (test "each opens by the code"
@@ -43,7 +48,9 @@
   (expect (sells basilisk))
   (shot clearing-rare)
   (press b)
-  (answer "Nothing"))
+  (answer "Tile pack")
+  (expect (and (has tile-bag) (= (count tile-rt) 9) (= (count tile-yp) 9)))
+  (press b))
 
 (test "Call mastered and the cards to call by, to play on from"
   (join rin)

@@ -133,6 +133,8 @@
 (anim thunder (pose cheer) (wait 12) (sound thunder) (effect thunder) (wait 12) (hit) (wait))
 (anim rock (pose cheer) (wait 12) (sound rock) (effect rock) (wait 12) (shake 8) (hit) (wait))
 ; One after another, from high up.
+; Of no element, and not much of anything.
+(anim thud (pose cheer) (wait 12) (sound hit) (effect smoke) (wait 8) (shake 3) (hit) (wait))
 (anim rockfall (pose cheer) (shake 20) (wait 12)
   (fall boulder) (sound rock) (effect smoke) (shake 8) (hit)
   (fall boulder) (sound rock) (effect smoke) (shake 8) (hit)

@@ -123,6 +123,37 @@ fn for_everyone() {
     }
 }
 
+/// Nonsense: a dull thud for all its MP, of no element; or two spells by turns at
+/// whoever they like, four of them, the party too, and healing heals anyone.
+#[test]
+fn nonsense_does_something() {
+    let (mut game, skill) = knowing(&["rt bo", "gd yo"], &[monster("Slime"); 3]);
+    let (power, mp) = (game.party[0].power(skill, None), skills::def(skill).mp);
+    let battle = game.battle.as_mut().unwrap();
+    battle.try_cast(&mut game.party, 0, skill, FOE);
+    played(&mut game);
+    assert_eq!(game.party[0].mp, 99 - mp);
+    assert_eq!([0, 1, 2].map(|e| lost(&game, e)), [power; 3], "at them all");
+
+    let wild = ["gx rt", "gt rw", "gw rx"];
+    let (mut ours, mut healed) = (0, 0);
+    for seed in 0..10 {
+        let (mut game, skill) = knowing(&wild, &[monster("Slime"); 3]);
+        let battle = game.battle.as_mut().unwrap();
+        for _ in 0..seed {
+            battle.status_sticks(false);
+        }
+        battle.try_cast(&mut game.party, 0, skill, FOE);
+        played(&mut game);
+        let hurt = (0..3).filter(|&e| lost(&game, e) > 0).count();
+        let party = game.party.iter().map(|s| s.hp);
+        ours += party.clone().filter(|&hp| hp < 500).count();
+        healed += party.filter(|&hp| hp > 500).count();
+        assert!(hurt <= 2, "the other two heal");
+    }
+    assert!(ours > 0 && healed > 0);
+}
+
 /// A technique that leaves a status, as a scroll's or out of tiles.
 #[test]
 fn a_technique_leaves_a_status() {

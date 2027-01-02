@@ -37,6 +37,17 @@ pub enum Root {
 }
 
 impl Root {
+    pub const ALL: [Self; 8] = [
+        Self::Fire,
+        Self::Ice,
+        Self::Thunder,
+        Self::Rock,
+        Self::Leaf,
+        Self::Steel,
+        Self::Scan,
+        Self::Card,
+    ];
+
     /// As `skills.lisp` names it in `(written …)`.
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {
@@ -144,6 +155,14 @@ pub struct Reading {
     pub tiles: u8,
     pub idle: u8,
     pub home: u8,
+}
+
+/// Tiles that say nothing one can do: nothing at all, or two things at once, or
+/// one of them and its opposite, the same twice then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nonsense {
+    Noise,
+    Clash(Root, Root),
 }
 
 /// What a word says.
@@ -259,9 +278,9 @@ fn beside(at: u8) -> u8 {
     at | at << ACROSS | at >> ACROSS | (at & left) << 1 | (at & !left) >> 1
 }
 
-/// What the tiles on `board` say, if it's something: one thing about one
-/// element, or a square. Those in `home` are [`at_home`].
-pub fn read_tiles(board: &Board, home: u8) -> Option<Reading> {
+/// What the tiles on `board` say, one thing about one element or a square; or
+/// what nonsense it is. Those in `home` are [`at_home`].
+pub fn read_tiles(board: &Board, home: u8) -> Result<Reading, Nonsense> {
     let tile = |n: usize| board[n / ACROSS][n % ACROSS];
     let there = (0..MOST_ROWS * ACROSS).filter(|&n| tile(n).is_some());
     let lying = there.clone().fold(0u8, |at, n| at | 1 << n);
@@ -274,9 +293,9 @@ pub fn read_tiles(board: &Board, home: u8) -> Option<Reading> {
             _ => None,
         })
     };
-    let (root, first) = roots().next()?;
-    if roots().any(|(other, _)| other != root) {
-        return None;
+    let (root, first) = roots().next().ok_or(Nonsense::Noise)?;
+    if let Some((other, _)) = roots().find(|&(other, _)| other != root) {
+        return Err(Nonsense::Clash(root, other));
     }
     let twice = roots().any(|(_, at)| at & first == 0);
 
@@ -299,7 +318,7 @@ pub fn read_tiles(board: &Board, home: u8) -> Option<Reading> {
         || both(Ways::ONCE, Ways::ALWAYS)
         || spread > 0 && focus > 0
     {
-        return None;
+        return Err(Nonsense::Clash(root, root));
     }
 
     let used = said().fold(0, |all, &(_, at)| all | at);
@@ -341,7 +360,7 @@ pub fn read_tiles(board: &Board, home: u8) -> Option<Reading> {
         Word::Swell(middle) => middle,
         _ => 0,
     });
-    Some(Reading {
+    Ok(Reading {
         meaning: Meaning { root, ways },
         far,
         quick,
@@ -369,12 +388,12 @@ mod tests {
     use crate::tiles::{places, row};
 
     /// What these rows say on a plain board.
-    fn said(rows: &[&str]) -> Option<Reading> {
+    fn said(rows: &[&str]) -> Result<Reading, Nonsense> {
         said_on(rows, &[])
     }
 
     /// What they say on a board with these coloured places.
-    fn said_on(rows: &[&str], on: &[&str]) -> Option<Reading> {
+    fn said_on(rows: &[&str], on: &[&str]) -> Result<Reading, Nonsense> {
         let rows: std::vec::Vec<Row> = rows.iter().map(|r| row(r).unwrap()).collect();
         let on: std::vec::Vec<_> = on.iter().map(|r| places(r).unwrap()).collect();
         let board = board(&rows);
@@ -393,10 +412,13 @@ mod tests {
         assert_eq!(ice.meaning.root, Root::Ice);
         let give = said(&["rt ro", "rw rd", "rx .."]).unwrap();
         assert_eq!(give.meaning.ways, Ways::GIVE);
-        assert_eq!(said(&["rt ..", "rw ..", "ro rd"]), None, "no element");
-        assert_eq!(said(&["rt bx", "rw bw", "rx bt"]), None, "two of them");
+        let none = said(&["rt ..", "rw ..", "ro rd"]);
+        assert_eq!(none, Err(Nonsense::Noise), "no element");
+        let two = said(&["rt bx", "rw bw", "rx bt"]);
+        assert_eq!(two, Err(Nonsense::Clash(Root::Fire, Root::Ice)));
         let both = ["rt ro", "rw rd", "rx ro"];
-        assert_eq!(said(&both), None, "give, and take");
+        let clash = Nonsense::Clash(Root::Fire, Root::Fire);
+        assert_eq!(said(&both), Err(clash), "give, and take");
     }
 
     /// Colours reach further, but not on places of their own; so do words for
@@ -430,7 +452,7 @@ mod tests {
         let root = |rows: &[&str]| said(rows).unwrap().meaning.root;
         assert_eq!(root(&["bd bw", "bw bd"]), Root::Scan);
         assert_eq!(root(&["gt go", "go gt"]), Root::Card);
-        assert_eq!(said(&["gt gw", "gw gt"]), None);
+        assert_eq!(said(&["gt gw", "gw gt"]), Err(Nonsense::Noise));
     }
 
     /// A stronger word's middle can be drawn out; what says nothing is idle.

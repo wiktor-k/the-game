@@ -1983,7 +1983,7 @@ fn reach() {
     for (skill, places) in crate::world::takes() {
         let name = match skill {
             Some(s) if s == scan_star() => "Scan*",
-            Some(s) => SKILLS[s].name,
+            Some(s) => &SKILLS[s].name,
             None => "a code heard",
         };
         row(name, &|kit| skill.is_none_or(|s| has(kit, s)), places);

@@ -31,10 +31,10 @@ impl Did {
     }
 
     /// Its name, as the menus have it.
-    pub fn name(self) -> &'static str {
+    pub fn name(self) -> Name {
         match self {
-            Self::Attack => "Attack",
-            Self::Defend => "Defend",
+            Self::Attack => Name::Given("Attack"),
+            Self::Defend => Name::Given("Defend"),
             Self::Skill(skill) => skills::def(skill).name,
         }
     }

@@ -56,8 +56,8 @@ use crate::{
     menu::{Action, Menu},
     npc::{Aim as Aimed, Npc, Num, Offered, Op},
     skills::{
-        self, Duet, Kind, MAX_SLOTS, MOST_OWN, MOST_SPELLS, Price, Progress, Reach, Spread, at_all,
-        heals,
+        self, Duet, Kind, MAX_SLOTS, MOST_OWN, MOST_SPELLS, Name, Price, Progress, Reach, Spread,
+        at_all, heals,
     },
     sweep::{self, Course},
     ui::{self, After, CHAR, GREY, WHITE},
@@ -304,6 +304,8 @@ const STARE: u16 = 200;
 const MIRROR_PRACTICE: u16 = 20;
 /// How many more of the eater's turns a dish's boost lasts, or a spell's.
 pub(crate) const BOOST_TURNS: u8 = 3;
+/// How many times nonsense of two spells hits someone.
+const WILD: u8 = 4;
 /// Added chance in a hundred of a critical hit with Focus.
 const FOCUS_CRITICAL: u32 = 30;
 /// Ticks between an action's end and the next turn.
@@ -669,6 +671,13 @@ enum Also {
     /// They're shocked, but those no status sticks to, and touched by both
     /// its elements, though neither counts for its damage: Steam.
     Steam([Spell; 2]),
+    /// Nonsense of two spells, so many times more, not at those `seen`: see
+    /// [`Battle::go_wild`].
+    Wild {
+        skill: usize,
+        left: u8,
+        seen: u16,
+    },
     /// On time, it bounces to the next of them, so many times more: Mirror
     /// Bolt.
     Bounce(u8),

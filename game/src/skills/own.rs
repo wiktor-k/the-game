@@ -2,9 +2,10 @@
 //! `skills.lisp`, by what they say, and changed by what else they do: stronger
 //! or weaker, reaching further, quicker, or held back a turn. Each is a number
 //! of its own, its changes packed into it, so that it goes wherever a skill's
-//! does: [`def`] says what's in it, [`base`] which skill it is at heart.
+//! does: [`def`] says what's in it, [`base`] which skill it is at heart. What
+//! says nothing is a skill too, of sorts: see [`Noise`] and [`Clash`].
 
-use defs::{Board, Far, Places, Reading, Ways};
+use defs::{Board, Far, Nonsense, Places, Reading, Root, SIGNS, Ways};
 
 use super::*;
 
@@ -28,12 +29,38 @@ impl Laid {
 
     /// These, `home` of them at home.
     pub fn at_home(tiles: Board, home: u8) -> Self {
-        let said = defs::read_tiles(&tiles, home);
-        let skill = said.and_then(|said| meant(&said)).map(|n| n as u32);
-        Self { tiles, home, skill }
+        let mut laid = Self {
+            tiles,
+            home,
+            skill: None,
+        };
+        // Nothing but for none at all.
+        if laid.count() > 0 {
+            laid.skill = Some(laid.comes_to() as u32);
+        }
+        laid
     }
 
-    /// The skill they say, if any.
+    /// The skill its tiles come to, if there are some.
+    fn comes_to(&self) -> usize {
+        let size = self.count();
+        match defs::read_tiles(&self.tiles, self.home) {
+            Ok(said) => meant(&said).unwrap_or_else(|| {
+                // A card that's neither given nor taken.
+                let blank = said.meaning.root == Root::Card && said.meaning.ways == Ways::default();
+                let noise = Noise::of(&self.tiles, size);
+                let sounds = if blank { 0 } else { noise.sounds };
+                Made::Noise(Noise { sounds, ..noise }).skill()
+            }),
+            Err(Nonsense::Noise) => Made::Noise(Noise::of(&self.tiles, size)).skill(),
+            Err(Nonsense::Clash(first, second)) => {
+                let both = [first, second];
+                Made::Clash(Clash { both, size }).skill()
+            }
+        }
+    }
+
+    /// The skill they come to, if there are any.
     pub fn skill(&self) -> Option<usize> {
         self.skill.map(|n| n as usize)
     }
@@ -82,60 +109,259 @@ struct Own {
     grade: usize,
 }
 
-/// A skill out of tiles has this bit, above what's packed into it.
-const OWN: usize = 1 << 30;
+/// What tiles that say nothing come to, as in Treasure of the Rudras: a dull
+/// thud of no element, the further the more colours, for a lot of MP. It's called
+/// as its signs sound, read out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Noise {
+    /// The first six of them, each a digit from 1 on; none for a blank card.
+    sounds: usize,
+    far: Far,
+    /// How many tiles there are.
+    size: usize,
+}
 
-impl Own {
+/// What tiles that say two things come to, or one and its opposite: each by
+/// turns, at whoever it likes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Clash {
+    both: [Root; 2],
+    size: usize,
+}
+
+/// A skill out of tiles, whichever.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Made {
+    Own(Own),
+    Noise(Noise),
+    Clash(Clash),
+}
+
+/// A skill out of tiles has this bit, above what's packed into it: first what it
+/// is at heart, or that it's nonsense, [`BASE`] bits.
+const OWN: usize = 1 << 30;
+const BASE: u32 = 7;
+const NOISE: usize = (1 << BASE) - 1;
+const CLASH: usize = NOISE - 1;
+const _: () = assert!(SKILL_COUNT <= CLASH);
+
+/// `fields` packed after [`OWN`], so many bits for each, the first highest.
+fn pack(fields: &[(usize, u32)]) -> usize {
+    let bits: u32 = fields.iter().map(|&(_, bits)| bits).sum();
+    let all = fields.iter().fold(1, |all, &(field, bits)| {
+        all << bits | field.min((1 << bits) - 1)
+    });
+    all << (OWN.trailing_zeros() - bits)
+}
+
+/// The next `bits` of what [`pack`] packed, whose first are at the top of `rest`.
+fn unpack(rest: &mut usize, bits: u32) -> usize {
+    let top = OWN.trailing_zeros();
+    let field = (*rest & (OWN - 1)) >> (top - bits);
+    *rest <<= bits;
+    field
+}
+
+const FARS: [Far; 4] = [Far::One, Far::Line, Far::Zone, Far::All];
+
+impl Made {
     /// What `skill` is, if it's one out of tiles.
     fn of(skill: usize) -> Option<Self> {
         if skill & OWN == 0 {
             return None;
         }
-        // As packed, the last first.
         let mut rest = skill;
-        let mut next = |bits: u32| {
-            let field = rest & ((1 << bits) - 1);
-            rest >>= bits;
-            field
-        };
-        Some(Self {
-            grade: next(2),
-            cures: next(1) != 0,
-            stings: next(2) as u32,
-            pace: [Pace::Usual, Pace::Quick, Pace::Late][next(2).min(2)],
-            far: [Far::One, Far::Line, Far::Zone, Far::All][next(2)],
-            mp: next(6) as u32,
-            power: next(8) as u32 * 5,
-            base: next(7).min(SKILL_COUNT - 1),
+        let mut next = |bits| unpack(&mut rest, bits);
+        Some(match next(BASE) {
+            NOISE => Self::Noise(Noise {
+                sounds: next(17),
+                far: FARS[next(2)],
+                size: next(3) + 1,
+            }),
+            CLASH => Self::Clash(Clash {
+                both: [Root::ALL[next(3)], Root::ALL[next(3)]],
+                size: next(3) + 1,
+            }),
+            base => Self::Own(Own {
+                base: base.min(SKILL_COUNT - 1),
+                power: next(8) as u32 * 5,
+                mp: next(6) as u32,
+                far: FARS[next(2)],
+                pace: [Pace::Usual, Pace::Quick, Pace::Late][next(2).min(2)],
+                stings: next(2) as u32,
+                cures: next(1) != 0,
+                grade: next(2),
+            }),
         })
     }
 
     /// Its number.
     fn skill(self) -> usize {
-        let fields = [
-            (self.base, 7),
-            (self.power as usize / 5, 8),
-            (self.mp as usize, 6),
-            (self.far as usize, 2),
-            (self.pace as usize, 2),
-            (self.stings as usize, 2),
-            (self.cures.into(), 1),
-            (self.grade, 2),
-        ];
-        // The first bit, above them all, is `OWN`.
-        fields.iter().fold(1, |all, &(field, bits)| {
-            all << bits | field.min((1 << bits) - 1)
-        })
+        match self {
+            Self::Own(own) => pack(&[
+                (own.base, BASE),
+                (own.power as usize / 5, 8),
+                (own.mp as usize, 6),
+                (own.far as usize, 2),
+                (own.pace as usize, 2),
+                (own.stings as usize, 2),
+                (own.cures.into(), 1),
+                (own.grade, 2),
+            ]),
+            Self::Noise(Noise { sounds, far, size }) => pack(&[
+                (NOISE, BASE),
+                (sounds, 17),
+                (far as usize, 2),
+                (size - 1, 3),
+            ]),
+            Self::Clash(Clash { both, size }) => pack(&[
+                (CLASH, BASE),
+                (both[0] as usize, 3),
+                (both[1] as usize, 3),
+                (size - 1, 3),
+            ]),
+        }
     }
 
     fn def(self) -> SkillDef {
+        match self {
+            Self::Own(own) => own.def(),
+            Self::Noise(noise) => noise.def(),
+            Self::Clash(clash) => clash.def(),
+        }
+    }
+}
+
+/// How each sign sounds, in the order of [`SIGNS`].
+const SOUNDS: [&str; SIGNS.len()] = ["ra", "mi", "zo", "lo", "do", "ba"];
+
+/// What nonsense is at heart: the spell of no element.
+fn thud() -> usize {
+    let void = |s: &SkillDef| matches!(s.kind, Kind::Void(_));
+    SKILLS.iter().position(void).unwrap_or(0)
+}
+
+/// The skill that's `root` and nothing more; steel's for a square.
+fn plain(root: Root) -> usize {
+    let root = match root {
+        Root::Scan | Root::Card => Root::Steel,
+        root => root,
+    };
+    let ways = Ways::default();
+    let said = Some(Meaning { root, ways });
+    SKILLS.iter().position(|s| s.written == said).unwrap_or(0)
+}
+
+impl Noise {
+    fn of(tiles: &Board, size: usize) -> Self {
+        let all = || tiles.iter().flatten().flatten();
+        let signs = all().map(|tile| usize::from(tile.0) % SIGNS.len() + 1);
+        let suits = all().fold(0u8, |suits, tile| suits | 1 << tile.suit());
+        Self {
+            sounds: signs.take(6).fold(0, |sounds, sign| sounds * 7 + sign),
+            far: FARS[suits.count_ones().max(1) as usize - 1],
+            size,
+        }
+    }
+
+    fn name(self) -> Name {
+        if self.sounds == 0 {
+            return Name::Given("Blank Card");
+        }
+        // The first is the highest digit.
+        let digits = (0..6).rev().map(|n| self.sounds / 7usize.pow(n) % 7);
+        Name::made(digits.filter(|&d| d > 0).map(|d| SOUNDS[d - 1]))
+    }
+
+    /// How strong it is, in a hundred of a thud at one.
+    fn power(self) -> u32 {
+        reaching(self.far).0 as u32
+    }
+
+    fn def(self) -> SkillDef {
+        let of = thud();
+        let plain = SKILLS[of];
+        let kind = spread(self.far).map(|spread| Kind::Star {
+            of,
+            spread,
+            power: self.power() as u16,
+            own: true,
+        });
+        SkillDef {
+            name: self.name(),
+            kind: kind.unwrap_or(plain.kind),
+            mp: 4 + 4 * self.size as u16,
+            about: match self.far {
+                Far::One => "A dull thud, for all that MP.",
+                Far::Line => "A dull thud in a line, for all that MP.",
+                Far::Zone => "A dull thud all round, for all that MP.",
+                Far::All => "A dull thud at them all, for all that MP.",
+            },
+            ..plain
+        }
+    }
+}
+
+impl Clash {
+    /// The first half of the one's name, the second half of the other's, and who
+    /// knows.
+    fn name(self) -> Name {
+        let [one, other] = self.both.map(|root| match root {
+            Root::Scan => "Scan",
+            Root::Card => "Card",
+            root => match SKILLS[plain(root)].name {
+                Name::Given(name) => name,
+                Name::Made { .. } => "",
+            },
+        });
+        let parts = [
+            &one[..one.len().div_ceil(2)],
+            &other[other.len() / 2..],
+            "?",
+        ];
+        Name::made(parts.into_iter())
+    }
+
+    fn def(self) -> SkillDef {
+        let [one, other] = self.both;
+        SkillDef {
+            name: self.name(),
+            kind: Kind::Wild(plain(one), plain(other)),
+            mp: self.size as u16 + 2,
+            about: match one == other {
+                true => "It says one thing and its opposite.",
+                false => "Two spells at once. It hits whoever it likes.",
+            },
+            ..SKILLS[thud()]
+        }
+    }
+}
+
+/// How strong and for how much MP what reaches so far is, in a hundred of what's
+/// at one.
+fn reaching(far: Far) -> (i32, i32) {
+    match far {
+        Far::One => (100, 100),
+        Far::Line => (80, 125),
+        Far::Zone => (70, 150),
+        Far::All => (55, 175),
+    }
+}
+
+/// Whom that is, past one.
+fn spread(far: Far) -> Option<Spread> {
+    match far {
+        Far::One => None,
+        Far::Line => Some(Spread::Line),
+        Far::Zone => Some(Spread::Zone),
+        Far::All => Some(Spread::All),
+    }
+}
+
+impl Own {
+    fn def(self) -> SkillDef {
         let plain = SKILLS[self.base];
-        let spread = match self.far {
-            Far::One => None,
-            Far::Line => Some(Spread::Line),
-            Far::Zone => Some(Spread::Zone),
-            Far::All => Some(Spread::All),
-        };
+        let spread = spread(self.far);
         let star = |s: &SkillDef| matches!(s.kind, Kind::Star { of, .. } if of == self.base);
         let (kind, anim) = match (plain.kind, spread) {
             (Kind::Tech(n, _), Some(spread)) => {
@@ -161,7 +387,7 @@ impl Own {
         let named = (self.grade * 4 + self.far as usize) * 3 + self.pace as usize;
         let helps = on_party(self.base);
         SkillDef {
-            name: plain.names.get(named).copied().unwrap_or(plain.name),
+            name: (plain.names.get(named)).map_or(plain.name, |name| Name::Given(name)),
             kind,
             mp: self.mp as u16,
             learn: 0,
@@ -254,12 +480,7 @@ fn meant(said: &Reading) -> Option<usize> {
     let strength = 115 + longer + 15 * focus + 5 * home - 15 * idle - 70 * fades;
     let held = if pace == Pace::Late { 170 } else { 0 };
     let twice = if said.twice { 140 } else { 100 };
-    let (less, more) = match far {
-        Far::One => (100, 100),
-        Far::Line => (80, 125),
-        Far::Zone => (70, 150),
-        Far::All => (55, 175),
-    };
+    let (less, more) = reaching(far);
     let power = (strength + held) * twice / 100 * less / 100;
     let mut mp = i32::from(plain.mp) * more / 100
         + 4 * swell
@@ -290,30 +511,46 @@ fn meant(said: &Reading) -> Option<usize> {
             _ => 3,
         },
     };
-    Some(own.skill())
+    Some(Made::Own(own).skill())
 }
 
 /// What `skill` is, one out of tiles too.
 pub fn def(skill: usize) -> SkillDef {
-    Own::of(skill).map_or_else(|| SKILLS[skill], Own::def)
+    Made::of(skill).map_or_else(|| SKILLS[skill], Made::def)
 }
 
-/// What `skill` is at heart: itself, or one out of tiles', the one they say.
+/// What `skill` is at heart: itself, or one out of tiles', the one they say; a
+/// thud if that's nothing.
 pub fn base(skill: usize) -> usize {
-    Own::of(skill).map_or(skill, |own| own.base)
+    match Made::of(skill) {
+        None => skill,
+        Some(Made::Own(own)) => own.base,
+        Some(Made::Noise(_) | Made::Clash(_)) => thud(),
+    }
 }
 
 /// How strong `skill` is, in a hundred of what it's at heart.
 pub fn strength(skill: usize) -> u32 {
-    Own::of(skill).map_or(100, |own| own.power)
+    match Made::of(skill) {
+        Some(Made::Own(own)) => own.power,
+        Some(Made::Noise(noise)) => noise.power(),
+        Some(Made::Clash(_)) | None => 100,
+    }
 }
 
 /// What breaks `skill`, if it's one out of tiles held back a turn: an element,
 /// or a blow taking so much of their HP.
 pub fn late(skill: usize) -> Option<(Option<Spell>, Option<u8>)> {
-    let own = Own::of(skill).filter(|own| own.pace == Pace::Late)?;
-    let element = breaks(own.base);
+    let Some(Made::Own(own)) = Made::of(skill) else {
+        return None;
+    };
+    let element = (own.pace == Pace::Late).then(|| breaks(own.base))?;
     Some((element, element.is_none().then_some(1)))
+}
+
+/// Whether `skill` is out of tiles that say nothing, or two things at once.
+pub fn nonsense(skill: usize) -> bool {
+    matches!(Made::of(skill), Some(Made::Noise(_) | Made::Clash(_)))
 }
 
 /// Whether `skill` is out of tiles.
@@ -324,8 +561,15 @@ pub fn own(skill: usize) -> bool {
 /// Whether two skills out of tiles do the same, only stronger or for more MP:
 /// learning one, the other's forgotten.
 fn alike(one: usize, other: usize) -> bool {
-    let what = |skill| Own::of(skill).map(|o| (o.base, o.far, o.pace, o.grade));
-    what(one) == what(other)
+    match (Made::of(one), Made::of(other)) {
+        (Some(Made::Own(a)), Some(Made::Own(b))) => {
+            let what = |own: Own| (own.base, own.far, own.pace, own.grade);
+            what(a) == what(b)
+        }
+        (Some(Made::Noise(a)), Some(Made::Noise(b))) => (a.sounds, a.far) == (b.sounds, b.far),
+        (Some(Made::Clash(a)), Some(Made::Clash(b))) => a.both == b.both,
+        _ => false,
+    }
 }
 
 impl Stats {
@@ -467,9 +711,18 @@ mod tests {
                     cures: true,
                     grade: 3,
                 };
-                assert_eq!(Own::of(it.skill()), Some(it));
-                assert!(own(it.skill()) && !own(base));
+                let made = Made::Own(it);
+                assert_eq!(Made::of(made.skill()), Some(made));
+                assert!(own(made.skill()) && !own(base));
             }
+        }
+        let far = Far::Zone;
+        for (sounds, size) in [(0, 1), (7usize.pow(6) - 1, 8)] {
+            let made = Made::Noise(Noise { sounds, far, size });
+            assert_eq!(Made::of(made.skill()), Some(made));
+            let both = [Root::Card, Root::Fire];
+            let made = Made::Clash(Clash { both, size });
+            assert_eq!(Made::of(made.skill()), Some(made));
         }
         assert!((0..SKILL_COUNT).all(|s| !own(s) && self::base(s) == s));
     }
@@ -513,7 +766,29 @@ mod tests {
     fn steal_is_steal() {
         let steal = ["rw rd", "rt ro", "rx .."];
         assert_eq!(said(&steal, 0), Some(skill_of("steal")));
-        assert_eq!(said(&["rt bx", "rw bw", "rx bt"], 0), None);
+        assert!(nonsense(said(&["rt bx", "rw bw", "rx bt"], 0).unwrap()));
+    }
+
+    /// What says nothing is called as it sounds: a thud, the more MP the more
+    /// tiles, the further the more colours. Two things at once are half of each.
+    #[test]
+    fn nonsense_has_a_name() {
+        let is = |rows: &[&str]| def(said(rows, 0).unwrap());
+        let one = is(&["ro .."]);
+        assert_eq!((&*one.name, one.kind), ("Lo", SKILLS[thud()].kind));
+        let many = is(&["rt bt", "gt yt", "rt rt", "rt rd"]);
+        assert_eq!(&*many.name, "Rararararara", "the first six");
+        assert!(many.mp > one.mp);
+        let all = matches!(many.kind, Kind::Star { spread, .. } if spread == Spread::All);
+        assert!(all);
+        assert_eq!(&*is(&["gt go", "go gt"]).name, "Blank Card");
+        let both = is(&["rt bx", "rw bw", "rx bt"]);
+        assert_eq!(&*both.name, "Fice?");
+        let spells = Kind::Wild(skill_of("fire"), skill_of("ice"));
+        assert_eq!(both.kind, spells);
+        assert_eq!(&*is(&["rt ro", "rw rd", "rx ro"]).name, "Fire?");
+        // None at all is none.
+        assert_eq!(said(&[".. .."], 0), None);
     }
 
     /// Laid, learnt and known: the tiles out of the bag and onto the board, used

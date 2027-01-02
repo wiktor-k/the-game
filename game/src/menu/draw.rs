@@ -432,7 +432,7 @@ impl Menu {
         let name = match using {
             Using::Item(item, count) => {
                 let _ = s.push_str(&ui::count(count));
-                ITEMS[item].name
+                skills::Name::Given(ITEMS[item].name)
             }
             Using::Heal { skill, mp, .. } => {
                 let _ = write!(s, "MP {mp}");
@@ -445,12 +445,12 @@ impl Menu {
             let ticks = u32::from(self.message_lasts().saturating_sub(self.message_ticks));
             ui::marquee(d, &self.message, Point::new(left, top), width, ticks, WHITE)?;
         } else {
-            ui::text(d, name, Point::new(left, top), WHITE)?;
+            ui::text(d, &name, Point::new(left, top), WHITE)?;
             // Mastered beside its plain one, starred.
             if let Using::Heal { skill, .. } = using
                 && matches!(
                     skills::def(skill).kind,
-                    Kind::Star { .. } | Kind::Redeem { .. }
+                    Kind::Star { own: false, .. } | Kind::Redeem { .. }
                 )
             {
                 let after = Point::new(

@@ -14,10 +14,6 @@ enum At {
     Board,
     /// The tiles in the bag, one colour at a time.
     Tiles,
-    /// On a place, with this tile to lay there.
-    Holding(Tile),
-    /// The list of what's been learnt.
-    Skills,
 }
 
 /// Something to do to a slot, that what's being learnt there is lost by.
@@ -34,7 +30,13 @@ enum Change {
 }
 
 pub struct Boards {
+    /// Y goes from the one to the other, and nothing else does.
     at: At,
+    /// The tile in hand, for the place with the cursor: out of the bag, or off
+    /// the board.
+    held: Option<Tile>,
+    /// Whether the list of what's been learnt is open.
+    list: bool,
     /// The place with the cursor: slot, row and column.
     place: (usize, usize, usize),
     /// The tile with the cursor.
@@ -68,6 +70,8 @@ impl Boards {
                 Some(_) => At::Tiles,
                 None => At::Board,
             },
+            held: None,
+            list: false,
             place: (slot.unwrap_or(0), 0, 0),
             tile: tile.unwrap_or(Tile(0)),
             skill: 0,
@@ -103,57 +107,44 @@ impl Boards {
             };
         }
         let before = (self.place, self.tile, self.skill);
-        let sound = match self.at {
-            At::Board if pressed.b => return (false, Some(Sfx::Close)),
-            At::Tiles if pressed.b => return (false, Some(Sfx::Close)),
-            At::Board | At::Tiles if pressed.x => {
-                (self.at, self.skill, self.ticks) = (At::Skills, 0, 0);
-                Some(Sfx::Open)
-            }
-            At::Board if pressed.y => self.go(At::Tiles),
-            At::Tiles if pressed.y => self.go(At::Board),
-            At::Board if pressed.a => match self.under(stats) {
-                _ if has_scroll(stats, self.place.0) => self.ask(Change::Out, inventory, stats),
-                Some(_) => self.ask(Change::Lift, inventory, stats),
-                None => self.go(At::Tiles),
-            },
-            At::Tiles if pressed.a => match inventory[item_of(self.tile)] {
-                0 => Some(Sfx::Denied),
-                _ => self.go(At::Holding(self.tile)),
-            },
-            At::Holding(tile) if pressed.a => match has_scroll(stats, self.place.0) {
+        let sound = match (self.held, self.at) {
+            _ if self.list => self.choose_skill(pressed, inventory, party, m),
+            (Some(tile), _) if pressed.a => match has_scroll(stats, self.place.0) {
                 true => Some(Sfx::Denied),
                 false => self.ask(Change::Lay(tile), inventory, stats),
             },
-            At::Holding(_) if pressed.b => self.go(At::Tiles),
-            At::Skills if pressed.b || pressed.x => {
-                self.at = At::Board;
-                Some(Sfx::Close)
+            // It's in the bag till it's laid.
+            (Some(_), _) if pressed.b => {
+                self.held = None;
+                Some(Sfx::Cursor)
             }
-            At::Skills if pressed.a => {
-                let entry = list::learnt(party).nth(self.skill);
-                let stats = &mut party[m];
-                match entry {
-                    Some(entry) if self.room(stats, entry) => {
-                        self.at = At::Board;
-                        self.ask(Change::All(entry.tiles()), inventory, stats)
-                    }
-                    _ => Some(Sfx::Denied),
+            (Some(_), _) => self.walk(pressed, stats),
+            _ if pressed.b => return (false, Some(Sfx::Close)),
+            _ if pressed.x => {
+                (self.list, self.skill, self.ticks) = (true, 0, 0);
+                Some(Sfx::Open)
+            }
+            _ if pressed.y => {
+                self.at = match self.at {
+                    At::Board => At::Tiles,
+                    At::Tiles => At::Board,
+                };
+                Some(Sfx::Cursor)
+            }
+            (_, At::Board) if pressed.a => match self.under(stats) {
+                _ if has_scroll(stats, self.place.0) => self.ask(Change::Out, inventory, stats),
+                Some(_) => self.ask(Change::Lift, inventory, stats),
+                None => None,
+            },
+            (_, At::Board) => self.walk(pressed, stats),
+            (_, At::Tiles) if pressed.a => match inventory[item_of(self.tile)] {
+                0 => Some(Sfx::Denied),
+                _ => {
+                    self.held = Some(self.tile);
+                    Some(Sfx::Cursor)
                 }
-            }
-            At::Skills => {
-                let count = list::learnt(party).count();
-                self.skill = ui::step(self.skill, pressed, count);
-                None
-            }
-            At::Tiles => {
-                self.choose(pressed);
-                None
-            }
-            At::Board | At::Holding(_) => {
-                self.walk(pressed, stats);
-                None
-            }
+            },
+            (_, At::Tiles) => self.choose(pressed),
         };
         if before == (self.place, self.tile, self.skill) {
             return (true, sound);
@@ -162,13 +153,33 @@ impl Boards {
         (true, sound.or(Some(Sfx::Cursor)))
     }
 
-    fn go(&mut self, at: At) -> Option<Sfx> {
-        self.at = at;
-        Some(Sfx::Cursor)
+    /// The list: up and down choose, A lays what's chosen, B or X closes it.
+    fn choose_skill(
+        &mut self,
+        pressed: Buttons,
+        inventory: &mut [u8],
+        party: &mut [Stats],
+        m: usize,
+    ) -> Option<Sfx> {
+        if pressed.b || pressed.x {
+            self.list = false;
+            return Some(Sfx::Close);
+        }
+        if pressed.a {
+            let entry = list::learnt(party).nth(self.skill);
+            let stats = &mut party[m];
+            let Some(entry) = entry.filter(|&entry| self.room(stats, entry)) else {
+                return Some(Sfx::Denied);
+            };
+            self.list = false;
+            return self.ask(Change::All(entry.tiles()), inventory, stats);
+        }
+        self.skill = ui::step(self.skill, pressed, list::learnt(party).count());
+        None
     }
 
     /// Left and right choose a sign, up and down a colour.
-    fn choose(&mut self, pressed: Buttons) {
+    fn choose(&mut self, pressed: Buttons) -> Option<Sfx> {
         let (signs, suits) = (LETTERS.len(), SUITS.len());
         let (suit, sign) = (usize::from(self.tile.suit()), self.tile.0 as usize % signs);
         let by = |less: bool, more: bool, n: usize, count: usize| match (less, more) {
@@ -179,11 +190,12 @@ impl Boards {
         let suit = by(pressed.up, pressed.down, suit, suits);
         let sign = by(pressed.left, pressed.right, sign, signs);
         self.tile = Tile((suit * signs + sign) as u8);
+        None
     }
 
     /// The cursor goes from place to place, over the edge of a board onto the
     /// next one's; a scroll's all one place.
-    fn walk(&mut self, pressed: Buttons, stats: &Stats) {
+    fn walk(&mut self, pressed: Buttons, stats: &Stats) -> Option<Sfx> {
         let (slot, row, column) = self.place;
         let slots = stats.slots().max(1);
         let one = has_scroll(stats, slot);
@@ -195,13 +207,14 @@ impl Boards {
             _ if pressed.right && (one || column == ACROSS - 1) => ((slot + 1) % slots, row, 0),
             _ if pressed.left => (slot, row, column - 1),
             _ if pressed.right => (slot, row, column + 1),
-            _ if one => return,
+            _ if one => return None,
             _ if pressed.up => (slot, (row + high - 1) % high, column),
             _ if pressed.down => (slot, (row + 1) % high, column),
-            _ => return,
+            _ => return None,
         };
         let high = stats.places(slot).len().max(1);
         self.place = (slot, row.min(high - 1), column);
+        None
     }
 
     /// The tile with the cursor on the board.
@@ -264,13 +277,13 @@ impl Boards {
                 let Some(tile) = tiles[row][column].take() else {
                     return Sfx::Denied;
                 };
-                (self.at, self.tile) = (At::Holding(tile), tile);
+                (self.held, self.tile) = (Some(tile), tile);
                 stats.lay(inventory, slot, tiles);
                 return Sfx::Cursor;
             }
             Change::Lay(tile) => {
                 tiles[row][column] = Some(tile);
-                self.at = At::Tiles;
+                self.held = None;
             }
             Change::All(all) => {
                 let there = self.there(&all, inventory, stats);
@@ -284,7 +297,7 @@ impl Boards {
         }
         stats.lay(inventory, slot, tiles);
         // Now it says something: a ding.
-        match stats.teaches(slot) {
+        match stats.teaches(slot).filter(|&now| !skills::nonsense(now)) {
             Some(now) if said != Some(now) => Sfx::Ding,
             _ => Sfx::Equip,
         }
@@ -322,7 +335,7 @@ impl Boards {
     ) -> Result<(), D::Error> {
         let stats = &party[m];
         ui::window(d, area)?;
-        if self.at == At::Skills {
+        if self.list {
             draw_title(d, area, "Skills")?;
             divider(d, area, area.top_left.y + 14)?;
             let there = |entry: Entry| self.there(&entry.tiles(), inventory, stats);
@@ -355,8 +368,8 @@ impl Boards {
             top + 14 + size(MOST_ROWS).height as i32 + 3,
         );
         match self.at {
-            At::Board | At::Skills => self.draw_about(d, under, stats),
-            At::Tiles | At::Holding(_) => {
+            At::Board => self.draw_about(d, under, stats),
+            At::Tiles => {
                 self.draw_suits(d, Point::new(area.top_left.x + 6, top + 16))?;
                 let under = under - Point::new(0, 2);
                 self.draw_tiles(d, Point::new(area.center().x, under.y), inventory)?;
@@ -406,7 +419,7 @@ impl Boards {
             let at = Point::new(start + n as i32 * (wide + apart), top.y + down);
             paper.draw(d, at, rows)?;
             let (slot, row, column) = self.place;
-            if slot != n || self.at == At::Tiles {
+            if slot != n || self.at == At::Tiles && self.held.is_none() {
                 continue;
             }
             if has_scroll(stats, n) {
@@ -415,7 +428,7 @@ impl Boards {
             }
             let at = place(at, row, column);
             let mut around = Rectangle::new(at, Size::new_equal(SIDE as u32)).offset(1);
-            if let At::Holding(tile) = self.at {
+            if let Some(tile) = self.held {
                 // Above where it'd go.
                 let lifted = at - Point::new(0, 3);
                 SIGNS[usize::from(tile.0)].draw_all(d, lifted)?;
@@ -456,10 +469,10 @@ impl Boards {
         for sign in 0..signs {
             let tile = Tile(self.tile.suit() * signs + sign);
             let at = Point::new(start + i32::from(sign) * step, top.y);
-            let held = self.at == At::Holding(tile);
+            let held = self.held == Some(tile);
             let many = inventory[item_of(tile)].saturating_sub(held.into());
             draw_pile(d, tile, at, many)?;
-            if self.at == At::Tiles && tile == self.tile {
+            if self.held.is_none() && tile == self.tile {
                 ui::corners(
                     d,
                     &Rectangle::new(at, Size::new_equal(SIDE as u32)).offset(1),
@@ -481,21 +494,36 @@ impl Boards {
         let Some((_, name)) = stats.shown(slot) else {
             return ui::text(d, "Empty", at, GREY);
         };
-        let skill = stats.teaches(slot);
-        // Tiles that say nothing, yet.
-        let name = match skill {
-            None if stats.laid(slot).is_some() => "...",
-            _ => name,
-        };
         let learning = stats.learning(slot).or(stats.mastering(slot));
         let learning = learning.or(stats.sticking(slot)).map(|(_, p)| p);
         let color = if learning.is_some() { WHITE } else { GREY };
-        ui::marquee(d, name, at, NAME, self.ticks, color)?;
+        ui::marquee(d, &name, at, NAME, self.ticks, color)?;
         if let Some(progress) = learning {
             let wide = (name.len() as u32 * CHAR.width).min(NAME);
             skills::bar(d, at + Point::new(0, CHAR.height as i32), wide, progress)?;
         }
         Ok(())
+    }
+
+    /// Whether the tiles in the slot with the cursor say nothing, but would with
+    /// one more on a free place.
+    fn nearly(&self, stats: &Stats) -> bool {
+        let slot = self.place.0;
+        let says = |tiles: &Board| defs::read_tiles(tiles, 0) != Err(defs::Nonsense::Noise);
+        let mut tiles = laid(stats, slot);
+        let places = stats.places(slot).len() * ACROSS;
+        let free = (0..places).filter(|&n| tiles.as_flattened()[n].is_none());
+        let free: heapless::Vec<usize, { MOST_ROWS * ACROSS }> = free.collect();
+        // Of one sign or another; in whatever colour.
+        !says(&tiles)
+            && free.iter().any(|&n| {
+                let more = (0..LETTERS.len() as u8).any(|sign| {
+                    tiles.as_flattened_mut()[n] = Some(Tile(sign));
+                    says(&tiles)
+                });
+                tiles.as_flattened_mut()[n] = None;
+                more
+            })
     }
 
     /// All about what's in the slot with the cursor, from `at` on.
@@ -508,7 +536,13 @@ impl Boards {
         self.draw_name(d, at, stats)?;
         let slot = self.place.0;
         let (about, word) = match (stats.teaches(slot), stats.scrolls[slot]) {
-            (Some(skill), _) => about_skill(skill),
+            (Some(skill), _) => {
+                let (about, word) = about_skill(skill);
+                match self.nearly(stats) {
+                    true => ("A dull thud. But some of them nearly spoke.", word),
+                    false => (about, word),
+                }
+            }
             (None, Some(scroll)) => about(scroll.scroll.into()),
             (None, None) => return Ok(()),
         };
@@ -532,6 +566,12 @@ impl Boards {
         let fixed = stats.burned(slot) || stats.stuck(slot);
         let (x, back) = (Some("SKILLS"), Some("BACK"));
         let words = match self.at {
+            _ if self.list => {
+                let entry = list::learnt(party).nth(self.skill);
+                let lay = entry.is_some_and(|entry| self.room(stats, entry));
+                [None, None, lay.then_some("LAY"), back]
+            }
+            _ if self.held.is_some() => [None, None, Some("LAY"), Some("PUT AWAY")],
             At::Board => {
                 let a = match self.under(stats) {
                     _ if has_scroll(stats, slot) => (!fixed).then_some("OUT"),
@@ -541,12 +581,6 @@ impl Boards {
                 [x, Some("TILES"), a, back]
             }
             At::Tiles => [x, Some("BOARD"), Some("TAKE"), back],
-            At::Holding(_) => [None, None, Some("LAY"), back],
-            At::Skills => {
-                let entry = list::learnt(party).nth(self.skill);
-                let lay = entry.is_some_and(|entry| self.room(stats, entry));
-                [None, None, lay.then_some("LAY"), back]
-            }
         };
         draw_buttons(screen, area, words)
     }
@@ -621,13 +655,18 @@ mod tests {
         // None left: no.
         let (_, sound) = press(&mut bag, &mut party, A);
         assert_eq!(sound, Some(Sfx::Denied));
-        for pressed in [Y, A] {
+        // On the boards till Y again: lifted, laid beside, lifted, put away.
+        for pressed in [Y, A, LEFT, A] {
             press(&mut bag, &mut party, pressed);
         }
-        assert_eq!((party[0].laid(0), bag[first]), (None, 1));
-        // In hand still, B puts it away, and B closes it.
+        assert_eq!(laid(&party[0], 1)[1][1], Some(Tile(0)));
+        press(&mut bag, &mut party, A);
+        assert_eq!((party[0].laid(1), bag[first]), (None, 1));
         assert!(press(&mut bag, &mut party, B).0);
-        assert!(!press(&mut bag, &mut party, B).0);
+        // An empty place: nothing. Then off it all.
+        let (open, sound) = press(&mut bag, &mut party, A);
+        assert_eq!((open, sound, boards.at), (true, None, At::Board));
+        assert!(!boards.update(B, &mut bag, &mut party, 0).0);
     }
 
     /// A scroll's taken out at once, or once it's sure if it's learnt from.

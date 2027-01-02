@@ -78,6 +78,12 @@ impl Battle {
         if ticks < played.end {
             return sound;
         }
+        if let (Also::Wild { skill, left, seen }, Fighter::Party(m)) = (played.also, who)
+            && let Some((phase, next)) = self.go_wild(m, skill, (left, seen), party)
+        {
+            self.phase = phase;
+            return next.or(sound);
+        }
         let landed = match played.impact {
             Impact::Heal { .. }
             | Impact::Restore

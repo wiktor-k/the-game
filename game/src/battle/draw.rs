@@ -230,7 +230,7 @@ impl Battle {
             }
             (Kind::Mime { .. }, _) => {
                 let what = self.mimed(Fighter::Party(member), skill);
-                write!(text, "Now: {}", what.map_or("", Did::name))
+                write!(text, "Now: {}", what.map_or_default(Did::name))
             }
             (_, Some((_, p, _))) => {
                 write!(text, "With {}: {}", party[p].name, skills::def(skill).about)

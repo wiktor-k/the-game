@@ -196,7 +196,8 @@ impl Battle {
                     // The build lets no others.
                     _ => return None,
                 };
-                (item.into(), def.name, anim, impact, def.boost)
+                let name = Name::Given(def.name);
+                (item.into(), name, anim, impact, def.boost)
             }
             Does::Skill(skill, percent) => {
                 let skill = usize::from(skill);

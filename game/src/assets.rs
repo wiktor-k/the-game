@@ -21,7 +21,7 @@ use crate::{
     },
     journal::ErrandDef,
     npc::{NpcDef, Op, Own, Plot},
-    skills::SkillDef,
+    skills::{Name, SkillDef},
 };
 
 /// A picture baked in.

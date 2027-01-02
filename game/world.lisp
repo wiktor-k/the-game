@@ -50,6 +50,8 @@
 ; Never in the bag: what a slot has where tiles are laid.
 (allow unobtainable own-scroll)
 (allow missing frog-medal)
+(allow missing tile-bag)
+(allow repeatable clearing-cave clearing-shop)
 (allow cheap clearing-cave katana)
 (allow cheap clearing-cave big-sword)
 (allow cheap clearing-cave sword)

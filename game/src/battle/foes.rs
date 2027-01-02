@@ -671,6 +671,10 @@ impl Battle {
                 let at = self.bounce(target, who, party);
                 self.stage(anim, who, at, Impact::spell(spell, damage))
             }
+            Kind::Void(damage) => {
+                let spell = None;
+                self.stage(anim, who, at, Impact::Blast { damage, spell })
+            }
             // Whoever has the most MP, unless it's aimed.
             Kind::Sap(mp) => {
                 let most = (0..party.len())

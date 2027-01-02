@@ -5,6 +5,7 @@
 ;
 ; (spell id "Name" what (mp n) (learn n) "About.")
 ; - what: (fire n), (ice n), (thunder n) or (rock n), damage to one foe;
+;   (void n), the same of no element, more to nobody and less to nobody;
 ;   (heal n), HP to one of the party; or (mirror n), ice magic, a barrier
 ;   on one of the party for n of their turns, as Reflect in Final Fantasy:
 ;   a spell cast at them (a monster's, or healing from the rest of the
@@ -224,6 +225,9 @@
 (spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
   (written ice give)
   "Sends spells back for a while.")
+; What tiles come to that say nothing (game/README.md): weak, and all the more MP
+; the more of them there are.
+(spell thud "Thud" (void 8) (mp 8) (anim thud) "A dull thud, for all that MP.")
 ; From bad scrolls purified: free MP for a turn, and a quicker ally.
 (spell sap "Sap" (sap 4) (mp 0) (learn 120) (written ice take)
   "Draws MP out of a foe.")

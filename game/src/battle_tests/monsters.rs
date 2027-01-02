@@ -86,7 +86,7 @@ fn a_monster_mirrors_and_sweeps() {
         let battle = game.battle.as_ref().unwrap();
         let zone = battle
             .message()
-            .contains(assets::SKILLS[skill_index("pinwheel")].name);
+            .contains(&*assets::SKILLS[skill_index("pinwheel")].name);
         both.set(zone && game.party.iter().all(|s| s.hp < 9999));
         both.get()
     });

@@ -693,9 +693,11 @@ is an item too (`script::tiles`), `tile-rt` a red triangle, to give, sell or ask
 for as any, but in no list of the bag's. What the buttons do is in the corner
 where there's more than usual (`Menu::draw_hints`). Who has it finds "Edit board" under a weapon's slots in
 the Equip tab (`src/tiles/boards.rs`): the board of each slot, the scroll's paper
-over it if there's one, which A takes out. On the boards arrows go from place to
-place and A lifts a tile; Y goes to the tiles in the bag, left and right for the
-sign, up and down for the colour, and A takes one to lay. X lists the skills
+over it if there's one, which A takes out. Y goes from the boards to the tiles in
+the bag and back, and nothing else does: on the boards arrows go from place to
+place, and A lifts a tile to lay it elsewhere; on the tiles left and right go by
+sign, up and down by colour, and A takes one to lay. B puts away what's in hand.
+X lists the skills
 anyone's learnt, as the Tile Bag does, grey without all the tiles or the room for
 it, those missing faint: A lays what there is. What would lose what's been
 learnt asks first. A weapon says what its boards are like, `(board "#b" "b#"
@@ -715,8 +717,16 @@ about, and backwards it's the opposite:
 | `dw`, `to` crossed in a square | Scan, Card | `dx` / `xd`, `pt` / `tp` | once / always, as one strikes / is struck |
 
 Each colour more, but on a place of its own, reaches further too: one foe, a line,
-those round it, all; what helps, everyone. Two things at once, or a word and its
-opposite, say nothing.
+those round it, all; what helps, everyone.
+
+The rest is nonsense, and does something all the same, as in Treasure of the
+Rudras: what says nothing is called as its signs sound (ra, mi, zo, lo, do, ba:
+Ralomi), a weak thud of no element, `thud` in `skills.lisp`, for 4 MP and 4 more a
+tile; the editor's board tells if one tile more would make it say something. Two
+things at once (Fice?), or a word and its opposite (Fire?), hit four of those
+standing, whoever they are, the party too, with the one and the other by turns,
+half as strong: Care heals whoever it gets to. They're learnt as any, and cost no
+fewer AP.
 
 Which skill that is, `skills.lisp` says: `(written fire)`, `(written fire give)`,
 `(written steel line)`; the build checks that scrolls' own tiles say what they

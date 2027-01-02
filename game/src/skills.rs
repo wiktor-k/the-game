@@ -4,11 +4,13 @@
 //! needs, the character knows it and the scroll crumbles away.
 
 mod draw;
+mod name;
 mod own;
 #[cfg(test)]
 mod tests;
 
 pub use draw::*;
+pub use name::*;
 pub use own::*;
 
 pub use defs::{Duet, Kind, LEAF, Master, Meaning, Reach, Spread, Status};
@@ -26,7 +28,7 @@ use crate::{
 /// A skill, from `skills.lisp`.
 #[derive(Clone, Copy)]
 pub struct SkillDef {
-    pub name: &'static str,
+    pub name: Name,
     pub kind: Kind,
     /// MP to cast it, once learnt.
     pub mp: u16,
@@ -86,7 +88,7 @@ pub struct Socketed {
 }
 
 /// An icon and a name.
-pub type Shown = (&'static Sheet, &'static str);
+pub type Shown = (&'static Sheet, Name);
 
 /// What using a skill costs: MP, or with a Blood Scroll worn, a
 /// technique's HP, which never takes the last of it.
@@ -460,6 +462,8 @@ impl Stats {
                 | Kind::Boost(_)
                 | Kind::Call => self.lean_with(skill, AFFINITY_STEP),
                 Kind::Tech(..)
+                | Kind::Void(_)
+                | Kind::Wild(..)
                 | Kind::Steal
                 | Kind::Drain(_)
                 | Kind::Charge { .. }
@@ -792,7 +796,8 @@ impl Stats {
         });
         let begun = slot == Slot::Accessory && self.charm.is_some_and(|c| c.ap > 0);
         let charm = self.purifying().filter(|_| begun);
-        let charm = charm.map(|(bad, left)| ((ITEMS[bad].icon, ITEMS[bad].name), left));
+        let charm =
+            charm.map(|(bad, left)| ((ITEMS[bad].icon, Name::Given(ITEMS[bad].name)), left));
         weapon.chain(charm)
     }
 
@@ -803,7 +808,7 @@ impl Stats {
         let scroll = &ITEMS[usize::from(self.scrolls[n]?.scroll)];
         Some(match own {
             Some(skill) => (ITEMS[scroll_of(skill)].icon, def(skill).name),
-            None => (scroll.icon, scroll.name),
+            None => (scroll.icon, Name::Given(scroll.name)),
         })
     }
 
@@ -830,6 +835,7 @@ impl Stats {
                 return (plain * u32::from(power) / 100).max(1) as u16;
             }
             Kind::Spell(_, n)
+            | Kind::Void(n)
             | Kind::Heal(n)
             | Kind::Tech(n, _)
             | Kind::Sap(n)
@@ -847,6 +853,7 @@ impl Stats {
             | Kind::Recall { .. }
             | Kind::Mime { .. }
             | Kind::Cover
+            | Kind::Wild(..)
             | Kind::Forage => 100,
             // How long it lasts: no longer for who's at home in it.
             Kind::Boost(_) => return 100,

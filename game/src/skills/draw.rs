@@ -80,10 +80,10 @@ pub fn draw_row<D: DrawTarget<Color = Rgb565>>(
     }
     match progress {
         Some(p) => {
-            ui::marquee(d, name, at, room, ticks, GREY)?;
+            ui::marquee(d, &name, at, room, ticks, GREY)?;
             bar(d, at + Point::new(0, CHAR.height as i32), width, p)
         }
-        None => ui::marquee(d, name, at, room, ticks, color),
+        None => ui::marquee(d, &name, at, room, ticks, color),
     }
 }
 

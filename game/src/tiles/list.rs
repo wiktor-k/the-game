@@ -26,7 +26,7 @@ impl Entry {
 
     fn shown(self) -> Shown {
         match self {
-            Self::Scroll(item) => (ITEMS[item].icon, ITEMS[item].name),
+            Self::Scroll(item) => (ITEMS[item].icon, Name::Given(ITEMS[item].name)),
             Self::Skill(skill, _) => (
                 ITEMS[skills::scroll_of(skill)].icon,
                 skills::def(skill).name,
@@ -90,7 +90,7 @@ pub(super) fn draw<D: DrawTarget<Color = Rgb565>>(
         ui::text_right(d, &many, Point::new(right - 1, y + 1), color)?;
         let room = right - 1 - at.x - many.len() as i32 * CHAR.width as i32;
         let ticks = if n == cursor { ticks } else { 0 };
-        ui::marquee(d, name, at, room as u32, ticks, color)?;
+        ui::marquee(d, &name, at, room as u32, ticks, color)?;
         if n == cursor {
             ui::cursor(d, Point::new(left + 3, y + 5), false)?;
         }

@@ -8,6 +8,12 @@ use crate::{Boost, Growth, Spell};
 pub enum Kind {
     /// So much damage to one foe.
     Spell(Spell, u16),
+    /// So much damage to one foe, of no element: nothing's hurt more or less by
+    /// it.
+    Void(u16),
+    /// Out of tiles that say two things at once: one and then the other, by turns,
+    /// at whoever it likes, of the party too. Each is a skill's number.
+    Wild(usize, usize),
     /// So much HP to one of the party.
     Heal(u16),
     /// So much more of a stat, for good, each time it's learnt.

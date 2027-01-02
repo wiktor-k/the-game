@@ -82,6 +82,20 @@ impl Battle {
                     Impact::spell(spell, power),
                 )
             }
+            // Of no element, as a bomb is.
+            (Kind::Void(_), Fighter::Enemy(_)) => {
+                let blast = Impact::Blast {
+                    damage: power,
+                    spell: None,
+                };
+                self.begin(anim, Fighter::Party(member), target, blast)
+            }
+            // Not at who's aimed at: at whoever.
+            (Kind::Wild(..), Fighter::Enemy(_)) => {
+                let (phase, sound) = self.go_wild(member, skill, (WILD, 0), party)?;
+                self.phase = phase;
+                sound
+            }
             // Ice drawing MP out of the foe, as monsters sap the party's.
             (Kind::Sap(_), Fighter::Enemy(_)) => {
                 party[member].lean(Spell::Ice, skills::CAST_STEP);
@@ -167,10 +181,11 @@ impl Battle {
             // Mastered beside its plain one: a spell at a zone, a line or
             // every monster, its element counting; healing for everyone.
             (Kind::Star { of, spread, .. }, Fighter::Enemy(e)) => {
-                let Kind::Spell(spell, _) = skills::def(of).kind else {
-                    return None;
+                let spell = match skills::def(of).kind {
+                    Kind::Spell(spell, _) => Some(spell),
+                    _ => None,
                 };
-                party[member].lean(spell, skills::CAST_STEP);
+                party[member].lean_with(skill, skills::CAST_STEP);
                 let hit = match spread {
                     Spread::Zone => self.reached(member, Reach::Spin, e),
                     Spread::Line => self.reached(member, Reach::Dash, e),
@@ -178,7 +193,7 @@ impl Battle {
                 };
                 let blast = Impact::Blast {
                     damage: power,
-                    spell: Some(spell),
+                    spell,
                 };
                 let who = Fighter::Party(member);
                 let (phase, sound) = self.stage_at(anim, (who, target), hit, blast);
@@ -238,6 +253,57 @@ impl Battle {
             }
             _ => None,
         }
+    }
+
+    /// What nonsense of two spells does next, `left` times more: party member
+    /// `m`'s `skill`, one of its two and then the other, at anyone standing it
+    /// hasn't been at, those `seen` a bit each, half as strong as it'd be alone.
+    pub(super) fn go_wild(
+        &mut self,
+        m: usize,
+        skill: usize,
+        (left, seen): (u8, u16),
+        party: &Party,
+    ) -> Option<(Phase, Option<Sfx>)> {
+        let Kind::Wild(one, other) = skills::def(skill).kind else {
+            return None;
+        };
+        let left = left.checked_sub(1)?;
+        let up = (0..party.len()).filter(|&m| party[m].hp > 0);
+        let all = up
+            .map(Fighter::Party)
+            .chain(self.targets().map(Fighter::Enemy));
+        let all: heapless::Vec<Fighter, FIGHTERS> =
+            all.filter(|&f| seen & 1 << Self::slot(f) == 0).collect();
+        let roll = self.roll() as usize;
+        let &target = all.get(roll % all.len().max(1))?;
+        let does = if left % 2 == 1 { one } else { other };
+        let half = |n: u16| n.div_ceil(2);
+        let impact = match (skills::def(does).kind, target) {
+            (Kind::Heal(_), _) => Impact::Heal {
+                hp: half(party[m].power(does, None)),
+                cures: false,
+            },
+            (Kind::Spell(spell, _), _) => Impact::Blast {
+                damage: half(party[m].power(does, None)),
+                spell: Some(spell),
+            },
+            // A cut, as a plain strike is.
+            _ => {
+                let defense = match target {
+                    Fighter::Party(m) => self.party_defense(m, party),
+                    Fighter::Enemy(e) => self.defense(e),
+                };
+                Impact::Blast {
+                    damage: half(self.damage(self.attack(m, party), defense)),
+                    spell: None,
+                }
+            }
+        };
+        let anim = skills::def(does).anim.unwrap_or(ANIM_SLASH);
+        let (phase, sound) = self.stage(anim, Fighter::Party(m), target, impact);
+        let seen = seen | 1 << Self::slot(target);
+        Some((phase.also(Also::Wild { skill, left, seen }), sound))
     }
 
     /// `boost` on each of the party in the bit mask `at`, for as long as a

@@ -229,7 +229,13 @@ pub fn casts(
                 true => {
                     matches!(
                         kind,
-                        Kind::Spell(..) | Kind::Sap(_) | Kind::Tech(..) | Kind::Steal | Kind::Card
+                        Kind::Spell(..)
+                            | Kind::Void(_)
+                            | Kind::Wild(..)
+                            | Kind::Sap(_)
+                            | Kind::Tech(..)
+                            | Kind::Steal
+                            | Kind::Card
                     ) || matches!(kind, Kind::Star { .. }) && !skills::on_party(skill)
                 }
                 // Techniques, Card, Call and mastered skills beside their plain
@@ -237,6 +243,8 @@ pub fn casts(
                 false => !matches!(
                     heart,
                     Kind::Tech(..)
+                        | Kind::Void(_)
+                        | Kind::Wild(..)
                         | Kind::Charge { .. }
                         | Kind::Stance(_)
                         | Kind::Star { .. }

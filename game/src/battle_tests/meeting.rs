@@ -208,7 +208,7 @@ fn a_skill_strikes_first() {
     // Only what goes at a monster: Fire and Card, not Care.
     let mut game = new();
     let casts = crate::menu::casts(&game.party, true);
-    let names: Vec<&str> = casts.iter().map(|&(_, s)| assets::SKILLS[s].name).collect();
+    let names: Vec<_> = casts.iter().map(|&(_, s)| assets::SKILLS[s].name).collect();
     let named = ["fire", "card"].map(|id| assets::SKILLS[skill_index(id)].name);
     assert_eq!(names, named);
     // Card, without the Cards: grey, and why.

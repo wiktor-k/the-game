@@ -54,9 +54,9 @@ fn fire(game: &mut Game) {
 }
 
 /// What party member 1 would copy, of anyone's and of their side's.
-fn copied(game: &Game) -> [Option<&'static str>; 2] {
+fn copied(game: &Game) -> [Option<std::string::String>; 2] {
     let battle = game.battle.as_ref().unwrap();
-    [false, true].map(|allies| battle.would_mime(1, mime(allies)))
+    [false, true].map(|allies| Some(battle.would_mime(1, mime(allies))?.to_string()))
 }
 
 /// Mime's whatever anyone did last, the foe too; the other only what
@@ -65,9 +65,12 @@ fn copied(game: &Game) -> [Option<&'static str>; 2] {
 fn the_last_thing_done_is_done_again() {
     let mut game = copier();
     fire(&mut game);
-    assert_eq!(copied(&game), [Some("Fire"); 2]);
+    assert_eq!(copied(&game), ["Fire"; 2].map(|name| Some(name.into())));
     game.battle.as_mut().unwrap().foe_attacked();
-    assert_eq!(copied(&game), [Some("Attack"), Some("Fire")]);
+    assert_eq!(
+        copied(&game),
+        ["Attack", "Fire"].map(|name| Some(name.into()))
+    );
     // Picked from the list, it's as if they'd picked Fire, for no MP.
     turn_of(&mut game, 1);
     let was = game.battle.as_ref().unwrap().enemy_hp(0);
@@ -92,7 +95,7 @@ fn defending_is_copied() {
     let battle = game.battle.as_mut().unwrap();
     battle.choose(battle::Choice::Defend);
     press_all(&mut game, &[A]);
-    assert_eq!(copied(&game), [Some("Defend"); 2]);
+    assert_eq!(copied(&game), ["Defend"; 2].map(|name| Some(name.into())));
     turn_of(&mut game, 1);
     let battle = game.battle.as_mut().unwrap();
     let plain = battle.defense_now(1, &game.party);

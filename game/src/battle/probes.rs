@@ -567,7 +567,7 @@ impl Battle {
 
     /// What party member `m` would copy, doing `mime`.
     #[cfg(test)]
-    pub fn would_mime(&self, m: usize, mime: usize) -> Option<&'static str> {
+    pub fn would_mime(&self, m: usize, mime: usize) -> Option<Name> {
         self.mimed(Fighter::Party(m), mime).map(Did::name)
     }
 

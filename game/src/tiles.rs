@@ -26,7 +26,7 @@ use crate::{
     items::{self, Slot, Stats},
     menu::{EFFECT, divider, owned},
     scaled::{Dim, Scaled},
-    skills::{self, Kind, Price, Shown},
+    skills::{self, Kind, Name, Price, Shown},
     ui::{self, CHAR, GREY, HINT_FONT, Pad, WHITE},
 };
 

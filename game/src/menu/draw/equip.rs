@@ -101,7 +101,7 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                         let learning = learning.or(stats.sticking(slot));
                         let color = if learning.is_some() { WHITE } else { GREY };
                         let at = Point::new(x + 14, y + 1);
-                        ui::text(d, name, at, color)?;
+                        ui::text(d, &name, at, color)?;
                         if let Some((_, progress)) = learning {
                             let width = name.len() as u32 * CHAR.width;
                             let under = at + Point::new(0, CHAR.height as i32);
@@ -383,7 +383,7 @@ pub(super) fn draw_gear_warning<D: DrawTarget<Color = Rgb565>>(
     for ((icon, name), progress) in stats.at_stake(slot) {
         skills::crisp(d, icon, at)?;
         let text_at = at + Point::new(14, 0);
-        ui::text(d, name, text_at, WHITE)?;
+        ui::text(d, &name, text_at, WHITE)?;
         let width = name.len() as u32 * CHAR.width;
         skills::bar(
             d,

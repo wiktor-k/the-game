@@ -116,6 +116,7 @@ impl Battle {
                 Spread::Line => Aim::Reach(m, Reach::Dash),
                 Spread::All => Aim::All,
             },
+            Kind::Wild(..) => Aim::All,
             _ => Aim::One,
         }
     }

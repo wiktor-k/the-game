@@ -332,7 +332,7 @@ impl Game {
             Lesson::Open => return,
             Lesson::Closed => None,
             Lesson::Taught { card, scroll } => {
-                let skill = skills::taught(scroll).map_or("", |s| skills::def(s).name);
+                let skill = skills::taught(scroll).map_or_default(|s| skills::def(s).name);
                 let mut line = crate::battle::Line::new();
                 let _ = write!(line, "{} learnt {skill}!", assets::CARDS[card].name);
                 let _ = self.notes.push_back(Note::Line(line, true, None));

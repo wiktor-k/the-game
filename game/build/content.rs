@@ -471,7 +471,7 @@ fn check_written(ctx: &Context, item: &script::Item, skill: usize) {
     };
     let said = script::read_tiles(&script::board(&item.tiles), 0);
     assert!(
-        said.is_some_and(|said| said.meaning == written),
+        said.is_ok_and(|said| said.meaning == written),
         "items.lisp: {}'s tiles don't say {}, (written …) in skills.lisp: {:?}, not {written:?}",
         item.id,
         ctx.skills[skill].id,
@@ -731,7 +731,7 @@ pub fn skills(ctx: &Context) -> String {
         );
         writeln!(
             code,
-            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?}, cures: {}, inflicts: {}, written: {}, names: &{:?} }},",
+            "    SkillDef {{ name: Name::Given({:?}), kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?}, cures: {}, inflicts: {}, written: {}, names: &{:?} }},",
             skill.name,
             script::rust(&skill.kind),
             skill.mp,

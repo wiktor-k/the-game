@@ -415,6 +415,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             ("spell", [id, name, what, mp, learn, about]) => {
                 let kind = match form(what)? {
                     ("heal", [n], _) => Kind::Heal(int(n, 1..=999)? as u16),
+                    ("void", [n], _) => Kind::Void(int(n, 1..=999)? as u16),
                     ("mirror", [n], _) => Kind::Mirror(int(n, 1..=9)? as u8),
                     ("sap", [n], _) => Kind::Sap(int(n, 1..=99)? as u16),
                     ("boost", [name], _) => {
