@@ -300,7 +300,7 @@ impl<'a> Shown<'a> {
         let pictured = self.texts.iter().flat_map(|text| text.chars());
         let pictured = pictured.filter_map(|c| match Picture::of(c)? {
             Picture::Item(n) => Some(n),
-            Picture::Button(_) => None,
+            Picture::Button(_) | Picture::Tile(_) => None,
         });
         let pictured = pictured.chain(asked.map(|(item, _)| item));
         let icons = pictured.filter_map(|n| {
@@ -317,11 +317,16 @@ impl<'a> Shown<'a> {
         let coin = sheet(&coin);
         let icons: BTreeMap<usize, Sheet> =
             icons.iter().map(|(&n, icon)| (n, sheet(icon))).collect();
+        let signs = read(Path::new(pictures::SIGNS)).ok();
+        let signs = signs.map_or(Vec::new(), |all| pictures::cut(&all, pictures::SIGN_SIDE));
+        let signs: Vec<(u32, Vec<u8>)> = signs.into_iter().map(|sign| bytes(Some(sign))).collect();
+        let tiles: Vec<Sheet> = signs.iter().map(sheet).collect();
         let look = Look {
             keys: buttons.each_ref(),
             empty,
             coin: &coin,
             item: &|n| icons.get(&n),
+            tiles: &tiles,
         };
 
         let width = SIDE / SCALE;

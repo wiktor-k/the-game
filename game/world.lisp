@@ -45,6 +45,8 @@
 (allow untold clearing-cave clearing-tools)
 (allow untold village at-456-365)
 (allow unobtainable frog-medal)
+; Only on clearing-cave so far, to try.
+(allow unobtainable tile-bag)
 (allow missing frog-medal)
 (allow cheap clearing-cave katana)
 (allow cheap clearing-cave big-sword)

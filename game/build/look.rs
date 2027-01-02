@@ -10,6 +10,7 @@ pub fn pictures(ctx: &mut Context) {
         ("ROCK", ROCK),
         ("BELL", BELL),
         ("DICE", DICE),
+        ("BOARD_ICON", BOARD),
         ("LEAF", LEAF),
         ("RAIN", RAIN),
         ("RAIN_FLOOR", RAIN_FLOOR),
@@ -31,6 +32,20 @@ pub fn pictures(ctx: &mut Context) {
         ctx.sheets
             .insert(name.into(), asset(format!("Ui/Emote/{file}.png")));
     }
+}
+
+/// The tiles scrolls are written in, `SIGNS`, by number.
+pub fn signs(out: &Path) -> String {
+    let all = pictures::cut(&decode(&asset(pictures::SIGNS)), pictures::SIGN_SIDE);
+    assert_eq!(all.len(), script::Tile::COUNT, "{}", pictures::SIGNS);
+    let mut code = format!("pub static SIGNS: [Sheet; {}] = [\n", all.len());
+    for (n, image) in all.iter().enumerate() {
+        let bin = out.join(format!("SIGN_{n}.bin"));
+        fs::write(&bin, to_bytes(&image.pixels)).unwrap();
+        let width = image.width;
+        writeln!(code, "    Sheet::new({width}, include_bytes!({bin:?})),").unwrap();
+    }
+    code + "];\n"
 }
 
 /// A cloud's shadow as bits, and its middle, two pixels in from the edge,

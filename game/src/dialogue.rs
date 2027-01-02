@@ -5,6 +5,7 @@ use ui::Look;
 
 use crate::assets::{
     GOLD, ITEMS, KEY_A, KEY_B, KEY_DOWN, KEY_EMPTY, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_X, KEY_Y,
+    SIGNS,
 };
 
 pub type Dialogue = ui::dialogue::Dialogue<'static>;
@@ -17,4 +18,5 @@ pub static LOOK: Look = Look {
     empty: &KEY_EMPTY,
     coin: &GOLD,
     item: &|item| ITEMS.get(item).map(|item| item.icon),
+    tiles: &SIGNS,
 };

@@ -7,7 +7,7 @@ impl Menu {
     /// or [`CHARM`].
     pub(super) fn equip_slot(&self, party: &[Stats]) -> Option<usize> {
         let stats = party.get(self.member)?;
-        match equip_rows(stats).get(self.equip_row?) {
+        match equip_rows(stats, self.tiled).get(self.equip_row?) {
             Some(&EquipRow::Scroll(n)) => Some(n),
             Some(EquipRow::Charm) => Some(charm_slot(stats)),
             _ => None,
@@ -32,7 +32,11 @@ impl Menu {
             return Action::Play(Sfx::Close);
         }
         let members = party.len();
-        let last = |member: usize| equip_rows(&party[member]).len().saturating_sub(1);
+        let last = |member: usize| {
+            equip_rows(&party[member], self.tiled)
+                .len()
+                .saturating_sub(1)
+        };
         if (pressed.left || pressed.right) && members > 1 {
             let step = if pressed.right { 1 } else { members - 1 };
             self.member = (self.member + step) % members;
@@ -43,7 +47,7 @@ impl Menu {
             self.equip_row = None;
             return Action::None;
         };
-        let rows = equip_rows(stats);
+        let rows = equip_rows(stats, self.tiled);
         let row = row.min(rows.len().saturating_sub(1));
         let chosen = ui::step(row, pressed, rows.len());
         self.equip_row = Some(chosen);
@@ -102,6 +106,10 @@ impl Menu {
                     let any = scrolls(inventory, n).next().is_some();
                     self.scroll_pick = Some(usize::from(any));
                 }
+                Action::Play(Sfx::Open)
+            }
+            EquipRow::Board if pressed.a => {
+                self.boards = Some(Boards::new());
                 Action::Play(Sfx::Open)
             }
             // The charm's: Y all about what's in it, A what to put there.
@@ -261,6 +269,8 @@ impl Menu {
 pub(super) enum EquipRow {
     Gear(usize),
     Scroll(usize),
+    /// The boards of the weapon's slots, under them.
+    Board,
     /// The nth scroll burned into the piece in slot `.0`, not a weapon.
     Burned(usize, usize),
     /// The accessory's slot to purify a bad scroll in, the Lotus Charm's.
@@ -278,17 +288,21 @@ pub(super) fn charm_slot(stats: &Stats) -> usize {
 }
 
 /// The rows of the Equip tab for one of the party: each piece of gear,
-/// the weapon's slots under it, and an accessory's burned scrolls, or its
-/// slot to purify in.
+/// the weapon's slots under it, and their boards if they're `tiled`, with the
+/// Tile Bag; and an accessory's burned scrolls, or its slot to purify in.
 pub(super) fn equip_rows(
     stats: &Stats,
-) -> heapless::Vec<EquipRow, { SLOTS.len() + 2 * skills::MAX_SLOTS }> {
+    tiled: bool,
+) -> heapless::Vec<EquipRow, { SLOTS.len() + 2 * skills::MAX_SLOTS + 1 }> {
     let mut rows = heapless::Vec::new();
     for (slot, &kind) in SLOTS.iter().enumerate() {
         let _ = rows.push(EquipRow::Gear(slot));
         let burned = stats.worn(kind).map_or(0, |item| ITEMS[item].burned.len());
         match kind {
-            Slot::Weapon => rows.extend((0..stats.slots()).map(EquipRow::Scroll)),
+            Slot::Weapon => {
+                rows.extend((0..stats.slots()).map(EquipRow::Scroll));
+                rows.extend((tiled && stats.slots() > 0).then_some(EquipRow::Board));
+            }
             _ => rows.extend((0..burned).map(|n| EquipRow::Burned(slot, n))),
         }
         if kind == Slot::Accessory && stats.purifies() {

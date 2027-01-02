@@ -1,7 +1,7 @@
 ; Names written into script text as {id}: (say "Welcome to {town}!").
 ; Characters' names need no entry: {rin} is "Rin", from party.lisp.
 ;
-; (const id "text")
+; (const id "text"), pictures in it too, {icon …}.
 
 ; What the game itself plays, says and asks, used by name.
 ;
@@ -13,6 +13,14 @@
 ; What grows or lies about, for Forage, on maps with no `forage` of their own:
 ; items, and how often, out of their sum.
 (const forage-anywhere "apple 60, cookie 25, spring-water 15")
+
+; How the elements are written in tiles, to be told: (say "{tiles-fire}, see?").
+(const tiles-fire "{icon rt}{icon rw}{icon rx}")
+(const tiles-ice "{icon bx}{icon bw}{icon bt}")
+(const tiles-bolt "{icon yt}{icon yx}{icon yw}")
+(const tiles-rock "{icon yw}{icon yx}{icon yt}")
+(const tiles-leaf "{icon gx}{icon gt}{icon gw}")
+(const tiles-steel "{icon rw}{icon rt}{icon rx}")
 
 ; Chests, and what's kept in things. A card stays in them till there are
 ; the Cards to keep it in.

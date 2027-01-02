@@ -335,7 +335,7 @@ pub fn describe_name(name: &str, own: &[(String, String)], data: &Data) -> Optio
     Some(format!("**{}** (a character's name)", c.name))
 }
 
-/// What could be a picture in text, `{icon …}`: a button or an item.
+/// What could be a picture in text, `{icon …}`: a button, an item or a tile.
 pub fn pictures(data: &Data) -> Vec<CompletionItem> {
     let buttons = script::BUTTONS.iter().map(|button| CompletionItem {
         label: (*button).to_owned(),
@@ -343,7 +343,15 @@ pub fn pictures(data: &Data) -> Vec<CompletionItem> {
         detail: Some("button".to_owned()),
         ..CompletionItem::default()
     });
-    buttons.chain(candidates(script::Arg::Item, data)).collect()
+    let tiles = (0..script::Tile::COUNT as u8).map(|n| CompletionItem {
+        label: script::Tile(n).letters().iter().collect(),
+        kind: Some(CompletionItemKind::ENUM_MEMBER),
+        detail: Some("tile".to_owned()),
+        ..CompletionItem::default()
+    });
+    (buttons.chain(candidates(script::Arg::Item, data)))
+        .chain(tiles)
+        .collect()
 }
 
 /// What could go in `{…}` in a script: its `own` consts, the consts,
@@ -360,7 +368,10 @@ pub fn names(own: &[(String, String)], data: &Data) -> Vec<CompletionItem> {
     let characters =
         (data.characters.iter()).map(|c| item(&c.id, &c.name, CompletionItemKind::CLASS));
     let more = [
-        (PICTURE.trim_end(), "a button's or an item's picture"),
+        (
+            PICTURE.trim_end(),
+            "a button's, an item's or a tile's picture",
+        ),
         ("highlight", "text that stands out"),
     ];
     let more = more.map(|(word, about)| item(word, about, CompletionItemKind::KEYWORD));

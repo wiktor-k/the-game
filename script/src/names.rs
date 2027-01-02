@@ -1,7 +1,7 @@
 //! Names scripts use: the lists' ([`Defs`]), constants', sounds', emotes'; and
 //! what a command takes, for the language server.
 
-use defs::{BUTTONS, HIGHLIGHT, Picture};
+use defs::{BUTTONS, HIGHLIGHT, Picture, Tile};
 
 use crate::{
     cards::Card,
@@ -208,12 +208,13 @@ pub fn local_consts(forms: &[Expr]) -> Result<Vec<(String, String)>, String> {
 }
 
 /// The character `{icon id}` in text is written as: a button's key, by its
-/// name in [`BUTTONS`], or an item's icon.
+/// name in [`BUTTONS`], an item's icon, or a tile, as scrolls are written in.
 pub(crate) fn picture(id: &str, items: &[Item]) -> Option<String> {
     let id = id.strip_prefix("icon ")?;
     let button = || BUTTONS.iter().position(|&b| b == id).map(Picture::Button);
     let item = || items.iter().position(|i| i.id == id).map(Picture::Item);
-    Some(button().or_else(item)?.char().into())
+    let tile = || Tile::named(id).map(Picture::Tile);
+    Some(button().or_else(item).or_else(tile)?.char().into())
 }
 
 /// What `{highlight …}` in text starts with.
@@ -294,12 +295,15 @@ pub(crate) fn script_consts(
 }
 
 /// The names for `{id}` in a script's text, from its `consts`: its own
-/// `(const …)` (their text may name the rest), `consts.lisp`'s, and the
-/// characters'.
+/// `(const …)` (their text may name the rest), `consts.lisp`'s, with pictures
+/// in them, and the characters'.
 pub fn names(consts: Vec<(String, String)>, defs: Defs) -> Result<Vec<(String, String)>, String> {
-    let globals: Vec<(String, String)> = (defs.consts.iter().cloned())
-        .chain((defs.characters.iter()).map(|c| (c.id.clone(), c.name.clone())))
-        .collect();
+    let mut globals: Vec<(String, String)> = Vec::new();
+    for (id, text) in defs.consts {
+        let text = fill(text, Pos::default(), |id| picture(id, defs.items))?;
+        globals.push((id.clone(), text));
+    }
+    globals.extend((defs.characters.iter()).map(|c| (c.id.clone(), c.name.clone())));
     let mut names = Vec::new();
     for (id, text) in consts {
         let find = |id: &str| {

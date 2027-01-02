@@ -1,11 +1,11 @@
 //! Text with pictures in it: a coin for $, items' and cards' icons, the
-//! buttons' keys, the journal, each a character standing for it.
+//! buttons' keys, scrolls' tiles, the journal, each a character standing for it.
 
 use defs::Picture;
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 
 use crate::{
-    assets::{CARD_ICON, GOLD, ITEMS, JOURNAL_ICON, Sheet},
+    assets::{CARD_ICON, GOLD, ITEMS, JOURNAL_ICON, SIGNS, Sheet},
     dialogue::LOOK,
     items::Gain,
     ui::{self, CHAR, WHITE},
@@ -34,6 +34,7 @@ fn icon_of(c: char) -> Option<&'static Sheet> {
         _ => match Picture::of(c)? {
             Picture::Item(item) => ITEMS.get(item).map(|item| item.icon),
             Picture::Button(button) => Some(LOOK.keys[button]),
+            Picture::Tile(tile) => SIGNS.get(usize::from(tile.0)),
         },
     }
 }

@@ -62,6 +62,29 @@ agreed.
 
 ## Next
 
+- **Skills of one's own, out of tiles.** Agreed with the owner, and tried out in
+  a mock-up of his, "Spell tiles", whose rules these are. Scrolls have their
+  tiles, the Tile Bag and a weapon's boards show them; next:
+  1. The tiles one has: the Tile Bag's first page, a colour a row, how many of
+     each, those of several signs below. A scroll is taken apart there, and only
+     there: "Take apart?", with the tiles it gives; the scroll's gone.
+  2. Laid on a board, they're a skill, learnt by AP as a scroll's, and crumble
+     then. X lists the skills anyone's learnt, as the Tile Bag does: grey
+     without the tiles for it, what's missing marked in its details; A lays it
+     out. What the buttons do is in the corner, as on the map. A weapon says how
+     big its boards are, two by three early on and two by four later.
+  3. What gear does by itself, curses, and doubles by one alone.
+
+  What they say, read along a row or down a column: the elements are `twx` fire,
+  `xwt` ice, `txw` thunder, `wxt` rock, `xtw` leaf, `wtx` steel; `od` gives, `do`
+  takes; `op` leaves a status, `po` cures; `dp` quick, `pd` held back; `pt` as
+  one strikes, `tp` as one's struck; `dx` once, `xd` always; `td` wider, `dt`
+  narrower; `oxp`, `oxxp` stronger, `pxo` weaker and cheaper; two crossed in a
+  square, `dw` Scan and `to` Card. Each colour more reaches further: one, a line,
+  those round it, all. The strongest is to be twice its scroll for three times
+  the MP. Each scroll has a tile too many, or a weaker word, so that one can do
+  better.
+
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.
 

@@ -1,6 +1,8 @@
 //! `items.lisp`: items, gear and scrolls, and what they do.
 
-use defs::{Bad, Bait, Boost, Curse, Effect, Growth, Kind, Passive, Slot, Spell, Stat, Status};
+use defs::{
+    Bad, Bait, Boost, Curse, Effect, Growth, Kind, Passive, Row, Slot, Spell, Stat, Status,
+};
 
 use crate::{
     party::Character,
@@ -105,6 +107,8 @@ pub struct Item {
     pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
+    /// For a scroll: the tiles it's written in, row by row, `(tiles "rt rw" …)`.
+    pub tiles: Vec<Row>,
     /// Gear or a scroll that isn't known yet: what it is, by id. See
     /// [`unknowns`].
     pub unknown: Option<String>,
@@ -358,6 +362,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  for a dish, (cooked (item item) …); \
                  for a weapon, (tint \"light\" \"middle\" \"dark\"), each like \"ffecaa\", \
                  and (forged weapon card gold) or (finer weapon level); \
+                 for a scroll, (tiles \"rt rw\" …), up to four rows of two; \
                  and (most n), how many the bag holds, 250 at most"
             )
         };
@@ -372,7 +377,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut empty, mut bait, mut only_scroll) = (false, None, None);
         let mut size = None;
         let (mut tint, mut forged, mut finer) = (None, None, None);
-        let mut cooked = Vec::new();
+        let (mut cooked, mut tiles) = (Vec::new(), Vec::new());
         once_each(rest, &["kind"])?;
         for option in rest {
             match form(option)? {
@@ -441,6 +446,17 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                         _ => Err(usage()),
                     };
                     cooked = pairs.iter().map(pair).collect::<Result<_, _>>()?;
+                }
+                ("tiles", rows, line) if (1..=defs::MOST_ROWS).contains(&rows.len()) => {
+                    let row = |expr| {
+                        defs::row(string(expr)?).ok_or_else(|| {
+                            format!(
+                                "line {line}: a row of tiles is two places, like \"rt ..\": a \
+                                 colour, r b g or y, and a sign, t w x o d or p, or .. for none"
+                            )
+                        })
+                    };
+                    tiles = rows.iter().map(row).collect::<Result<_, String>>()?;
                 }
                 ("finer", [weapon, level], _) => {
                     finer = Some((symbol(weapon)?.to_owned(), int(level, 1..=3)? as u8));
@@ -699,6 +715,10 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 "line {line}: only a scroll that teaches has a (lesson …)"
             ));
         }
+        let scroll = effect == Effect::Scroll || teaches.is_some();
+        if !tiles.is_empty() && !scroll {
+            return Err(format!("line {line}: only a scroll has (tiles …)"));
+        }
         if passive.is_some() && teaches.is_none() {
             return Err(format!(
                 "line {line}: only a scroll that teaches has a (passive …)"
@@ -757,6 +777,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             purifies,
             burned,
             boost,
+            tiles,
             unknown: None,
         });
     }

@@ -680,6 +680,17 @@ aside), scrolling with up and down when taller than the menu; what mastering
 brings stays a surprise. Y on a piece of gear in the Equip tab shows all
 about it, as in the item list.
 
+Scrolls are written in tiles (`defs::Tile`), a colour (r b g y) and a sign
+each (t triangle, w waves, x cross, o ring, d diamond, p plus), two across and
+up to four rows: `(tiles ".. rt" "rd rw" ".. rx")` in `items.lisp`, `..` where
+there's none, pictured by `Ui/Tiles.png`, a colour a row. The Tile Bag
+(`tile-bag`, a key item; `tiles.rs`) opens from the bag, left and right turning
+its pages: the scrolls there, and the skills anyone's learnt, each with what
+it's written in, by the scroll that teaches it, and who knows it. A scroll that
+isn't known isn't in it. Who has it finds "Edit board" under a weapon's slots in
+the Equip tab: the board of each slot, the scroll's paper over it if there's
+one. Only to look at so far; what's next is in [`TODO.md`](../TODO.md).
+
 Steal, `(steal id "Name" (mp n) (learn n) (master n) "About.")` (the
 Thief Scroll teaches it), takes an item from a foe: the first of its steal
 list, rarest first, that comes up at its chance, off the list then; "Couldn't

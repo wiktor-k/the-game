@@ -8,7 +8,7 @@
         (ask "Which drawer?"
           ("Scrolls"
             (shop (call-scroll 1) (card-scroll 1) (scan-scroll 1) (empty-scroll 1) (haste-scroll 1) (mirror-scroll 1)
-                  (sap-scroll 1) (still-scroll 1)))
+                  (sap-scroll 1) (still-scroll 1) (tile-bag 1)))
           ("Weapons"
             (shop (katana 1) (big-sword 1) (dojo-blade 1) (sword 1) (bo-staff 1) (flam-katana 1) (snake-sword 1)
                   (bat-ninjaku 1) (skull-blade 1)))
@@ -34,6 +34,7 @@
   (enter (up up down down x))
   (answer "Scrolls")
   (expect (sells call-scroll))
+  (expect (sells tile-bag))
   (press b)
   (answer "Weapons")
   (expect (sells snake-sword))

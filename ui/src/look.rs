@@ -17,6 +17,8 @@ pub struct Look<'a> {
     pub coin: &'a Sheet<'a>,
     /// An item's icon, by the item's number.
     pub item: &'a (dyn Fn(usize) -> Option<&'a Sheet<'a>> + Sync),
+    /// The tiles scrolls are written in, by number.
+    pub tiles: &'a [Sheet<'a>],
 }
 
 impl<'a> Look<'a> {
@@ -25,6 +27,7 @@ impl<'a> Look<'a> {
         match picture {
             Picture::Item(item) => (self.item)(item),
             Picture::Button(button) => self.keys.get(button).copied(),
+            Picture::Tile(tile) => self.tiles.get(usize::from(tile.0)),
         }
     }
 
@@ -39,11 +42,12 @@ impl<'a> Look<'a> {
 /// How big a picture is at most in a line of a text box, in the screen's
 /// pixels, `scale` of them to one of the game's; and how wide its room is,
 /// in the game's: no more than two letters'. Icons all take the same, so
-/// what's after them in a list lines up, and don't touch it.
+/// what's after them in a list lines up, and don't touch it; tiles lie close,
+/// as on a scroll.
 fn line_room(picture: Picture, sheet: &Sheet, scale: u32) -> (Size, u32) {
     let most = Size::new_equal(ICON.min((CHAR.height - 1) * scale));
     let wide = match picture {
-        Picture::Button(_) => sheet.fit_size(most).width,
+        Picture::Button(_) | Picture::Tile(_) => sheet.fit_size(most).width,
         Picture::Item(_) => most.width + scale,
     };
     (most, wide.div_ceil(scale) + 1)
@@ -95,6 +99,7 @@ pub fn draw_line<D: DrawTarget<Color = Rgb565>>(
 mod tests {
     use super::*;
     use crate::{GREY, YELLOW};
+    use defs::Tile;
     use embedded_graphics::primitives::Rectangle;
 
     /// Only what's between a highlight's ends is in its colour, or up to
@@ -110,6 +115,7 @@ mod tests {
             empty: &none,
             coin: &none,
             item: &|_| None,
+            tiles: &[],
         };
         for (text, on, expected) in [
             (std::format!("I{open}I{close}I"), false, [ink, lit, ink]),
@@ -136,7 +142,7 @@ mod tests {
     fn pictures_fit_in_a_line() {
         // As big as they get.
         let sheet = Sheet::new(16, &[0; 16 * 16 * 2]);
-        for picture in [Picture::Item(0), Picture::Button(0)] {
+        for picture in [Picture::Item(0), Picture::Button(0), Picture::Tile(Tile(0))] {
             for scale in 1..=4 {
                 let (most, room) = line_room(picture, &sheet, scale);
                 assert!(most.width <= room * scale && room <= 2 * CHAR.width);

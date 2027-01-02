@@ -35,6 +35,10 @@ pub const KEY_ICONS: [(&str, &str); 9] = [
     ("KEY_Y", "Ui/Input/Keyboard/KeyY.png"),
     ("KEY_EMPTY", "Ui/Input/Keyboard/KeyEmpty.png"),
 ];
+/// The tiles scrolls are written in, by `defs::Tile`'s number, each so wide
+/// and high.
+pub const SIGNS: &str = "Ui/Tiles.png";
+pub const SIGN_SIDE: u32 = 14;
 /// A colour in the screen's pixels.
 pub const fn rgb565(r: u8, g: u8, b: u8) -> u16 {
     ((r as u16) >> 3) << 11 | ((g as u16) >> 2) << 5 | (b as u16) >> 3
@@ -121,6 +125,22 @@ pub fn tinted(image: &Image, tint: [u32; 3], metal: bool) -> Image {
     }
 }
 
+/// The squares `image` is made of, `side` wide and high, row by row.
+pub fn cut(image: &Image, side: u32) -> Vec<Image> {
+    let (width, height) = (image.width, image.pixels.len() as u32 / image.width);
+    let corners = (0..height / side).flat_map(|y| (0..width / side).map(move |x| (x, y)));
+    let square = |(left, top): (u32, u32)| {
+        let rows = (0..side).map(move |y| ((top * side + y) * width + left * side) as usize);
+        rows.flat_map(|at| &image.pixels[at..at + side as usize])
+    };
+    corners
+        .map(|corner| Image {
+            width: side,
+            pixels: square(corner).copied().collect(),
+        })
+        .collect()
+}
+
 /// `image` cut down to what's drawn in it, if anything is.
 pub fn trimmed(image: &Image) -> Option<Image> {
     let (width, height) = (image.width, image.pixels.len() as u32 / image.width);
@@ -197,6 +217,15 @@ pub fn to_bytes(pixels: &[u16]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Squares side by side and below one another, row by row.
+    #[test]
+    fn a_sheet_is_cut_up() {
+        let pixels = vec![1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4];
+        let squares = cut(&Image { width: 4, pixels }, 2);
+        let squares: Vec<Vec<u16>> = squares.into_iter().map(|s| s.pixels).collect();
+        assert_eq!(squares, [[1; 4], [2; 4], [3; 4], [4; 4]]);
+    }
 
     /// The square's gone but for an edge round the face; a crack in the
     /// face's own outline, a pixel wide, lets nothing out.

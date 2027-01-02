@@ -1012,6 +1012,14 @@ fn burned_into_accessories() {
     assert_eq!(lesson.unwrap()[0].lesson, Some(8));
     let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (lesson 8))"#).unwrap_err();
     assert!(wrong.contains("only a scroll that teaches"), "{wrong}");
+    // The tiles it's written in, only a scroll's.
+    let tiles = items(r#"(item a "A" "a.png" scroll "" (teaches x) (tiles "rt .." ".. yp"))"#);
+    let [red, yellow] = ["rt", "yp"].map(defs::Tile::named);
+    assert_eq!(tiles.unwrap()[0].tiles, [[red, None], [None, yellow]]);
+    let wrong = items(r#"(item a "A" "a.png" scroll "" (teaches x) (tiles "rt"))"#).unwrap_err();
+    assert!(wrong.contains("two places"), "{wrong}");
+    let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (tiles "rt .."))"#).unwrap_err();
+    assert!(wrong.contains("only a scroll has (tiles"), "{wrong}");
     // One with a passive makes up for a bad one.
     assert!(gear("(accessory (burned heal-scroll leak-scroll))").is_ok());
     let passive = |what: &str| {
@@ -1450,6 +1458,10 @@ fn pictures_in_text() {
     };
     assert!(page(9).is_ok());
     assert!(page(10).unwrap_err().contains("this is 20"));
+    // A tile's, by its letters.
+    let tile = compiled(r#"(on interact (say "{icon rt}{icon yp}"))"#).unwrap();
+    let [red, yellow] = ["rt", "yp"].map(|id| Picture::Tile(defs::Tile::named(id).unwrap()).char());
+    assert_eq!(said(&tile.ops[0]), Some(&*format!("{red}{yellow}")));
     let none = compiled(r#"(on interact (say "{icon nope}"))"#);
     assert!(none.unwrap_err().contains("unknown name {icon nope}"));
     let goal = compiled(r#"(on interact (goal "Go" "Press {icon x}."))"#);

@@ -101,6 +101,10 @@
 ; - (cooked (item item) …): for a dish, what it's made of, two things, each
 ;   pair another way: by who cooks it, (cook …) in script/README.md, and from
 ;   then on by the cookbook.
+; - (tiles "row" …): for a scroll, what it's written in, as the Tile Bag and a
+;   weapon's board show it: up to four rows of two places, each a tile, its
+;   colour (r b g y) and its sign (t triangle, w waves, x cross, o ring,
+;   d diamond, p plus), or .. for none: (tiles ".. rt" "rd rw" ".. rx").
 ; - (size from to): for what's caught, how long one is, in cm, by chance: the
 ;   longer, the bigger its shadow and the harder it fights; the Fishing Log
 ;   has the longest. Whatever a water's `catches` has needs one.
@@ -395,171 +399,211 @@
 
 (item fire-scroll "Fire Scroll" "Object/ScrollFire.png" (fire 50)
   "Warm to the touch."
-  (price 40) (teaches fire) (lesson 8) (passive (resist fire)))
+  (price 40) (teaches fire) (lesson 8) (passive (resist fire))
+  (tiles ".. rt" "rd rw" ".. rx"))
 
 (item ice-scroll "Ice Scroll" "Object/ScrollIce.png" (ice 60)
   "Frost on the edges."
-  (price 60) (teaches ice) (lesson 8) (passive (resist ice)))
+  (price 60) (teaches ice) (lesson 8) (passive (resist ice))
+  (tiles ".. bx" "bp bw" ".. bt"))
 
 (item thunder-scroll "Bolt Scroll" "Object/ScrollThunder.png" (thunder 75)
   "It crackles."
-  (price 80) (teaches bolt) (lesson 8) (passive (resist thunder)))
+  (price 80) (teaches bolt) (lesson 8) (passive (resist thunder))
+  (tiles "yx yt" "yo yx" "yp yw"))
 
 (item rock-scroll "Rock Scroll" "Object/ScrollRock.png" (rock 55)
   "Heavy as a stone."
-  (price 70) (teaches rock) (lesson 8) (passive (resist rock)))
+  (price 70) (teaches rock) (lesson 8) (passive (resist rock))
+  (tiles "yw .." "yx yo" "yt .."))
 
 ; Its id stays heal-scroll, for saves.
 (item heal-scroll "Care Scroll" "Object/ScrollPlant.png" (heal 40)
   "Smells of fresh herbs."
-  (price 50) (teaches heal) (lesson 10) (passive (hp 10)))
+  (price 50) (teaches heal) (lesson 10) (passive (hp 10))
+  (tiles "gp gx" "go gt" "gw gw"))
 
 ; Scrolls that only teach, in a weapon's slot: more of a stat for good, as
 ; often as one is learnt. Never sold; monsters drop them.
 
 (item fury-scroll "Fury Scroll" "Object/ScrollFire.png" scroll
   "Hot, and it makes the grip tighten."
-  (teaches fury))
+  (teaches fury)
+  (tiles "rt rw" "rw ro" "rx rd"))
 
 (item wall-scroll "Wall Scroll" "Object/ScrollRock.png" scroll
   "Sturdy as a castle wall."
-  (teaches wall))
+  (teaches wall)
+  (tiles "yw yo" "yx yd" "yt yw"))
 
 (item dash-scroll "Dash Scroll" "Object/ScrollThunder.png" scroll
   "Quick as a lightning flash."
-  (teaches dash))
+  (teaches dash)
+  (tiles "yt yo" "yx yd" "yw yw"))
 
 (item mind-scroll "Mind Scroll" "Object/ScrollIce.png" scroll
   "Cool and clear as a winter morning."
-  (teaches mind))
+  (teaches mind)
+  (tiles "bo bo" "bx bd" "bw .." "bt .."))
 
 (item life-scroll "Life Scroll" "Object/ScrollPlant.png" scroll
   "Green, and somehow warm."
-  (teaches life))
+  (teaches life)
+  (tiles ".. go" "gx gd" "gt .." "gw gw"))
 
 ; Techniques' scrolls are plain: no element. The master's quick draw, for
 ; Rin; the rest found behind a puzzle, sold dear, or dropped rarely.
 (item draw-scroll "Draw Scroll" "Object/ScrollWritten.png" scroll
   "The master's own brushwork."
-  (teaches quick-draw) (lesson 4))
+  (teaches quick-draw) (lesson 4)
+  (tiles ".. bw" ".. bt" "bw bx" "bd bp"))
 
 ; His other one, for Rin alone, once they're back from the shrine.
 (item still-scroll "Still Scroll" "Object/ScrollWritten.png" scroll
   "One dot, in the middle of an empty page."
-  (teaches still-blade) (only rin))
+  (teaches still-blade) (only rin)
+  (tiles "yp .." "yd yw" ".. yt" "yx yx"))
 
 (item cut-scroll "Cut Scroll" "Object/ScrollWritten.png" scroll
   "One long stroke across the paper."
-  (teaches passing-cut) (lesson 4))
+  (teaches passing-cut) (lesson 4)
+  (tiles "yw yw" "yt yd" "yx .."))
 
 (item thief-scroll "Thief Scroll" "Object/ScrollWritten.png" scroll
   "Light fingers, in ink."
-  (teaches steal) (lesson 4) (passive (steal)))
+  (teaches steal) (lesson 4) (passive (steal))
+  (tiles "bw bd" "bt bo" "bx bw"))
 
 (item card-scroll "Card Scroll" "Object/ScrollWritten.png" scroll
   "A blank card, pressed flat."
-  (teaches card))
+  (teaches card)
+  (tiles "gd gw" "go gt" "gt go"))
 
 ; The shrine's own, for Hana alone: Sumire gives it (sumire.lisp).
 (item call-scroll "Call Scroll" "Object/ScrollPlant.png" scroll
   "Pressed leaves, hundreds of them, and a name on each."
-  (teaches call) (only (leaf 30)))
+  (teaches call) (only (leaf 30))
+  (tiles "go gt" "gt go" "gw gd"))
 
 (item mirror-scroll "Glass Scroll" "Object/ScrollIce.png" scroll
   "It shows your face back."
-  (teaches mirror) (lesson 4) (passive (mirror 25)))
+  (teaches mirror) (lesson 4) (passive (mirror 25))
+  (tiles "bo bx" "bd bw" "bw bt"))
 
 (item sap-scroll "Sap Scroll" "Object/ScrollIce.png" scroll
   "Thirsty paper, cold to the touch."
-  (teaches sap) (lesson 4) (passive (mp 10)))
+  (teaches sap) (lesson 4) (passive (mp 10))
+  (tiles "bw bx" "bd bw" "bo bt"))
 
 (item haste-scroll "Haste Scroll" "Object/ScrollThunder.png" scroll
   "The ink looks still wet."
-  (teaches haste) (lesson 4) (passive (boost haste)))
+  (teaches haste) (lesson 4) (passive (boost haste))
+  (tiles "yo yt" "yo yx" "yd yw"))
 
 ; Dark scrolls: burned into cursed gear, teaching nothing, never coming out.
 (item blood-scroll "Blood Scroll" "Object/ScrollDark.png" scroll
   "Written in something red."
-  (curse (blood 2)))
+  (curse (blood 2))
+  (tiles ".. rx" ".. rt" "rx rw" "rd ro"))
 
 (item bane-scroll "Bane Scroll" "Object/ScrollDark.png" scroll
   "The letters have thorns."
-  (curse (recoil 8)))
+  (curse (recoil 8))
+  (tiles "rt ro" "rw .." "rx .." "rd ro"))
 
 ; Two that ask for less.
 (item nick-scroll "Nick Scroll" "Object/ScrollDark.png" scroll
   "Every line ends in a scratch."
-  (curse (recoil 16)))
+  (curse (recoil 16))
+  (tiles "rt .." "rw rp" "rx rx" "rd ro"))
 
 (item vein-scroll "Vein Scroll" "Object/ScrollDark.png" scroll
   "The ink runs, slowly, one way."
-  (curse (blood 1)))
+  (curse (blood 1))
+  (tiles "rx rd" "rt ro" "rw rt"))
 
 ; Bad scrolls: burned into bad gear beside a good one, a penalty while
 ; it's worn.
 (item leak-scroll "Leak Scroll" "Object/ScrollIce.png" scroll
   "Damp, and it drips."
-  (bad (leak 3)) (purifies sap-scroll))
+  (bad (leak 3)) (purifies sap-scroll)
+  (tiles "bx bd" "bw bo" "bt bo"))
 
 (item sloth-scroll "Sloth Scroll" "Object/ScrollWritten.png" scroll
   "Heavy as a wet blanket."
-  (bad (speed -3)) (purifies haste-scroll))
+  (bad (speed -3)) (purifies haste-scroll)
+  (tiles "yt yw" "yx yd" "yw yo"))
 
 (item skip-scroll "Skip Scroll" "Object/ScrollWritten.png" scroll
   "Ripples drawn in a row."
-  (teaches stone-skip) (lesson 4))
+  (teaches stone-skip) (lesson 4)
+  (tiles "bx bw" ".. yt" ".. bx"))
 
 (item trip-scroll "Trip Scroll" "Object/ScrollWritten.png" scroll
   "A foot, drawn a little too far out."
-  (teaches trip) (lesson 4))
+  (teaches trip) (lesson 4)
+  (tiles ".. yt" ".. yx" "yd yw" "yo yx"))
 
 (item wheel-scroll "Wheel Scroll" "Object/ScrollWritten.png" scroll
   "A circle drawn in one turn of the brush."
-  (teaches pinwheel) (lesson 4))
+  (teaches pinwheel) (lesson 4)
+  (tiles ".. bw" ".. gt" "gp yx"))
 
 (item scan-scroll "Scan Scroll" "Object/ScrollWritten.png" scroll
   "Eyes in the margins."
-  (teaches scan) (lesson 4) (passive (scan)))
+  (teaches scan) (lesson 4) (passive (scan))
+  (tiles "bd bw" "bw bd" "bx .."))
 
 (item petal-scroll "Petal Scroll" "Object/ScrollWritten.png" scroll
   "Pressed petals between the lines."
-  (teaches falling-petals) (lesson 4))
+  (teaches falling-petals) (lesson 4)
+  (tiles "rw rw" "gt ro" "rx yx" ".. rp"))
 
 ; A weapon's own, only ever burned in: what it does while it's held.
 (item tend-scroll "Tend Scroll" "Object/ScrollPlant.png" scroll
   "Small leaves, a great many."
-  (teaches tend))
+  (teaches tend)
+  (tiles "rx gp" "gt yx" "gw bo"))
 (item spear-scroll "Spear Scroll" "Object/ScrollWritten.png" scroll
   "One long line, with no stop."
-  (teaches skewer))
+  (teaches skewer)
+  (tiles "bp bw" "yx bt" "bo bx"))
 (item blaze-scroll "Blaze Scroll" "Object/ScrollFire.png" scroll
   "Scorched along one edge, end to end."
-  (teaches blaze))
+  (teaches blaze)
+  (tiles ".. rt" "rt rw" ".. yx"))
 (item arms-scroll "Arms Scroll" "Object/ScrollWritten.png" scroll
   "Eight hands wrote it, at once."
-  (teaches eight-arms))
+  (teaches eight-arms)
+  (tiles "bw bd" "gt bd" "bx .."))
 (item coil-scroll "Coil Scroll" "Object/ScrollWritten.png" scroll
   "Rolled up tight. It won't lie flat."
-  (teaches coil))
+  (teaches coil)
+  (tiles "yw yw" "yt yp" "yx .."))
 (item feast-scroll "Feast Scroll" "Object/ScrollIce.png" scroll
   "Somebody bit off the corner."
-  (teaches feast))
+  (teaches feast)
+  (tiles "rd ro" ".. rx" ".. rt" "rw rw"))
 (item laugh-scroll "Laugh Scroll" "Object/ScrollWritten.png" scroll
   "One word, over and over."
-  (teaches last-laugh))
+  (teaches last-laugh)
+  (tiles "rw ro" "rt rx" "rx rp" ".. rd"))
 (item blade-scroll "Blade Scroll" "Object/ScrollWritten.png" scroll
   "Hammered, not written."
-  (teaches high-blade))
+  (teaches high-blade)
+  (tiles "yp yd" "yx yw" "yo yt" ".. yx"))
 
 ; Burned into a weapon: its other slot gets twice or three times the
 ; battles' AP.
 (item double-scroll "AP x2 Scroll" "Object/ScrollWritten.png" scroll
   "Two hands copied it."
-  (ap-times 2))
+  (ap-times 2)
+  (tiles "yw yd" "yt .." "yx yd"))
 
 (item triple-scroll "AP x3 Scroll" "Object/ScrollWritten.png" scroll
   "Three hands copied it."
-  (ap-times 3))
+  (ap-times 3)
+  (tiles "yo yw" "yx yt" "yp yx" ".. yd"))
 
 ; In an accessory that catches, (accessory (catches)): a monster's spell
 ; or technique hitting its wearer turns it into the scroll of that, in
@@ -615,6 +659,9 @@
 
 (item cookbook "Cookbook" "Object/Cookbook.png" key
   "What you've cooked, and what goes in it.")
+
+(item tile-bag "Tile Bag" "Object/Bag.png" key
+  "Scrolls and skills, tile by tile.")
 
 (item pan-flute "Pan Flute" "Object/PanFlute.png" key
   "Seven reeds, a note on each button. Use it to play.")

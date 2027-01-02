@@ -73,6 +73,7 @@ mod stealing;
 mod sweep;
 #[cfg(test)]
 mod tests;
+mod tiles;
 mod title;
 #[cfg(debug_assertions)]
 pub mod trace;

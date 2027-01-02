@@ -32,7 +32,7 @@ use crate::{
     actor::Actor,
     assets::{
         CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, COOKBOOK, FISHING_LOG, GOLD, ITEM_COUNT, ITEMS,
-        PAN_FLUTE, SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet,
+        PAN_FLUTE, SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet, TILE_BAG,
     },
     cards::{self, Card, Collection},
     case::Case,
@@ -47,6 +47,7 @@ use crate::{
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
     skills::{self, Kind, Progress, YELLOW},
+    tiles::{Bag, Boards},
     ui::{self, After, CHAR, GREY, WHITE},
     unseen::Unseen,
 };
@@ -239,6 +240,11 @@ pub struct Menu {
     pub journal: journal::Page,
     /// The Fishing Log, as the menu opened, up or not.
     pub log: log::Page,
+    /// The Tile Bag, up or not; whether they have it, as of the last tick; and
+    /// the boards of the weapon of whoever's shown, open over the Equip tab.
+    tiles: Bag,
+    tiled: bool,
+    boards: Option<Boards>,
     /// What's marked as new, see [`Menu::looking`].
     pub unseen: Unseen,
     /// Whether the player's at the Items, not only going by: the cursor
@@ -295,6 +301,9 @@ impl Menu {
             case: None,
             journal: journal::Page::default(),
             log: log::Page::default(),
+            tiles: Bag::default(),
+            tiled: false,
+            boards: None,
             unseen: Unseen::default(),
             browsed: false,
             dice: 0,
@@ -610,6 +619,7 @@ impl Menu {
         saves: &[Option<Save>; save::SLOTS],
     ) -> Action {
         self.message_ticks = self.message_ticks.saturating_sub(1);
+        self.tiled = inventory[TILE_BAG] > 0;
         // Casting or a scroll: left and right between them.
         let tabs = self.tabs(party);
         if self.spells.is_some() && (pressed.left || pressed.right) && tabs.len() > 1 {
@@ -644,6 +654,18 @@ impl Menu {
         }
         if self.log.open {
             return self.log.update(pressed).map_or(Action::None, Action::Play);
+        }
+        if self.tiles.open {
+            let sound = self.tiles.update(pressed, inventory, party);
+            return sound.map_or(Action::None, Action::Play);
+        }
+        if let (Some(boards), Some(stats)) = (&mut self.boards, party.get(self.member)) {
+            if pressed.b {
+                self.boards = None;
+                return Action::Play(Sfx::Close);
+            }
+            let sound = boards.update(pressed, stats);
+            return sound.map_or(Action::None, Action::Play);
         }
         // The Cards: see [`Menu::case_update`].
         if self.case.is_some() {
@@ -792,6 +814,10 @@ impl Menu {
                 }
                 Tab::Items if item == FISHING_LOG => {
                     self.log.open();
+                    Sfx::Open
+                }
+                Tab::Items if item == TILE_BAG => {
+                    self.tiles.open();
                     Sfx::Open
                 }
                 // Something to use or put on: choose who, or see everyone
@@ -948,7 +974,7 @@ impl Menu {
 
 /// Room for what an item does, in letters: an accessory with two scrolls
 /// says the most.
-const EFFECT: usize = 48;
+pub(crate) const EFFECT: usize = 48;
 
 /// How far down the Status, Equip and Skills tabs start under
 /// [`draw_header`].

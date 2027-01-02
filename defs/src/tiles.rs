@@ -1,0 +1,75 @@
+//! The tiles scrolls are written in: a colour and a sign each.
+
+/// The colours, red, blue, green and yellow, and the signs, a triangle, waves,
+/// a cross, a ring, a diamond and a plus, by the letters `items.lisp` has for
+/// them, in the order of the rows and the columns of `Ui/Tiles.png`.
+pub const SUITS: &str = "rbgy";
+pub const SIGNS: &str = "twxodp";
+
+/// A tile, by its number: a colour's all in a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub struct Tile(pub u8);
+
+/// How many tiles lie side by side on a scroll or a slot's board, and how many
+/// rows of them there are at most.
+pub const ACROSS: usize = 2;
+pub const MOST_ROWS: usize = 4;
+
+/// A row of them, some places empty.
+pub type Row = [Option<Tile>; ACROSS];
+
+impl Tile {
+    /// How many there are.
+    pub const COUNT: usize = SUITS.len() * SIGNS.len();
+
+    /// By its colour's letter and its sign's: `rt`, a red triangle.
+    pub fn named(name: &str) -> Option<Self> {
+        let mut letters = name.chars();
+        let suit = SUITS.find(letters.next()?)?;
+        let sign = SIGNS.find(letters.next()?)?;
+        (letters.next().is_none()).then_some(Self((suit * SIGNS.len() + sign) as u8))
+    }
+
+    /// The letters it's [`named`](Self::named) by.
+    pub fn letters(self) -> [char; 2] {
+        let at = |letters: &str, n: usize| letters.as_bytes()[n % letters.len()].into();
+        let n = usize::from(self.0);
+        [at(SUITS, n / SIGNS.len()), at(SIGNS, n)]
+    }
+}
+
+/// A row as `items.lisp` has it, a tile or `..` for none in each place:
+/// `"rd .."`.
+pub fn row(src: &str) -> Option<Row> {
+    let mut row = Row::default();
+    let mut places = src.split(' ');
+    for place in &mut row {
+        *place = match places.next()? {
+            ".." => None,
+            name => Some(Tile::named(name)?),
+        };
+    }
+    places.next().is_none().then_some(row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each tile has a name of its own, and a row is two places.
+    #[test]
+    fn tiles_by_name() {
+        for n in 0..Tile::COUNT as u8 {
+            let [suit, sign] = Tile(n).letters();
+            assert_eq!(Tile::named(&std::format!("{suit}{sign}")), Some(Tile(n)));
+        }
+        for wrong in ["", "r", "tr", "rtx", ".."] {
+            assert_eq!(Tile::named(wrong), None);
+        }
+        assert_eq!(row("rw .."), Some([Some(Tile(1)), None]));
+        for wrong in ["rw", "rw .. ..", "rw  ..", "rw rr"] {
+            assert_eq!(row(wrong), None);
+        }
+    }
+}

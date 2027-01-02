@@ -1,6 +1,7 @@
 //! The Equip tab: what each wears, and the pickers of gear and scrolls.
 
 use super::*;
+use crate::assets::BOARD_ICON;
 
 /// The Equip tab for a character: name, `page` (like "1/3"), sprite, then
 /// each piece of gear and the scrolls in the weapon on lines under it, as
@@ -10,13 +11,13 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     body: &Rectangle,
     stats: &Stats,
-    (cursor, first): (Option<usize>, &Cell<usize>),
+    (cursor, first, tiled): (Option<usize>, &Cell<usize>, bool),
     page: &str,
 ) -> Result<(), D::Error> {
     let (left, top) = (body.top_left.x, body.top_left.y);
     let (right, bottom) = body.bottom_right().map_or((left, top), |p| (p.x, p.y));
     draw_header(d, body, stats, page, Paging::Sideways(cursor.is_some()))?;
-    let rows = equip_rows(stats);
+    let rows = equip_rows(stats, tiled);
     let list_top = top + HEADER;
     let visible = ((bottom + 1 - list_top) / (ROW + 1)).max(1) as usize;
     // As before, moved only as far as the cursor needs.
@@ -58,6 +59,12 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                 }
                 x
             }
+            EquipRow::Board => {
+                let x = branch(d, line, y, true)?;
+                skills::crisp(d, &BOARD_ICON, Point::new(x, y))?;
+                ui::text(d, "Edit board", Point::new(x + 14, y + 1), WHITE)?;
+                x
+            }
             // The charm's, purifying: a bar draining as it goes.
             EquipRow::Charm => {
                 let x = branch(d, line, y, true)?;
@@ -84,7 +91,7 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                 x
             }
             EquipRow::Scroll(slot) => {
-                let x = branch(d, line, y, slot + 1 == stats.slots())?;
+                let x = branch(d, line, y, slot + 1 == stats.slots() && !tiled)?;
                 match stats.scrolls[slot] {
                     Some(socketed) => {
                         let scroll = usize::from(socketed.scroll);

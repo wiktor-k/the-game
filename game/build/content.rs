@@ -438,12 +438,13 @@ pub fn songs(ctx: &mut Context) -> String {
     }
     writeln!(
         code,
-        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const FISHING_LOG: usize = {};\npub const COOKBOOK: usize = {};\n\
+        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const FISHING_LOG: usize = {};\npub const COOKBOOK: usize = {};\npub const TILE_BAG: usize = {};\n\
          pub const NO_BAIT_SAY: &str = {:?};\npub const NO_SLOTTED_BAIT_SAY: &str = {:?};",
         ctx.item_index(FISHING_ROD),
         ctx.item_index(BAIT),
         ctx.item_index(FISHING_LOG),
         ctx.item_index(COOKBOOK),
+        ctx.item_index(TILE_BAG),
         ctx.text("no-bait"),
         ctx.text("no-slotted-bait")
     )
@@ -584,7 +585,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
              price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, grows: {grows:?}, yields: {:?}, cooked: {cooked}, \
              counter: {}, parry: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, size: {:?}, bait: {bait}, rod: {}, \
-             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, unknown: {:?} }},",
+             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, tiles: {}, unknown: {:?} }},",
             item.name,
             effect,
             item.description,
@@ -627,6 +628,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             item.burned.iter().map(|id| ctx.item_index(id)).collect::<Vec<_>>(),
             item.boost
                 .map_or("None".into(), |boost| format!("Some(Boost::{boost:?})")),
+            script::rust(&item.tiles.as_slice()),
             item.unknown.as_ref().map(|id| ctx.item_index(id)),
         )
         .unwrap();

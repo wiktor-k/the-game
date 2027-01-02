@@ -220,6 +220,7 @@ const A: Buttons = Buttons { a: true, ..NONE };
 const B: Buttons = Buttons { b: true, ..NONE };
 const Y: Buttons = Buttons { y: true, ..NONE };
 const UP: Buttons = Buttons { up: true, ..NONE };
+const LEFT: Buttons = Buttons { left: true, ..NONE };
 const DOWN: Buttons = Buttons { down: true, ..NONE };
 const RIGHT: Buttons = Buttons {
     right: true,
@@ -441,7 +442,7 @@ fn burned_into_an_accessory() {
     inventory[ring] = 1;
     party[0].use_item(&mut inventory, ring);
     assert_eq!(party[0].get(Stat::Defense), defense + 6);
-    let rows = equip_rows(&party[0]);
+    let rows = equip_rows(&party[0], false);
     let under = rows.iter().position(|&r| matches!(r, EquipRow::Burned(..)));
     assert_eq!(burned_on(&party[0], rows[under.unwrap()]), Some(wall));
     let mut menu = Menu::new(None);
@@ -493,7 +494,7 @@ fn bad_gear_in_the_equip_tab() {
     assert_eq!(party[0].get(Stat::Defense), defense + 6);
     assert_eq!(party[0].get(Stat::Speed), speed - 3);
     assert_eq!(party[0].leak(), None);
-    let rows = equip_rows(&party[0]);
+    let rows = equip_rows(&party[0], false);
     let burned: Vec<_> = rows
         .iter()
         .filter_map(|&r| burned_on(&party[0], r))
@@ -582,7 +583,7 @@ fn a_rod_with_a_slot_for_bait() {
     assert!(fitting(&inventory, Slot::Accessory, &Stats::new(0)).any(|i| i == rod));
     hero.use_item(&mut inventory, rod);
     assert_eq!(charm_slot(&hero), BAIT);
-    assert_eq!(equip_rows(&hero).last(), Some(&EquipRow::Charm));
+    assert_eq!(equip_rows(&hero, false).last(), Some(&EquipRow::Charm));
     let baits: Vec<usize> = scrolls(&inventory, BAIT).collect();
     assert!(baits.contains(&worms) && baits.contains(&shrimp) && baits.len() == 2);
     hero.purify(&mut inventory, Some(shrimp));
@@ -610,7 +611,7 @@ fn the_charm_in_the_equip_tab() {
     let mut party = [Stats::new(0)];
     let speed = party[0].get(Stat::Speed);
     party[0].use_item(&mut inventory, charm);
-    let rows = equip_rows(&party[0]);
+    let rows = equip_rows(&party[0], false);
     assert_eq!(rows.last(), Some(&EquipRow::Charm));
     assert_eq!(
         scrolls(&inventory, CHARM).collect::<Vec<_>>(),
@@ -745,7 +746,7 @@ fn the_equip_tab_goes_through_the_party() {
     // Rin has no weapon with slots: gear only, the cursor on the last.
     press(&mut menu, RIGHT, &mut inventory, &mut party);
     assert_eq!(menu.member, 1);
-    let rows = equip_rows(&party[1]).len();
+    let rows = equip_rows(&party[1], false).len();
     assert_eq!(menu.equip_row, Some(2.min(rows - 1)));
     press(&mut menu, B, &mut inventory, &mut party);
     assert_eq!((menu.equip_row, menu.tab), (None, Tab::Equip));
@@ -974,4 +975,35 @@ fn unknown_gear_tells_nothing() {
         assert!(fits.contains(&item) || !ITEMS[item].fits(&who));
         assert!(fits.is_sorted_by_key(|&item| ITEMS[item].unknown.is_some()));
     }
+}
+
+/// The boards of a weapon's slots, a row under them in the Equip tab, only
+/// for who has the Tile Bag: A opens them, left and right go from one to the
+/// other, B goes back to the row.
+#[test]
+fn a_weapons_boards() {
+    let weapon = ITEMS
+        .iter()
+        .position(|i| i.slots == 2 && i.burned.is_empty());
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0)];
+    inventory[weapon.unwrap()] = 1;
+    party[0].use_item(&mut inventory, weapon.unwrap());
+    let mut menu = Menu::new(None);
+    for button in [RIGHT, A, DOWN, DOWN, DOWN] {
+        press(&mut menu, button, &mut inventory, &mut party);
+    }
+    let on = |menu: &Menu, party: &[Stats]| equip_rows(&party[0], menu.tiled)[3];
+    assert!(matches!(on(&menu, &party), EquipRow::Gear(_)));
+    inventory[TILE_BAG] = 1;
+    press(&mut menu, NONE, &mut inventory, &mut party);
+    assert_eq!(on(&menu, &party), EquipRow::Board);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert!(menu.boards.is_some());
+    let moved = Action::Play(Sfx::Cursor);
+    for button in [RIGHT, RIGHT, LEFT] {
+        assert_eq!(press(&mut menu, button, &mut inventory, &mut party), moved);
+    }
+    press(&mut menu, B, &mut inventory, &mut party);
+    assert!(menu.boards.is_none() && menu.equip_row == Some(3));
 }

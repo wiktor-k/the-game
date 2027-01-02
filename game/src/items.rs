@@ -1,7 +1,7 @@
 //! Items (defined in `items.lisp`) and the player's stats.
 
 pub use defs::{
-    Bad, Bait, Boost, Curse, Effect, FilledBy, Gain, Growth, Input, LIMIT_FULL, Passive, Slot,
+    Bad, Bait, Boost, Curse, Effect, FilledBy, Gain, Growth, Input, LIMIT_FULL, Passive, Row, Slot,
     Spell, Stat, Status,
 };
 
@@ -101,6 +101,8 @@ pub struct ItemDef {
     pub burned: &'static [u16],
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
+    /// For a scroll: the tiles it's written in.
+    pub tiles: &'static [Row],
     /// Gear or a scroll that isn't known yet: what it is, an index into
     /// `ITEMS`.
     pub unknown: Option<u16>,

@@ -38,6 +38,8 @@ const JOURNAL: &str = "Items/Object/Book.png";
 const ROCK: &str = "Items/Resource/Rock.png";
 /// Liar's dice: the dice, a cup, who plays, see `src/dice/draw.rs`.
 const DICE: &str = "Ui/Dice.png";
+/// A weapon's board with tiles on it, small.
+const BOARD: &str = "Ui/Board.png";
 /// A falling leaf's turns, side by side.
 const LEAF: &str = "FX/Particle/Leaf.png";
 /// Weather: rain falling and splashing, three frames each; and a cloud,
@@ -62,6 +64,8 @@ const FISHING_LOG: &str = "fishing-log";
 const BAIT: &str = "worms";
 /// Has what's been cooked, to cook from.
 const COOKBOOK: &str = "cookbook";
+/// Shows what scrolls are written in, and opens a weapon's boards.
+const TILE_BAG: &str = "tile-bag";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "Ui/Emote/emote20.png";
 const EMOTE_BITE: &str = "Ui/Emote/emote22.png";
@@ -170,6 +174,7 @@ fn main() {
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     look::pictures(&mut ctx);
     code += &look::cloud();
+    code += &look::signs(&out);
     writeln!(
         code,
         "/// Set on the days it rains, or snows hard.\npub const RAINING: u16 = {};",

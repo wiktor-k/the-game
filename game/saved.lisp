@@ -654,6 +654,7 @@
 (item 187 swordfish)
 (item 188 fishing-log)
 (item 189 cookbook)
+(item 190 tile-bag)
 
 ; What objects keep, by map and object: the garden's squares.
 (self 0 village:45:bens)

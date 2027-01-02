@@ -26,6 +26,12 @@ impl Menu {
         if self.log.open {
             return self.log.draw(d, &window(d));
         }
+        if self.tiles.open {
+            return self.tiles.draw(d, &window(d), inventory, party);
+        }
+        if let (Some(boards), Some(stats)) = (&self.boards, party.get(self.member)) {
+            return boards.draw(d, &window(d), stats);
+        }
         // What's under a popup window is dimmed.
         let asking = self.tab == Tab::Save && self.slots.as_ref().is_some_and(Slots::asking);
         let popup = self.target.is_some()
@@ -237,7 +243,7 @@ impl Menu {
                     if party.len() > 1 {
                         let _ = write!(page, "{}/{}", self.member + 1, party.len());
                     }
-                    let rows = (self.equip_row, &self.equip_first);
+                    let rows = (self.equip_row, &self.equip_first, self.tiled);
                     draw_equip(d, &body, stats, rows, &page)?;
                     // What a piece or a scroll says, over the bottom.
                     if self.message_ticks > 0 {
@@ -535,6 +541,7 @@ impl Menu {
                 let opens = item == CARD_CASE
                     || item == FISHING_LOG
                     || item == COOKBOOK
+                    || item == TILE_BAG
                     || item == PAN_FLUTE
                     || (self.escape && def.effect == Effect::Flee)
                     || def.effect == Effect::Script;

@@ -50,14 +50,19 @@ and its tests, so a choice asked and answered is written once:
 `(answer "{play}")`. Their text may name the others, not each other.
 
 `{icon id}` in what's said, asked (its choices too), thought or on a page is
-a picture: a button's key, `down left right up a b x y`, or an item's icon,
-by its id. It's as tall as the letters and counts as two of them where a
+a picture: a button's key, `down left right up a b x y`, an item's icon, by
+its id, or a tile, as scrolls are written in, by its colour's letter and its
+sign's, as in `items.lisp`'s `(tiles …)`. It's as tall as the letters and counts as two of them where a
 line breaks; in a battle's message it's as big as icons are there:
 
 ```lisp
 (say "Press {icon x} to open your bag."
-     "Read {icon rock-scroll} at the rubble.")
+     "Read {icon rock-scroll} at the rubble."
+     "Fire's written {icon rt}{icon rw}{icon rx}.")
 ```
+
+A `(const …)` may have pictures in it too, so what's told in tiles has a name:
+`consts.lisp` has the elements, `{tiles-fire}` and so on.
 
 `{highlight text}` in the same places, but not in battle, stands out: yellow
 in a text box, red in a thought. Names and pictures can be in it. It takes no
