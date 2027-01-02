@@ -417,6 +417,8 @@
   (press right)
   (press right)
   (press right)
+  ; Up from the first, the last: who waits has a page too.
+  (press up)
   (shot status-party)
   (press y)
   (expect (up party))

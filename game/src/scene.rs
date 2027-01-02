@@ -956,15 +956,16 @@ impl Game {
                 Some(npc::Shop::Scales(..)) => u32::from(self.inventory[assets::SCALE]),
                 _ => self.gold,
             };
+            let along = self.along();
             menu.draw(
                 &mut screen,
                 &self.inventory,
                 &self.cards,
-                &self.party,
+                &along,
                 gold,
                 &self.saves,
             )?;
-            menu.draw_hints(&mut screen, &self.inventory, &self.party)?;
+            menu.draw_hints(&mut screen, &self.inventory, &along)?;
         }
         if let Some(give) = &self.give {
             screen.inner().light = 8;
@@ -1005,7 +1006,8 @@ impl Game {
         if let Some((member, _, redeem)) = &self.redeem {
             let size = screen.size();
             let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
-            redeem.draw(&mut screen, &area, &self.cards, self.party[*member].mp)?;
+            let mp = self.along().get(*member).map_or(0, |stats| stats.mp);
+            redeem.draw(&mut screen, &area, &self.cards, mp)?;
         }
 
         // At the top, or the bottom when a dialogue is at the top or a menu

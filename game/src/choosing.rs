@@ -10,7 +10,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 use crate::{
     Buttons, Game,
     assets::{CHARACTERS, Sfx},
-    items::{MAX_PARTY, OTHERS, Others, Party, Stats},
+    items::{ALONG, MAX_PARTY, OTHERS, Others, Party, Stats},
     scaled::Scaled,
     ui::lineup::{Lineup, Someone, eased},
 };
@@ -154,6 +154,11 @@ impl Choosing {
 }
 
 impl Game {
+    /// Everyone along, as they are now: those walking, then those waiting.
+    pub(crate) fn along(&self) -> heapless::Vec<Stats, ALONG> {
+        self.party.iter().chain(&self.waiting).copied().collect()
+    }
+
     /// Asks who walks along, if there's anyone else; whether it did.
     pub(crate) fn choose_party(&mut self) -> bool {
         if self.waiting.is_empty() {

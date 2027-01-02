@@ -321,7 +321,8 @@ holds three
 dark, the party steps apart, drawn over it, so that there's room for it anywhere
 (`ui::lineup`, for the scripts' editor too), and A on one of them, never the leader,
 brings down a bar with those waiting, to swap one in. Those waiting earn no AP;
-`(heal)` heals them too. Whoever leaves keeps their stats and
+`(heal)` heals them too, and the menu has all of them (`Game::along`): their gear,
+their skills, items used on them. Whoever leaves keeps their stats and
 skills (the save
 keeps them too) for when they join again; the first in the party is the one
 walking on the map, the others `FOLLOW_GAP` steps behind each other. One

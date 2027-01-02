@@ -61,7 +61,7 @@ impl Menu {
             self.skill_row = None;
             return Action::Play(Sfx::Close);
         }
-        let members: heapless::Vec<usize, MAX_PARTY> = skilled(party).collect();
+        let members: heapless::Vec<usize, ALONG> = skilled(party).collect();
         let at = members.iter().position(|&m| m == self.member).unwrap_or(0);
         let rows = |member: usize| {
             skill_lines(party, member)
@@ -117,7 +117,8 @@ impl Menu {
         stats.spells().get(self.skill_row?).copied()
     }
 
-    /// Whether `stats` could cast `skill` at what's ahead right here.
+    /// Whether `stats`, whose tab is up, could cast `skill` at what's ahead right
+    /// here: not waiting somewhere.
     pub(super) fn casts_ahead(&self, stats: &Stats, skill: usize) -> bool {
         let Ahead {
             skills: ahead,
@@ -125,7 +126,8 @@ impl Menu {
             ..
         } = &self.ahead;
         let pays = need.free(skill) || stats.affords(stats.price(skill, None));
-        stats.hp > 0 && pays && ahead.contains(&(skills::base(skill) as u16))
+        let walks = self.member < MAX_PARTY;
+        walks && stats.hp > 0 && pays && ahead.contains(&(skills::base(skill) as u16))
     }
 
     /// Who the skill with the cursor heals: up and down choose, A heals,
@@ -212,13 +214,13 @@ impl Menu {
     }
 }
 
-/// The spells the party knows, all learnt: whose and which, in order.
+/// The spells those walking know, all learnt: whose and which, in order.
 pub fn casts(
     party: &[Stats],
     sneak: bool,
 ) -> heapless::Vec<(usize, usize), { MAX_PARTY * skills::MOST_SPELLS }> {
     let mut casts = heapless::Vec::new();
-    for (m, stats) in party.iter().enumerate() {
+    for (m, stats) in party.iter().enumerate().take(MAX_PARTY) {
         for (skill, progress) in stats.spells() {
             let kind = skills::def(skill).kind;
             // On the map one out of runes does what it is at heart.
@@ -338,11 +340,11 @@ impl SkillLine {
     }
 }
 
+/// As many as there can be: all they know, and for each of the others a few doubles.
+const LINES: usize = skills::MOST_SPELLS + 8 * ALONG;
+
 /// The lines of party member `m`'s Skills tab, each list cheapest first.
-pub(super) fn skill_lines(
-    party: &[Stats],
-    m: usize,
-) -> heapless::Vec<SkillLine, { crate::assets::SKILL_COUNT + skills::MAX_SLOTS + MAX_PARTY }> {
+pub(super) fn skill_lines(party: &[Stats], m: usize) -> heapless::Vec<SkillLine, LINES> {
     let mut lines = heapless::Vec::new();
     let Some(stats) = party.get(m) else {
         return lines;
@@ -358,7 +360,9 @@ pub(super) fn skill_lines(
         }
         doubles.sort_unstable_by_key(|&d| skills::by_mp(d));
         let _ = lines.push(SkillLine::With(partner));
-        lines.extend(doubles.into_iter().map(|d| SkillLine::Double(d, partner)));
+        for double in doubles {
+            let _ = lines.push(SkillLine::Double(double, partner));
+        }
     }
     lines
 }

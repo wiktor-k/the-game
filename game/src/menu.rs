@@ -40,8 +40,8 @@ use crate::{
     dialogue,
     fishing::log,
     items::{
-        self, Dish, Effect, Gain, Lack, MAX_PARTY, Message, Recipe, SLOTS, Slot, Stat, Stats,
-        boost_icon,
+        self, ALONG, Dish, Effect, Gain, Lack, MAX_PARTY, Message, Recipe, SLOTS, Slot, Stat,
+        Stats, boost_icon,
     },
     journal,
     npc::{Dishes, Shop},
@@ -271,8 +271,6 @@ pub struct Menu {
     runes: Bag,
     has_runes: bool,
     boards: Option<Boards>,
-    /// Whether anyone's along who isn't walking: who does can be chosen.
-    pub others: bool,
     /// What's marked as new, see [`Menu::looking`].
     pub unseen: Unseen,
     /// Whether the player's at the Items, not only going by: the cursor
@@ -331,7 +329,6 @@ impl Menu {
             runes: Bag::default(),
             has_runes: false,
             boards: None,
-            others: false,
             unseen: Unseen::default(),
             browsed: false,
             dice: 0,
@@ -773,7 +770,7 @@ impl Menu {
             sound = Some(Sfx::Cursor);
         }
         if self.tab == Tab::Skills {
-            let members: heapless::Vec<usize, MAX_PARTY> = skilled(party).collect();
+            let members: heapless::Vec<usize, ALONG> = skilled(party).collect();
             let at = members.iter().position(|&m| m == self.member).unwrap_or(0);
             if (pressed.up || pressed.down) && members.len() > 1 {
                 let n = members.len();
@@ -788,7 +785,7 @@ impl Menu {
             }
             return sound.map_or(Action::None, Action::Play);
         }
-        if pressed.y && self.tab == Tab::Status && self.others {
+        if pressed.y && self.tab == Tab::Status && party.len() > MAX_PARTY {
             return Action::Party;
         }
         if matches!(self.tab, Tab::Status | Tab::Equip) {

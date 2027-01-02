@@ -834,6 +834,27 @@ fn forgetting_a_skill() {
     assert!(!menu.details && menu.tab == Tab::Equip && menu.skill_row.is_none());
 }
 
+/// Someone waiting, past those walking, can be healed and heal from the menu, but
+/// casts nothing at what's ahead.
+#[test]
+fn who_waits_heals_too() {
+    let mut inventory = [0; ITEM_COUNT];
+    let mut all = [0, 1, 2, 3].map(Stats::new);
+    let heal = skill("heal");
+    (all[3].learnt[heal], all[0].hp) = (1, 1);
+    let mut menu = Menu::new(None);
+    let _ = menu.ahead.skills.push(heal as u16);
+    menu.tab = Tab::Skills;
+    menu.member = 3;
+    assert!(!menu.casts_ahead(&all[3], heal));
+    for button in [A, A, DOWN] {
+        press(&mut menu, button, &mut inventory, &mut all);
+    }
+    assert_eq!(menu.target, Some(0), "round to the first");
+    press(&mut menu, A, &mut inventory, &mut all);
+    assert!(all[0].hp > 1 && all[3].mp < all[3].most_mp());
+}
+
 /// Heal, once known, can be used from the Skills tab.
 #[test]
 fn healing_from_the_skills_tab() {

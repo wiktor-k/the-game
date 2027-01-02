@@ -403,12 +403,13 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     };
 
     // The doubles they can do with it, and with whom.
-    let doubles: heapless::Vec<(usize, usize), 8> = (0..crate::assets::SKILL_COUNT)
+    let doubles: heapless::Vec<(usize, usize), 16> = (0..crate::assets::SKILL_COUNT)
         .filter(|&double| {
             let half = skills::base(skill);
             matches!(skills::def(double).kind, Kind::Double { tech, spell, .. } if half == tech || half == spell)
         })
         .flat_map(|double| skills::partners(party, member, double).map(move |p| (double, p)))
+        .take(16)
         .collect();
     let mut whom = heapless::String::<20>::new();
     if let Some((_, partner, _)) = shares {

@@ -401,6 +401,8 @@ pub const MAX_PARTY: usize = 3;
 pub type Party = heapless::Vec<Stats, MAX_PARTY>;
 /// How many more there can be: all but the leader.
 pub const OTHERS: usize = CHARACTERS.len() - 1;
+/// Everyone along: the party, then those waiting to walk in it.
+pub const ALONG: usize = MAX_PARTY + OTHERS;
 /// Those who aren't walking in it.
 pub type Others = heapless::Vec<Stats, OTHERS>;
 

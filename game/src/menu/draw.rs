@@ -186,7 +186,7 @@ impl Menu {
                 let words = [None, Some("FORGET"), None, Some("BACK")];
                 ui::Pad::in_corner(screen, &details, words)
             }
-            None if self.tab == Tab::Status && self.others => {
+            None if self.tab == Tab::Status && party.len() > MAX_PARTY => {
                 let words = [None, Some("PARTY"), None, Some("CLOSE")];
                 ui::Pad::in_corner(screen, &area, words)
             }
@@ -305,7 +305,7 @@ impl Menu {
                 }
             }
             Tab::Skills => {
-                let members: heapless::Vec<usize, MAX_PARTY> = skilled(party).collect();
+                let members: heapless::Vec<usize, ALONG> = skilled(party).collect();
                 let at = members.iter().position(|&m| m == self.member);
                 let mut page = heapless::String::<8>::new();
                 if members.len() > 1 {
@@ -904,11 +904,19 @@ pub(super) fn draw_details<D: DrawTarget<Color = Rgb565>>(
     });
     let beside = columns - (paper as u32).div_ceil(CHAR.width) as usize;
     let does = || dialogue::lines(&effect, beside);
+    // For as many of them as there's room for, those walking first.
+    let lines = |others: &heapless::Vec<_, _>| 1 + others.len() as i32;
     let effects = || {
-        party
-            .iter()
+        let all = (party.iter())
             .filter(|stats| def.fits(stats))
-            .filter_map(|stats| Some((stats, stats.effect_of(item)?, others(stats, item))))
+            .filter_map(|stats| Some((stats, stats.effect_of(item)?, others(stats, item))));
+        let rows = description().count() as i32;
+        let under = (does().count() as i32 * line).max(tall);
+        let most = area.size.height as i32 - 5 - ROW - 4 - rows * line - under - 4 - 3;
+        all.scan(most, move |left, one| {
+            *left -= lines(&one.2) * line;
+            (*left >= 0).then_some(one)
+        })
     };
     // As tall as what's in it, in the middle of the menu.
     let rows = description().count() as i32;

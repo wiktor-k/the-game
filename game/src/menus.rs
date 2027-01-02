@@ -29,7 +29,6 @@ impl Game {
         menu.log = log::Page::new(self.log.clone());
         menu.unseen = self.unseen;
         menu.ahead = self.skills_ahead();
-        menu.others = !self.waiting.is_empty();
         menu
     }
 
@@ -108,12 +107,13 @@ impl Game {
 
     /// The menu open, or a shop, or a choice of something from the bag.
     pub(crate) fn update_menu(&mut self, pressed: Buttons) {
+        let mut along = self.along();
         let Some(menu) = &mut self.menu else { return };
         // The snake's shop takes Scales, from the bag.
         let scales = matches!(self.shop, Some(npc::Shop::Scales(..)));
         let mut purse = u32::from(self.inventory[assets::SCALE]);
         let gold = if scales { &mut purse } else { &mut self.gold };
-        let (inventory, party) = (&mut self.inventory, &mut self.party);
+        let inventory = &mut self.inventory;
         menu.dice = self.rng;
         menu.browsed |= pressed.up || pressed.down || pressed.a;
         let before = menu.looking(inventory);
@@ -123,8 +123,10 @@ impl Game {
             .or_else(|| menu.forge_update(pressed, inventory, &self.cards))
         {
             Some(action) => action,
-            None => menu.update(pressed, inventory, party, gold, &self.saves),
+            None => menu.update(pressed, inventory, &mut along, gold, &self.saves),
         };
+        let all = self.party.iter_mut().chain(&mut self.waiting);
+        all.zip(along).for_each(|(stats, now)| *stats = now);
         if scales {
             self.inventory[assets::SCALE] = purse as u8;
         }
@@ -354,7 +356,10 @@ impl Game {
         let Some((member, skill, redeem)) = &mut self.redeem else {
             return;
         };
-        let caster = &mut self.party[*member];
+        let mut all = self.party.iter_mut().chain(&mut self.waiting);
+        let Some(caster) = all.nth(*member) else {
+            return;
+        };
         let price = caster.price(*skill, None);
         let affords = caster.affords(price);
         let (step, sound) = redeem.update(pressed, &mut self.cards, &mut self.inventory, affords);
