@@ -36,9 +36,10 @@ pub struct Pad<'a> {
     pub soft: bool,
     /// How bright they are, in eighths.
     pub light: u8,
-    /// Which of them, by its place in `words`, rings spread from, like on
-    /// water, to draw the eye.
-    pub ripples: Option<usize>,
+    /// Which of them, by its place in `words`, a ring spreads from, like on
+    /// water, to draw the eye, and how many ticks ago it set off; one after
+    /// another by [`Pad::ripples`].
+    pub ripple: Option<(usize, u32)>,
     /// How long B's been held for what it does, so many of so many ticks: a
     /// ring round it closes, from the top on.
     pub held: (u32, u32),
@@ -60,13 +61,18 @@ impl Default for Pad<'_> {
             grey: false,
             soft: false,
             light: 8,
-            ripples: None,
+            ripple: None,
             held: (0, 1),
         }
     }
 }
 
 impl<'a> Pad<'a> {
+    /// Ring after ring from the button at `n` in `words`, all the time.
+    pub fn ripples(n: usize) -> Option<(usize, u32)> {
+        Some((n, CLOCK.load(Ordering::Relaxed) % RIPPLE_EVERY))
+    }
+
     /// What the buttons X, Y, A and B do, in the lower right corner of the window
     /// `area`.
     pub fn in_corner<D: DrawTarget<Color = Rgb565>>(
@@ -111,10 +117,11 @@ impl<'a> Pad<'a> {
             (7, 0, a, [2, 5, 7, 5, 5]),
             (0, 7, b, [6, 5, 6, 5, 6]),
         ];
-        let ringed = (self.ripples).and_then(|n| buttons.get(n).map(|&(dx, dy, ..)| (dx, dy)));
+        let (rings, t) = self.ripple.unzip();
+        let t = t.unwrap_or(RIPPLE);
+        let ringed = rings.and_then(|n| buttons.get(n).map(|&(dx, dy, ..)| (dx, dy)));
         // Under the buttons and their words, edged in black.
-        let t = CLOCK.load(Ordering::Relaxed) % RIPPLE_EVERY;
-        if let Some(&(dx, dy, Some(_), _)) = self.ripples.and_then(|n| buttons.get(n))
+        if let Some(&(dx, dy, Some(_), _)) = rings.and_then(|n| buttons.get(n))
             && t < RIPPLE
         {
             let scale = screen.scale();

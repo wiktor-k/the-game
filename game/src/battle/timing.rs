@@ -155,6 +155,22 @@ impl Battle {
         (more || ticks < window.end).then_some(word)
     }
 
+    /// A ring from A while its word's there, see [`ui::Pad::ripple`]: ticks since
+    /// it's time, or if it isn't, since the word came up.
+    pub(super) fn timed_ring(&self) -> Option<u32> {
+        self.timed_word()?;
+        let time = match self.phase {
+            Phase::Act(played, ticks) => {
+                let window = self.window(&played, ticks).map(|(_, window)| window);
+                window
+                    .filter(|w| w.contains(&ticks))
+                    .map(|w| ticks - w.start)
+            }
+            _ => None,
+        };
+        Some(time.unwrap_or(self.worded).into())
+    }
+
     /// Whether `who`, one of the party, parries what lands of `played` in
     /// the try it's in.
     pub(super) fn parries(&self, who: Fighter, played: &Played) -> bool {

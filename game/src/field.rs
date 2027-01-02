@@ -668,7 +668,9 @@ impl Game {
             soft: !self.dark(),
             light,
             // Where there's something to use just here, and it can be.
-            ripples: (matches!(y, Some((_, true))) && self.hint().is_some()).then_some(1),
+            ripple: (matches!(y, Some((_, true))) && self.hint().is_some())
+                .then(|| Pad::ripples(1))
+                .flatten(),
             ..Pad::default()
         };
         pad.draw(screen, pad_middle(screen))

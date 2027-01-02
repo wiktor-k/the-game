@@ -16,6 +16,12 @@ impl Battle {
         self.buttons(party)?[2]
     }
 
+    /// How long ago a ring set off from A for a blow to be on time for, in ticks.
+    #[cfg(test)]
+    pub fn a_ring(&self) -> Option<u32> {
+        self.timed_ring()
+    }
+
     /// Whether what a monster's doing can be read now; and what is, as it's
     /// written, and how far its scroll's unrolled.
     #[cfg(test)]

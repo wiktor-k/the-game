@@ -507,3 +507,31 @@ fn the_buttons_say_what_was_found_out() {
     let found = game.found;
     assert!(found.hit && found.block);
 }
+
+/// With hits found out about, a ring sets off from A as its word comes up, and
+/// another just as it's time; without, none.
+#[test]
+fn a_ring_calls_when_its_time() {
+    for found in [true, false] {
+        let mut game = sparring();
+        game.found.hit = found;
+        let battle = game.battle.as_mut().unwrap();
+        battle.found.hit = found;
+        battle.choose(battle::Choice::Attack(0));
+        press_all(&mut game, &[A]);
+        let (mut rings, mut timed) = (Vec::new(), None);
+        for _ in 0..200 {
+            let battle = game.battle.as_ref().unwrap();
+            rings.extend(battle.a_ring());
+            // A press from the next tick on is.
+            let now = timed.is_none() && battle.on_time() == Some(true);
+            game.update(PRESS_NONE);
+            if now {
+                timed = Some(game.battle.as_ref().unwrap().a_ring());
+            }
+        }
+        let first = rings.first().map(|&ring| ring < 3);
+        assert_eq!(first, found.then_some(true), "as the word comes up");
+        assert_eq!(timed, Some(found.then_some(0)), "as it's time");
+    }
+}

@@ -548,14 +548,18 @@ impl Battle {
             return Ok(());
         };
         let on_window = self.window_rows() > 0 && !self.panel_top;
+        // From A, till the player's found it; and for a blow to be on time for,
+        // as its word comes up, and as it's time.
+        let calls = !self.begun && self.phase == Phase::Command || self.limit_word() == Some("HIT");
+        let ripple = match calls {
+            true => ui::Pad::ripples(2),
+            false => self.timed_ring().map(|t| (2, t)),
+        };
         let pad = ui::Pad {
             words,
             // Nothing sticking out of a window for what isn't there.
             rings: self.phase == Phase::Command,
-            // A's, till the player's found it.
-            ripples: (!self.begun && self.phase == Phase::Command
-                || self.limit_word() == Some("HIT"))
-            .then_some(2),
+            ripple,
             soft: lit && !on_window && !matches!(self.phase, Phase::Limit(_)),
             ..ui::Pad::default()
         };

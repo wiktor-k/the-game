@@ -1109,6 +1109,8 @@ pub struct Battle {
     splash: heapless::Vec<(usize, u16), MAX_PARTY>,
     /// How the blow that's playing is timed.
     timing: timing::Timing,
+    /// Ticks the word for that has been up by A.
+    worded: u16,
     /// Ticks left of the heart over a party member who ate their favorite.
     hearts: [u16; MAX_PARTY],
     /// The bars under the party.
@@ -1258,6 +1260,7 @@ impl Battle {
             mirrors: [0; MAX_PARTY],
             splash: heapless::Vec::new(),
             timing: timing::Timing::default(),
+            worded: 0,
             hearts: [0; MAX_PARTY],
             gauges: [gauges::Gauge::NEW; MAX_PARTY],
             panel_top: false,
@@ -1688,6 +1691,10 @@ impl Battle {
         self.flash = self.flash.saturating_sub(1);
         self.shake = self.shake.saturating_sub(1);
         self.tick = self.tick.wrapping_add(1);
+        self.worded = match self.timed_word() {
+            Some(_) => self.worded.saturating_add(1),
+            None => 0,
+        };
         let (tick, asides) = (self.tick, core::mem::take(&mut self.asides));
         let goes_on = |(played, since): &(Played, u16)| tick.wrapping_sub(*since) <= played.end;
         self.asides = asides.into_iter().filter(goes_on).collect();

@@ -459,7 +459,9 @@ within 10 ticks of its start (a test checks), or pressing A twice would do.
 Nothing in the game says so: the master's strikes are on time (`(timed n)`,
 how often, in a hundred), when he spars. Only once the player's done it do the
 buttons in the corner: A is `HIT` as a blow of theirs plays, and `BLOCK` as one
-plays that can be parried, once one was (`Battle::timed_word`; `Found`, saved).
+plays that can be parried, once one was (`Battle::timed_word`; `Found`, saved),
+with a ring from it as the word comes up, and another as it's time
+(`Battle::timed_ring`).
 
 Each `(hit)` is a try of its own (`Play::try_at`), adding to its own share of
 the damage, and only a try's first press counts: too soon for one, there's
