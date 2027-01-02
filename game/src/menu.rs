@@ -130,6 +130,8 @@ enum Asking {
     /// Changing the piece in a slot, losing what its scrolls taught, or
     /// a charm's purified, so far.
     Gear(Slot),
+    /// Taking the scroll whose details are up apart, into its runes.
+    Apart,
 }
 
 /// What the party window is choosing someone for.
@@ -664,7 +666,7 @@ impl Menu {
             return self.log.update(pressed).map_or(Action::None, Action::Play);
         }
         if self.runes.open {
-            let sound = self.runes.update(pressed, inventory, party);
+            let sound = self.runes.update(pressed, inventory);
             return sound.map_or(Action::None, Action::Play);
         }
         // The Cards: see [`Menu::case_update`].
@@ -941,6 +943,15 @@ impl Menu {
                 self.scroll_pick = Some(usize::from(scrolls(inventory, slot).next().is_some()));
                 Action::Play(Sfx::Open)
             }
+            Asking::Apart => {
+                if let Some(scroll) = self.comes_apart(inventory) {
+                    crate::runes::take_apart(inventory, scroll);
+                    // The last one: the cursor's on another by now.
+                    self.details = inventory[scroll] > 0;
+                    self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
+                }
+                Action::Play(Sfx::Page)
+            }
             // Putting one on from the bag, or choosing one on the status
             // screen.
             Asking::Gear(slot) => match self.target {
@@ -956,11 +967,15 @@ impl Menu {
     }
 
     /// With an item's details open: up and down go on to the next ones, B
-    /// or Y close them; nothing else.
+    /// or Y close them; A takes a scroll apart, once it's asked.
     fn browse_details(&mut self, pressed: Buttons, inventory: &[u8]) -> Action {
         if pressed.b || pressed.y || self.row(inventory, self.cursor).is_none() {
             self.details = false;
             return Action::Play(Sfx::Close);
+        }
+        if pressed.a && self.comes_apart(inventory).is_some() {
+            self.confirm = Some((Asking::Apart, false));
+            return Action::Play(Sfx::Open);
         }
         let before = self.cursor;
         self.cursor = ui::step(self.cursor, pressed, self.rows(inventory));
@@ -969,6 +984,14 @@ impl Menu {
         }
         self.shown_ticks = 0;
         Action::Play(Sfx::Cursor)
+    }
+
+    /// The scroll in the bag whose details are up, if it can be taken apart:
+    /// what it's written in shows, to who has the Runes.
+    fn comes_apart(&self, inventory: &[u8]) -> Option<usize> {
+        let bag = self.has_runes && self.details && self.tab == Tab::Items;
+        self.row(inventory, self.cursor)
+            .filter(|&item| bag && !ITEMS[item].runes.is_empty())
     }
 }
 

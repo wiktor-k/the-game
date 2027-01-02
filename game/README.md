@@ -697,13 +697,13 @@ each (t triangle, w waves, x cross, o ring, d diamond, p plus), two across and
 up to four rows: `(runes ".. rt" "rd rw" ".. rx")`, `..` where there's none, on the
 skill it teaches, in `skills.lisp`, or on a dark one itself, in `items.lisp`. They're
 pictured by `Ui/Runes.png`, a colour a row. The Runes
-(`runes`, a key item; `src/runes/bag.rs`) open from the bag, left and right
-turning its pages: the runes there are, those there are none of faint; those in
-one piece, if there are any; the scrolls in the bag, A taking one apart, its runes kept and the scroll gone; and
-the skills anyone's learnt, each with what it's written in, the scroll that
-teaches it, and who knows it. A scroll that isn't known isn't in them. Each rune
-is an item too (`script::add_runes`), `rune-rt` a red triangle, to give, sell or ask
-for as any, but in no list of the bag's. What the buttons do is in the corner
+(`runes`, a key item; `src/runes/bag.rs`) open from the bag: the runes there are,
+those there are none of faint, and left and right, those in one piece, if there are
+any. Who has it sees what a scroll or a skill is written in in its details (Y),
+unless the scroll isn't known; on a scroll in the bag A takes it apart, its runes
+kept and the scroll gone. Each rune is an item too (`script::add_runes`),
+`rune-rt` a red triangle, of the kind `rune`, to give, sell or ask for as any, but
+in no list of the bag's. What the buttons do is in the corner
 where there's more than usual (`Menu::draw_hints`). Who has it finds "Edit board" under each
 piece with a board to lay runes on in the Equip tab (`src/runes/boards.rs`): a
 weapon's, one for each slot, the scroll's paper over it if there's one, which A
@@ -715,7 +715,7 @@ the bag and back, and nothing else does: on the boards arrows go from place to
 place, and A lifts a rune to lay it elsewhere; on the runes left and right go by
 sign, up and down by colour, and A takes one to lay. B puts away what's in hand.
 X lists the skills
-anyone's learnt, as the Runes do, grey without all the runes or the room for
+anyone's learnt, each with what it's written in and who knows it, grey without all the runes or the room for
 it, those missing faint: A lays what there is. What would lose what's been
 learnt asks first. A weapon says what its boards are like, `(board "#b" "b#"
 "##")` for each slot no scroll's burned into: three or four rows of two places,

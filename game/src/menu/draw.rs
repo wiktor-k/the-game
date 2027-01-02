@@ -9,7 +9,8 @@ use equip::*;
 use status::*;
 
 use super::*;
-use crate::scaled::Scaled;
+use crate::{runes, scaled::Scaled};
+use defs::Board;
 
 impl Menu {
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
@@ -28,7 +29,7 @@ impl Menu {
             return self.log.draw(d, &window(d));
         }
         if self.runes.open {
-            return self.runes.draw(d, &window(d), inventory, party);
+            return self.runes.draw(d, &window(d), inventory);
         }
         if let Some(boards) = &self.boards {
             return boards.draw(d, &window(d), inventory, (party, self.member));
@@ -38,7 +39,7 @@ impl Menu {
         let popup = self.target.is_some()
             || (self.slot.is_some() && self.pick.is_some())
             || self.scroll_pick.is_some()
-            || matches!(self.confirm, Some((Asking::Reset | Asking::Gear(_), _)))
+            || self.confirm.is_some()
             || self.amount.is_some()
             || self.details
             || (self.tab == Tab::Journal && self.journal.details())
@@ -102,7 +103,8 @@ impl Menu {
         if self.details
             && let Some(item) = self.row(inventory, self.cursor)
         {
-            draw_details(d, &area, item, inventory[item], party, |_| false)?;
+            let written = (self.has_runes).then(|| runes::on_scroll(item)).flatten();
+            draw_details(d, &area, (item, inventory[item], written), party, |_| false)?;
         }
         if self.details && matches!(self.tab, Tab::Skills | Tab::Equip) {
             let scroll = (self.details_first, &self.details_most);
@@ -117,9 +119,12 @@ impl Menu {
                             charm || s.worn(Slot::Weapon) == Some(item) && s.scrolls[n].is_some()
                         })
                     };
-                    draw_details(d, &area, item, 0, &[], filled)?
+                    draw_details(d, &area, (item, 0, None), &[], filled)?
                 }
-                about => draw_skill_details(d, &area, party, (self.member, about), scroll)?,
+                about => {
+                    let shown = (self.member, about, self.has_runes);
+                    draw_skill_details(d, &area, party, shown, scroll)?
+                }
             }
         }
         self.draw_smithing(d, cards, area.center())?;
@@ -132,6 +137,9 @@ impl Menu {
                     "sure?",
                 ];
                 ui::ask(d, &lines, 0, ["Yes", "No"], area.center(), yes)?;
+            }
+            Some((Asking::Apart, yes)) => {
+                ui::ask(d, &["Take it apart?"], 0, ["Yes", "No"], area.center(), yes)?;
             }
             Some((Asking::Gear(slot), yes)) => {
                 let who = self.target.unwrap_or(self.member);
@@ -154,8 +162,11 @@ impl Menu {
     ) -> Result<(), D::Error> {
         let area = window(screen);
         match &self.boards {
-            _ if self.runes.open => self.runes.draw_hints(screen, &area, inventory, party),
             Some(boards) => boards.draw_hints(screen, &area, (party, self.member)),
+            None if self.confirm.is_none() && self.comes_apart(inventory).is_some() => {
+                let words = [None, None, Some("APART"), Some("BACK")];
+                runes::draw_buttons(screen, &area, words)
+            }
             None => Ok(()),
         }
     }
@@ -827,13 +838,13 @@ pub(super) fn window<D: DrawTarget<Color = Rgb565>>(d: &D) -> Rectangle {
 
 /// All about an item, `have` of it, in a window over `area`: its icon,
 /// name and how many, its rings `filled` where a weapon's are; the whole
-/// description; what it does; then what it would do for each of the
-/// party, gear or food, a line for each stat.
+/// description; what it does, beside what it's `written` in, if that's to be
+/// seen; then what it would do for each of the party, gear or food, a line for
+/// each stat.
 pub(super) fn draw_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
-    item: usize,
-    have: u8,
+    (item, have, written): (usize, u8, Option<Board>),
     party: &[Stats],
     filled: impl Fn(usize) -> bool,
 ) -> Result<(), D::Error> {
@@ -844,7 +855,12 @@ pub(super) fn draw_details<D: DrawTarget<Color = Rgb565>>(
     let description = || dialogue::lines(def.description, columns);
     let mut effect = heapless::String::<EFFECT>::new();
     def.write_effect(&mut effect);
-    let does = || dialogue::lines(&effect, columns);
+    let (paper, tall) = written.as_ref().map_or((0, 0), |w| {
+        let size = runes::size_of(w);
+        (size.width as i32 + 6, size.height as i32 + 4)
+    });
+    let beside = columns - (paper as u32).div_ceil(CHAR.width) as usize;
+    let does = || dialogue::lines(&effect, beside);
     let effects = || {
         party
             .iter()
@@ -852,12 +868,16 @@ pub(super) fn draw_details<D: DrawTarget<Color = Rgb565>>(
             .filter_map(|stats| Some((stats, stats.effect_of(item)?, others(stats, item))))
     };
     // As tall as what's in it, in the middle of the menu.
-    let rows = (description().count() + does().count()) as i32;
+    let rows = description().count() as i32;
+    let doing = (does().count() as i32 * line).max(tall);
     let changes = effects()
         .map(|(.., others)| 1 + others.len() as i32)
         .sum::<i32>();
-    let height = 5 + ROW + 4 + rows * line + if changes > 0 { 4 + changes * line } else { 0 } + 3;
-    let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
+    let changed = if changes > 0 { 4 + changes * line } else { 0 };
+    let height = 5 + ROW + 4 + rows * line + doing + changed + 3;
+    let over = (area.size.height as i32 - height).max(0);
+    // Further down with what the buttons do in its corner, see [`Menu::draw_hints`].
+    let top = area.top_left.y + if written.is_some() { over } else { over / 2 };
     let window = Rectangle::new(
         Point::new(area.top_left.x + 3, top),
         Size::new(width, height as u32),
@@ -877,10 +897,14 @@ pub(super) fn draw_details<D: DrawTarget<Color = Rgb565>>(
         ui::text(d, text, Point::new(left, y), WHITE)?;
         y += line;
     }
+    if let Some(written) = &written {
+        runes::draw_written(d, Point::new(left, y + 2), written)?;
+    }
+    let under = y + doing;
     let mut end = left;
     for text in does() {
-        ui::text(d, text, Point::new(left, y), GREY)?;
-        end = left + text.len() as i32 * CHAR.width as i32 + 2;
+        ui::text(d, text, Point::new(left + paper, y), GREY)?;
+        end = left + paper + text.len() as i32 * CHAR.width as i32 + 2;
         y += line;
     }
     // A dish's boost in battle: its icon after the effect.
@@ -888,6 +912,7 @@ pub(super) fn draw_details<D: DrawTarget<Color = Rgb565>>(
         let at = Point::new(end, y - line - 1);
         boost_icon(boost).draw_fit(d, at, Size::new(ICON, ICON))?;
     }
+    y = under;
     if changes > 0 {
         divider(d, &window, y + 1)?;
         y += 4;

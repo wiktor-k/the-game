@@ -1,7 +1,7 @@
 //! The Skills tab, a skill in detail, and who casts what on the map.
 
 use super::*;
-use crate::skills::Price;
+use crate::{runes, skills::Price};
 
 /// The spells to cast, in `body`: for each one in the party who knows any,
 /// a line with their name, dots, and their MP; their spells under it as in
@@ -323,10 +323,12 @@ fn draw_about<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
-/// A line of [`draw_skill_details`]: text, a learning or mastering bar, a
+/// A part of [`draw_skill_details`]: a line of text, runes, a learning or mastering bar, a
 /// divider, or a double and whom it's done with.
 pub(super) enum Detail<'a> {
     Text(&'a str, Rgb565),
+    /// What it's written in.
+    Runes(Board),
     Bar(Progress),
     Divider,
     Double(usize, usize),
@@ -336,8 +338,8 @@ pub(super) enum Detail<'a> {
 /// a window over `area`: a scroll in a slot, a skill they can cast, a
 /// double, or a scroll lent by what they wear ("DEF +6", where a slot's
 /// says "Learn DEF +6"). Its
-/// icon, name and MP; the description; what it does for them, by their
-/// affinity, and its rank; how far it's learnt or mastered, in numbers;
+/// icon, name and MP; the description; to who has the Runes, what it's
+/// written in; how far it's learnt or mastered, in numbers;
 /// and the doubles they can do with it in this party, whatever the MP.
 /// What mastering it brings stays a surprise. What's under the name
 /// scrolls from line `scroll.0`, and sets `scroll.1` to the furthest it
@@ -346,7 +348,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     party: &[Stats],
-    (member, shown): (usize, About),
+    (member, shown, has_runes): (usize, About, bool),
     scroll: (usize, &Cell<usize>),
 ) -> Result<(), D::Error> {
     let Some(stats) = party.get(member) else {
@@ -413,6 +415,8 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     // Under the name, a line at a time, to scroll through.
     let mut body: heapless::Vec<Detail, 48> = heapless::Vec::new();
     body.extend(about().map(|text| Detail::Text(text, WHITE)));
+    let written = || runes::skill_of(stats, skill).filter(|_| has_runes);
+    body.extend(written().map(Detail::Runes));
     if !whom.is_empty() {
         let _ = body.push(Detail::Text(&whom, GREY));
     }
@@ -442,6 +446,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     let tall = |detail: &Detail| match detail {
         Detail::Divider => 4,
         Detail::Double(..) => ROW,
+        Detail::Runes(written) => runes::size_of(written).height as i32 + 4,
         Detail::Text(..) | Detail::Bar(_) => line,
     };
     // As tall as what's in it, up to the menu's height: then it scrolls,
@@ -487,6 +492,11 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             break;
         }
         match *detail {
+            Detail::Runes(written) => {
+                let wide = runes::size_of(&written).width as i32;
+                let at = Point::new(window.center().x - wide / 2, y + 1);
+                runes::draw_written(d, at, &written)?
+            }
             Detail::Text(text, color) => ui::text(d, text, Point::new(left, y), color)?,
             // The numbers beside the bar.
             Detail::Bar(p) => {

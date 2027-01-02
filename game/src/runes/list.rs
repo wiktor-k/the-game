@@ -1,6 +1,5 @@
-//! What can be read rune by rune, in a list: the runes in one piece and the
-//! scrolls in the bag, and the skills anyone's learnt. Under it, the one with the
-//! cursor.
+//! What can be read rune by rune, in a list: the runes in one piece in the bag,
+//! and the skills anyone's learnt. Under it, the one with the cursor.
 
 use super::*;
 
@@ -9,12 +8,10 @@ const ROW: i32 = 12;
 /// How many rows it shows.
 const VISIBLE: usize = 3;
 
-/// Runes in one piece or a scroll in the bag, by item; or a skill, and the runes
-/// it's out of.
+/// Runes in one piece, by item; or a skill, and the runes it's out of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Entry {
     Joined(usize),
-    Scroll(usize),
     Skill(usize, Board),
 }
 
@@ -27,16 +24,13 @@ impl Entry {
                 board.lay(line_of(item).iter().copied(), 0, true);
                 board
             }
-            Self::Scroll(item) => Board::new(ITEMS[item].runes),
             Self::Skill(_, runes) => runes,
         }
     }
 
     fn shown(self) -> Shown {
         match self {
-            Self::Joined(item) | Self::Scroll(item) => {
-                (ITEMS[item].icon, Name::Given(ITEMS[item].name))
-            }
+            Self::Joined(item) => (ITEMS[item].icon, Name::Given(ITEMS[item].name)),
             Self::Skill(skill, _) => (
                 ITEMS[skills::scroll_of(skill)].icon,
                 skills::def(skill).name,
@@ -48,7 +42,6 @@ impl Entry {
     fn about(self) -> (&'static str, heapless::String<EFFECT>) {
         match self {
             Self::Joined(item) => (ITEMS[item].description, heapless::String::new()),
-            Self::Scroll(item) => about(item),
             Self::Skill(skill, _) => about_skill(skill),
         }
     }
@@ -123,7 +116,7 @@ pub(super) fn draw<D: DrawTarget<Color = Rgb565>>(
     ui::marquee(d, &word, at + line, room, ticks, GREY)?;
     // Who's learnt it.
     let knows = |stats: &&Stats| match entry {
-        Entry::Joined(_) | Entry::Scroll(_) => false,
+        Entry::Joined(_) => false,
         Entry::Skill(skill, _) => stats.times(skill) > 0,
     };
     for (n, stats) in party.iter().filter(knows).enumerate() {

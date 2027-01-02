@@ -1,41 +1,20 @@
-//! The Runes, over the bag: the runes there are, and those of several in one
-//! piece; the scrolls in the bag, to take apart; and the skills anyone's learnt, each with what it's written in.
+//! The Runes, over the bag: those there are, and those of several in one piece.
 
 use super::{
     list::{self, Entry},
     *,
 };
 
-/// A page of the Runes.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-enum Page {
-    /// The runes there are.
-    #[default]
-    Runes,
-    /// Those in one piece, if there are any.
-    Joined,
-    /// The scrolls in the bag.
-    Scrolls,
-    /// What anyone's learnt.
-    Skills,
-}
-
-/// In the order they're turned.
-const PAGES: [(Page, &str); 4] = [
-    (Page::Runes, "Runes"),
-    (Page::Joined, "Big runes"),
-    (Page::Scrolls, "Scrolls"),
-    (Page::Skills, "Skills"),
-];
+/// The pages, in the order they're turned: single runes, and those in one
+/// piece, if there are any.
+const PAGES: [&str; 2] = ["Runes", "Big runes"];
 
 #[derive(Default)]
 pub struct Bag {
     pub open: bool,
-    page: Page,
+    /// On the page of those in one piece.
+    joined: bool,
     cursor: usize,
-    /// Asking whether to take the scroll with the cursor apart: the answer so
-    /// far.
-    apart: Option<bool>,
     /// How long the cursor's been there, for lines that scroll.
     ticks: u32,
 }
@@ -46,168 +25,61 @@ impl Bag {
         (self.open, self.ticks) = (true, 0);
     }
 
-    /// What's on the page that's open: scrolls that aren't known keep their
-    /// runes to themselves.
-    fn rows<'a>(
-        &self,
-        inventory: &'a [u8],
-        party: &'a [Stats],
-    ) -> impl Iterator<Item = Entry> + Clone + use<'a> {
-        let page = self.page;
-        let scrolls = owned(inventory).filter(|&item| !ITEMS[item].runes.is_empty());
-        let scrolls = scrolls.map(Entry::Scroll);
-        let scrolls = scrolls.filter(move |_| page == Page::Scrolls);
-        let learnt = list::learnt(party).filter(move |_| page == Page::Skills);
-        let joined = joined_in(inventory).filter(move |_| page == Page::Joined);
-        joined.map(Entry::Joined).chain(scrolls).chain(learnt)
-    }
-
-    /// The scroll with the cursor.
-    fn scroll(&self, inventory: &[u8], party: &[Stats]) -> Option<usize> {
-        match self.rows(inventory, party).nth(self.cursor)? {
-            Entry::Scroll(item) => Some(item),
-            Entry::Joined(_) | Entry::Skill(..) => None,
-        }
-    }
-
-    /// A tick: up and down choose a scroll or a skill, left and right turn the
-    /// page, B closes it; A takes a scroll apart, once it's asked. The sound of
-    /// it.
-    pub fn update(
-        &mut self,
-        pressed: Buttons,
-        inventory: &mut [u8],
-        party: &[Stats],
-    ) -> Option<Sfx> {
+    /// A tick: left and right turn the page, up and down choose one in one
+    /// piece, B closes it. The sound of it.
+    pub fn update(&mut self, pressed: Buttons, inventory: &[u8]) -> Option<Sfx> {
         self.ticks = self.ticks.wrapping_add(1);
-        if let Some(yes) = &mut self.apart {
-            let answer = ui::answer(pressed, yes);
-            return match answer {
-                ui::Answer::Waiting => None,
-                ui::Answer::Moved => Some(Sfx::Cursor),
-                ui::Answer::No => {
-                    self.apart = None;
-                    Some(Sfx::Close)
-                }
-                ui::Answer::Yes => {
-                    self.apart = None;
-                    let scroll = self.scroll(inventory, party)?;
-                    inventory[scroll] -= 1;
-                    for rune in runes_in(ITEMS[scroll].runes) {
-                        items::add(inventory, item_of(rune), 1);
-                    }
-                    Some(Sfx::Page)
-                }
-            };
-        }
         if pressed.b {
             self.open = false;
             return Some(Sfx::Close);
         }
-        let before = (self.page, self.cursor);
-        if pressed.left || pressed.right {
-            let any = joined_in(inventory).next().is_some();
-            let pages = PAGES.iter().map(|&(page, _)| page);
-            let pages = pages.filter(|&page| page != Page::Joined || any);
-            let pages: heapless::Vec<Page, { PAGES.len() }> = pages.collect();
-            let n = pages.iter().position(|&page| page == self.page);
-            let by = if pressed.right { 1 } else { pages.len() - 1 };
-            self.page = pages[(n.unwrap_or(0) + by) % pages.len()];
-            self.cursor = 0;
-        }
+        let before = (self.joined, self.cursor);
+        let count = joined_in(inventory).count();
         // What was there may be gone since.
-        let count = self.rows(inventory, party).count();
-        let cursor = self.cursor.min(count.saturating_sub(1));
-        self.cursor = ui::step(cursor, pressed, count);
-        if pressed.a && self.page == Page::Scrolls && count > 0 {
-            self.apart = Some(false);
-            return Some(Sfx::Open);
+        self.joined &= count > 0;
+        if (pressed.left || pressed.right) && count > 0 {
+            (self.joined, self.cursor) = (!self.joined, 0);
         }
-        if before == (self.page, self.cursor) {
+        if self.joined {
+            self.cursor = ui::step(self.cursor.min(count - 1), pressed, count);
+        }
+        if before == (self.joined, self.cursor) {
             return None;
         }
         self.ticks = 0;
         Some(Sfx::Cursor)
     }
 
-    /// Fills `area`, a window, with the page, and over it the question, if it's
-    /// asking: with the runes there'd be.
+    /// Fills `area`, a window, with the page.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         area: &Rectangle,
         inventory: &[u8],
-        party: &[Stats],
-    ) -> Result<(), D::Error> {
-        let Some(yes) = self.apart else {
-            return self.draw_page(d, area, inventory, party);
-        };
-        let mut dim = Dim {
-            inner: &mut *d,
-            light: ui::POPUP_LIGHT,
-        };
-        self.draw_page(&mut dim, area, inventory, party)?;
-        let scroll = self.scroll(inventory, party);
-        let runes = runes_in(scroll.map_or(&[], |scroll| ITEMS[scroll].runes));
-        let (across, step) = (4, SIDE + 2);
-        let high = (runes.clone().count() as i32 + across - 1) / across * step + 3;
-        let choices = ["Yes", "No"];
-        let at = ui::ask(d, &["Take apart?"], high, choices, area.center(), yes)?;
-        for (n, rune) in (0..).zip(runes) {
-            let place = at + Point::new(n % across, n / across) * step + Point::new(0, 2);
-            SIGNS[usize::from(rune.0)].draw_all(d, place)?;
-        }
-        Ok(())
-    }
-
-    /// What the buttons do on the page in `area`, where it's more than turning
-    /// it.
-    pub fn draw_hints<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        screen: &mut Scaled<D>,
-        area: &Rectangle,
-        inventory: &[u8],
-        party: &[Stats],
-    ) -> Result<(), D::Error> {
-        let scrolls = self.page == Page::Scrolls && self.rows(inventory, party).next().is_some();
-        if !scrolls || self.apart.is_some() {
-            return Ok(());
-        }
-        let words = [None, None, Some("TAKE APART"), Some("BACK")];
-        draw_buttons(screen, area, words)
-    }
-
-    fn draw_page<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        d: &mut D,
-        area: &Rectangle,
-        inventory: &[u8],
-        party: &[Stats],
     ) -> Result<(), D::Error> {
         ui::window(d, area)?;
         let (left, top) = (area.top_left.x + 5, area.top_left.y + 3);
         let right = area.top_left.x + area.size.width as i32 - 6;
-        let title = PAGES.iter().find(|&&(page, _)| page == self.page);
-        draw_title(d, area, title.map_or("", |&(_, title)| title))?;
-        ui::left_arrow(d, Point::new(left + 1, top + 4))?;
-        ui::arrow(d, Point::new(right, top + 4), false)?;
-        divider(d, area, top + 11)?;
-        match self.page {
-            Page::Runes => draw_piles(d, area, inventory),
-            _ => list::draw(
-                d,
-                area,
-                self.rows(inventory, party),
-                (self.cursor, self.ticks),
-                (|_| u8::MAX, party),
-                |entry| match entry {
-                    Entry::Joined(item) | Entry::Scroll(item) => {
-                        (ui::count(inventory[item]), WHITE)
-                    }
-                    Entry::Skill(..) => (heapless::String::new(), WHITE),
-                },
-            ),
+        draw_title(d, area, PAGES[usize::from(self.joined)])?;
+        if joined_in(inventory).next().is_some() {
+            ui::left_arrow(d, Point::new(left + 1, top + 4))?;
+            ui::arrow(d, Point::new(right, top + 4), false)?;
         }
+        divider(d, area, top + 11)?;
+        if !self.joined {
+            return draw_piles(d, area, inventory);
+        }
+        list::draw(
+            d,
+            area,
+            joined_in(inventory).map(Entry::Joined),
+            (self.cursor, self.ticks),
+            (|_| u8::MAX, &[]),
+            |entry| match entry {
+                Entry::Joined(item) => (ui::count(inventory[item]), WHITE),
+                Entry::Skill(..) => (heapless::String::new(), WHITE),
+            },
+        )
     }
 }
 
@@ -233,86 +105,22 @@ mod tests {
     use super::*;
     use crate::assets::ITEM_COUNT;
 
-    const NONE: Buttons = Buttons {
-        up: false,
-        down: false,
-        left: false,
-        right: false,
-        center: false,
-        a: false,
-        b: false,
-        x: false,
-        y: false,
-        repeat: false,
-    };
-    const A: Buttons = Buttons { a: true, ..NONE };
-
-    /// The pages: the scrolls there, then what anyone's learnt, once.
+    /// The page of those in one piece is there while there are any.
     #[test]
-    fn a_page_of_scrolls_and_one_of_skills() {
-        let scrolls: Vec<usize> = (0..ITEMS.len())
-            .filter(|&i| !ITEMS[i].runes.is_empty() && skills::taught(i).is_some())
-            .collect();
-        let mut inventory = [0; ITEM_COUNT];
-        for &item in &scrolls[1..3] {
-            inventory[item] = 2;
-        }
-        let mut party = [Stats::new(0), Stats::new(1)];
-        let skill = skills::taught(scrolls[0]).unwrap();
-        for stats in &mut party {
-            stats.learnt = [0; _];
-            stats.learnt[skill] = 1;
-        }
-        let mut bag = Bag::default();
-        bag.open();
+    fn a_page_of_those_in_one_piece() {
         let right = Buttons {
             right: true,
-            ..NONE
+            ..Buttons::default()
         };
-        let down = Buttons { down: true, ..NONE };
-        let rows = |bag: &Bag, bagged: &[u8]| {
-            let item = |entry| match entry {
-                Entry::Joined(item) | Entry::Scroll(item) => item,
-                Entry::Skill(skill, _) => skills::scroll_of(skill),
-            };
-            bag.rows(bagged, &party).map(item).collect::<Vec<_>>()
-        };
-        assert_eq!(rows(&bag, &inventory), []);
-        bag.update(right, &mut inventory, &party);
-        assert_eq!(rows(&bag, &inventory), scrolls[1..3]);
-        bag.update(down, &mut inventory, &party);
-        assert_eq!(bag.cursor, 1);
-        bag.update(right, &mut inventory, &party);
-        assert_eq!(rows(&bag, &inventory), scrolls[..1]);
-        assert_eq!(bag.cursor, 0);
-        bag.update(Buttons { b: true, ..NONE }, &mut inventory, &party);
-        assert!(!bag.open);
-    }
-
-    /// A scroll's taken apart once it's asked: it's gone, its runes there.
-    #[test]
-    fn a_scroll_comes_apart() {
-        let scroll = (0..ITEMS.len()).find(|&i| !ITEMS[i].runes.is_empty());
-        let scroll = scroll.unwrap();
         let mut inventory = [0; ITEM_COUNT];
-        inventory[scroll] = 1;
-        let party = [Stats::new(0)];
-        let mut bag = Bag {
-            page: Page::Scrolls,
-            ..Bag::default()
-        };
-        // No, unless it's said.
-        bag.update(A, &mut inventory, &party);
-        bag.update(A, &mut inventory, &party);
-        assert_eq!((inventory[scroll], bag.apart), (1, None));
-        for pressed in [A, Buttons { up: true, ..NONE }, A] {
-            bag.update(pressed, &mut inventory, &party);
-        }
-        assert_eq!(inventory[scroll], 0);
-        let runes = || runes_in(ITEMS[scroll].runes);
-        for rune in runes() {
-            let many = runes().filter(|&t| t == rune).count();
-            assert_eq!(usize::from(inventory[item_of(rune)]), many);
-        }
+        let mut bag = Bag::default();
+        bag.open();
+        assert_eq!((bag.update(right, &inventory), bag.joined), (None, false));
+        inventory[FIRST_JOINED] = 1;
+        bag.update(right, &inventory);
+        assert!(bag.joined);
+        inventory[FIRST_JOINED] = 0;
+        bag.update(Buttons::default(), &inventory);
+        assert!(!bag.joined);
     }
 }

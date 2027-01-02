@@ -25,7 +25,7 @@ use crate::{
     assets::{CHARACTERS, FIRST_RUNE, ITEMS, JOINED, SIGNS, SKILLS, Sfx},
     habits::Worn,
     items::{self, Slot, Stats},
-    menu::{EFFECT, divider, owned},
+    menu::{EFFECT, divider},
     scaled::{Dim, Gray, Scaled},
     skills::{self, InSlot, Kind, Name, Price, Shown},
     ui::{self, CHAR, GREY, HINT_FONT, Pad, WHITE},
@@ -172,11 +172,6 @@ fn draw_join<D: DrawTarget<Color = Rgb565>>(
     part(2, 2, (2, inside), COLORS[usize::from(other.suit())])
 }
 
-/// The runes in `rows`, row by row.
-fn runes_in(rows: &[Row]) -> impl Iterator<Item = Rune> + Clone + '_ {
-    rows.iter().flatten().flatten().copied()
-}
-
 /// How big a board or a scroll of so many `rows` is, its edge too.
 fn size(rows: usize) -> Size {
     let wide = ACROSS as i32 * SIDE + 2 * EDGE;
@@ -304,6 +299,50 @@ pub fn written(skill: usize) -> Option<Board> {
     on_board(SKILLS.get(skill)?.runes)
 }
 
+/// What scroll `item` is written in, if it is.
+pub fn on_scroll(item: usize) -> Option<Board> {
+    let rows = ITEMS[item].runes;
+    (!rows.is_empty()).then(|| Board::new(rows))
+}
+
+/// What `skill` is written in as `stats` has it: one's own as they laid it, any
+/// other, mastered too, as its scroll is.
+pub fn skill_of(stats: &Stats, skill: usize) -> Option<Board> {
+    let laid = || stats.laid.iter().flatten().chain(stats.own());
+    let plain = match skills::def(skill).kind {
+        Kind::Star { of, .. } | Kind::Reveal { of } | Kind::Redeem { of } | Kind::Wake { of } => of,
+        _ => skill,
+    };
+    match skills::own(skill) {
+        true => laid()
+            .find(|laid| laid.skill() == Some(skill))
+            .map(|laid| laid.runes),
+        false => written(plain),
+    }
+}
+
+/// Takes one of `scroll` in the `inventory` apart, into its runes.
+pub fn take_apart(inventory: &mut [u8], scroll: usize) {
+    inventory[scroll] -= 1;
+    for rune in ITEMS[scroll].runes.iter().flatten().flatten() {
+        items::add(inventory, item_of(*rune), 1);
+    }
+}
+
+/// How big [`draw_written`] draws it.
+pub fn size_of(written: &Board) -> Size {
+    size(rows(written))
+}
+
+/// What something's `written` in, on its paper, its corner at `at`.
+pub fn draw_written<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    written: &Board,
+) -> Result<(), D::Error> {
+    Paper::scroll().draw(d, at, (written, rows(written)))
+}
+
 /// How far a scroll's unrolled, all the way, for [`draw_scroll`].
 pub const UNROLLED: u8 = 10;
 
@@ -383,7 +422,7 @@ fn draw_pile<D: DrawTarget<Color = Rgb565>>(
 
 /// What the buttons X, Y, A and B do, in the lower right corner of the window
 /// `area`.
-fn draw_buttons<D: DrawTarget<Color = Rgb565>>(
+pub fn draw_buttons<D: DrawTarget<Color = Rgb565>>(
     screen: &mut Scaled<D>,
     area: &Rectangle,
     words: [Option<&str>; 4],
