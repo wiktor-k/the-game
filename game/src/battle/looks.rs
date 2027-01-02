@@ -128,6 +128,11 @@ impl Battle {
         if let Phase::Limit(t) = self.phase {
             self.look_limit(&mut look, who, t, self.kind(who, party));
         }
+        if let (Phase::Hop(t), Some((e, _))) = (self.phase, self.doing)
+            && who == Fighter::Enemy(e)
+        {
+            look.hop = crate::hop(t);
+        }
         if let Phase::Act(played, t) = self.phase {
             self.look_playing(&mut look, who, (&played, t), self.kind(who, party));
             // Monsters have no arms to raise: standing still, they hop.

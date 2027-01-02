@@ -59,14 +59,7 @@ impl Entry {
 pub(super) fn learnt(party: &[Stats]) -> impl Iterator<Item = Entry> + Clone + '_ {
     let knows = |party: &[Stats], skill| party.iter().any(|stats| stats.times(skill) > 0);
     let by_scroll = (0..SKILLS.len()).filter(move |&skill| knows(party, skill));
-    let by_scroll = by_scroll.filter_map(|skill| {
-        let teaches = |&item: &usize| skills::taught(item) == Some(skill);
-        let scroll = (0..ITEMS.len())
-            .filter(teaches)
-            .map(|item| ITEMS[item].tiles);
-        let tiles = scroll.into_iter().find(|tiles| !tiles.is_empty())?;
-        Some(Entry::Skill(skill, Board::new(tiles)))
-    });
+    let by_scroll = by_scroll.filter_map(|skill| Some(Entry::Skill(skill, written(skill)?)));
     // The same learnt by two of them, once.
     let own = party.iter().enumerate().flat_map(move |(m, stats)| {
         let own = stats

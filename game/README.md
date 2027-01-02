@@ -604,6 +604,12 @@ doubles their defense till their next turn, and makes a monster's big blow,
 a bubble over it that stays till then (`emote` in
 [`script/README.md`](../script/README.md)).
 
+A monster doing a skill hops first, or as it casts (`Phase::Hop`), and the skill's
+scroll and name are shown, no more said (`Battle::doing`); copying, the one it
+copies by. If that's written in tiles and the Tile Bag's in the bag, X is `READ`
+meanwhile: held, the scroll unrolls in the corner (`Battle::read`), for as long,
+while the fight goes on.
+
 ### Animations
 
 `anims.lisp` says how plain attacks (the party's and monsters'), thefts,

@@ -492,6 +492,12 @@ impl Battle {
     /// it is acts by one of them, then A does it and B goes back; in a list
     /// they're what they always are.
     fn buttons(&self, party: &Party) -> Option<[Option<&'static str>; 4]> {
+        // What a monster does is there to read while it's at it.
+        if matches!(self.phase, Phase::Hop(_) | Phase::Act(..) | Phase::Show(_))
+            && self.readable().is_some()
+        {
+            return Some([Some("READ"), None, None, None]);
+        }
         let Fighter::Party(m) = self.turn else {
             return None;
         };
@@ -802,26 +808,49 @@ impl Battle {
                 GREY,
             )?;
         }
-        if !self.message.is_empty() && !game_over && !matches!(self.phase, Phase::Won(_)) {
+        // What's read, in the corner, under where a name is at the top; a longer
+        // message is over it.
+        if let Some((skill, open)) = self.reading
+            && let Some(board) = crate::tiles::written(skill)
+        {
+            let name = message_window(size, 1, true);
+            let y = if top {
+                name.bottom_right().map_or(0, |p| p.y) + 3
+            } else {
+                2
+            };
+            crate::tiles::draw_scroll(d, Point::new(2, y), &board, open)?;
+        }
+        let said = !self.message.is_empty();
+        if said && !game_over && !matches!(self.phase, Phase::Won(_)) {
             self.message_box(d, &self.message, false)?;
         }
-        // A monster using an item: its icon and name, centred where
-        // messages go; whose turn it is shows in the column.
+        // A monster using an item, or a skill if it says nothing by it: the icon and
+        // the name, where messages go; it hops, and its turn shows in the column.
         let using = match self.phase {
             Phase::Act(play, _) => play.scroll().or(self.using),
             _ => None,
         };
-        if let Some(item) = using {
-            let area = message_window(size, 1, self.panel_top);
-            ui::window(d, &area)?;
-            let (icon, max) = (ITEMS[item].icon, Size::new(12, 12));
-            let fit = icon.fit_size(max);
-            let name = ITEMS[item].name;
+        let using = using.map(|item| (ITEMS[item].icon, skills::Name::Given(ITEMS[item].name)));
+        let skill = match self.phase {
+            Phase::Hop(_) | Phase::Act(..) | Phase::Show(_) if !said => self.doing,
+            _ => None,
+        };
+        let skill = skill.map(|(_, skill)| {
+            let icon = ITEMS[skills::scroll_of(skill)].icon;
+            (icon, skills::def(skill).name)
+        });
+        if let Some((icon, name)) = using.or(skill) {
             let width = 14 + name.len() as i32 * CHAR.width as i32;
-            let at = Point::new(area.center().x - width / 2, area.top_left.y + 4);
+            let mut area = message_window(size, 1, self.panel_top);
+            area.size.width = width as u32 + 10;
+            ui::window(d, &area)?;
+            let max = Size::new(12, 12);
+            let fit = icon.fit_size(max);
+            let at = area.top_left + Point::new(5, 4);
             let middle = Point::new((12 - fit.width as i32) / 2, (line - fit.height as i32) / 2);
             icon.draw_fit(d, at + middle, max)?;
-            ui::text(d, name, at + Point::new(14, 0), WHITE)?;
+            ui::text(d, &name, at + Point::new(14, 0), WHITE)?;
         }
         Ok(())
     }

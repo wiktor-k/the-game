@@ -198,6 +198,7 @@ impl Battle {
         self.wait[Self::slot(next)] = self.delay(next, party);
         self.turn = next;
         self.message.clear();
+        self.doing = None;
         // A status shows on each of their turns; a monster has its as it
         // moves.
         self.show_status(next);

@@ -49,7 +49,8 @@ fn a_monster_mirrors_and_sweeps() {
     }
     let seen = std::cell::Cell::new(false);
     fight_until(&mut game, &DEFEND, |game| {
-        game.battle.as_ref().unwrap().message().contains("Mirror")
+        let doing = game.battle.as_ref().unwrap().doing();
+        doing.is_some_and(|name| name.contains("Mirror"))
     });
     fight_until(&mut game, &[], |game| {
         let battle = game.battle.as_ref().unwrap();
@@ -84,9 +85,7 @@ fn a_monster_mirrors_and_sweeps() {
     let both = std::cell::Cell::new(false);
     fight_until(&mut game, &DEFEND, |game| {
         let battle = game.battle.as_ref().unwrap();
-        let zone = battle
-            .message()
-            .contains(&*assets::SKILLS[skill_index("pinwheel")].name);
+        let zone = battle.doing() == Some(assets::SKILLS[skill_index("pinwheel")].name);
         both.set(zone && game.party.iter().all(|s| s.hp < 9999));
         both.get()
     });
@@ -1365,4 +1364,61 @@ fn rank_counts_for_monsters() {
     let usual = wait(Op::Attack(100));
     assert_eq!(wait(uses(slow)), usual * rank / 3);
     assert_eq!(wait(Op::Defend), usual * 2 / 3);
+}
+
+/// A monster doing a skill hops, whether it casts or strikes, and the skill's
+/// name is all that's said. With the Tile Bag it can be read, for as long as X is
+/// held, on into the party's turn; without it, or written nowhere in tiles, not.
+#[test]
+fn what_a_monster_does_can_be_read() {
+    let tiled = |kind: fn(&defs::Kind) -> bool| {
+        let fits = |&s: &usize| kind(&assets::SKILLS[s].kind) && crate::tiles::written(s).is_some();
+        (0..assets::SKILL_COUNT).find(fits).unwrap()
+    };
+    let spell = tiled(|kind| matches!(kind, defs::Kind::Spell(..)));
+    let tech = tiled(|kind| matches!(kind, defs::Kind::Tech(_, defs::Reach::One)));
+    let held = Buttons {
+        x: true,
+        ..PRESS_NONE
+    };
+    for (skill, bag) in [(spell, true), (tech, true), (tech, false)] {
+        let mut game = fight(monster("Slime"));
+        game.inventory[assets::TILE_BAG] = u8::from(bag);
+        (game.party[0].hp, game.party[0].max_hp) = (999, 999);
+        let uses = vec![crate::npc::Op::Skill(skill as u16), crate::npc::Op::End];
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, doing(uses));
+        battle.set_enemy_hp(0, 999);
+        let foe = battle::Fighter::Enemy(0);
+        let now = |game: &Game| game.battle.as_ref().unwrap().read_now();
+        fight_until(&mut game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().doing().is_some()
+        });
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.doing(), Some(assets::SKILLS[skill].name));
+        assert_eq!((battle.message(), now(&game)), ("", (bag, None)));
+        // It's up in the air before its blow lands.
+        fight_until(&mut game, &[], |game| {
+            assert_eq!(game.party[0].hp, 999, "no hop");
+            let battle = game.battle.as_ref().unwrap();
+            battle.look(foe, &game.party).hop > 0
+        });
+        // Held, its scroll unrolls and stays, and the fight goes on.
+        for _ in 0..600 {
+            if game.battle.as_ref().unwrap().commanding() {
+                break;
+            }
+            game.update(held);
+        }
+        assert!(game.party[0].hp < 999);
+        let read = bag.then_some((skill, crate::tiles::UNROLLED));
+        assert_eq!(now(&game), (false, read));
+        // Nor does it open the items; let go, it rolls up.
+        game.update(held);
+        assert!(game.battle.as_ref().unwrap().commanding());
+        for _ in 0..=crate::tiles::UNROLLED {
+            game.update(PRESS_NONE);
+        }
+        assert_eq!(now(&game), (false, None));
+    }
 }

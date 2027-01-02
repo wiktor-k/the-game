@@ -629,6 +629,8 @@ impl Game {
         if input.any() {
             battle.hurry();
         }
+        battle.tiled = self.inventory[assets::TILE_BAG] > 0;
+        battle.read(input.x);
         let (outcome, sound) = battle.update(
             pressed,
             &mut self.party,

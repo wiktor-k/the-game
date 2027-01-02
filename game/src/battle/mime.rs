@@ -101,7 +101,6 @@ impl Battle {
             }
         };
         self.miming = Some(mime);
-        self.say(format_args!("{}!", skills::def(mime).name));
         Some(deed)
     }
 

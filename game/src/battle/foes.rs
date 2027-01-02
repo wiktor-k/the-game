@@ -309,6 +309,12 @@ impl Battle {
             // Copying it, only what that takes.
             self.spend(e, self.miming.unwrap_or(skill));
         }
+        // Copying, that's what it's doing, whatever it copies.
+        let skill = self.miming.or(match deed {
+            Deed::Skill(skill) => Some(skill),
+            Deed::Cast(item) => skills::taught(item),
+            _ => None,
+        });
         match deed {
             Deed::Attack(_) => self.did(who, Did::Attack),
             Deed::Defend => self.did(who, Did::Defend),
@@ -317,7 +323,37 @@ impl Battle {
         }
         let (phase, sound) = self.do_deed(e, (deed, aim), target, party, npcs);
         self.catch(deed, phase, party);
-        (phase, sound)
+        let Some(skill) = skill else {
+            return (phase, sound);
+        };
+        self.doing = Some((e, skill));
+        // Casting, it hops as it is.
+        if let Phase::Act(played, _) = phase
+            && self.play(&played).raised(played.end, false).is_some()
+        {
+            return (phase, sound);
+        }
+        self.then = Some((phase, sound));
+        (Phase::Hop(0), None)
+    }
+
+    /// The skill a monster's doing, if it can be read now: with the Tile Bag, and
+    /// written in tiles.
+    pub(super) fn readable(&self) -> Option<usize> {
+        let (_, skill) = self.doing?;
+        (self.tiled && crate::tiles::written(skill).is_some()).then_some(skill)
+    }
+
+    /// X is `held`, or not: what a monster's doing is read, for as long.
+    pub fn read(&mut self, held: bool) {
+        let now = self.readable().filter(|_| held);
+        self.reading = match self.reading {
+            // Another's begun.
+            Some((skill, _)) if now.is_some_and(|now| now != skill) => now.map(|now| (now, 0)),
+            Some((skill, open)) if held => Some((skill, (open + 1).min(crate::tiles::UNROLLED))),
+            Some((skill, open)) => open.checked_sub(1).map(|open| (skill, open)),
+            None => now.map(|now| (now, 0)),
+        };
     }
 
     /// A monster's spell or technique at one of the party with an Empty Scroll in
@@ -643,7 +679,6 @@ impl Battle {
                 let other = Fighter::Enemy(if doer == e { giver } else { doer });
                 let rank = u32::from(skills::def(skill).rank);
                 self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
-                self.say(format_args!("{}!", skills::def(skill).name));
                 let hp = (u32::from(hp) * u32::from(hit) / 100) as u16;
                 let (doer, giver) = (Fighter::Enemy(doer), Fighter::Enemy(giver));
                 let side = self.targets().fold(0, |side, o| side | 1 << o);
@@ -734,15 +769,10 @@ impl Battle {
                 };
                 self.stage(anim, who, at, bite)
             }
-            // A technique: a strike so much harder, named; at those on its
-            // line or in its zone too.
+            // A technique: a strike so much harder; at those on its line or in its
+            // zone too.
             Kind::Tech(hit, reach) => {
                 let attack = harder(attack, hit);
-                self.say(format_args!(
-                    "{} uses {}!",
-                    self.enemies[e].def.name,
-                    skills::def(skill).name
-                ));
                 self.splash.clear();
                 let mut reached = 1 << target;
                 let (from, to) = (self.middle(who), self.middle(at));

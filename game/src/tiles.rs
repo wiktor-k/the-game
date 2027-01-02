@@ -277,6 +277,32 @@ impl Paper {
     }
 }
 
+/// What `skill` is written in, on a scroll that teaches it, if it's in tiles.
+pub fn written(skill: usize) -> Option<Board> {
+    let teaches = |&item: &usize| skills::taught(item) == Some(skill);
+    let scrolls = (0..ITEMS.len()).filter(teaches).map(|i| ITEMS[i].tiles);
+    let mut tiles = scrolls.filter(|tiles| !tiles.is_empty());
+    tiles.next().map(Board::new)
+}
+
+/// How far a scroll's unrolled, all the way, for [`draw_scroll`].
+pub const UNROLLED: u8 = 10;
+
+/// The scroll `board` is written on, its corner at `at`, `open` so far out of
+/// [`UNROLLED`], up and down from its middle.
+pub fn draw_scroll<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    board: &Board,
+    open: u8,
+) -> Result<(), D::Error> {
+    let size = size(rows(board));
+    let high = size.height * u32::from(open.min(UNROLLED)) / u32::from(UNROLLED);
+    let top = (size.height - high) / 2;
+    let seen = Rectangle::new(at + Point::new(0, top as i32), Size::new(size.width, high));
+    Paper::scroll().draw(&mut d.clipped(&seen), at, (board, rows(board)))
+}
+
 /// Where the place in row `r`, column `c` is on a board with its corner at `at`.
 fn place(at: Point, r: usize, c: usize) -> Point {
     at + Point::new_equal(EDGE) + Point::new(c as i32, r as i32) * SIDE

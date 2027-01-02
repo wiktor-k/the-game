@@ -524,6 +524,12 @@ impl Battle {
                     who => self.release(who, party),
                 }
             }
+            Phase::Hop(ticks) if ticks < u16::from(crate::HOP_TICKS) => {
+                self.phase = Phase::Hop(ticks + 1);
+            }
+            Phase::Hop(_) => {
+                (self.phase, sound) = self.then.take().unwrap_or((Phase::Show(0), None));
+            }
             Phase::Act(played, ticks) => {
                 let ticks = ticks + 1;
                 self.time(&played, ticks, pressed.a);

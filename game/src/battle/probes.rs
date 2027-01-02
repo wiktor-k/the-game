@@ -4,6 +4,19 @@
 use super::*;
 
 impl Battle {
+    /// The skill a monster is doing, by name.
+    #[cfg(test)]
+    pub fn doing(&self) -> Option<skills::Name> {
+        self.doing.map(|(_, skill)| skills::def(skill).name)
+    }
+
+    /// Whether what a monster's doing can be read now; and the skill that is, and
+    /// how far its scroll's unrolled.
+    #[cfg(test)]
+    pub fn read_now(&self) -> (bool, Option<(usize, u8)>) {
+        (self.readable().is_some(), self.reading)
+    }
+
     /// How many ticks in what's playing is, and when the first of it lands,
     /// if any does.
     #[cfg(test)]

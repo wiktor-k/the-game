@@ -932,6 +932,9 @@ enum Phase {
     Act(Played, u16),
     /// A monster's turn: a moment before it strikes.
     Windup(u16),
+    /// A monster hops, to tell which of them it is, before `Battle::then` what it
+    /// does, and ticks since it left the ground.
+    Hop(u16),
     /// Won: the party cheering, ticks so far.
     Won(usize),
     Fled(u16),
@@ -1187,6 +1190,14 @@ pub struct Battle {
     pub summoned_from: Option<usize>,
     /// The item a monster is using, shown while it plays out.
     using: Option<usize>,
+    /// The skill monster `.0` is doing, named till the next turn; and its act, once
+    /// it's hopped, with its sound.
+    doing: Option<(usize, usize)>,
+    then: Option<(Phase, Option<Sfx>)>,
+    /// Whether the party has the Tile Bag, to read what monsters do with; the
+    /// skill that's read while X is held, and how far its scroll's unrolled.
+    pub tiled: bool,
+    reading: Option<(usize, u8)>,
 }
 
 impl Battle {
@@ -1277,6 +1288,10 @@ impl Battle {
             summons: heapless::Vec::new(),
             summoned_from: None,
             using: None,
+            doing: None,
+            then: None,
+            tiled: false,
+            reading: None,
             message: Message::new(),
             spots: at,
             party_from: from,
@@ -1666,7 +1681,7 @@ impl Battle {
         let goes_on = |(played, since): &(Played, u16)| tick.wrapping_sub(*since) <= played.end;
         self.asides = asides.into_iter().filter(goes_on).collect();
         // Once it's over, what was at an Empty Scroll is in it.
-        if !matches!(self.phase, Phase::Act(..)) {
+        if !matches!(self.phase, Phase::Hop(_) | Phase::Act(..)) {
             for (m, scroll) in core::mem::take(&mut self.caught) {
                 self.soak_up(m, scroll, party);
             }
