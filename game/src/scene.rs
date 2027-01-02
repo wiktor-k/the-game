@@ -945,6 +945,7 @@ impl Game {
                 gold,
                 &self.saves,
             )?;
+            menu.draw_hints(&mut screen, &self.inventory, &self.party)?;
         }
         if let Some(give) = &self.give {
             screen.inner().light = 8;

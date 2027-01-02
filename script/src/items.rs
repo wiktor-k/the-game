@@ -1,7 +1,7 @@
 //! `items.lisp`: items, gear and scrolls, and what they do.
 
 use defs::{
-    Bad, Bait, Boost, Curse, Effect, Growth, Kind, Passive, Row, Slot, Spell, Stat, Status,
+    Bad, Bait, Boost, Curse, Effect, Growth, Kind, Passive, Row, Slot, Spell, Stat, Status, Tile,
 };
 
 use crate::{
@@ -112,6 +112,8 @@ pub struct Item {
     /// Gear or a scroll that isn't known yet: what it is, by id. See
     /// [`unknowns`].
     pub unknown: Option<String>,
+    /// A tile, on its own: see [`tiles`].
+    pub tile: Option<Tile>,
 }
 
 /// What the id of gear, or a scroll, that isn't known yet starts with, then the id of
@@ -149,6 +151,23 @@ pub fn unknowns(items: &[Item], wanted: impl Fn(&str) -> bool) -> Vec<Item> {
     };
     let wanted = items.iter().filter(|item| wanted(&item.id));
     wanted.filter_map(made).collect()
+}
+
+/// What a tile's id starts with, as an item, then its letters: `tile-rt`.
+pub const TILE: &str = "tile-";
+
+/// Each tile as an item, in the order of their numbers, for scripts to give,
+/// to ask for and to sell as they do the rest. In the bag they're in the Tile
+/// Bag.
+pub fn tiles() -> impl Iterator<Item = Item> {
+    (0..Tile::COUNT as u8).map(Tile).map(|tile| Item {
+        id: format!("{TILE}{}", String::from_iter(tile.letters())),
+        name: "Tile".to_owned(),
+        description: "A piece of a scroll.".to_owned(),
+        most: 99,
+        tile: Some(tile),
+        ..Item::default()
+    })
 }
 
 /// The ids of what's given unknown in `src`, a script or a map: in a
@@ -779,6 +798,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             boost,
             tiles,
             unknown: None,
+            tile: None,
         });
     }
     // A seed grows into something; nothing else does.

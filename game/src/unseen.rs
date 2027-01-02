@@ -3,7 +3,7 @@
 //! on it, till the Items are left.
 
 use crate::{
-    assets::{CARD_CASE, CARD_COUNT, ITEM_COUNT},
+    assets::{CARD_CASE, CARD_COUNT, FIRST_TILE, ITEM_COUNT},
     items::Gain,
     ui::Star,
 };
@@ -83,7 +83,12 @@ impl Unseen {
                 *had = now > 0;
             }
         };
-        look(&mut self.new.items, &mut self.had.items, items);
+        // Tiles aren't in the list: the Tile Bag has them.
+        look(
+            &mut self.new.items,
+            &mut self.had.items,
+            &items[..FIRST_TILE],
+        );
         look(&mut self.new.cards, &mut self.had.cards, cards);
     }
 

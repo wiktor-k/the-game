@@ -40,8 +40,8 @@ mod text;
 
 /// Save slots.
 pub const SLOTS: usize = 3;
-/// Most bytes a save takes: a flash sector.
-pub const SAVE_SIZE: usize = 4096;
+/// Most bytes a save takes: two flash sectors.
+pub const SAVE_SIZE: usize = 8192;
 
 /// A hand's card at no level in particular: the best of its kind, see
 /// [`Save::hand`].

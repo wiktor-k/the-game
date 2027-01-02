@@ -317,7 +317,8 @@ fn unused(root: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Findin
         match entry.kind {
             Kind::Own => there,
             Kind::Item => {
-                items.contains(name.strip_prefix(script::UNKNOWN).unwrap_or(name.as_str()))
+                name.starts_with(script::TILE)
+                    || items.contains(name.strip_prefix(script::UNKNOWN).unwrap_or(name.as_str()))
             }
             Kind::Flag => {
                 name == "raining"

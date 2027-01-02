@@ -31,8 +31,8 @@ use crate::{
     Buttons,
     actor::Actor,
     assets::{
-        CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, COOKBOOK, FISHING_LOG, GOLD, ITEM_COUNT, ITEMS,
-        PAN_FLUTE, SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet, TILE_BAG,
+        CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, COOKBOOK, FIRST_TILE, FISHING_LOG, GOLD,
+        ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet, TILE_BAG,
     },
     cards::{self, Card, Collection},
     case::Case,
@@ -1040,9 +1040,9 @@ fn sellable(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
     owned(inventory).filter(|&item| ITEMS[item].price.is_some())
 }
 
-/// Items the player has at least one of.
+/// Items the player has at least one of; not tiles, they're in the Tile Bag.
 pub(crate) fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    inventory
+    inventory[..FIRST_TILE]
         .iter()
         .enumerate()
         .filter(|(_, n)| **n > 0)

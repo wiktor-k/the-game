@@ -164,6 +164,7 @@ impl Context {
         let unknown = unknown();
         let unknown = script::unknowns(&ctx.items, |id| unknown.contains(id));
         ctx.items.extend(unknown);
+        ctx.items.extend(script::tiles());
         for item in &ctx.items {
             assert!(
                 item.name.len() <= MAX_ITEM_NAME,

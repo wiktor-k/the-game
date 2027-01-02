@@ -463,10 +463,15 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             Some(_) => format!("UNKNOWN_{}", item.name),
             None => item.id.replace('-', "_"),
         };
-        let icon = format!("ICON_{}", icon.to_uppercase());
         let icon_path = Path::new(ITEM_ICONS).join(&item.icon);
-        let path = asset(&icon_path);
-        ctx.sheets.insert(icon.clone(), path.clone());
+        let icon = match item.tile {
+            Some(script::Tile(n)) => format!("SIGNS[{n}]"),
+            None => {
+                let icon = format!("ICON_{}", icon.to_uppercase());
+                ctx.sheets.insert(icon.clone(), asset(&icon_path));
+                icon
+            }
+        };
         // Its strike in its colours: the slash's sheet again.
         let slash = item.tint.map(|tint| {
             ctx.tints.insert(icon.clone(), tint);
@@ -636,6 +641,13 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
     code += "];\n";
     code += &held_code;
     writeln!(code, "pub const ITEM_COUNT: usize = {};", ctx.items.len()).unwrap();
+    let first = ctx.items.iter().position(|i| i.tile.is_some());
+    let first = first.expect("there are tiles");
+    writeln!(
+        code,
+        "/// The first of the tiles, the rest after it by their numbers.\npub const FIRST_TILE: usize = {first};"
+    )
+    .unwrap();
     // Saves name things, so they still load after the lists change.
     let ids: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
     writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();

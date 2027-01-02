@@ -684,12 +684,16 @@ Scrolls are written in tiles (`defs::Tile`), a colour (r b g y) and a sign
 each (t triangle, w waves, x cross, o ring, d diamond, p plus), two across and
 up to four rows: `(tiles ".. rt" "rd rw" ".. rx")` in `items.lisp`, `..` where
 there's none, pictured by `Ui/Tiles.png`, a colour a row. The Tile Bag
-(`tile-bag`, a key item; `tiles.rs`) opens from the bag, left and right turning
-its pages: the scrolls there, and the skills anyone's learnt, each with what
-it's written in, by the scroll that teaches it, and who knows it. A scroll that
-isn't known isn't in it. Who has it finds "Edit board" under a weapon's slots in
-the Equip tab: the board of each slot, the scroll's paper over it if there's
-one. Only to look at so far; what's next is in [`TODO.md`](../TODO.md).
+(`tile-bag`, a key item; `src/tiles/bag.rs`) opens from the bag, left and right
+turning its pages: the tiles there are, those there are none of faint; the
+scrolls in the bag, A taking one apart, its tiles kept and the scroll gone; and
+the skills anyone's learnt, each with what it's written in, by the scroll that
+teaches it, and who knows it. A scroll that isn't known isn't in it. Each tile
+is an item too (`script::tiles`), `tile-rt` a red triangle, to give, sell or ask
+for as any, but in no list of the bag's. What the buttons do is in the corner
+where there's more than usual (`Menu::draw_hints`). Who has it finds "Edit board" under a weapon's slots in
+the Equip tab (`src/tiles/boards.rs`): the board of each slot, the scroll's paper
+over it if there's one. Only to look at so far; what's next is in [`TODO.md`](../TODO.md).
 
 Steal, `(steal id "Name" (mp n) (learn n) (master n) "About.")` (the
 Thief Scroll teaches it), takes an item from a foe: the first of its steal
@@ -1362,11 +1366,11 @@ commit's. `here:` flags aren't in it: they last only while on a map.
 The format has a version, 3: what's added goes at its end. Those before
 still load, whatever their age (`src/save/old.rs`): version 2, with flags
 and items by name, and 1, which had grown at its end for long. A save fits
-in a 4K sector; a test checks that the fullest does, with a thousand bytes
-to spare: as many items, or eight times as many flags.
+in two 4K sectors; a test checks that the fullest does, with room to spare.
 
 Each frontend stores it its own way: the device in the last three 4K
-sectors of the flash (`memory.x` keeps the program out of them), the web
+sectors of the flash, and a longer one's rest in the three before (`memory.x`
+keeps the program out of them), the web
 version in the browser's local storage, the simulator in
 `~/.starcube/save1.bin` … `save3.bin` (moved there from `~/.the-game`,
 the game's old name, the first time it runs).

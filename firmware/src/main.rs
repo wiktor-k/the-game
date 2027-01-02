@@ -54,13 +54,14 @@ const SPI_FREQ: u32 = 37_500_000;
 /// Samples per I2S transfer: 32 ms at 16 kHz.
 const AUDIO_BUFFER: usize = 512;
 
-/// The flash, and where the save slots start: a sector each at the end.
+/// The flash, and where the save slots start: a sector each at the end, and
+/// before those another each, for a save longer than that.
 #[cfg(not(feature = "flash-4m"))]
 const FLASH_SIZE: usize = 16 * 1024 * 1024;
 #[cfg(feature = "flash-4m")]
 const FLASH_SIZE: usize = 4 * 1024 * 1024;
 const SAVES: usize = FLASH_SIZE - SLOTS * ERASE_SIZE;
-const _: () = assert!(SAVE_SIZE <= ERASE_SIZE, "a save must fit its sector");
+const SECTORS: usize = SAVE_SIZE.div_ceil(ERASE_SIZE);
 
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => pio::InterruptHandler<PIO0>;
@@ -168,11 +169,14 @@ async fn main(_spawner: Spawner) {
 
     // Flash work pauses core 1 (sound) for a moment; only when saving.
     let mut flash = Flash::<_, Blocking, FLASH_SIZE>::new_blocking(p.FLASH);
-    let sector = |slot: usize| (SAVES + slot * ERASE_SIZE) as u32;
+    let sector =
+        |slot: usize, part: usize| (SAVES + slot * ERASE_SIZE - part * SLOTS * ERASE_SIZE) as u32;
     let mut game = {
         let mut stored = [[0; SAVE_SIZE]; SLOTS];
         for (slot, bytes) in stored.iter_mut().enumerate() {
-            let _ = flash.blocking_read(sector(slot), bytes);
+            for (part, bytes) in bytes.chunks_mut(ERASE_SIZE).enumerate() {
+                let _ = flash.blocking_read(sector(slot, part), bytes);
+            }
         }
         Game::boot(stored.each_ref().map(|bytes| bytes.as_slice()))
     };
@@ -186,10 +190,13 @@ async fn main(_spawner: Spawner) {
                 let _ = AUDIO.try_send(event);
             }
             if let Some((slot, bytes)) = game.take_save() {
-                let at = sector(slot);
-                let _ = flash.blocking_erase(at, at + ERASE_SIZE as u32);
-                if !bytes.is_empty() {
-                    let _ = flash.blocking_write(at, &bytes);
+                // Erased even if there's nothing to write: an emptied slot.
+                for part in 0..bytes.len().div_ceil(ERASE_SIZE).clamp(1, SECTORS) {
+                    let at = sector(slot, part);
+                    let _ = flash.blocking_erase(at, at + ERASE_SIZE as u32);
+                    if let Some(bytes) = bytes.chunks(ERASE_SIZE).nth(part) {
+                        let _ = flash.blocking_write(at, bytes);
+                    }
                 }
             }
             next_tick += tick;

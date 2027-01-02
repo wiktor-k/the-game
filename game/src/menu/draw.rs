@@ -9,6 +9,7 @@ use equip::*;
 use status::*;
 
 use super::*;
+use crate::scaled::Scaled;
 
 impl Menu {
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
@@ -139,6 +140,21 @@ impl Menu {
             None => {}
         }
         Ok(())
+    }
+
+    /// What the buttons do, in the corner, where that isn't as everywhere: over
+    /// what [`Menu::draw`] drew, in the screen's own pixels.
+    pub fn draw_hints<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        screen: &mut Scaled<D>,
+        inventory: &[u8],
+        party: &[Stats],
+    ) -> Result<(), D::Error> {
+        let area = window(screen);
+        match self.tiles.open {
+            true => self.tiles.draw_hints(screen, &area, inventory, party),
+            false => Ok(()),
+        }
     }
 
     /// "Buy how many?", the number between arrows that nudge outwards,

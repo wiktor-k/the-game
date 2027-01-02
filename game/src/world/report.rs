@@ -34,6 +34,10 @@ pub(super) fn unobtainable(have: &Have) -> Vec<u16> {
                     .into_iter()
                     .chain(def.purifies)
                     .chain(def.burned.iter().copied())
+                    .chain(def.tiles.iter().flatten().flatten().map(|&tile| {
+                        // Taken apart.
+                        crate::tiles::item_of(tile) as u16
+                    }))
             })
             .filter(|i| !given.contains(i))
             .collect();
