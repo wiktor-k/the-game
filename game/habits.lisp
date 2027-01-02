@@ -12,8 +12,7 @@
 ;   accessory), do more.
 ;   - As in items.lisp for a weapon: (element fire), (inflicts burn n),
 ;     (drains n), (critical n); for any gear: (counter n), (parry n); for a scroll
-;     burned into an accessory: (hp n), (mp n), (resist fire), (mirror n), (boost
-;     haste), (scan), (steal).
+;     burned into an accessory: (hp n), (mp n), (resist fire), (scan).
 ;   - (attack n), or defense, speed, luck, max-hp or max-mp: so much more.
 ;   - (eats fire n): that element heals them instead, n times in a hundred.
 ;   - (proof burn n), (steady n): that status doesn't stick, or none, n times

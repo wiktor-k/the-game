@@ -154,7 +154,6 @@ impl Stats {
         self.habits().filter_map(|habit| match habit.def.does {
             Habit::Passive(Passive::Hp(n)) => Some(Passive::Hp(habit.many(n, 50) as u8)),
             Habit::Passive(Passive::Mp(n)) => Some(Passive::Mp(habit.many(n, 50) as u8)),
-            Habit::Passive(Passive::Mirror(n)) => Some(Passive::Mirror(habit.often(n) as u8)),
             Habit::Passive(passive) => Some(passive),
             _ => None,
         })

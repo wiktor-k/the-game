@@ -88,7 +88,7 @@ hidden, an Attack with a weapon of an `(element fire)` counts as fire at a
 monster of one (`elemental`; one that feeds on it heals), one that
 `(inflicts poison n)` leaves the status n times in a
 hundred, and one that `(drains n)` gives n in a hundred of the damage back as
-HP (`Battle::weapon_does`). Gear's hidden `(counter n)` strikes back at a monster that hits
+HP (`Battle::gear_does`). Gear's hidden `(counter n)` strikes back at a monster that hits
 its wearer, n times in a hundred. Gear may change one more stat, up or
 down, like the chain mail's `(speed -1)`; the item's details and the gear
 picker list every stat a swap changes, the picker under the piece's
@@ -467,7 +467,7 @@ entered: a slime is sometimes a gold slime, which runs off unless beaten
 quickly.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`;
-hit in battle, it plays its `Hit.png` (frames as tall, `HIT_FRAME` ticks
+hit in battle, it plays its `Hit.png` (frames as tall, `ACT_FRAME` ticks
 each, `MonsterDef::flinch`) instead of blinking. With a `Charge.png` and an
 `Attack.png`, it's seen raising what it strikes with, where its animation has
 `(pose raise)`, and striking at `(pose attack)`; a blow it holds back, it

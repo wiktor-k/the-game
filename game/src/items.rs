@@ -506,7 +506,7 @@ pub struct Stats {
     /// Scrolls in their weapon's slots, learning.
     pub scrolls: [Option<Socketed>; MAX_SLOTS],
     /// The bad scroll in their accessory's slot, the Lotus Charm's, being
-    /// purified: its AP so far.
+    /// purified: its AP so far; or a fishing rod's bait.
     pub charm: Option<Socketed>,
     /// How many times they've learnt each skill: spells once, gains again
     /// and again.

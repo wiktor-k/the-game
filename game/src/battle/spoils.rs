@@ -80,7 +80,7 @@ impl Battle {
         // with no scroll to learn from.
         let learning = party.iter().any(|s| {
             let slots = (0..MAX_SLOTS).any(|n| s.learning(n).is_some() || s.stuck(n));
-            s.hp > 0 && (slots || s.charm.is_some())
+            s.hp > 0 && (slots || s.purifying().is_some())
         });
         let ap = if learning { ap } else { 0 };
         // One line for it all, "Got Apple, 3 AP and $100" (a coin for $,

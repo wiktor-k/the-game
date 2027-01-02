@@ -61,6 +61,25 @@ fn the_empty_scroll_catches_what_hits() {
     }
 }
 
+/// Who has nothing that takes AP gets none, bait on a fishing rod or not.
+#[test]
+fn bait_takes_no_ap() {
+    let mut game = fight(monster("Slime"));
+    let (rod, bait) = (item_index("fishing-rod"), item_index("worms"));
+    (game.inventory[rod], game.inventory[bait]) = (1, 1);
+    let hero = &mut game.party[0];
+    (hero.scrolls, hero.attack) = ([None; _], 999);
+    hero.use_item(&mut game.inventory, rod);
+    hero.purify(&mut game.inventory, Some(bait));
+    assert!(hero.charm.is_some());
+    game.battle.as_mut().unwrap().set_steady(true);
+    fight_until(&mut game, &[A, A], |game| {
+        game.battle.as_ref().is_none_or(|b| b.result().is_some())
+    });
+    let said = game.battle.as_ref().and_then(|b| b.result()).unwrap();
+    assert!(!said.contains("AP"), "{said}");
+}
+
 /// A Leak Scroll worn: one turn in three or so, 1 MP drips away, the
 /// number white with "MP"; never below none.
 #[test]

@@ -1,6 +1,6 @@
 //! `habits.lisp`: what gear does by itself, where its tiles say when.
 
-use defs::{Boost, Growth, Habit, Meaning, Passive, Spell, Stat, Status, Ways};
+use defs::{Growth, Habit, Meaning, Passive, Spell, Stat, Status, Ways};
 
 use crate::{
     read::{Expr, Pos, ascii, form, int, read, string, symbol},
@@ -24,8 +24,7 @@ fn does(what: &Expr) -> Result<Habit, String> {
         format!(
             "line {}: expected what it does: (element fire), (inflicts burn n), (drains n), \
              (critical n), (counter n), (parry n), (hp n), (mp n), (resist fire), (eats fire n), \
-             (mirror n), \
-             (boost haste), (scan), (steal), (attack n), defense, speed, luck, max-hp or max-mp, \
+             (scan), (attack n), defense, speed, luck, max-hp or max-mp, \
              (proof burn n), (steady n), (ap n), (casts n) or (casts n free), (first), (rise n) \
              or (light)",
             what.pos()
@@ -63,13 +62,7 @@ fn does(what: &Expr) -> Result<Habit, String> {
         ("eats", [spell, n]) => {
             Habit::Eats(Spell::named(&named(spell)?).ok_or_else(wrong)?, percent(n)?)
         }
-        ("mirror", [n]) => Habit::Passive(Passive::Mirror(percent(n)?)),
-        ("boost", [boost]) => {
-            let boost = Boost::named(&named(boost)?).ok_or_else(wrong)?;
-            Habit::Passive(Passive::Boost(boost))
-        }
         ("scan", []) => Habit::Passive(Passive::Scan),
-        ("steal", []) => Habit::Passive(Passive::Steal),
         ("proof", [status, n]) => Habit::Proof(
             Status::named(&named(status)?).ok_or_else(wrong)?,
             percent(n)?,
