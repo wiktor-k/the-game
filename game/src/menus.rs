@@ -105,6 +105,17 @@ impl Game {
         self.play(Sfx::Open);
     }
 
+    /// An item's script is over: back to the menu it ran over, as it was; but if
+    /// something came of it, in the bag or off to somewhere, the menu's gone at once.
+    pub(crate) fn back_to_menu(&mut self) {
+        let away = self.transition.is_some() || self.battle.is_some();
+        match self.under.take() {
+            Some((_, had)) if away || had != self.inventory => {}
+            Some((menu, _)) if !self.guest => self.menu = Some(menu),
+            under => self.under = under,
+        }
+    }
+
     /// The menu open, or a shop, or a choice of something from the bag.
     pub(crate) fn update_menu(&mut self, pressed: Buttons) {
         let mut along = self.along();
@@ -254,7 +265,7 @@ impl Game {
             Action::Save(slot) => self.save_to(slot),
             Action::Delete(slot) => self.delete_save(slot),
             Action::Use(item) => {
-                self.menu = None;
+                self.under = self.menu.take().map(|menu| (menu, self.inventory));
                 if let Some(def) = crate::items::script(item) {
                     self.bring(def);
                 }

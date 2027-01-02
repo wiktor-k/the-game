@@ -428,3 +428,15 @@
   (leave rin)
   (expect (not (in-party rin)))
   (expect (in-party MIKSEN)))
+
+(test "a rattling turnip, asked over the bag: No goes back to it"
+  (give gold-turnip)
+  (press x)
+  (pick gold-turnip)
+  (shot item-asks)
+  (answer "No")
+  (expect (up menu))
+  (pick gold-turnip)
+  (answer "Yes")
+  (expect (not (up menu)))
+  (expect (not (has gold-turnip))))

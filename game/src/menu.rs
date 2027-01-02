@@ -190,7 +190,7 @@ pub enum Action {
     Read,
     /// Close the menu, and choose who walks along.
     Party,
-    /// Close the menu, and run this item's script, see [`Effect::Script`].
+    /// Run this item's script over the menu, see [`Effect::Script`].
     Use(usize),
     /// Party member `.0` redeems cards with Card★, skill `.1`.
     Redeem(usize, usize),

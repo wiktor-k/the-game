@@ -205,7 +205,7 @@ impl Game {
         let beaten = self.leave_for(&map);
         self.map = map;
         self.map.grow(&mut self.rng);
-        (self.npcs, self.guest) = (npcs(&self.map), false);
+        (self.npcs, self.guest, self.under) = (npcs(&self.map), false, None);
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             npc.beaten = beaten & 1 << i != 0;
             npc.hidden |= npc.beaten;

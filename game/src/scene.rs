@@ -441,6 +441,21 @@ impl Game {
         self.map.is_under_level(&body, actor.level) || self.map.is_under_above(&at_feet)
     }
 
+    /// `menu`, with all it has to show.
+    fn draw_menu<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        screen: &mut Scaled<D>,
+        menu: &crate::menu::Menu,
+    ) -> Result<(), D::Error> {
+        let gold = match self.shop {
+            Some(npc::Shop::Scales(..)) => u32::from(self.inventory[assets::SCALE]),
+            _ => self.gold,
+        };
+        let (bag, along) = (&self.inventory, self.along());
+        menu.draw(screen, bag, &self.cards, &along, gold, &self.saves)?;
+        menu.draw_hints(screen, bag, &along)
+    }
+
     pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, target: &mut D) -> Result<(), D::Error> {
         ui::CLOCK.store(self.tick, core::sync::atomic::Ordering::Relaxed);
         if let Some(slots) = &self.slots {
@@ -487,6 +502,7 @@ impl Game {
             light: match &self.dice {
                 Some(dice) => (8 - dice.up() as u8 / 16).min(self.light()),
                 None if self.menu.is_some()
+                    || self.under.is_some()
                     || self.give.is_some()
                     || self.teaching.is_some()
                     || self.listing.is_some() =>
@@ -911,6 +927,7 @@ impl Game {
 
         let busy = self.dialogue.is_some()
             || self.menu.is_some()
+            || self.under.is_some()
             || self.battle.is_some()
             || self.duel.is_some()
             || self.dice.is_some()
@@ -922,6 +939,11 @@ impl Game {
             screen.inner().light = 8;
             self.draw_hints(&mut screen)?;
             self.draw_place(&mut screen)?;
+        }
+        // An item's script, over the menu: that's dimmed, but not on the way out.
+        if let Some((menu, _)) = self.under.as_ref().filter(|_| self.transition.is_none()) {
+            screen.inner().light = ui::POPUP_LIGHT;
+            self.draw_menu(&mut screen, menu)?;
         }
         if let Some(dialogue) = &self.dialogue {
             // Readable in the dark; dimmed under a menu, like the rest.
@@ -952,20 +974,7 @@ impl Game {
         }
         if let Some(menu) = &self.menu {
             screen.inner().light = 8;
-            let gold = match self.shop {
-                Some(npc::Shop::Scales(..)) => u32::from(self.inventory[assets::SCALE]),
-                _ => self.gold,
-            };
-            let along = self.along();
-            menu.draw(
-                &mut screen,
-                &self.inventory,
-                &self.cards,
-                &along,
-                gold,
-                &self.saves,
-            )?;
-            menu.draw_hints(&mut screen, &self.inventory, &along)?;
+            self.draw_menu(&mut screen, menu)?;
         }
         if let Some(give) = &self.give {
             screen.inner().light = 8;

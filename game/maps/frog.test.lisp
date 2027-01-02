@@ -21,8 +21,14 @@
   (at entrance)
   (press x)
   (pick frog-medal)
+  (expect (up list))
+  ; Nowhere: back to the bag.
+  (press b)
+  (expect (up menu))
+  (pick frog-medal)
   (press a)
-  (expect (on-map clearing)))
+  (expect (on-map clearing))
+  (expect (not (up menu))))
 
 (test "saves, after a word"
   (map cave2)

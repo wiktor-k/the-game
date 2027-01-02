@@ -308,6 +308,9 @@ pub struct Game {
     title: Option<Title>,
     /// Open menu; the game is paused while it is.
     menu: Option<Menu>,
+    /// The menu an item's script runs over, and the bag as it was then, see
+    /// [`Game::back_to_menu`].
+    under: Option<(Menu, [u8; assets::ITEM_COUNT])>,
     /// Warp being taken and ticks since it started; the game is paused.
     transition: Option<(&'static Warp, u8)>,
     /// Where the player has been, newest first, a step per tick it moved:
@@ -579,12 +582,14 @@ impl Game {
     }
 
     /// Whether the dialogue box goes at the top: where Y put it, or out of
-    /// the way of whom the camera's on, the player or someone in a scene.
+    /// the way of whom the camera's on, the player or someone in a scene; under
+    /// the bag's list, for an item's script over that.
     fn dialogue_top(&self) -> bool {
         let view = self.world_view();
         let seen = self.followed().map_or(&self.player, |npc| &npc.actor);
         let y = seen.px().y + 8 - self.camera(view).y;
-        self.dialogue_top.unwrap_or(y > view.height as i32 / 2)
+        let top = self.under.is_none() && y > view.height as i32 / 2;
+        self.dialogue_top.unwrap_or(top)
     }
 
     /// Whom a script has the camera follow, while they're there.
@@ -632,6 +637,7 @@ impl Game {
             dialogue: None,
             title: None,
             menu: None,
+            under: None,
             transition: None,
             trail: heapless::Deque::new(),
             followers: heapless::Vec::new(),
@@ -1001,6 +1007,7 @@ impl Game {
             self.npcs.pop();
             self.guest = false;
         }
+        self.back_to_menu();
     }
 
     /// Has someone who's on no map do what `def` says, as if talked to, here

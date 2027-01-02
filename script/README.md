@@ -163,8 +163,9 @@ Sections:
   (it would play first). `(on song else …)` doesn't run for it.
 
 An item in `items.lisp` may have an `(on interact …)` too, in the place of
-what it does: it runs as the item's used from the menu, which closes, as if
-the leader talked to somebody who isn't there. It may `(take …)` the item
+what it does: it runs as the item's used from the menu, over it, as if
+the leader talked to somebody who isn't there. Then it's back to the menu, unless
+something came of it: something else in the bag, or the party on its way. It may `(take …)` the item
 itself, or leave it to be used again. Nothing else is asked first.
 
 ```lisp

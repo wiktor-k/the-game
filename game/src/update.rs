@@ -175,7 +175,7 @@ impl Game {
         // Some talks keep the player there until they're over. Someone else
         // walking in the party's place has no bag, no spells, nor has the
         // party as it rides something.
-        let locked = self.npcs.iter().any(Npc::locks);
+        let locked = self.npcs.iter().any(Npc::locks) || self.under.is_some();
         let riding = self.riding().is_some();
         let bare = self.map.played_as().is_some() || riding;
         // More cards than they keep, whatever gave them: once it's been
