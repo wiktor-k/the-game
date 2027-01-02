@@ -462,6 +462,7 @@
 (flag 410 cooked:gold-mochi)
 (flag 411 cooked:gold-tamago)
 (flag 412 cooked:gold-ramen)
+(flag 413 place:clearing:9)
 
 ; Items.
 (item 0 onigiri)

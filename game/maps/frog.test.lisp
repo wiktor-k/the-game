@@ -11,6 +11,19 @@
   (expect (said "and croaks"))
   (expect (and (not (has cookie)) (has small-key))))
 
+(test "one by the waterfall, to come back to by the medal"
+  (map clearing)
+  (give frog-medal)
+  (at frog)
+  (interact)
+  (answer "{nothing}")
+  (shot clearing-frog)
+  (at entrance)
+  (press x)
+  (pick frog-medal)
+  (press a)
+  (expect (on-map clearing)))
+
 (test "saves, after a word"
   (map cave2)
   (at frog)
