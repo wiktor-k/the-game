@@ -4,6 +4,10 @@
 
 (on interact
   (face player)
+  ; Of runes, to who has them, once a visit.
+  (when (and (has runes) (not here:kid-runes))
+    (set here:kid-runes)
+    (say "I wrote {runes-fire} on my pillow, for winter. BACKWARDS. I nearly froze."))
   (if akane-saved
     (say "She let me win again. I SAW.")
     (if akane-gone
@@ -48,3 +52,8 @@
   (wait 120)
   (shot kurogane-poison)
   (expect (not (full-hp))))
+
+(test "a word about runes, to who has them"
+  (give runes)
+  (interact)
+  (expect (said "nearly froze")))

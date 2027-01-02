@@ -7,6 +7,11 @@
 
 (on interact
   (face player)
+  ; Of runes, to who has them, once a visit.
+  (when (and (has runes) (not here:ren-runes))
+    (set here:ren-runes)
+    (say "Mio's sandals say {icon yd}{icon yp}. Mine say {icon yp}{icon yd}. That's CHEATING, isn't it?")
+    (end))
   (if shio-race
     (one-of
       (say "I won once. ONCE. I'm telling everybody.")
@@ -47,3 +52,9 @@
   (cast haste)
   (expect (said "Not again"))
   (expect (= (count pearl-ring) 1)))
+
+(test "a word about runes, to who has them"
+  (give runes)
+  (at Ren)
+  (interact)
+  (expect (said "CHEATING")))

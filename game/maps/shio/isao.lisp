@@ -2,6 +2,11 @@
 ; heard him say its code every night (parrot.lisp, strong-room.lisp).
 (on interact
   (face player)
+  ; Of runes, to who has them, once a visit.
+  (when (and (has runes) (not here:isao-runes))
+    (set here:isao-runes)
+    (say "Over the strong room it said {icon yx}{icon yd}, always. What came before had rubbed off. I never found out what was, always.")
+    (end))
   (one-of
     (say "Thirty years I kept the strong room. Said the code out loud every night, so I'd not forget it.")
     (say "What was it, the code? ...Do you know, I've forgotten it.")
@@ -29,3 +34,9 @@
   (pick cookie)
   (press b)
   (expect (said "pretty thief")))
+
+(test "a word about runes, to who has them"
+  (at Isao)
+  (give runes)
+  (interact)
+  (expect (said "rubbed off")))

@@ -1,6 +1,11 @@
 ; Renzo, the old priest, by the stone frog.
 (on interact
   (face player)
+  ; Of runes, to who has them, once a visit.
+  (when (and (has runes) (not here:renzo-runes))
+    (set here:renzo-runes)
+    (say "Over a sickbed we hang {icon gp}{icon go}. My neighbour hung it the other way round. We no longer visit.")
+    (face up) (end))
   ; What's going round, once a visit.
   (when (and shrine-sumire (not here:renzo-news))
     (set here:renzo-news)
@@ -18,3 +23,8 @@
 
 ; Songs played nearby, off the piers.
 (on song else (emote content))
+
+(test "a word about runes, to who has them"
+  (give runes)
+  (interact)
+  (expect (said "sickbed")))

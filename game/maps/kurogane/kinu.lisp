@@ -2,6 +2,10 @@
 ; hot for miners.
 (on interact
   (face player)
+  ; Of runes, to who has them, once a visit.
+  (when (and (has runes) (not here:kinu-runes))
+    (set here:kinu-runes)
+    (say "Kinu: Pa had {runes-fire} on his hammer, and {icon rp}{icon rt} under it. It never went cold."))
   (say "Kinu: Iron. It's got to be good for something.")
   (shop sword big-sword chain-mail sword-guard meat-stew roast-meat ginseng))
 
@@ -17,3 +21,9 @@
   (interact)
   (expect (sells big-sword))
   (expect (sells sword-guard)))
+
+(test "a word about runes, to who has them"
+  (set akane-saved)
+  (give runes)
+  (interact)
+  (expect (said "never went cold")))

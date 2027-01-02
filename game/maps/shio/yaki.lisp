@@ -23,6 +23,10 @@
   (unless here:met-yaki
     (set here:met-yaki)
     (say "Bring me a blade and a card to spare. The fire does the introductions."))
+  ; Of runes, to who has them, once a visit.
+  (when (and (has runes) (not here:yaki-runes))
+    (set here:yaki-runes)
+    (say "One glaze, one cup. The year I used all four colours, the whole shelf cracked."))
   (ask "Forge, or melt?"
     ("{forge-it}"
       ; The card goes in, then the hammer comes down. Hoto helps (hoto.lisp).
@@ -98,3 +102,8 @@
   (press b)
   (interact)
   (expect (said "Nothing odd")))
+
+(test "a word about runes, to who has them"
+  (give runes)
+  (interact)
+  (expect (said "whole shelf")))
