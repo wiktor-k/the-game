@@ -28,7 +28,7 @@ use crate::{
     menu::{EFFECT, divider},
     scaled::{Dim, Gray, Scaled},
     skills::{self, InSlot, Kind, Name, Price, Shown},
-    ui::{self, CHAR, GREY, HINT_FONT, Pad, WHITE},
+    ui::{self, CHAR, GREY, WHITE},
 };
 
 /// How wide and high a rune is.
@@ -422,29 +422,6 @@ fn draw_pile<D: DrawTarget<Color = Rgb565>>(
         d.draw_iter(lit.map(|k| Pixel(at + Point::new(k % 3, k / 3), WHITE)))?;
     }
     Ok(())
-}
-
-/// What the buttons X, Y, A and B do, in the lower right corner of the window
-/// `area`.
-pub fn draw_buttons<D: DrawTarget<Color = Rgb565>>(
-    screen: &mut Scaled<D>,
-    area: &Rectangle,
-    words: [Option<&str>; 4],
-) -> Result<(), D::Error> {
-    let scale = screen.scale();
-    // How far right of the middle each reaches: X's and B's words begin five
-    // pixels off it, A's twelve.
-    let far = |n: usize, from: i32| {
-        let letters = words[n].map_or(0, str::len) as u32;
-        from + (letters * HINT_FONT.character_size.width).div_ceil(scale) as i32
-    };
-    let most = far(0, 5).max(far(2, 12)).max(far(3, 5));
-    let corner = area.top_left + area.size;
-    let pad = Pad {
-        words,
-        ..Pad::default()
-    };
-    pad.draw(screen, corner - Point::new(most + 4, 14))
 }
 
 /// What scroll `item` is about, and in a word what its skill takes or gives.

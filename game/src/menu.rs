@@ -188,6 +188,8 @@ pub enum Action {
     Flute,
     /// Open the cookbook over the bag, to read.
     Read,
+    /// Close the menu, and choose who walks along.
+    Party,
     /// Close the menu, and run this item's script, see [`Effect::Script`].
     Use(usize),
     /// Party member `.0` redeems cards with Card★, skill `.1`.
@@ -269,6 +271,8 @@ pub struct Menu {
     runes: Bag,
     has_runes: bool,
     boards: Option<Boards>,
+    /// Whether anyone's along who isn't walking: who does can be chosen.
+    pub others: bool,
     /// What's marked as new, see [`Menu::looking`].
     pub unseen: Unseen,
     /// Whether the player's at the Items, not only going by: the cursor
@@ -327,6 +331,7 @@ impl Menu {
             runes: Bag::default(),
             has_runes: false,
             boards: None,
+            others: false,
             unseen: Unseen::default(),
             browsed: false,
             dice: 0,
@@ -782,6 +787,9 @@ impl Menu {
                 sound = Some(Sfx::Open);
             }
             return sound.map_or(Action::None, Action::Play);
+        }
+        if pressed.y && self.tab == Tab::Status && self.others {
+            return Action::Party;
         }
         if matches!(self.tab, Tab::Status | Tab::Equip) {
             if (pressed.up || pressed.down) && party.len() > 1 {

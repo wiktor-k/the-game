@@ -66,7 +66,30 @@ impl Default for Pad<'_> {
     }
 }
 
-impl Pad<'_> {
+impl<'a> Pad<'a> {
+    /// What the buttons X, Y, A and B do, in the lower right corner of the window
+    /// `area`.
+    pub fn in_corner<D: DrawTarget<Color = Rgb565>>(
+        screen: &mut Scaled<D>,
+        area: &Rectangle,
+        words: [Option<&'a str>; 4],
+    ) -> Result<(), D::Error> {
+        let scale = screen.scale();
+        // How far right of the middle each reaches: X's and B's words begin five
+        // pixels off it, A's twelve.
+        let far = |n: usize, from: i32| {
+            let letters = words[n].map_or(0, str::len) as u32;
+            from + (letters * HINT_FONT.character_size.width).div_ceil(scale) as i32
+        };
+        let most = far(0, 5).max(far(2, 12)).max(far(3, 5));
+        let corner = area.top_left + area.size;
+        let pad = Self {
+            words,
+            ..Self::default()
+        };
+        pad.draw(screen, corner - Point::new(most + 4, 14))
+    }
+
     /// Draws them round `middle`: those that do something lit, with their
     /// letter. The words and the outlines, to read on anything, snow too,
     /// are in the screen's own pixels, thinner than the game's.

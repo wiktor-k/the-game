@@ -55,6 +55,7 @@ impl Game {
             || self.dice.is_some()
             || self.who.is_some()
             || self.listing.is_some()
+            || self.choosing.is_some()
             || self.give.is_some()
             || self.teaching.is_some()
             || self.stealing.is_some()

@@ -604,6 +604,7 @@ impl Play {
                     "teaching" => game.teaching.is_some(),
                     "stealing" => game.stealing.is_some(),
                     "list" => game.listing.is_some(),
+                    "party" => game.choosing.is_some(),
                     "save" => game.slots.is_some(),
                     _ => game.flute.is_some(),
                 };
@@ -715,6 +716,10 @@ impl Play {
                     let busy = game.flute.is_some()
                         || game.stealing.is_some()
                         || game.listing.is_some()
+                        || game
+                            .choosing
+                            .as_ref()
+                            .is_some_and(|choosing| !choosing.over)
                         || game.who.is_some()
                         || game.menu.is_some()
                         || game.battle.is_some()
@@ -748,12 +753,13 @@ impl Play {
         Ok(self.game.npcs.len() - 1)
     }
 
-    /// The probe's section `event` run to its end.
+    /// The probe's section `event` run to its end, or till who walks along is to
+    /// be chosen.
     fn script(&mut self, event: &str) -> Result<(), String> {
         let probe = self.probe()?;
         self.game.npcs[probe].trigger(event);
         for _ in 0..PATIENCE {
-            if !self.game.npcs[probe].busy() {
+            if !self.game.npcs[probe].busy() || self.game.choosing.is_some() {
                 return Ok(());
             }
             match self.game.dialogue.is_some() {

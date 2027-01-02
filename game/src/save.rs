@@ -24,7 +24,7 @@ use crate::{
     cards::{Card, Collection, HAND},
     duel::{Taken, Wins},
     fishing::log::{Catches, Log},
-    items::{self, Gain, Party, Stats},
+    items::{self, Gain, Others, Party, Stats},
     journal::Journal,
     scaled::Dim,
     skills::{self, Laid, MOST_LAID, MOST_OWN, Socketed},
@@ -79,8 +79,10 @@ pub struct Save {
     pub wins: Wins,
     pub journal: Journal,
     pub party: Party,
-    /// Those who left the party, as they were.
-    pub bench: Party,
+    /// Those who left the party, as they were, and last those who are along, but
+    /// wait: so many.
+    pub bench: Others,
+    pub waiting: u8,
     /// Counts saves in any slot: the highest is the latest. Saves from
     /// before it was kept have 0.
     pub order: u32,
@@ -241,7 +243,7 @@ impl Writer {
     /// How many, then each one: stats, gear, the scrolls in their weapon,
     /// a bad one being purified in their charm, the skills learnt and
     /// their affinities.
-    fn party(&mut self, party: &Party) {
+    fn party(&mut self, party: &[Stats]) {
         self.put(&[party.len() as u8]);
         for s in party {
             self.name(CHARACTER_IDS[usize::from(s.character)]);
@@ -398,8 +400,8 @@ impl Reader<'_> {
     }
 
     /// See [`Writer::party`]; characters no longer there are left out.
-    fn party(&mut self) -> Option<Party> {
-        let mut party = Party::new();
+    fn party<const N: usize>(&mut self) -> Option<heapless::Vec<Stats, N>> {
+        let mut party = heapless::Vec::new();
         for _ in 0..self.u8()? {
             let character = find(CHARACTER_IDS.iter().copied(), self.u32()?);
             // Someone gone is read as anyone, then dropped.
@@ -732,6 +734,7 @@ impl Save {
             }
             w.put(&[DIRS.iter().position(|&d| d == moored.dir).unwrap_or(0) as u8]);
         }
+        w.put(&[self.waiting]);
         w.seal()
     }
 
@@ -765,7 +768,7 @@ impl Save {
             false => (r.numbered_flags()?, (r.bag()?, Listed::new())),
         };
         let (had, flags) = (flags, flags_now(&flags));
-        let (mut party, mut bench) = (r.party()?, r.party()?);
+        let (mut party, mut bench): (Party, Others) = (r.party()?, r.party()?);
         let (mut cards, taken, kinds) = r.cards()?;
         let mut hand = heapless::Vec::new();
         for _ in 0..r.u8()? {
@@ -894,6 +897,8 @@ impl Save {
             Some(1) => r.moored()?,
             _ => None,
         };
+        // No more than there are, someone gone from the game maybe.
+        let waiting = r.u8().unwrap_or(0).min(bench.len() as u8);
         Some(Self {
             ticks,
             map,
@@ -910,6 +915,7 @@ impl Save {
             journal,
             party,
             bench,
+            waiting,
             order,
             unseen,
             dice_level,
@@ -1345,11 +1351,18 @@ pub(super) mod tests {
                 goal: Some(1),
             },
             party,
-            bench: Party::from_slice(&[Stats {
-                attack: 5,
-                ..Stats::new(1)
-            }])
+            bench: Others::from_slice(&[
+                Stats {
+                    attack: 5,
+                    ..Stats::new(1)
+                },
+                Stats {
+                    attack: 6,
+                    ..Stats::new(2)
+                },
+            ])
             .unwrap(),
+            waiting: 1,
             order: 7,
         }
     }
@@ -1422,7 +1435,8 @@ pub(super) mod tests {
         assert_eq!(back.cards.resting, save.cards.resting);
         assert_eq!(back.cards.taught, save.cards.taught);
         assert_eq!((back.hand, back.taken), (save.hand, save.taken));
-        assert_eq!(back.bench[0].attack, 5);
+        assert_eq!((back.bench[0].attack, back.bench[1].attack), (5, 6));
+        assert_eq!(back.waiting, 1);
     }
 
     /// On the latest save, or saving, on the one played from.
@@ -1633,7 +1647,9 @@ pub(super) mod tests {
             ..Stats::new(0)
         };
         while save.party.push(knowing).is_ok() {}
-        save.bench = save.party.clone();
+        // The rest as well: everyone there is.
+        let rest = CHARACTERS.len() - save.party.len();
+        save.bench = core::iter::repeat_n(knowing, rest).collect();
         // Room for many more items, a byte each, and eight times as many
         // flags.
         let len = save.encode().len();

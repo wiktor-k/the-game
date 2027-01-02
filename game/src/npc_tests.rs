@@ -1857,6 +1857,68 @@ fn leaving_the_party_and_coming_back() {
     assert!(game.bench.is_empty());
 }
 
+/// With three already, who joins waits while it's chosen who walks; the script
+/// goes on after. As one leaves, who waits steps in; and who waits can leave.
+#[test]
+fn joining_with_no_room_and_leaving_with_some() {
+    static OPS: [Op; 6] = [
+        Op::Join(3),
+        Op::Leave(1),
+        Op::Join(1),
+        Op::Leave(1),
+        Op::Set(0),
+        Op::End,
+    ];
+    let map: &'static MapData = Box::leak(Box::new(MapData {
+        npcs: Box::leak(Box::new([NpcDef {
+            ops: &OPS,
+            ..NPC_MAP.npcs[0]
+        }])),
+        ..NPC_MAP
+    }));
+    let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
+    game.player.dir = Dir::Up;
+    for character in [1, 2] {
+        let _ = game.party.push(Stats::new(character));
+    }
+    let who = |all: &[Stats]| -> Vec<u16> { all.iter().map(|s| s.character).collect() };
+    let b = Buttons { b: true, ..NONE };
+    game.update(NONE);
+    game.update(A);
+    game.update(NONE);
+    assert!(game.choosing.is_some());
+    assert_eq!(
+        (who(&game.party), who(&game.waiting)),
+        (vec![0, 1, 2], vec![3])
+    );
+    // Everyone stays as they are: then one leaves, and comes back.
+    let done = |game: &mut Game| {
+        game.update(b);
+        for _ in 0..100 {
+            game.update(NONE);
+            if game.choosing.as_ref().is_none_or(|choosing| !choosing.over) {
+                return;
+            }
+        }
+    };
+    done(&mut game);
+    for _ in 0..3 {
+        game.update(NONE);
+    }
+    assert!(game.choosing.is_some() && !game.flags[0]);
+    assert_eq!(
+        (who(&game.party), who(&game.waiting)),
+        (vec![0, 2, 3], vec![1])
+    );
+    assert_eq!(game.followers.len(), 2);
+    done(&mut game);
+    for _ in 0..3 {
+        game.update(NONE);
+    }
+    assert!(game.choosing.is_none() && game.flags[0]);
+    assert!(game.waiting.is_empty() && who(&game.bench) == [1]);
+}
+
 #[test]
 fn a_talks_and_closes_the_text() {
     let mut game = game();

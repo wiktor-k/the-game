@@ -271,7 +271,7 @@ impl Battle {
                             body.center().x + 1,
                             body.top_left.y + body.size.height as i32 + 1,
                         );
-                        gauges::draw_health(d, below, enemy.hp, enemy.max_hp)?;
+                        ui::bars::health(d, below, enemy.hp, enemy.max_hp)?;
                     }
                 }
             }

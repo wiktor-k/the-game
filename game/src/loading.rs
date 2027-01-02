@@ -103,7 +103,8 @@ impl Game {
             taken: self.taken.clone(),
             wins: self.wins.clone(),
             journal: self.journal.clone(),
-            bench: self.bench.clone(),
+            bench: self.bench.iter().chain(&self.waiting).copied().collect(),
+            waiting: self.waiting.len() as u8,
             party: self.party.clone(),
             unseen: self.unseen,
             dice_level: self.dice_level,
@@ -157,6 +158,9 @@ impl Game {
         if let Some(save) = save {
             (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
             (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
+            let left = self.bench.len() - usize::from(save.waiting).min(self.bench.len());
+            self.waiting = self.bench[left..].iter().copied().collect();
+            self.bench.truncate(left);
             self.wins = save.wins;
             self.dice_level = save.dice_level;
             self.nights = save.nights;

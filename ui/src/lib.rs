@@ -6,8 +6,10 @@
 #[cfg(any(test, feature = "png"))]
 extern crate std;
 
+pub mod bars;
 mod cross;
 pub mod dialogue;
+pub mod lineup;
 mod look;
 mod pad;
 #[cfg(feature = "png")]
@@ -146,6 +148,18 @@ pub fn star<D: DrawTarget<Color = Rgb565>>(
         }
     }
     Ok(())
+}
+
+/// The stars twinkle: now and then a quick glint, each of these sizes for
+/// so many ticks, and a pixel for the rest of the round.
+const GLINT: [usize; 6] = [1, 2, 3, 3, 2, 1];
+const FRAME: u32 = 4;
+const ROUND: u32 = 64;
+
+/// How big a star is at `tick`, see [`GLINT`].
+pub fn glint(tick: u32) -> usize {
+    let frame = (tick % ROUND / FRAME) as usize;
+    GLINT.get(frame).copied().unwrap_or(0)
 }
 
 /// A blue dot, its middle at `at`, glinting as big as `size`, 0 to 3: at

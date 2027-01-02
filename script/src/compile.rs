@@ -1388,6 +1388,10 @@ impl<'a> Compiler<'a> {
                     _ => Op::Leave(member),
                 });
             }
+            "choose-party" => {
+                arity(0..=0)?;
+                self.ops.push(Op::ChooseParty);
+            }
             "spread" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Spread);
@@ -2527,13 +2531,6 @@ impl<'a> Compiler<'a> {
                 });
                 Ok(())
             }
-            ("party-full", []) => {
-                self.ops.push(Op::JumpIfFull {
-                    value: when,
-                    target,
-                });
-                Ok(())
-            }
             ("cursed", []) => {
                 self.ops.push(Op::JumpIfCursed {
                     value: when,
@@ -2652,7 +2649,7 @@ impl<'a> Compiler<'a> {
                 Ok(())
             }
             _ => Err(format!(
-                "line {line}: expected a flag, (has …), (in-party …), (picked …), (success), (party-full), (chance n), for monsters (alone), (alone n), (hp-below n) and (point id), (not …), (and …) or (or …)"
+                "line {line}: expected a flag, (has …), (in-party …), (picked …), (success), (chance n), for monsters (alone), (alone n), (hp-below n) and (point id), (not …), (and …) or (or …)"
             )),
         }
     }

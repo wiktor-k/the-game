@@ -78,6 +78,8 @@ pub(super) enum Wait {
     /// Until the save screen closes.
     Save,
     List,
+    /// For who walks along to be chosen.
+    Choose,
     /// Until the leader is up again.
     Sleep,
     /// Until the leader is where a script leads them.
@@ -283,6 +285,7 @@ impl Npc {
             Wait::Giving if *world.giving => return Waits::Still,
             Wait::Save if *world.saving => return Waits::Still,
             Wait::List if world.listing.is_some() => return Waits::Still,
+            Wait::Choose if world.choosing.is_some() => return Waits::Still,
             Wait::Sleep if world.sleep.is_some() => return Waits::Still,
             Wait::Lead if world.lead.is_some() => return Waits::Still,
             Wait::Spark if world.spark.is_some() => return Waits::Still,
@@ -592,7 +595,7 @@ impl Npc {
                     value,
                     target,
                 } => {
-                    if world.party.iter().any(|s| s.character == member) == value {
+                    if world.along().any(|s| s.character == member) == value {
                         thread.pc = target;
                     }
                 }
@@ -602,7 +605,7 @@ impl Npc {
                     target,
                 } => {
                     let worn = |s: &crate::items::Stats| s.gear.contains(&Some(item));
-                    if world.party.iter().any(worn) == value {
+                    if world.along().any(|s| worn(s)) == value {
                         thread.pc = target;
                     }
                 }
@@ -718,32 +721,30 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
-                Op::JumpIfFull { value, target } => {
-                    if world.party.is_full() == value {
-                        thread.pc = target;
-                    }
-                }
                 Op::JumpIfCursed { value, target } => {
-                    let mut party = world.party.iter();
-                    let cursed = party.any(|s| SLOTS.iter().any(|&slot| s.clings(slot).is_some()));
+                    let cursed = world
+                        .along()
+                        .any(|s| SLOTS.iter().any(|&slot| s.clings(slot).is_some()));
                     if cursed == value {
                         thread.pc = target;
                     }
                 }
                 Op::Snatch(item) => {
-                    crate::items::lose(item.into(), world.party, world.inventory);
+                    let all = world.party.iter_mut().chain(&mut *world.waiting);
+                    crate::items::lose(item.into(), all, world.inventory);
                 }
                 Op::LearnLimit(who) => {
-                    let learner = world.party.iter().position(|s| s.character == who);
-                    if let Some(m) = learner {
-                        if world.party[m].limit.is_none() {
-                            *world.learner = Some(m);
+                    let learner = world.along().find(|s| s.character == who);
+                    if let Some(stats) = learner {
+                        let new = stats.limit.is_none();
+                        stats.limit = Some(crate::items::LIMIT_FULL);
+                        if new {
+                            *world.learner = Some(*stats);
                         }
-                        world.party[m].limit = Some(crate::items::LIMIT_FULL);
                     }
                 }
                 Op::LiftCurse => {
-                    for stats in world.party.iter_mut() {
+                    for stats in world.party.iter_mut().chain(&mut *world.waiting) {
                         stats.lift_curse(world.inventory);
                     }
                 }
@@ -911,35 +912,69 @@ impl Npc {
                     let _ = line.push_str(text);
                     let _ = world.logs.push(line);
                 }
+                Op::Join(member) if world.along().any(|s| s.character == member) => {}
                 Op::Join(member) => {
-                    if world.party.is_full() {
-                        let _ = world.traps.push("join: the party is full");
+                    // With no room, once nothing else is up.
+                    let busy = world.dialogue.is_some() || world.choosing.is_some();
+                    if world.party.is_full() && busy {
+                        thread.pc -= 1;
+                        break;
                     }
-                    if !world.party.iter().any(|s| s.character == member) {
-                        let back = world.bench.iter().position(|s| s.character == member);
-                        let stats = match back {
-                            Some(i) => world.bench.remove(i),
-                            None => Stats::new(member),
-                        };
+                    let back = world.bench.iter().position(|s| s.character == member);
+                    let stats = match back {
+                        Some(i) => world.bench.remove(i),
+                        None => Stats::new(member),
+                    };
+                    match world.party.push(stats) {
                         // They step out of the NPC that has them join.
-                        if world.party.push(stats).is_ok() && self.present() {
-                            *world.joined_at = Some(self.actor.pos);
+                        Ok(()) if self.present() => *world.joined_at = Some(self.actor.pos),
+                        Ok(()) => {}
+                        Err(stats) => {
+                            let _ = world.waiting.push(stats);
+                            // Till now this NPC, if it looks like them.
+                            let sprite = crate::assets::CHARACTERS[usize::from(member)].sprite;
+                            let them = matches!(self.actor.sprite, Sprite::Character(s) if core::ptr::eq(s, sprite));
+                            let many = world.party.len();
+                            *world.choosing =
+                                Some(Choosing::new(many, Some(member), them.then_some(me)));
+                            let _ = world.sounds.push(Sfx::Open);
+                            thread.wait = Wait::Choose;
                         }
                     }
                 }
+                Op::ChooseParty => {
+                    if world.dialogue.is_some() || world.choosing.is_some() {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    // Nobody to choose from: that's who walks.
+                    if !world.waiting.is_empty() {
+                        *world.choosing = Some(Choosing::new(world.party.len(), None, None));
+                        let _ = world.sounds.push(Sfx::Open);
+                        thread.wait = Wait::Choose;
+                    }
+                }
                 // Anyone but the last one; the next one leads if the leader
-                // goes. Their gear goes in the bag, they go on the bench.
+                // goes, and who's waiting steps in. Their gear goes in the bag,
+                // they go on the bench.
                 Op::Leave(member) => {
-                    let party = &mut *world.party;
-                    if let Some(i) = party.iter().position(|s| s.character == member)
-                        && party.len() > 1
-                    {
-                        for slot in SLOTS {
-                            party[i].unequip(world.inventory, slot);
+                    let them = |s: &Stats| s.character == member;
+                    let walks = world.party.iter().position(them);
+                    let waits = world.waiting.iter().position(them);
+                    let gone = match (walks, waits) {
+                        (Some(i), _) if world.party.len() + world.waiting.len() > 1 => {
+                            let gone = world.party.remove(i);
+                            if !world.waiting.is_empty() {
+                                let _ = world.party.push(world.waiting.remove(0));
+                            }
+                            Some(gone)
                         }
-                        let stats = party.remove(i);
-                        if world.bench.is_full() {
-                            world.bench.remove(0);
+                        (None, Some(i)) => Some(world.waiting.remove(i)),
+                        _ => None,
+                    };
+                    if let Some(mut stats) = gone {
+                        for slot in SLOTS {
+                            stats.unequip(world.inventory, slot);
                         }
                         let _ = world.bench.push(stats);
                     }
@@ -969,7 +1004,7 @@ impl Npc {
                     *world.bubble = number.map(|n| (who, world.num(n)));
                 }
                 Op::Heal => {
-                    for stats in world.party.iter_mut() {
+                    for stats in world.along() {
                         (stats.hp, stats.mp) = (stats.most_hp(), stats.most_mp());
                     }
                     *world.healed = true;

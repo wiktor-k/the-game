@@ -838,7 +838,7 @@ impl Boards {
             }
             At::Runes => [skills, Some("BOARD"), Some("TAKE"), back],
         };
-        draw_buttons(screen, area, words)
+        ui::Pad::in_corner(screen, area, words)
     }
 }
 

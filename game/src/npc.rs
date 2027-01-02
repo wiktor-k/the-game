@@ -21,9 +21,10 @@ use crate::{
     },
     battle::Pose,
     cards::Card,
+    choosing::Choosing,
     dialogue::Dialogue,
     duel::Rules,
-    items::{self, Party, Poses, SLOTS, Stats},
+    items::{self, Others, Party, Poses, SLOTS, Stats},
     journal::Journal,
     map::{Map, TILE},
     skills,
@@ -422,11 +423,15 @@ pub struct World<'a> {
     pub gold: &'a mut u32,
     pub dialogue: &'a mut Option<Dialogue>,
     pub party: &'a mut Party,
+    /// Those along who aren't walking with it.
+    pub waiting: &'a mut Others,
     /// Those who left the party, as they were, to come back the same.
-    pub bench: &'a mut Party,
+    pub bench: &'a mut Others,
+    /// Who walks along being chosen, see [`Op::ChooseParty`].
+    pub choosing: &'a mut Option<Choosing>,
     /// Sounds the scripts play this tick.
     pub sounds: &'a mut heapless::Vec<Sfx, 4>,
-    /// What `(trap …)` and mistakes like joining a full party told.
+    /// What `(trap …)` and mistakes like walking nowhere told.
     pub traps: &'a mut heapless::Vec<&'static str, 4>,
     /// The scripts followed, see [`crate::Game::trace`].
     #[cfg(debug_assertions)]
@@ -497,8 +502,8 @@ pub struct World<'a> {
     /// The journal, and what in it is news, of `ERRANDS`.
     pub journal: &'a mut Journal,
     pub news: &'a mut Option<u8>,
-    /// Who of the party has just learnt their limit break.
-    pub learner: &'a mut Option<usize>,
+    /// Who has just learnt their limit break.
+    pub learner: &'a mut Option<Stats>,
     /// A spark on its way, see [`Op::Spark`].
     pub spark: &'a mut Option<crate::field::Spark>,
     /// A song being taught, see [`Op::Teach`].
@@ -574,6 +579,11 @@ impl Known<'_> {
 }
 
 impl World<'_> {
+    /// Everyone along, those waiting last.
+    fn along(&mut self) -> impl Iterator<Item = &mut Stats> {
+        self.party.iter_mut().chain(&mut *self.waiting)
+    }
+
     /// Puts `count` of `item` in the bag, held up to be seen.
     fn give(&mut self, item: usize, count: u8) {
         if count == 0 {

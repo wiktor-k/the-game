@@ -399,15 +399,23 @@ pub type Message = heapless::String<{ defs::MESSAGE }>;
 /// Most characters in the party, like in Chrono Trigger.
 pub const MAX_PARTY: usize = 3;
 pub type Party = heapless::Vec<Stats, MAX_PARTY>;
+/// How many more there can be: all but the leader.
+pub const OTHERS: usize = CHARACTERS.len() - 1;
+/// Those who aren't walking in it.
+pub type Others = heapless::Vec<Stats, OTHERS>;
 
-/// Takes one of `item` for good: out of the bag, or off whoever wears it;
-/// whether there was any.
-pub fn lose(item: usize, party: &mut Party, inventory: &mut [u8]) -> bool {
+/// Takes one of `item` for good: out of the bag, or off whoever of `all` wears
+/// it; whether there was any.
+pub fn lose<'a>(
+    item: usize,
+    all: impl IntoIterator<Item = &'a mut Stats>,
+    inventory: &mut [u8],
+) -> bool {
     if inventory[item] > 0 {
         inventory[item] -= 1;
         return true;
     }
-    let worn = (party.iter_mut().flat_map(|s| &mut s.gear)).find(|g| **g == Some(item as u16));
+    let worn = (all.into_iter().flat_map(|s| &mut s.gear)).find(|g| **g == Some(item as u16));
     worn.map(|slot| *slot = None).is_some()
 }
 

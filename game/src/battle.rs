@@ -27,7 +27,6 @@ mod timing;
 mod turns;
 
 pub use draw::windows;
-pub(crate) use gauges::{draw_bars, draw_health};
 use itself::{PENDING, Pending};
 use mime::Did;
 use reading::{Doing, Scroll};

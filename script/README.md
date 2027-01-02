@@ -728,11 +728,9 @@ they go, so each way needs 1 to 4 choices.
 (say "You're going down the old mine?")
 (ask "Take me along!"
   ("Yes"
-    (if (party-full)
-      (say "Your party's full. Make some room and come back.")
-      (do (say "Finally, something that hits back!")
-          (join rin)
-          (hide))))
+    (say "Finally, something that hits back!")
+    (join rin)
+    (hide))
   ("No"
     (say "Suit yourself. I'll be here, punching wood.")))
 ```
@@ -996,17 +994,23 @@ they're brought closer: for what they do, bad or good.
   ("No" (affinity (leaf -4))))
 ```
 
-## `join`, `leave`
+## `join`, `leave`, `choose-party`
 
 ```
 (join character)
 (leave character)
+(choose-party)
 ```
 
-Map. Adds a character from `party.lisp` to the party, or takes one out:
-anyone but the last one; the next one leads if the leader goes; their gear
-goes in the bag, and joining again brings them back as they were. Joining
-a full party does nothing and traps: check `(party-full)` first.
+Map. `join` adds a character from `party.lisp` to the party. Three walk and
+fight; with one more, the player chooses who, and the others wait, along all
+the same: `(in-party …)` holds for them too. `choose-party` has the player
+choose again, if anyone's waiting, before the fight that's next, say. The
+script goes on once it's chosen.
+
+`leave` takes one out, walking or waiting: anyone but the last one; the next
+one leads if the leader goes, and the first of those waiting steps in. Their
+gear goes in the bag, and joining again brings them back as they were.
 
 ```lisp
 (join rin)
@@ -2239,8 +2243,7 @@ Map:
 
 - `(has item n)`: at least `n` (1 if left out) in the bag; `(has (kind
   seed))`: any of that kind, see Items.
-- `(in-party character)`.
-- `(party-full)`.
+- `(in-party character)`: walking along or waiting, see `join`.
 - `(over event)`: nobody's acting on `event` any more, which this script
   triggers; see `until`.
 - `(calm)`: nothing's on its way or fading on the screen, see `until`.

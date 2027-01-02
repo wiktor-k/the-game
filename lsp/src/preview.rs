@@ -11,6 +11,7 @@ use script::{Expr, MAX_CHOICES, Picture, Pos};
 use ui::{
     Look, Sheet,
     dialogue::Dialogue,
+    lineup::{Lineup, Someone, WALKING, WHOLE},
     pictures::{self, GOLD, ITEM_ICONS, KEY_ICONS},
     scaled::Scaled,
 };
@@ -61,6 +62,54 @@ pub fn preview(
     let image = BASE64_STANDARD.encode(shown.image(data, root)?);
     Some(format!(
         "![As the game shows it](data:image/png;base64,{image}){made_up}"
+    ))
+}
+
+/// The characters of the game in `root` as `(choose-party)` shows them, in
+/// Markdown: the first ones walk, the others wait.
+pub fn choosing(data: &Data, root: &Path) -> Option<String> {
+    let sheets: Vec<(u32, Vec<u8>)> = (data.characters.iter())
+        .map(|c| {
+            let sprite = |kind: &str| {
+                let path = Path::new("Actor").join(kind).join(&c.sprite);
+                pictures::decode(&pictures::asset(root, path.join("SpriteSheet.png"))).ok()
+            };
+            let sprite = sprite("Character").or_else(|| sprite("Monster"));
+            sprite.map_or((16, Vec::new()), |image| {
+                (image.width, pictures::to_bytes(&image.pixels))
+            })
+        })
+        .collect();
+    let sheets: Vec<Sheet> = sheets.iter().map(sheet).collect();
+    let all: Vec<Someone> = (data.characters.iter().zip(&sheets))
+        .filter(|(_, sprite)| sprite.size().height > 0)
+        .map(|(c, sprite)| Someone {
+            sprite,
+            up: true,
+            name: &c.name,
+            hp: (c.hp, c.max_hp),
+            mp: (c.mp, c.max_mp),
+            new: false,
+        })
+        .collect();
+    let waiting = all.get(WALKING..).unwrap_or_default();
+    let lineup = Lineup {
+        walking: std::array::from_fn(|n| all.get(n).copied()),
+        from: [Point::zero(); WALKING],
+        apart: WHOLE,
+        place: Some(WALKING - 1),
+        waiting,
+        down: if waiting.is_empty() { 0 } else { WHOLE },
+        pick: (!waiting.is_empty()).then_some(0),
+        swap: None,
+        tick: 0,
+    };
+    let mut screen = Screen::new();
+    let drawn = &mut Scaled::new(&mut screen, SCALE);
+    let (Ok(()), Ok(())) = (lineup.draw(drawn), lineup.draw_buttons(drawn));
+    let image = BASE64_STANDARD.encode(png(&screen.cropped())?);
+    Some(format!(
+        "![As the game shows it](data:image/png;base64,{image})"
     ))
 }
 

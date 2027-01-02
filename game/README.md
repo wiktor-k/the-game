@@ -315,8 +315,14 @@ heals them half as much again ("Loves it!", a heart in battle);
 `(affinity …)`, how at home they are in each element and in leaf magic
 (`(leaf n)`), −50 to 50 (0 if left out; see Skills). The party
 holds three
-(`MAX_PARTY`); `(join …)` with no room does nothing, so check
-`(party-full)` first. Whoever leaves keeps their stats and skills (the save
+(`MAX_PARTY`), who walk and fight. Any number more are along, waiting
+(`Game::waiting`): one who joins with no room has the player choose who walks
+(`src/choosing.rs`), as `(choose-party)` and Y on the Status tab do. The map goes
+dark, the party steps apart, drawn over it, so that there's room for it anywhere
+(`ui::lineup`, for the scripts' editor too), and A on one of them, never the leader,
+brings down a bar with those waiting, to swap one in. Those waiting earn no AP;
+`(heal)` heals them too. Whoever leaves keeps their stats and
+skills (the save
 keeps them too) for when they join again; the first in the party is the one
 walking on the map, the others `FOLLOW_GAP` steps behind each other. One
 who joins steps out of the NPC whose script has them join, then walks into

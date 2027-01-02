@@ -145,12 +145,6 @@ pub enum Op {
         value: bool,
         target: u16,
     },
-    /// Jump to `target` if the party having no room for more equals
-    /// `value`.
-    JumpIfFull {
-        value: bool,
-        target: u16,
-    },
     /// Jump to `target` if anyone in the party wearing something cursed
     /// equals `value`.
     JumpIfCursed {
@@ -233,8 +227,11 @@ pub enum Op {
     Errand(u16),
     /// The favour with this id is done, if it's in the journal.
     Done(u16),
-    /// Adds a character to the party.
+    /// Adds a character to the party; with no room, the player chooses who
+    /// walks along, see [`Op::ChooseParty`].
     Join(u16),
+    /// Has the player choose who of those along walks with the leader.
+    ChooseParty,
     /// Walks these tiles that way, or runs, looking another way all along.
     Sidle {
         dir: Dir,
@@ -640,7 +637,6 @@ impl Op {
             | Op::JumpIfWon { target, .. }
             | Op::JumpIfLost { target, .. }
             | Op::JumpIfOn { target, .. }
-            | Op::JumpIfFull { target, .. }
             | Op::JumpIfCursed { target, .. }
             | Op::JumpIfChance { target, .. }
             | Op::JumpIfAlone { target, .. }

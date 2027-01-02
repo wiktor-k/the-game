@@ -10,7 +10,6 @@ use crate::{
     assets::{ITEMS, WATERS},
     menu::divider,
     ui::{CHAR, GREY, WHITE, YELLOW},
-    unseen,
 };
 
 /// A water by the name its rectangles have on the maps, `water`.
@@ -244,7 +243,7 @@ impl Page {
             ui::text(d, def.name, at, color)?;
             if self.log.is_new(water) {
                 let star = ui::Star {
-                    size: unseen::glint(self.tick),
+                    size: ui::glint(self.tick),
                     pale: false,
                 };
                 ui::star(d, at - Point::new(2, 0), star)?;

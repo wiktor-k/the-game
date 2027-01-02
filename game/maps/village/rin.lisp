@@ -14,11 +14,9 @@
   (say "The old mine? I'm coming!")
   (ask "...I am coming, right?"
     ("Yes"
-      (if (party-full)
-        (say "All full? Then somebody stays home. Not me!")
-        (do (say "Finally, something that hits back!")
-            (join rin)
-            (hide))))
+      (say "Finally, something that hits back!")
+      (join rin)
+      (hide))
     ("No"
       (say "Suit yourself. I'll be here, punching wood."))))
 
@@ -33,11 +31,19 @@
   (expect (said "hits back"))
   (expect (in-party rin)))
 
-(test "not with a full party"
+(test "one too many: who walks along is chosen, and she waits or someone else does"
   (join hana)
   (join MIKSEN)
   (at Rin)
   (interact)
   (answer "Yes")
-  (expect (said "stays home"))
-  (expect (not (in-party rin))))
+  (expect (up party))
+  (press right)
+  (press a)
+  (shot party-bar)
+  (press a)
+  (shot party)
+  (press b)
+  (expect (not (up party)))
+  (expect (in-party rin))
+  (expect (in-party MIKSEN)))

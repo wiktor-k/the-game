@@ -493,7 +493,10 @@ impl Game {
                 {
                     ui::POPUP_LIGHT.min(self.light())
                 }
-                None => self.hushed().min(self.light()),
+                None => match &self.choosing {
+                    Some(choosing) => choosing.light().min(self.light()),
+                    None => self.hushed().min(self.light()),
+                },
             },
         };
         let mut screen = Scaled::new(&mut dim, self.world_scale());
@@ -509,13 +512,15 @@ impl Game {
         // The player walks on a bridge of its own level and under higher ones.
         // Everyone, with who they are in a battle.
         let mut actors: Actors = heapless::Vec::new();
-        // Out of sight in what they ride; the others while the leader sleeps.
+        // Out of sight in what they ride; the others while the leader sleeps. And
+        // who's choosing who walks along has them over the dark.
         let riding = self.riding().is_some();
-        if !riding {
+        let choosing = self.choosing.as_ref();
+        if !riding && choosing.is_none() {
             let _ = actors.push((&self.player, Some(Fighter::Party(0))));
         }
         for (i, follower) in self.followers.iter().enumerate() {
-            if self.sleep.is_none() && !riding {
+            if self.sleep.is_none() && !riding && choosing.is_none() {
                 let _ = actors.push((follower, Some(Fighter::Party(i + 1))));
             }
         }
@@ -524,6 +529,7 @@ impl Game {
             .iter()
             .enumerate()
             .filter(|(_, npc)| npc.present() && !npc.flat())
+            .filter(|&(i, _)| choosing.is_none_or(|choosing| choosing.from != Some(i)))
         {
             let enemy = self
                 .battle
@@ -910,6 +916,7 @@ impl Game {
             || self.dice.is_some()
             || self.flute.is_some()
             || self.stealing.is_some()
+            || self.choosing.is_some()
             || self.transition.is_some();
         if !busy {
             screen.inner().light = 8;
@@ -969,6 +976,10 @@ impl Game {
                 &self.cards,
                 self.inventory[assets::SCALE],
             )?;
+        }
+        if self.choosing.is_some() {
+            screen.inner().light = 8;
+            self.draw_choosing(&mut screen, view.top_left)?;
         }
         if let Some(who) = self.who {
             screen.inner().light = 8;

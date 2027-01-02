@@ -5,7 +5,7 @@
 use crate::{
     assets::{CARD_CASE, CARD_COUNT, FIRST_RUNE, ITEM_COUNT},
     items::Gain,
-    ui::Star,
+    ui::{Star, glint},
 };
 
 /// A yes or no for each kind of item and of card.
@@ -36,18 +36,6 @@ impl Kinds {
             Gain::Cards => {}
         }
     }
-}
-
-/// The stars twinkle: now and then a quick glint, each of these sizes for
-/// so many ticks, and a pixel for the rest of the round.
-const GLINT: [usize; 6] = [1, 2, 3, 3, 2, 1];
-const FRAME: u32 = 4;
-const ROUND: u32 = 64;
-
-/// How big a star is at `tick`, see [`GLINT`].
-pub fn glint(tick: u32) -> usize {
-    let frame = (tick % ROUND / FRAME) as usize;
-    GLINT.get(frame).copied().unwrap_or(0)
 }
 
 #[derive(Clone, Copy)]
@@ -153,7 +141,7 @@ mod tests {
     /// The stars grow and shrink a size at a time, and rest.
     #[test]
     fn stars_twinkle() {
-        let sizes: std::vec::Vec<usize> = (0..2 * ROUND).map(glint).collect();
+        let sizes: std::vec::Vec<usize> = (0..200).map(glint).collect();
         assert!(sizes.windows(2).all(|two| two[0].abs_diff(two[1]) <= 1));
         assert!((0..=3).all(|size| sizes.contains(&size)));
     }

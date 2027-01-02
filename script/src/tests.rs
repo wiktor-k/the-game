@@ -162,9 +162,6 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
             }
             Op::JumpIfWon { value, target } => (state.won == *value).then_some(*target),
             Op::JumpIfLost { value, target } => (state.lost == *value).then_some(*target),
-            Op::JumpIfFull { value, target } => {
-                ((state.party.len() >= 3) == *value).then_some(*target)
-            }
             Op::JumpIfCursed { value, target } => (state.cursed == *value).then_some(*target),
             Op::LiftCurse => {
                 said.push("curse lifted".into());
@@ -687,10 +684,6 @@ fn ask_branches_and_join() {
     assert_eq!(talk(src, &mut state), ["Let's go!"]);
     talk("(on interact (leave rin))", &mut state);
     assert!(state.party.is_empty());
-    let full = r#"(on interact (if (party-full) (say "No room.") (join rin)))"#;
-    state.party = vec![0, 2, 3];
-    assert_eq!(talk(full, &mut state), ["No room."]);
-    assert_eq!(state.party, [0, 2, 3]);
 }
 
 /// A question's `else` is what B does, picking none of the choices; what
@@ -1639,14 +1632,14 @@ fn worn_gear() {
 fn guarded_choices() {
     let src = r#"(on interact
             (ask "Play?"
-              (when (party-full) ("Full" (say "full")))
+              (when (in-party hiro) ("Full" (say "full")))
               (unless (in-party rin) ("Alone" (say "alone")))
               ("Leave" (say "bye"))))"#;
     let mut state = State::default();
     assert_eq!(talk(src, &mut state), ["Play?", "alone"]);
     state.party = vec![1];
     assert_eq!(talk(src, &mut state), ["Play?", "bye"]);
-    state.party = vec![0, 2, 3];
+    state.party = vec![0];
     assert_eq!(talk(src, &mut state), ["Play?", "full"]);
     state.answer = 1;
     assert_eq!(talk(src, &mut state), ["Play?", "alone"]);

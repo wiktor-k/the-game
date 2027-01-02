@@ -413,7 +413,11 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
                 let (start, word) = complete::word_at(src, at)?;
                 // Where a form starts: a command.
                 let head = src[..start].trim_end().ends_with('(');
-                complete::describe(word, head, &data)
+                let about = complete::describe(word, head, &data);
+                let chosen = head && word == "choose-party";
+                let shown = chosen.then(|| preview::choosing(&data, root)).flatten();
+                let parts: Vec<String> = shown.into_iter().chain(about).collect();
+                (!parts.is_empty()).then(|| parts.join("\n\n"))
             }
         }
     };
@@ -1943,11 +1947,15 @@ mod tests {
         assert!(shown("(say \"Hi\")", 2).starts_with("## `say`"));
         assert_eq!(shown("(say \"Hi\")", 6), "");
         // But as a picture.
-        let said = hover(&path, "(say \"Hi\")", Position::new(0, 6), &HashMap::new());
-        let Some(HoverContents::Markup(said)) = said.map(|h| h.contents) else {
-            panic!("nothing over what's said");
+        let pictured = |src: &str, column| {
+            let found = hover(&path, src, Position::new(0, column), &HashMap::new());
+            matches!(found.map(|h| h.contents), Some(HoverContents::Markup(said))
+                if said.value.starts_with("![") && said.value.contains("data:image/png"))
         };
-        assert!(said.value.starts_with("![") && said.value.contains("data:image/png"));
+        assert!(pictured("(say \"Hi\")", 6) && !pictured("(give apple)", 8));
+        // Who walks along, as it's chosen, over what the command does.
+        assert!(pictured("(choose-party)", 3));
+        assert!(shown("(choose-party)", 3).contains("`choose-party`"));
     }
 
     /// Over a monster, how at home it is called, by the same rule as the

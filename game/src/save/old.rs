@@ -147,8 +147,8 @@ impl Reader<'_> {
 
     /// The party as it was first kept: stats, with the level and experience
     /// there once were, and gear.
-    fn old_party(&mut self) -> Option<Party> {
-        let mut party = Party::new();
+    fn old_party<const N: usize>(&mut self) -> Option<heapless::Vec<Stats, N>> {
+        let mut party = heapless::Vec::new();
         for _ in 0..self.u8()? {
             let character = find(CHARACTER_IDS.iter().copied(), self.u32()?);
             let _level = self.u8()?;
@@ -175,7 +175,7 @@ impl Reader<'_> {
 
     /// Each one's scrolls in their weapon, skills learnt and affinity but
     /// for leaf magic, into `party` as read.
-    fn old_skills(&mut self, party: &mut Party) -> Option<()> {
+    fn old_skills(&mut self, party: &mut [Stats]) -> Option<()> {
         for s in party.iter_mut() {
             s.scrolls = [self.socketed()?, self.socketed()?];
             s.learnt = self.learnt()?;
@@ -188,7 +188,7 @@ impl Reader<'_> {
     }
 
     /// Each one's affinity for leaf magic.
-    fn old_leaf(&mut self, party: &mut Party) -> Option<()> {
+    fn old_leaf(&mut self, party: &mut [Stats]) -> Option<()> {
         for s in party.iter_mut() {
             s.affinity[skills::LEAF] = self.u8()? as i8;
         }
@@ -196,7 +196,7 @@ impl Reader<'_> {
     }
 
     /// Each one's bad scroll being purified in their charm, and its AP.
-    fn old_charms(&mut self, party: &mut Party) -> Option<()> {
+    fn old_charms(&mut self, party: &mut [Stats]) -> Option<()> {
         for s in party.iter_mut() {
             let (scroll, ap) = (self.u32()?, self.u16()?);
             s.charm = item(scroll).map(|scroll| Socketed {
@@ -251,7 +251,7 @@ pub fn read(r: &mut Reader) -> Option<Save> {
             let _ = taken.push((who, Card::plain(c)));
         }
     }
-    let mut bench = r.old_party().unwrap_or_default();
+    let mut bench: Others = r.old_party().unwrap_or_default();
     // Scales from before they were an item go in the bag.
     let scales = r.u32().unwrap_or(0).min(u8::MAX.into()) as u8;
     items::add(&mut inventory, SCALE, scales);
@@ -298,6 +298,7 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         wins,
         party,
         bench,
+        waiting: 0,
         order,
         unseen: Unseen::default(),
         dice_level: 0,
@@ -422,7 +423,7 @@ mod tests {
         }
 
         /// How many, then each one's stats and gear.
-        fn old_party(&mut self, party: &Party) {
+        fn old_party(&mut self, party: &[Stats]) {
             self.put(&[party.len() as u8]);
             for s in party {
                 self.name(CHARACTER_IDS[usize::from(s.character)]);
@@ -447,7 +448,7 @@ mod tests {
 
         /// Each one's skills: the scrolls in their weapon, the skills learnt,
         /// their affinity.
-        fn old_skills(&mut self, party: &Party) {
+        fn old_skills(&mut self, party: &[Stats]) {
             for s in party {
                 for slot in s.scrolls {
                     match slot {
@@ -473,14 +474,14 @@ mod tests {
         }
 
         /// Each one's affinity for leaf magic.
-        fn old_leaf(&mut self, party: &Party) {
+        fn old_leaf(&mut self, party: &[Stats]) {
             for s in party {
                 self.put(&[s.affinity[skills::LEAF] as u8]);
             }
         }
 
         /// Each one's bad scroll being purified in their charm, and its AP.
-        fn old_charms(&mut self, party: &Party) {
+        fn old_charms(&mut self, party: &[Stats]) {
             for s in party {
                 match s.charm {
                     Some(charm) => {
@@ -513,18 +514,19 @@ mod tests {
         let mut kept = Writer(heapless::Vec::new());
         kept.kept(&save.held);
         let kept = kept.0.len();
-        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 3 + 3 + 4;
+        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 3 + 4 + 4;
         let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
         w.put(&now[start + numbered..now.len() - after - marks]);
         let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
         w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
-        w.put(&now[now.len() - after..now.len() - 9 - kept - 3 - 3 - 4]);
+        w.put(&now[now.len() - after..now.len() - 9 - kept - 3 - 4 - 4]);
         w.seal()
     }
 
     /// Without runes laid, or skills out of them, nor anything found out, nor
-    /// waiting at sea: those came later.
+    /// waiting at sea, or to walk along: those came later.
     fn unruned(save: &mut Save) {
+        save.waiting = 0;
         save.moored = None;
         save.found = Found::default();
         let stats = &mut save.party[1];
@@ -563,7 +565,7 @@ mod tests {
             let mut kept = Writer(heapless::Vec::new());
             kept.kept(&save.held);
             let mut w = Writer(heapless::Vec::new());
-            w.put(&now[..now.len() - 4 - 3 - 3 - kept.0.len()]);
+            w.put(&now[..now.len() - 4 - 4 - 3 - kept.0.len()]);
             // The flags' bits are after where the party stands.
             let flags = 5 + 4 + 4 + 4 + 2 * 2 + 2 + 4 + 2;
             for n in set {
@@ -605,7 +607,7 @@ mod tests {
         let before = |save: &Save| {
             let now = save.encode();
             let mut w = Writer(heapless::Vec::new());
-            w.put(&now[..now.len() - 4 - 2]);
+            w.put(&now[..now.len() - 4 - 3]);
             Save::decode(&w.seal()).expect("didn't load").feet
         };
         assert_eq!(before(&save), there);
@@ -923,7 +925,7 @@ mod tests {
     #[test]
     fn older_saves_have_no_cards() {
         let save = Save {
-            bench: Party::new(),
+            bench: Others::new(),
             ..save()
         };
         // Cut off after the order: the cards, the hand, the cards taken and

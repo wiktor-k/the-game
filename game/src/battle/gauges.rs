@@ -3,15 +3,18 @@
 //! they do, so there's no window for it.
 
 use super::*;
-use crate::scaled;
+use crate::{
+    scaled,
+    ui::bars::{self, BAR, COMING_MP, MP},
+};
 
 /// How many ticks a bar takes to fill from empty.
 const FILLS: u16 = 70;
 /// How often what's to come blinks, in ticks.
 const BLINK: u16 = 10;
 
-const MP: Rgb565 = Rgb565::new(5, 20, 27);
-const COMING_MP: Rgb565 = Rgb565::new(17, 52, 31);
+/// Where there's nothing in a bar that's a rainbow.
+const DARK: Rgb565 = Rgb565::new(11, 22, 11);
 
 /// What a party member's bars show.
 #[derive(Clone, Copy, Debug)]
@@ -131,14 +134,14 @@ impl Battle {
             true => {
                 let mut d = ui::Rainbow::new(d, 14);
                 let inside = (WHITE, scaled::mix(WHITE, Rgb565::BLACK, 6));
-                draw_bar_on(&mut d, at, (hp, to, most), inside, DARK)?;
+                bars::bar_on(&mut d, at, (hp, to, most), inside, DARK)?;
             }
-            false => draw_bar(d, at, (hp, to, most), health_colors(hp, to, most))?,
+            false => bars::bar(d, at, (hp, to, most), bars::health_colors(hp, to, most))?,
         }
         if let Some(Coming::Mp(after)) = gauge.coming {
             let (mp, to) = shown(gauge.mp, stats.mp, after);
             let below = at + Point::new(0, BAR.height as i32 - 1);
-            draw_bar(d, below, (mp, to, stats.most_mp()), (MP, COMING_MP))?;
+            bars::bar(d, below, (mp, to, stats.most_mp()), (MP, COMING_MP))?;
         }
         Ok(())
     }
@@ -162,83 +165,4 @@ pub(super) fn in_bars(item: usize) -> bool {
         ITEMS[item].effect,
         Effect::Heal(_) | Effect::HealFull | Effect::HealAll(_) | Effect::Revive(_) | Effect::Mp(_)
     )
-}
-
-/// How big a bar is, its edge too: as wide as a sprite but a pixel at its
-/// sides, so neighbours' don't touch.
-const BAR: Size = Size::new(14, 4);
-
-/// The colours of `hp` HP of `max`, and of what's to come up to `to`: green,
-/// yellow below a half, red below a quarter, each as it'd be, what's to come a
-/// little paler.
-fn health_colors(hp: u16, to: u16, max: u16) -> (Rgb565, Rgb565) {
-    let color = |hp: u16| match u32::from(hp) * 4 / u32::from(max.max(1)) {
-        0 => ui::RED,
-        1 => ui::YELLOW,
-        _ => ui::GREEN,
-    };
-    (color(hp), scaled::mix(color(to), WHITE, 5))
-}
-
-/// A health bar centred on `at`, its top.
-pub(crate) fn draw_health<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    at: Point,
-    hp: u16,
-    max: u16,
-) -> Result<(), D::Error> {
-    draw_bar(d, at, (hp, hp, max), health_colors(hp, hp, max))
-}
-
-/// Someone's HP and MP, a bar under the other, centred on `at`, their top.
-pub(crate) fn draw_bars<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    at: Point,
-    stats: &Stats,
-) -> Result<(), D::Error> {
-    draw_health(d, at, stats.hp, stats.most_hp())?;
-    let below = at + Point::new(0, BAR.height as i32 - 1);
-    let mp = (stats.mp, stats.mp, stats.most_mp());
-    draw_bar(d, below, mp, (MP, COMING_MP))
-}
-
-/// Where there's nothing in a bar that's a rainbow.
-const DARK: Rgb565 = Rgb565::new(11, 22, 11);
-
-/// A bar centred on `at`, its top, filled as far as `now` in the first
-/// colour, then as far as `to` in the second, a pixel at least; full, it's
-/// `most`.
-fn draw_bar<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    at: Point,
-    filled: (u16, u16, u16),
-    colors: (Rgb565, Rgb565),
-) -> Result<(), D::Error> {
-    draw_bar_on(d, at, filled, colors, Rgb565::BLACK)
-}
-
-/// The same, `empty` where there's nothing in it.
-fn draw_bar_on<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    at: Point,
-    (now, to, most): (u16, u16, u16),
-    (color, coming): (Rgb565, Rgb565),
-    empty: Rgb565,
-) -> Result<(), D::Error> {
-    let frame = Rectangle::new(at - Point::new(BAR.width as i32 / 2, 0), BAR);
-    d.fill_solid(&frame, Rgb565::BLACK)?;
-    let inside = BAR - Size::new(2, 2);
-    let filled = |n: u16| (u32::from(n) * inside.width).div_ceil(u32::from(most.max(1)));
-    let end = filled(to).min(inside.width);
-    let start = match to > now {
-        true => filled(now).min(end.saturating_sub(1)),
-        false => end,
-    };
-    let part = |from: u32, to: u32| {
-        let corner = frame.top_left + Point::new(1 + from as i32, 1);
-        Rectangle::new(corner, Size::new(to - from, inside.height))
-    };
-    d.fill_solid(&part(0, start), color)?;
-    d.fill_solid(&part(start, end), coming)?;
-    d.fill_solid(&part(end, inside.width), empty)
 }

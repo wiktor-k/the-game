@@ -8,7 +8,6 @@ use crate::{
     Buttons, Game,
     actor::Actor,
     assets::{CHARACTERS, Sfx},
-    battle,
     dialogue::Dialogue,
     items::{MAX_PARTY, Stats},
     npc::Fight,
@@ -90,7 +89,9 @@ impl Who {
                 0 => sheets.poses.down.draw_tile(d, (0, 0), at)?,
                 _ => sheets.sprite.draw_tile(d, (0, 0), at)?,
             }
-            battle::draw_bars(d, at + Point::new(24, 5), stats)?;
+            let hp = (stats.hp, stats.most_hp());
+            let mp = (stats.mp, stats.most_mp());
+            ui::bars::bars(d, at + Point::new(24, 5), hp, mp)?;
             if i == self.0 {
                 ui::cursor(d, at + Point::new(-2, 8), false)?;
             }

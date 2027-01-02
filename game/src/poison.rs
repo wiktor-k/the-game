@@ -8,7 +8,6 @@ use crate::{
     Game,
     actor::Actor,
     assets::Sfx,
-    battle::draw_health,
     items::{MAX_PARTY, Status},
     map::{Map, TILE},
     npc::roll,
@@ -128,7 +127,7 @@ impl Game {
             let took = self.poison.took[m];
             if waders[m] || took.is_some() {
                 let under = actor.px() + Point::new(8, TILE + 1);
-                draw_health(d, under, stats.hp, stats.most_hp())?;
+                ui::bars::health(d, under, stats.hp, stats.most_hp())?;
             }
             if let Some((hp, t)) = took.filter(|&(_, t)| t < RISES) {
                 let mut text = heapless::String::<5>::new();

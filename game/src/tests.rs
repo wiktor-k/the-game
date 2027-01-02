@@ -1512,25 +1512,17 @@ fn a_name_holds_a_number_or_an_item() {
     );
 }
 
-/// `(trap "text")` tells the console, as does joining a full party;
-/// `(log "text")` notes something, apart from them.
+/// `(trap "text")` tells the console; `(log "text")` notes something, apart
+/// from that.
 #[test]
 fn traps_tell_the_console() {
-    static OPS: [npc::Op; 4] = [
-        npc::Op::Trap("here"),
-        npc::Op::Log("fine"),
-        npc::Op::Join(1),
-        npc::Op::End,
-    ];
+    static OPS: [npc::Op; 3] = [npc::Op::Trap("here"), npc::Op::Log("fine"), npc::Op::End];
     let mut game = crate::npc_tests::starting(&OPS);
-    while !game.party.is_full() {
-        let _ = game.party.push(Stats::new(0));
-    }
     game.take_traps();
     game.take_logs();
     game.npcs[0].restart();
     game.update(Buttons::default());
-    assert_eq!(game.take_traps()[..], ["here", "join: the party is full"]);
+    assert_eq!(game.take_traps()[..], ["here"]);
     assert_eq!(game.take_logs()[..], ["fine"]);
     assert!(game.take_traps().is_empty() && game.take_logs().is_empty());
 }

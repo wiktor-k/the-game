@@ -317,7 +317,7 @@ impl Actor {
             }
             Sprite::Dot => {
                 let at = self.px() + DOT_HITBOX.center();
-                crate::ui::dot(d, at, crate::unseen::glint(self.walk))
+                crate::ui::dot(d, at, crate::ui::glint(self.walk))
             }
             // Smaller than in the bag, as things lying about are.
             Sprite::Icon(sheet) => {

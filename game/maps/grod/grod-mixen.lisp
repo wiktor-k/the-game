@@ -16,9 +16,6 @@
       (set met-MIKSEN)))
   (ask "Want me to come along?"
     ("Yes"
-      (when (party-full)
-        (say "You're full. Against the KING OF THE SLIMES! HE will laugh.")
-        (end))
       (say "KING OF THE SLIMES, here we come!")
       (join MIKSEN)
       (hide))
@@ -46,11 +43,17 @@
   (expect (said "By US"))
   (expect (not (in-party MIKSEN))))
 
-(test "three of them are enough for him to stay"
+(test "three of them already: he's along all the same, and off in the end, waiting or not"
   (join rin)
   (join hana)
   (at MIXEN)
   (interact)
   (answer "Yes")
-  (expect (said "HE will laugh"))
+  (expect (up party))
+  (press b)
+  (expect (in-party MIKSEN))
+  (at slimeboss)
+  (press down 20)
+  (fight win)
+  (expect (said "By US"))
   (expect (not (in-party MIKSEN))))

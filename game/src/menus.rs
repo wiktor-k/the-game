@@ -29,6 +29,7 @@ impl Game {
         menu.log = log::Page::new(self.log.clone());
         menu.unseen = self.unseen;
         menu.ahead = self.skills_ahead();
+        menu.others = !self.waiting.is_empty();
         menu
     }
 
@@ -255,6 +256,10 @@ impl Game {
                 if let Some(def) = crate::items::script(item) {
                     self.bring(def);
                 }
+            }
+            Action::Party => {
+                self.menu = None;
+                self.choose_party();
             }
             Action::Flute => {
                 self.menu = None;

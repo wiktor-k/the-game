@@ -603,7 +603,6 @@ pub(super) fn paths(def: &NpcDef, pc: usize) -> Vec<Path> {
                 | Op::JumpIfOver { target, .. }
                 | Op::JumpIfCalm { target, .. }
                 | Op::JumpIfQuiet { target, .. }
-                | Op::JumpIfFull { target, .. }
                 | Op::JumpIfCursed { target, .. }
                 | Op::JumpIfCompare { target, .. } => {
                     jump(target, None, picked);

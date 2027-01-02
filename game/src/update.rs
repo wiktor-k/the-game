@@ -129,6 +129,11 @@ impl Game {
             self.update_who(pressed);
             return;
         }
+        // Who walks along, the same.
+        if self.choosing.is_some() {
+            self.update_choosing(pressed);
+            return;
+        }
         // A list to pick from, the same.
         if self.listing.is_some() {
             self.update_listing(pressed);
@@ -284,6 +289,7 @@ impl Game {
             || self.dice.is_some()
             || self.battle.is_some()
             || self.slots.is_some()
+            || self.choosing.is_some()
         {
             return;
         }

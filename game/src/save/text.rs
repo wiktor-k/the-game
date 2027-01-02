@@ -345,7 +345,14 @@ pub fn text(save: &Save) -> String {
             _ => line(format!("(self {name} {held})")),
         }
     }
-    for (head, party) in [("member", &save.party), ("away", &save.bench)] {
+    let (away, waiting) = save
+        .bench
+        .split_at(save.bench.len() - usize::from(save.waiting));
+    for (head, party) in [
+        ("member", &save.party[..]),
+        ("waiting", waiting),
+        ("away", away),
+    ] {
         for stats in party {
             line(format!("\n{}", member_text(head, stats)));
         }
@@ -575,7 +582,8 @@ pub fn save(src: &str) -> Read<Save> {
         wins: Wins::new(),
         journal: Journal::default(),
         party: Party::new(),
-        bench: Party::new(),
+        bench: Others::new(),
+        waiting: 0,
         order: 0,
         unseen: Unseen::default(),
         dice_level: 0,
@@ -747,8 +755,14 @@ pub fn save(src: &str) -> Read<Save> {
             ("member", [name, about @ ..]) => {
                 (save.party.push(member(name, about)?)).map_err(|_| full())?;
             }
-            ("away", [name, about @ ..]) => {
+            ("waiting", [name, about @ ..]) => {
                 (save.bench.push(member(name, about)?)).map_err(|_| full())?;
+                save.waiting += 1;
+            }
+            // Before those waiting.
+            ("away", [name, about @ ..]) => {
+                let at = save.bench.len() - usize::from(save.waiting);
+                (save.bench.insert(at, member(name, about)?)).map_err(|_| full())?;
             }
             (head, _) => return wrong(expr, format!("({head} …) isn't in a save, or not so")),
         }

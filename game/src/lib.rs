@@ -22,6 +22,7 @@ mod call_tests;
 mod card_bench;
 mod cards;
 mod case;
+mod choosing;
 mod cube;
 mod dark;
 mod days;
@@ -295,9 +296,13 @@ pub struct Game {
     /// The amount picked last, as a script's `(ask-money …)` or
     /// `(ask-item …)` asked.
     offered: u32,
-    /// Those who left the party, to come back as they were.
-    bench: Party,
     party: Party,
+    /// Those along who aren't walking with it, nor fighting.
+    waiting: items::Others,
+    /// Those who left the party, to come back as they were.
+    bench: items::Others,
+    /// Who of those along walks being chosen.
+    choosing: Option<choosing::Choosing>,
     dialogue: Option<Dialogue>,
     /// The start screen, when the game boots; nothing else goes on then.
     title: Option<Title>,
@@ -620,8 +625,10 @@ impl Game {
             journal: Journal::default(),
             grade: 0,
             offered: 0,
-            bench: Party::new(),
             party: Party::from_iter([Stats::new(0)]),
+            waiting: items::Others::new(),
+            bench: items::Others::new(),
+            choosing: None,
             dialogue: None,
             title: None,
             menu: None,
@@ -841,7 +848,9 @@ impl Game {
                 gold: &mut self.gold,
                 dialogue: &mut self.dialogue,
                 party: &mut self.party,
+                waiting: &mut self.waiting,
                 bench: &mut self.bench,
+                choosing: &mut self.choosing,
                 sounds: &mut sounds,
                 traps: &mut self.traps,
                 #[cfg(debug_assertions)]
@@ -971,7 +980,7 @@ impl Game {
             let _ = write!(line, "{}{title}", rich::JOURNAL_GLYPH);
             let _ = (self.notes).push_back(Note::Line(line, false, Some(Opens::Errand(n))));
         }
-        if let Some(stats) = learner.map(|m| &self.party[m])
+        if let Some(stats) = learner
             && let Some(limit) = stats.limit_break()
         {
             let mut line = battle::Line::new();

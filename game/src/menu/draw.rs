@@ -180,11 +180,15 @@ impl Menu {
             Some(boards) => boards.draw_hints(screen, &area, (party, self.member)),
             None if self.confirm.is_none() && self.comes_apart(inventory).is_some() => {
                 let words = [None, None, Some("APART"), Some("BACK")];
-                runes::draw_buttons(screen, &area, words)
+                ui::Pad::in_corner(screen, &area, words)
             }
             None if self.confirm.is_none() && self.forgettable(party).is_some() => {
                 let words = [None, Some("FORGET"), None, Some("BACK")];
-                runes::draw_buttons(screen, &details, words)
+                ui::Pad::in_corner(screen, &details, words)
+            }
+            None if self.tab == Tab::Status && self.others => {
+                let words = [None, Some("PARTY"), None, Some("CLOSE")];
+                ui::Pad::in_corner(screen, &area, words)
             }
             None => Ok(()),
         }
