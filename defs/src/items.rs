@@ -272,6 +272,16 @@ impl Spell {
         }
     }
 
+    /// What it leaves on whoever it hurts, now and then.
+    pub fn leaves(self) -> Status {
+        match self {
+            Spell::Rock => Status::Stun,
+            Spell::Fire => Status::Burn,
+            Spell::Ice => Status::Slow,
+            Spell::Thunder => Status::Shock,
+        }
+    }
+
     /// The animation of a spell of its element.
     pub fn anim(self) -> &'static str {
         match self {

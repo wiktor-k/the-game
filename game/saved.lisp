@@ -679,6 +679,7 @@
 (item 212 tile-yo)
 (item 213 tile-yd)
 (item 214 tile-yp)
+(item 215 own-scroll)
 
 ; What objects keep, by map and object: the garden's squares.
 (self 0 village:45:bens)

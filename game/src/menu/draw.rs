@@ -30,8 +30,8 @@ impl Menu {
         if self.tiles.open {
             return self.tiles.draw(d, &window(d), inventory, party);
         }
-        if let (Some(boards), Some(stats)) = (&self.boards, party.get(self.member)) {
-            return boards.draw(d, &window(d), stats);
+        if let Some(boards) = &self.boards {
+            return boards.draw(d, &window(d), inventory, (party, self.member));
         }
         // What's under a popup window is dimmed.
         let asking = self.tab == Tab::Save && self.slots.as_ref().is_some_and(Slots::asking);
@@ -151,9 +151,10 @@ impl Menu {
         party: &[Stats],
     ) -> Result<(), D::Error> {
         let area = window(screen);
-        match self.tiles.open {
-            true => self.tiles.draw_hints(screen, &area, inventory, party),
-            false => Ok(()),
+        match &self.boards {
+            _ if self.tiles.open => self.tiles.draw_hints(screen, &area, inventory, party),
+            Some(boards) => boards.draw_hints(screen, &area, (party, self.member)),
+            None => Ok(()),
         }
     }
 
@@ -435,7 +436,7 @@ impl Menu {
             }
             Using::Heal { skill, mp, .. } => {
                 let _ = write!(s, "MP {mp}");
-                SKILLS[skill].name
+                skills::def(skill).name
             }
         };
         ui::text_right(d, &s, Point::new(right, top), WHITE)?;
@@ -447,7 +448,10 @@ impl Menu {
             ui::text(d, name, Point::new(left, top), WHITE)?;
             // Mastered beside its plain one, starred.
             if let Using::Heal { skill, .. } = using
-                && matches!(SKILLS[skill].kind, Kind::Star { .. } | Kind::Redeem { .. })
+                && matches!(
+                    skills::def(skill).kind,
+                    Kind::Star { .. } | Kind::Redeem { .. }
+                )
             {
                 let after = Point::new(
                     left + (name.len() * CHAR.width as usize) as i32 + 1,

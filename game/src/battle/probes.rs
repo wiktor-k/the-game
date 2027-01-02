@@ -205,7 +205,7 @@ impl Battle {
     /// Party member `member` lets the blow they hold back land there and
     /// then.
     #[cfg(test)]
-    pub fn try_release(&mut self, party: &Party, member: usize) {
+    pub fn try_release(&mut self, party: &mut Party, member: usize) {
         self.release(Fighter::Party(member), party);
     }
 
@@ -434,7 +434,7 @@ impl Battle {
             Choice::Skill(skill, Fighter::Party(member)) => Phase::SkillTarget { skill, member },
             Choice::Item(item, who) => Phase::ItemTarget { item, who },
             Choice::Call(skill, card) => {
-                let star = SKILLS[skill].kind != Kind::Call;
+                let star = skills::def(skill).kind != Kind::Call;
                 self.calling = Some(case::Calling::new(star).on(card));
                 Phase::Call(skill)
             }

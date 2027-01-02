@@ -84,7 +84,7 @@ impl Battle {
                 let Fighter::Party(caster) = self.turn else {
                     return None;
                 };
-                let after = match SKILLS[skill].kind {
+                let after = match skills::def(skill).kind {
                     Kind::Recall { .. } if fallen(party) & 1 << m != 0 => stats.most_hp(),
                     // Healing doesn't reach the fallen.
                     _ if stats.hp == 0 => return None,

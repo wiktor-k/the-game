@@ -474,7 +474,8 @@ mod tests {
     /// the one playing dice is, that no cards rest, no monsters were taught,
     /// nobody was stolen from and no limit breaks were learnt, a byte each at
     /// the end, nor how many nights were slept, two, and that nothing was
-    /// caught and no places are held, one each, nor what objects keep.
+    /// caught and no places are held, one each, nor what objects keep, nor that
+    /// nobody laid any tiles, one.
     fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let now = save.encode();
         let mut w = Writer(heapless::Vec::new());
@@ -487,13 +488,19 @@ mod tests {
         let mut kept = Writer(heapless::Vec::new());
         kept.kept(&save.held);
         let kept = kept.0.len();
-        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 4;
+        let after = kinds.div_ceil(8) + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + kept + 1 + 4;
         let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
         w.put(&now[start + numbered..now.len() - after - marks]);
         let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
         w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
-        w.put(&now[now.len() - after..now.len() - 9 - kept - 4]);
+        w.put(&now[now.len() - after..now.len() - 9 - kept - 1 - 4]);
         w.seal()
+    }
+
+    /// Without tiles laid, or skills out of them: those came later.
+    fn untiled(save: &mut Save) {
+        let stats = &mut save.party[1];
+        (stats.scrolls[0], stats.laid, stats.own) = (None, [None; _], [None; _]);
     }
 
     /// The same as it was, from the second version too: it was before dice.
@@ -508,6 +515,7 @@ mod tests {
         save.log.catches.clear();
         save.spots.fill(None);
         save.party[1].limit = None;
+        untiled(&mut save);
         let old = encode_named(&save);
         assert_ne!(old, save.encode());
         let back = Save::decode(&old).expect("didn't load");
@@ -520,12 +528,13 @@ mod tests {
     fn the_garden_is_as_it_was() {
         let mut save = save();
         (save.nights, save.held) = (6, HELD_START);
+        untiled(&mut save);
         let was = |set: &[usize]| {
             let now = save.encode();
             let mut kept = Writer(heapless::Vec::new());
             kept.kept(&save.held);
             let mut w = Writer(heapless::Vec::new());
-            w.put(&now[..now.len() - 4 - kept.0.len()]);
+            w.put(&now[..now.len() - 4 - 1 - kept.0.len()]);
             // The flags' bits are after where the party stands.
             let flags = 5 + 4 + 4 + 4 + 2 * 2 + 2 + 4 + 2;
             for n in set {
@@ -592,6 +601,7 @@ mod tests {
         save.log.catches.clear();
         save.spots.fill(None);
         save.party[1].limit = None;
+        untiled(&mut save);
         save.inventory = [0; ITEM_COUNT];
         let [a, b, c, other, more] = items_then()[..5].try_into().unwrap();
         (save.inventory[a], save.inventory[b], save.inventory[c]) = (1, 2, 1);
@@ -729,6 +739,7 @@ mod tests {
         save.log.catches.clear();
         save.spots.fill(None);
         save.party[1].limit = None;
+        untiled(&mut save);
         let back = Save::decode(&encode(&save)).expect("didn't load");
         assert_eq!(back.encode(), save.encode());
     }

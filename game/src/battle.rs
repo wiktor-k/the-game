@@ -44,7 +44,7 @@ use crate::{
         ANIM_STARE, ANIM_STEAL, ANIM_STEP, ANIM_VANISH, BELL, CARD_COUNT, CARDS, CHARACTERS,
         CONSUMABLES, DIZZY, EMOTE_BURN, EMOTE_HEART, EMOTE_POISON, EMOTE_SHOCK, EMOTE_SLOW,
         EMOTE_STUN, EMOTES, FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS,
-        SFX_ALL, SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
+        SFX_ALL, SKILL_COUNT, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
@@ -55,7 +55,10 @@ use crate::{
     },
     menu::{Action, Menu},
     npc::{Aim as Aimed, Npc, Num, Offered, Op},
-    skills::{self, Duet, Kind, MAX_SLOTS, Price, Progress, Reach, Spread, at_all, heals},
+    skills::{
+        self, Duet, Kind, MAX_SLOTS, MOST_OWN, MOST_SPELLS, Price, Progress, Reach, Spread, at_all,
+        heals,
+    },
     sweep::{self, Course},
     ui::{self, After, CHAR, GREY, WHITE},
     weather::Wash,
@@ -168,12 +171,12 @@ impl MonsterDef {
     /// How it uses `skill`: its own way to sap, drain or strike, or
     /// everyone's.
     pub fn skill_anim(&self, skill: usize) -> usize {
-        match SKILLS[skill].kind {
+        match skills::def(skill).kind {
             Kind::Sap(_) => self.sap_anim,
             Kind::Drain(_) => self.drain_anim,
             Kind::Scan => self.anim,
-            Kind::Charge { .. } => SKILLS[skill].anim.unwrap_or(self.anim),
-            _ => SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
+            Kind::Charge { .. } => skills::def(skill).anim.unwrap_or(self.anim),
+            _ => skills::def(skill).anim.unwrap_or(ANIM_SLASH),
         }
     }
 }
@@ -660,8 +663,9 @@ struct Played {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Also {
     Nothing,
-    /// Their next turn comes so much later, see [`skills::SkillDef::later`].
-    Trip(u8),
+    /// A technique's: their next turn comes later, or it leaves a status, see
+    /// [`skills::SkillDef`].
+    Tech(usize),
     /// They're shocked, but those no status sticks to, and touched by both
     /// its elements, though neither counts for its damage: Steam.
     Steam([Spell; 2]),
@@ -799,13 +803,9 @@ impl Phase {
         self
     }
 
-    /// Technique `skill` just staged, with what it does to the next turn of
-    /// those it hits.
-    fn tripping(self, skill: usize) -> Phase {
-        match SKILLS[skill].later {
-            0 => self,
-            later => self.also(Also::Trip(later)),
-        }
+    /// Technique `skill` just staged, with what it does besides.
+    fn of(self, skill: usize) -> Phase {
+        self.also(Also::Tech(skill))
     }
 }
 
@@ -983,8 +983,8 @@ const MORE_DOUBLES: usize = 16;
 pub(crate) fn skill_list(
     party: &Party,
     m: usize,
-) -> heapless::Vec<Listed, { SKILL_COUNT + MAX_SLOTS + MORE_DOUBLES }> {
-    let mut list: heapless::Vec<Listed, { SKILL_COUNT + MAX_SLOTS + MORE_DOUBLES }> =
+) -> heapless::Vec<Listed, { MOST_SPELLS + MORE_DOUBLES }> {
+    let mut list: heapless::Vec<Listed, { MOST_SPELLS + MORE_DOUBLES }> =
         (party[m].spells().into_iter())
             .map(|(s, p)| (s, p, None))
             .collect();
@@ -1451,7 +1451,7 @@ impl Battle {
     /// Cards, to keep a card in; Call, one card at a time; a recall with
     /// someone fallen; Forage once a battle; Mime with something done; and Second Wind till it's used up.
     pub(crate) fn allows(&self, skill: usize, party: &Party) -> bool {
-        match SKILLS[skill].kind {
+        match skills::def(skill).kind {
             Kind::Card | Kind::Redeem { .. } => self.cards,
             Kind::Call | Kind::Wake { .. } => self.cards && self.away.is_empty(),
             Kind::Recall { .. } => fallen(party) != 0,

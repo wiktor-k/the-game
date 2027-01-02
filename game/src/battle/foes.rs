@@ -11,7 +11,12 @@ pub(super) fn harder(attack: u16, percent: u16) -> u16 {
 impl Battle {
     /// Monster `i`'s turn, as its script decides; it attacks if there's no
     /// script. Stunned, it loses the turn; burning, it loses HP first.
-    pub(super) fn enemy_turn(&mut self, i: usize, party: &Party, npcs: &mut [Npc]) -> Option<Sfx> {
+    pub(super) fn enemy_turn(
+        &mut self,
+        i: usize,
+        party: &mut Party,
+        npcs: &mut [Npc],
+    ) -> Option<Sfx> {
         let alone = self.alone(i);
         let enemy = &mut self.enemies[i];
         enemy.turns = enemy.turns.saturating_add(1);
@@ -46,7 +51,7 @@ impl Battle {
             .unwrap_or((Deed::Attack(100), None));
         // Its next turn by the rank of what it does, as the party's.
         let rank = match deed.0 {
-            Deed::Skill(skill) => SKILLS[skill].rank.into(),
+            Deed::Skill(skill) => skills::def(skill).rank.into(),
             Deed::Defend | Deed::Eat(_) | Deed::Cast(_) => QUICK_RANK,
             _ => NORMAL_RANK,
         };
@@ -101,7 +106,7 @@ impl Battle {
                 continue;
             }
             let deed = match op {
-                Op::Skill(mime) if let Kind::Mime { .. } = SKILLS[usize::from(mime)].kind => {
+                Op::Skill(mime) if let Kind::Mime { .. } = skills::def(usize::from(mime)).kind => {
                     self.mimics(e, mime.into())
                 }
                 Op::Attack(hard) => Some(Deed::Attack(hard)),
@@ -330,7 +335,7 @@ impl Battle {
             return;
         };
         let scroll = match deed {
-            Deed::Skill(skill) => match SKILLS[skill].kind {
+            Deed::Skill(skill) => match skills::def(skill).kind {
                 Kind::Spell(..) | Kind::Sap(_) | Kind::Tech(..) => {
                     (0..ITEM_COUNT).find(|&i| skills::taught(i) == Some(skill))
                 }
@@ -434,7 +439,7 @@ impl Battle {
             return self.do_deed(e, (deed, None), Some(0), party, npcs);
         }
         if let Deed::Skill(skill) = deed
-            && let Kind::Recall { .. } = SKILLS[skill].kind
+            && let Kind::Recall { .. } = skills::def(skill).kind
         {
             let revived = self.fallen_others(e);
             self.enemies[e].alone = 0;
@@ -522,7 +527,7 @@ impl Battle {
     /// Haste with one not hasted, a Mirror without one; a double with another who does the other half of it, too; the
     /// rest always.
     pub(super) fn helps(&self, e: usize, skill: usize) -> bool {
-        match SKILLS[skill].kind {
+        match skills::def(skill).kind {
             Kind::Heal(_) => self.hurt().next().is_some(),
             Kind::Boost(_) => self.unhurried().next().is_some(),
             Kind::Mirror(_) => self.enemies[e].mirror == 0,
@@ -537,11 +542,11 @@ impl Battle {
     /// Whose MP monster `e` doing `skill` takes, and how much: its own, or
     /// for a double each one's for their half.
     fn costs(&self, e: usize, skill: usize) -> [(usize, u16); 2] {
-        match (SKILLS[skill].kind, self.pair(e, skill)) {
+        match (skills::def(skill).kind, self.pair(e, skill)) {
             (Kind::Double { tech, spell, .. }, Some((doer, giver))) => {
-                [(doer, SKILLS[tech].mp), (giver, SKILLS[spell].mp)]
+                [(doer, skills::def(tech).mp), (giver, skills::def(spell).mp)]
             }
-            _ => [(e, SKILLS[skill].mp), (e, 0)],
+            _ => [(e, skills::def(skill).mp), (e, 0)],
         }
     }
 
@@ -562,7 +567,7 @@ impl Battle {
     /// Who does double `skill` with monster `e`: the one doing its technique
     /// and the one giving its spell, each using theirs in its own script.
     fn pair(&self, e: usize, skill: usize) -> Option<(usize, usize)> {
-        let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
+        let Kind::Double { tech, spell, .. } = skills::def(skill).kind else {
             return None;
         };
         let knows = |o: usize, s: usize| self.enemies[o].def.skills.contains(&(s as u16));
@@ -585,7 +590,7 @@ impl Battle {
     ) -> (Phase, Option<Sfx>) {
         let who = Fighter::Enemy(e);
         let anim = self.enemies[e].def.skill_anim(skill);
-        let (kind, cures) = (SKILLS[skill].kind, SKILLS[skill].cures);
+        let (kind, cures) = (skills::def(skill).kind, skills::def(skill).cures);
         match kind {
             Kind::Heal(hp) if !aimed => {
                 let hurt: heapless::Vec<usize, MAX_ENEMIES> = self.hurt().collect();
@@ -610,14 +615,14 @@ impl Battle {
             // waits as if it had done it alone.
             Kind::Double { hit, spell, .. } => {
                 let (Some((doer, giver)), Kind::Heal(hp)) =
-                    (self.pair(e, skill), SKILLS[spell].kind)
+                    (self.pair(e, skill), skills::def(spell).kind)
                 else {
                     return (self.after_act(), None);
                 };
                 let other = Fighter::Enemy(if doer == e { giver } else { doer });
-                let rank = u32::from(SKILLS[skill].rank);
+                let rank = u32::from(skills::def(skill).rank);
                 self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
-                self.say(format_args!("{}!", SKILLS[skill].name));
+                self.say(format_args!("{}!", skills::def(skill).name));
                 let hp = (u32::from(hp) * u32::from(hit) / 100) as u16;
                 let (doer, giver) = (Fighter::Enemy(doer), Fighter::Enemy(giver));
                 let side = self.targets().fold(0, |side, o| side | 1 << o);
@@ -710,7 +715,8 @@ impl Battle {
                 let attack = harder(attack, hit);
                 self.say(format_args!(
                     "{} uses {}!",
-                    self.enemies[e].def.name, SKILLS[skill].name
+                    self.enemies[e].def.name,
+                    skills::def(skill).name
                 ));
                 self.splash.clear();
                 let mut reached = 1 << target;
@@ -726,7 +732,7 @@ impl Battle {
                 let damage = self.damage(attack, self.party_defense(target, party));
                 let strike = Impact::strike(damage, None).sure();
                 let (phase, sound) = self.stage_at(anim, (who, at), reached, strike);
-                (phase.tripping(skill), sound)
+                (phase.of(skill), sound)
             }
             // The script crate lets monsters use no others.
             _ => (self.after_act(), None),
@@ -764,7 +770,7 @@ impl Battle {
     fn say_recall(&mut self, skill: usize, fallen: u8) {
         let scroll = rich::icon_char(Gain::Item(skills::scroll_of(skill)));
         self.message.clear();
-        let _ = write!(self.message, "{scroll} {}: ", SKILLS[skill].name);
+        let _ = write!(self.message, "{scroll} {}: ", skills::def(skill).name);
         let called = || (0..self.enemies.len()).filter(|&o| fallen & 1 << o != 0);
         let mut first = true;
         for o in called() {

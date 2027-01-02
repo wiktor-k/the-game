@@ -1,12 +1,10 @@
 //! The Tile Bag, over the bag: the tiles there are; the scrolls in the bag, to
 //! take apart; and the skills anyone's learnt, each with what it's written in.
 
-use super::*;
-
-/// A row of a list.
-const ROW: i32 = 12;
-/// How many rows of its list a page shows.
-const VISIBLE: usize = 3;
+use super::{
+    list::{self, Entry},
+    *,
+};
 
 /// A page of the Tile Bag.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -16,7 +14,7 @@ enum Page {
     Tiles,
     /// The scrolls in the bag.
     Scrolls,
-    /// What anyone's learnt, by the scroll that teaches it.
+    /// What anyone's learnt.
     Skills,
 }
 
@@ -45,21 +43,26 @@ impl Bag {
         (self.open, self.ticks) = (true, 0);
     }
 
-    /// The scrolls on the page that's open, by item: those that aren't known
-    /// keep their tiles to themselves.
+    /// What's on the page that's open: scrolls that aren't known keep their
+    /// tiles to themselves.
     fn rows<'a>(
         &self,
         inventory: &'a [u8],
         party: &'a [Stats],
-    ) -> impl Iterator<Item = usize> + use<'a> {
+    ) -> impl Iterator<Item = Entry> + Clone + use<'a> {
         let page = self.page;
-        let scrolls = owned(inventory).filter(move |_| page == Page::Scrolls);
-        let learnt = (0..SKILLS.len()).filter(move |&skill| {
-            page == Page::Skills && party.iter().any(|stats| stats.learnt[skill] > 0)
-        });
-        let learnt = learnt
-            .filter_map(|skill| (0..ITEMS.len()).find(|&item| skills::taught(item) == Some(skill)));
-        (scrolls.chain(learnt)).filter(|&item| !ITEMS[item].tiles.is_empty())
+        let scrolls = owned(inventory).filter(|&item| !ITEMS[item].tiles.is_empty());
+        let scrolls = scrolls.map(Entry::Scroll);
+        let learnt = list::learnt(party).filter(move |_| page == Page::Skills);
+        scrolls.filter(move |_| page == Page::Scrolls).chain(learnt)
+    }
+
+    /// The scroll with the cursor.
+    fn scroll(&self, inventory: &[u8], party: &[Stats]) -> Option<usize> {
+        match self.rows(inventory, party).nth(self.cursor)? {
+            Entry::Scroll(item) => Some(item),
+            Entry::Skill(..) => None,
+        }
     }
 
     /// A tick: up and down choose a scroll or a skill, left and right turn the
@@ -83,7 +86,7 @@ impl Bag {
                 }
                 ui::Answer::Yes => {
                     self.apart = None;
-                    let scroll = self.rows(inventory, party).nth(self.cursor)?;
+                    let scroll = self.scroll(inventory, party)?;
                     inventory[scroll] -= 1;
                     for tile in tiles_in(ITEMS[scroll].tiles) {
                         items::add(inventory, item_of(tile), 1);
@@ -135,7 +138,7 @@ impl Bag {
             light: ui::POPUP_LIGHT,
         };
         self.draw_page(&mut dim, area, inventory, party)?;
-        let scroll = self.rows(inventory, party).nth(self.cursor);
+        let scroll = self.scroll(inventory, party);
         let tiles = tiles_in(scroll.map_or(&[], |scroll| ITEMS[scroll].tiles));
         let (across, step) = (4, SIDE + 2);
         let high = (tiles.clone().count() as i32 + across - 1) / across * step + 3;
@@ -182,62 +185,18 @@ impl Bag {
         divider(d, area, top + 11)?;
         match self.page {
             Page::Tiles => draw_piles(d, area, inventory),
-            _ => self.draw_list(d, area, inventory, party),
+            _ => list::draw(
+                d,
+                area,
+                self.rows(inventory, party),
+                (self.cursor, self.ticks),
+                (|_| u8::MAX, party),
+                |entry| match entry {
+                    Entry::Scroll(item) => (ui::count(inventory[item]), WHITE),
+                    Entry::Skill(..) => (heapless::String::new(), WHITE),
+                },
+            ),
         }
-    }
-
-    /// The page's list, and under it what the one with the cursor is written in
-    /// and what it's about.
-    fn draw_list<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        d: &mut D,
-        area: &Rectangle,
-        inventory: &[u8],
-        party: &[Stats],
-    ) -> Result<(), D::Error> {
-        let (left, list) = (area.top_left.x + 5, area.top_left.y + 16);
-        let right = area.top_left.x + area.size.width as i32 - 6;
-        let first = (self.cursor + 1).saturating_sub(VISIBLE);
-        let count = self.rows(inventory, party).count();
-        let rows = self.rows(inventory, party).enumerate();
-        for (n, item) in rows.skip(first).take(VISIBLE) {
-            let y = list + (n - first) as i32 * ROW;
-            skills::crisp(d, ITEMS[item].icon, Point::new(left + 7, y))?;
-            let at = Point::new(left + 21, y + 1);
-            match skills::taught(item).filter(|_| self.page == Page::Skills) {
-                Some(skill) => ui::text(d, SKILLS[skill].name, at, WHITE)?,
-                None => {
-                    ui::text(d, ITEMS[item].name, at, WHITE)?;
-                    let many = ui::count(inventory[item]);
-                    ui::text_right(d, &many, Point::new(right - 1, y + 1), WHITE)?;
-                }
-            }
-            if n == self.cursor {
-                ui::cursor(d, Point::new(left + 3, y + 5), false)?;
-            }
-        }
-        let height = (VISIBLE as i32 * ROW) as u32;
-        ui::scrollbar(d, right + 2, list, height, (first, VISIBLE, count))?;
-        let under = list + height as i32 + 1;
-        divider(d, area, under)?;
-        let Some(item) = self.rows(inventory, party).nth(self.cursor) else {
-            return ui::text(d, "Nothing yet.", Point::new(left + 7, list + 1), GREY);
-        };
-
-        draw_rows(d, Point::new(left - 1, under + 2), ITEMS[item].tiles, PAPER)?;
-        let at = Point::new(left + size(1).width as i32 + 2, under + 4);
-        let line = Point::new(0, CHAR.height as i32);
-        let room = (right - at.x + 1) as u32;
-        let (about, word) = about(item);
-        ui::marquee(d, about, at, room, self.ticks, WHITE)?;
-        ui::marquee(d, &word, at + line, room, self.ticks, GREY)?;
-        // Who's learnt it.
-        let skill = skills::taught(item).filter(|_| self.page == Page::Skills);
-        let knows = |stats: &&Stats| skill.is_some_and(|skill| stats.learnt[skill] > 0);
-        for (n, stats) in party.iter().filter(knows).enumerate() {
-            ui::text(d, stats.name, at + line * (n as i32 + 2), GREY)?;
-        }
-        Ok(())
     }
 }
 
@@ -300,7 +259,13 @@ mod tests {
             ..NONE
         };
         let down = Buttons { down: true, ..NONE };
-        let rows = |bag: &Bag, bagged: &[u8]| bag.rows(bagged, &party).collect::<Vec<_>>();
+        let rows = |bag: &Bag, bagged: &[u8]| {
+            let item = |entry| match entry {
+                Entry::Scroll(item) => item,
+                Entry::Skill(skill, _) => skills::scroll_of(skill),
+            };
+            bag.rows(bagged, &party).map(item).collect::<Vec<_>>()
+        };
         assert_eq!(rows(&bag, &inventory), []);
         bag.update(right, &mut inventory, &party);
         assert_eq!(rows(&bag, &inventory), scrolls[1..3]);

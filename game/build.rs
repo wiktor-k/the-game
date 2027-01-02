@@ -66,6 +66,8 @@ const BAIT: &str = "worms";
 const COOKBOOK: &str = "cookbook";
 /// Shows what scrolls are written in, and opens a weapon's boards.
 const TILE_BAG: &str = "tile-bag";
+/// What a slot has in it where tiles are laid: a scroll of one's own.
+const OWN_SCROLL: &str = "own-scroll";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "Ui/Emote/emote20.png";
 const EMOTE_BITE: &str = "Ui/Emote/emote22.png";

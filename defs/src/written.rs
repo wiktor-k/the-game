@@ -1,0 +1,444 @@
+//! What tiles say, on a scroll or on a weapon's board: words, read along the
+//! rows and down the columns as in a crossword. One's what it's about, an
+//! element or a square; the rest, touching it, say what becomes of it.
+
+use crate::tiles::{ACROSS, MOST_ROWS, Row, SIGNS, Tile};
+
+/// As many rows as there can be; those that aren't there are empty.
+pub type Board = [Row; MOST_ROWS];
+
+/// The places of a slot's board, row by row, each with its colour if it's one
+/// that tiles of that colour are at home on.
+pub type Places = [[Option<u8>; ACROSS]];
+
+/// Which of `board`'s tiles are at home on `places`, a bit for each, along the
+/// rows.
+pub fn at_home(board: &Board, places: &Places) -> u8 {
+    let pairs = board.iter().flatten().zip(places.iter().flatten());
+    pairs.enumerate().fold(0, |home, (n, (tile, place))| {
+        let same = place.is_some() && *place == tile.map(Tile::suit);
+        home | u8::from(same) << n
+    })
+}
+
+/// What a skill's about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub enum Root {
+    Fire,
+    Ice,
+    Thunder,
+    Rock,
+    Leaf,
+    Steel,
+    /// Two squares of two signs, crossed: looking, and cards.
+    Scan,
+    Card,
+}
+
+impl Root {
+    /// As `skills.lisp` names it in `(written …)`.
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "fire" => Self::Fire,
+            "ice" => Self::Ice,
+            "thunder" => Self::Thunder,
+            "rock" => Self::Rock,
+            "leaf" => Self::Leaf,
+            "steel" => Self::Steel,
+            "scan" => Self::Scan,
+            "card" => Self::Card,
+            _ => return None,
+        })
+    }
+}
+
+/// What becomes of it, in the words that make it another skill, as bits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub struct Ways(pub u16);
+
+impl Ways {
+    pub const GIVE: Self = Self(1);
+    pub const TAKE: Self = Self(1 << 1);
+    /// Leaving a status, of leaf alone: poison.
+    pub const STING: Self = Self(1 << 2);
+    /// Of steel: how it's struck, and how far it reaches.
+    pub const QUICK: Self = Self(1 << 3);
+    pub const HELD: Self = Self(1 << 4);
+    pub const LINE: Self = Self(1 << 5);
+    pub const ZONE: Self = Self(1 << 6);
+    pub const ALL: Self = Self(1 << 7);
+    /// When it happens by itself.
+    pub const STRIKE: Self = Self(1 << 8);
+    pub const STRUCK: Self = Self(1 << 9);
+    pub const ONCE: Self = Self(1 << 10);
+    pub const ALWAYS: Self = Self(1 << 11);
+
+    /// As `skills.lisp` names one in `(written …)`.
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "give" => Self::GIVE,
+            "take" => Self::TAKE,
+            "sting" => Self::STING,
+            "quick" => Self::QUICK,
+            "held" => Self::HELD,
+            "line" => Self::LINE,
+            "zone" => Self::ZONE,
+            "all" => Self::ALL,
+            "strike" => Self::STRIKE,
+            "struck" => Self::STRUCK,
+            "once" => Self::ONCE,
+            "always" => Self::ALWAYS,
+            _ => return None,
+        })
+    }
+
+    pub fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub fn has(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+}
+
+/// Which skill is meant: `(written fire give)` in `skills.lisp`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub struct Meaning {
+    pub root: Root,
+    pub ways: Ways,
+}
+
+/// How far what's written reaches.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Far {
+    #[default]
+    One,
+    Line,
+    Zone,
+    All,
+}
+
+/// All that's read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reading {
+    pub meaning: Meaning,
+    pub far: Far,
+    /// It comes quicker, or it's held back till the next turn.
+    pub quick: bool,
+    pub held: bool,
+    /// How many times it's said to leave its status.
+    pub stings: u8,
+    pub cures: bool,
+    /// How long the words are that make it stronger, all their middles; how
+    /// many make it weaker, and how many draw it in.
+    pub swell: u8,
+    pub fades: u8,
+    pub focus: u8,
+    /// What it's about is there twice.
+    pub twice: bool,
+    /// How many tiles there are, how many of those say nothing, and how many of
+    /// the rest are at home.
+    pub tiles: u8,
+    pub idle: u8,
+    pub home: u8,
+}
+
+/// What a word says.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Word {
+    Root(Root),
+    Way(Ways),
+    Sting,
+    Cure,
+    Spread,
+    Focus,
+    /// Stronger, by so long a middle.
+    Swell(u8),
+    Fade,
+}
+
+/// Three signs in a row, one of each of the first three: backwards, it's the
+/// opposite.
+const ELEMENTS: [(&[u8], Root); 6] = [
+    (b"twx", Root::Fire),
+    (b"xwt", Root::Ice),
+    (b"txw", Root::Thunder),
+    (b"wxt", Root::Rock),
+    (b"xtw", Root::Leaf),
+    (b"wtx", Root::Steel),
+];
+
+/// Two in a row. These, too, are opposites backwards.
+const WORDS: [(&[u8], Word); 12] = [
+    (b"od", Word::Way(Ways::GIVE)),
+    (b"do", Word::Way(Ways::TAKE)),
+    (b"op", Word::Sting),
+    (b"po", Word::Cure),
+    (b"dp", Word::Way(Ways::QUICK)),
+    (b"pd", Word::Way(Ways::HELD)),
+    (b"pt", Word::Way(Ways::STRIKE)),
+    (b"tp", Word::Way(Ways::STRUCK)),
+    (b"dx", Word::Way(Ways::ONCE)),
+    (b"xd", Word::Way(Ways::ALWAYS)),
+    (b"td", Word::Spread),
+    (b"dt", Word::Focus),
+];
+
+/// What `signs`, side by side or one under another, say, if it's a word.
+fn word(signs: &[u8]) -> Option<Word> {
+    let element = ELEMENTS.iter().find(|(word, _)| *word == signs);
+    let element = element.map(|&(_, root)| Word::Root(root));
+    let two = WORDS.iter().find(|(word, _)| *word == signs);
+    element.or(two.map(|&(_, word)| word)).or(match signs {
+        // These have a middle that can be drawn out.
+        [b'o', middle @ .., b'p'] if !middle.is_empty() && middle.iter().all(|&s| s == b'x') => {
+            Some(Word::Swell(middle.len() as u8))
+        }
+        [b'p', middle @ .., b'o'] if !middle.is_empty() && middle.iter().all(|&s| s == b'x') => {
+            Some(Word::Fade)
+        }
+        _ => None,
+    })
+}
+
+/// The most words there can be: along four rows and down two columns, every
+/// stretch of two and up, and the squares.
+const MOST_WORDS: usize = MOST_ROWS + ACROSS * 6 + 3;
+
+/// A place by its row and column, as a bit.
+fn bit(row: usize, column: usize) -> u8 {
+    1 << (row * ACROSS + column)
+}
+
+/// The words on `board`, and the places each is on.
+fn words(board: &Board) -> heapless::Vec<(Word, u8), MOST_WORDS> {
+    let mut found = heapless::Vec::new();
+    let sign = |r: usize, c: usize| {
+        let tile = (*board.get(r)?.get(c)?)?;
+        Some(SIGNS.as_bytes()[usize::from(tile.0) % SIGNS.len()])
+    };
+    for start in 0..MOST_ROWS * ACROSS {
+        let (r, c) = (start / ACROSS, start % ACROSS);
+        for (down, along) in [(0, 1), (1, 0)] {
+            let mut signs = heapless::Vec::<u8, MOST_ROWS>::new();
+            let mut at = 0;
+            while let Some(s) = sign(r + down * signs.len(), c + along * signs.len()) {
+                at |= bit(r + down * signs.len(), c + along * signs.len());
+                if signs.push(s).is_err() {
+                    break;
+                }
+                if let Some(word) = word(&signs) {
+                    let _ = found.push((word, at));
+                }
+            }
+        }
+        // Two signs, crossed.
+        let corners = [(r, c), (r, c + 1), (r + 1, c), (r + 1, c + 1)];
+        if let [Some(a), Some(b), Some(d), Some(e)] = corners.map(|(r, c)| sign(r, c))
+            && a == e
+            && b == d
+        {
+            let square = match [a.min(b), a.max(b)] {
+                [b'd', b'w'] => Root::Scan,
+                [b'o', b't'] => Root::Card,
+                _ => continue,
+            };
+            let at = corners.iter().fold(0, |at, &(r, c)| at | bit(r, c));
+            let _ = found.push((Word::Root(square), at));
+        }
+    }
+    found
+}
+
+/// The places that touch those in `at`, or are in it.
+fn beside(at: u8) -> u8 {
+    let left = 0b0101_0101;
+    at | at << ACROSS | at >> ACROSS | (at & left) << 1 | (at & !left) >> 1
+}
+
+/// What the tiles on `board` say, if it's something: one thing about one
+/// element, or a square. Those in `home` are [`at_home`].
+pub fn read_tiles(board: &Board, home: u8) -> Option<Reading> {
+    let tile = |n: usize| board[n / ACROSS][n % ACROSS];
+    let there = (0..MOST_ROWS * ACROSS).filter(|&n| tile(n).is_some());
+    let lying = there.clone().fold(0u8, |at, n| at | 1 << n);
+    let words = words(board);
+
+    // What it's about: one thing, maybe twice over.
+    let roots = || {
+        words.iter().filter_map(|&(word, at)| match word {
+            Word::Root(root) => Some((root, at)),
+            _ => None,
+        })
+    };
+    let (root, first) = roots().next()?;
+    if roots().any(|(other, _)| other != root) {
+        return None;
+    }
+    let twice = roots().any(|(_, at)| at & first == 0);
+
+    // What's heard: words all of tiles that hang together with those.
+    let mut heard = roots().fold(0, |all, (_, at)| all | at);
+    loop {
+        let more = beside(heard) & lying;
+        if more == heard {
+            break;
+        }
+        heard = more;
+    }
+    let said = || words.iter().filter(|&&(_, at)| at & !heard == 0);
+    let count = |what: Word| said().filter(|&&(word, _)| word == what).count() as u8;
+    let has = |way: Ways| count(Word::Way(way)) > 0;
+    let both = |a: Ways, b: Ways| has(a) && has(b);
+    let (spread, focus) = (count(Word::Spread), count(Word::Focus));
+    if both(Ways::GIVE, Ways::TAKE)
+        || both(Ways::STRIKE, Ways::STRUCK)
+        || both(Ways::ONCE, Ways::ALWAYS)
+        || spread > 0 && focus > 0
+    {
+        return None;
+    }
+
+    let used = said().fold(0, |all, &(_, at)| all | at);
+    // Each colour more reaches further, and each word for it.
+    let away = there.filter(|&n| used & !home & 1 << n != 0);
+    let colours = (away.filter_map(tile))
+        .fold(0u8, |all, tile| all | 1 << tile.suit())
+        .count_ones() as i32;
+    let steps = (colours - 1).max(0) + i32::from(spread) - i32::from(focus);
+    let far = match steps {
+        ..=0 => Far::One,
+        1 => Far::Line,
+        2 => Far::Zone,
+        _ => Far::All,
+    };
+
+    let (quick, held) = (has(Ways::QUICK), has(Ways::HELD));
+    let stings = count(Word::Sting);
+    let way = |way: Ways| if has(way) { way } else { Ways::default() };
+    let mut ways = [Ways::GIVE, Ways::TAKE]
+        .into_iter()
+        .chain([Ways::STRIKE, Ways::STRUCK, Ways::ONCE, Ways::ALWAYS])
+        .fold(Ways::default(), |all, w| all.with(way(w)));
+    if ways == Ways::default() {
+        ways = match root {
+            Root::Leaf if stings > 0 => Ways::STING,
+            Root::Steel if held => Ways::HELD,
+            Root::Steel => match far {
+                Far::One if quick => Ways::QUICK,
+                Far::One => ways,
+                Far::Line => Ways::LINE,
+                Far::Zone => Ways::ZONE,
+                Far::All => Ways::ALL,
+            },
+            _ => ways,
+        };
+    }
+    let swell = said().map(|&(word, _)| match word {
+        Word::Swell(middle) => middle,
+        _ => 0,
+    });
+    Some(Reading {
+        meaning: Meaning { root, ways },
+        far,
+        quick,
+        held,
+        stings,
+        cures: count(Word::Cure) > 0,
+        swell: swell.sum(),
+        fades: count(Word::Fade),
+        focus,
+        twice,
+        tiles: lying.count_ones() as u8,
+        idle: (lying & !used).count_ones() as u8,
+        home: (used & home).count_ones() as u8,
+    })
+}
+
+/// `rows` as a board: as many as there are, the rest empty.
+pub fn board(rows: &[Row]) -> Board {
+    core::array::from_fn(|r| rows.get(r).copied().unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tiles::{places, row};
+
+    /// What these rows say on a plain board.
+    fn said(rows: &[&str]) -> Option<Reading> {
+        said_on(rows, &[])
+    }
+
+    /// What they say on a board with these coloured places.
+    fn said_on(rows: &[&str], on: &[&str]) -> Option<Reading> {
+        let rows: std::vec::Vec<Row> = rows.iter().map(|r| row(r).unwrap()).collect();
+        let on: std::vec::Vec<_> = on.iter().map(|r| places(r).unwrap()).collect();
+        let board = board(&rows);
+        read_tiles(&board, at_home(&board, &on))
+    }
+
+    /// The element's read down a column, backwards it's the opposite; another
+    /// word touching it says what becomes of it, one on its own nothing.
+    #[test]
+    fn words_say_what() {
+        let fire = said(&["rt ..", "rw ..", "rx .."]).unwrap();
+        assert_eq!(fire.meaning.root, Root::Fire);
+        assert_eq!((fire.meaning.ways, fire.far), (Ways::default(), Far::One));
+        assert_eq!((fire.tiles, fire.idle), (3, 0));
+        let ice = said(&["bx ..", "bw ..", "bt .."]).unwrap();
+        assert_eq!(ice.meaning.root, Root::Ice);
+        let give = said(&["rt ro", "rw rd", "rx .."]).unwrap();
+        assert_eq!(give.meaning.ways, Ways::GIVE);
+        assert_eq!(said(&["rt ..", "rw ..", "ro rd"]), None, "no element");
+        assert_eq!(said(&["rt bx", "rw bw", "rx bt"]), None, "two of them");
+        let both = ["rt ro", "rw rd", "rx ro"];
+        assert_eq!(said(&both), None, "give, and take");
+    }
+
+    /// Colours reach further, but not on places of their own; so do words for
+    /// it, and there are some for the opposite.
+    #[test]
+    fn colours_reach() {
+        let far = |rows: &[&str]| said(rows).unwrap().far;
+        assert_eq!(far(&["rt ..", "bw ..", "rx .."]), Far::Line);
+        assert_eq!(far(&["rt ..", "bw ..", "gx .."]), Far::Zone);
+        assert_eq!(far(&["rt rd", "bw ..", "gx .."]), Far::All, "td");
+        assert_eq!(far(&["rx ..", "rw ..", "rt bd"]), Far::Zone, "ice, td");
+        let home = said_on(&["rt ..", "bw ..", "rx .."], &["##", "b#", "##"]).unwrap();
+        assert_eq!((home.far, home.home), (Far::One, 1));
+    }
+
+    /// Of steel alone, how it's struck and how far are what it is; of leaf, a
+    /// status is.
+    #[test]
+    fn steel_and_leaf() {
+        let ways = |rows: &[&str]| said(rows).unwrap().meaning.ways;
+        assert_eq!(ways(&["rw ..", "rt ..", "rx .."]), Ways::default());
+        assert_eq!(ways(&[".. bw", ".. bt", "bw bx", "bd bp"]), Ways::QUICK);
+        assert_eq!(ways(&["yp ..", "yd yw", ".. yt", "yx yx"]), Ways::HELD);
+        assert_eq!(ways(&["rw ..", "rt rd", "rx .."]), Ways::LINE);
+        assert_eq!(ways(&["gx ..", "gt ..", "gw go", ".. gp"]), Ways::STING);
+    }
+
+    /// Two signs crossed are Scan or Card, whichever way round.
+    #[test]
+    fn squares() {
+        let root = |rows: &[&str]| said(rows).unwrap().meaning.root;
+        assert_eq!(root(&["bd bw", "bw bd"]), Root::Scan);
+        assert_eq!(root(&["gt go", "go gt"]), Root::Card);
+        assert_eq!(said(&["gt gw", "gw gt"]), None);
+    }
+
+    /// A stronger word's middle can be drawn out; what says nothing is idle.
+    #[test]
+    fn stronger() {
+        let strong = said(&["rt ro", "rw rx", "rx rx", ".. rp"]).unwrap();
+        assert_eq!((strong.swell, strong.idle), (2, 0));
+        let weak = said(&["rt rp", "rw rx", "rx ro", "ro .."]).unwrap();
+        assert_eq!((weak.fades, weak.swell, weak.idle), (1, 0, 1));
+    }
+}

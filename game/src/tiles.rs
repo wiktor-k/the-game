@@ -5,15 +5,20 @@
 
 mod bag;
 mod boards;
+mod list;
 
 pub use bag::Bag;
 pub use boards::Boards;
 
 use core::fmt::Write;
 
-use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+use embedded_graphics::{
+    pixelcolor::Rgb565,
+    prelude::*,
+    primitives::{PrimitiveStyle, Rectangle},
+};
 
-use defs::{ACROSS, MOST_ROWS, Row, SIGNS as LETTERS, Tile};
+use defs::{ACROSS, Board, MOST_ROWS, Places, Row, SIGNS as LETTERS, SUITS, Tile};
 
 use crate::{
     Buttons,
@@ -21,7 +26,7 @@ use crate::{
     items::{self, Slot, Stats},
     menu::{EFFECT, divider, owned},
     scaled::{Dim, Scaled},
-    skills::{self, Kind, Price},
+    skills::{self, Kind, Price, Shown},
     ui::{self, CHAR, GREY, HINT_FONT, Pad, WHITE},
 };
 
@@ -42,8 +47,20 @@ const PAPER: [Rgb565; 3] = [
     Rgb565::new(30, 49, 17),
     Rgb565::new(27, 41, 13),
 ];
-/// A slot's board with nothing in it.
-const BARE: &[Row] = &[[None; ACROSS]; 3];
+/// Places tiles of a colour are at home on, and those colours themselves, in
+/// the order of [`SUITS`].
+const HOMES: [Rgb565; SUITS.len()] = [
+    Rgb565::new(26, 34, 13),
+    Rgb565::new(15, 38, 22),
+    Rgb565::new(18, 46, 13),
+    Rgb565::new(29, 48, 8),
+];
+const COLORS: [Rgb565; SUITS.len()] = [
+    Rgb565::new(27, 16, 5),
+    Rgb565::new(5, 29, 26),
+    Rgb565::new(5, 36, 10),
+    Rgb565::new(27, 37, 1),
+];
 
 /// `tile` as an item.
 pub fn item_of(tile: Tile) -> usize {
@@ -61,35 +78,86 @@ fn size(rows: usize) -> Size {
     Size::new(wide as u32, (rows as i32 * SIDE + 2 * EDGE) as u32)
 }
 
-/// A scroll's paper, or a board of `cloth`, its corner at `at`, and the tiles
-/// on it.
-fn draw_rows<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    at: Point,
-    rows: &[Row],
-    [edge, cloth, line]: [Rgb565; 3],
-) -> Result<(), D::Error> {
-    let area = Rectangle::new(at, size(rows.len()));
-    d.fill_solid(&area, INK)?;
-    d.fill_solid(&area.offset(-1), edge)?;
-    d.fill_solid(&area.offset(-EDGE), cloth)?;
-    for (r, row) in rows.iter().enumerate() {
-        for (c, tile) in row.iter().enumerate() {
-            let place = at + Point::new_equal(EDGE) + Point::new(c as i32, r as i32) * SIDE;
+/// How many rows `tiles` are on, up to the last there's one on.
+fn rows(tiles: &Board) -> usize {
+    let last = tiles
+        .iter()
+        .rposition(|row| row.iter().any(Option::is_some));
+    last.map_or(1, |last| last + 1)
+}
+
+/// What tiles lie on: a scroll's paper, or a slot's board.
+struct Paper {
+    /// Its edge, what it's covered in, and where its places are.
+    colors: [Rgb565; 3],
+    /// Its places that are coloured, and the tiles at home there, which are
+    /// ringed: a bit for each.
+    places: &'static Places,
+    home: u8,
+    /// Which tiles are there: the others are faint.
+    there: u8,
+}
+
+impl Paper {
+    fn scroll() -> Self {
+        Self {
+            colors: PAPER,
+            places: &[],
+            home: 0,
+            there: u8::MAX,
+        }
+    }
+
+    /// Draws it, its corner at `at`, and the tiles in `rows` on it.
+    fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        at: Point,
+        rows: &[Row],
+    ) -> Result<(), D::Error> {
+        let [edge, cloth, line] = self.colors;
+        let area = Rectangle::new(at, size(rows.len()));
+        d.fill_solid(&area, INK)?;
+        d.fill_solid(&area.offset(-1), edge)?;
+        d.fill_solid(&area.offset(-EDGE), cloth)?;
+        let mut places = self.places.iter().flatten();
+        for (n, tile) in rows.iter().flatten().enumerate() {
+            let at = place(at, n / ACROSS, n % ACROSS);
+            let bit = |mask: u8| mask & 1 << n != 0;
+            if let Some(&Some(suit)) = places.next() {
+                let inside = Rectangle::new(at, Size::new_equal(SIDE as u32)).offset(-1);
+                d.fill_solid(&inside, HOMES[usize::from(suit) % HOMES.len()])?;
+            }
             match tile {
-                Some(tile) => SIGNS[usize::from(tile.0)].draw_all(d, place)?,
+                Some(tile) => {
+                    let sheet = &SIGNS[usize::from(tile.0)];
+                    match bit(self.there) {
+                        true => sheet.draw_all(d, at)?,
+                        false => sheet.draw_all(&mut Dim { inner: d, light: 3 }, at)?,
+                    }
+                    if bit(self.home) {
+                        let ring = Rectangle::new(at, Size::new_equal(SIDE as u32));
+                        ring.into_styled(PrimitiveStyle::with_stroke(skills::YELLOW, 1))
+                            .draw(d)?;
+                    }
+                }
                 // Dots round it.
                 None => {
                     let dots = (2..SIDE - 2).step_by(2).flat_map(|n| {
                         let far = SIDE - 2;
                         [(n, 1), (n, far), (1, n), (far, n)]
                     });
-                    d.draw_iter(dots.map(|(x, y)| Pixel(place + Point::new(x, y), line)))?;
+                    d.draw_iter(dots.map(|(x, y)| Pixel(at + Point::new(x, y), line)))?;
                 }
             }
         }
+        Ok(())
     }
-    Ok(())
+}
+
+/// Where the place in row `r`, column `c` is on a board with its corner at `at`.
+fn place(at: Point, r: usize, c: usize) -> Point {
+    at + Point::new_equal(EDGE) + Point::new(c as i32, r as i32) * SIDE
 }
 
 /// A number's digits, three pixels by five, each row an octal digit.
@@ -153,18 +221,26 @@ fn draw_buttons<D: DrawTarget<Color = Rgb565>>(
 /// What scroll `item` is about, and in a word what its skill takes or gives.
 fn about(item: usize) -> (&'static str, heapless::String<EFFECT>) {
     let mut word = heapless::String::new();
-    let Some(skill) = skills::taught(item) else {
-        ITEMS[item].write_effect(&mut word);
-        return (ITEMS[item].description, word);
-    };
-    let _ = match SKILLS[skill].kind {
+    match skills::taught(item) {
+        Some(skill) => about_skill(skill),
+        None => {
+            ITEMS[item].write_effect(&mut word);
+            (ITEMS[item].description, word)
+        }
+    }
+}
+
+/// What `skill` is about, and in a word what it takes or gives.
+fn about_skill(skill: usize) -> (&'static str, heapless::String<EFFECT>) {
+    let mut word = heapless::String::new();
+    let _ = match skills::def(skill).kind {
         Kind::Gain(growth, n) => write!(word, "+{n} {}", growth.short()),
-        _ => match Price::Mp(SKILLS[skill].mp).shown() {
+        _ => match Price::Mp(skills::def(skill).mp).shown() {
             (n, unit) if !n.is_empty() => write!(word, "{n} {unit}"),
             _ => Ok(()),
         },
     };
-    (SKILLS[skill].about, word)
+    (skills::def(skill).about, word)
 }
 
 /// `title` in the middle of the top of `area`.

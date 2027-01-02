@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::{
-    assets::{ITEM_COUNT, SKILLS},
+    assets::ITEM_COUNT,
     battle::{MonsterDef, kind_of},
     dialogue,
     items::Stats,
@@ -68,7 +68,7 @@ fn lessons(card: usize, owned: &Collection, inventory: &[u8]) -> heapless::Vec<u
 /// it'll never have the MP. `None` if it can.
 fn lacks(card: usize, scroll: usize, inventory: &[u8]) -> Option<&'static str> {
     let mp = calls(card).map_or(0, |(_, def)| def.mp);
-    let costs = skills::taught(scroll).map_or(0, |skill| SKILLS[skill].mp);
+    let costs = skills::taught(scroll).map_or(0, |skill| skills::def(skill).mp);
     match () {
         _ if costs > mp => Some("It hasn't the MP."),
         _ if inventory[scroll] < ITEMS[scroll].lesson => Some("It takes more."),
@@ -218,7 +218,7 @@ impl Teaching {
             let mut x = left + (CARDS[card].name.len() as i32 + 1) * CHAR.width as i32;
             for (n, skill) in own.chain(owned.taught(kind)).enumerate() {
                 let and = if n == 0 { "Knows " } else { ", " };
-                let _ = write!(knows, "{and}{}", SKILLS[skill].name);
+                let _ = write!(knows, "{and}{}", skills::def(skill).name);
                 // As many icons as fit before the count.
                 if x + 12 < right - 3 * CHAR.width as i32 {
                     let icon = ITEMS[skills::scroll_of(skill)].icon;
@@ -274,9 +274,9 @@ impl Teaching {
             Stats::called(caster, best, old),
             Stats::called(caster, best, Some(skill)),
         ) {
-            let about = SKILLS[skill].about;
+            let about = skills::def(skill).about;
             ui::marquee(d, about, Point::new(left, bottom + 4), width, ticks, WHITE)?;
-            let _ = match SKILLS[skill].mp {
+            let _ = match skills::def(skill).mp {
                 0 => line.push_str("No MP"),
                 mp => write!(line, "{mp} of its {}-{} MP", def.mp / 2, def.mp)
                     .map_err(|_| Default::default()),
@@ -288,7 +288,7 @@ impl Teaching {
                     core::cmp::Ordering::Equal => continue,
                     core::cmp::Ordering::Greater => "stronger",
                 };
-                let _ = write!(line, ", {} {how}", SKILLS[own].name);
+                let _ = write!(line, ", {} {how}", skills::def(own).name);
             }
         }
         if !self.said.is_empty() {
@@ -305,10 +305,11 @@ impl Teaching {
         let _ = write!(
             question,
             "Teach {} for {} scrolls?",
-            SKILLS[skill].name, ITEMS[scroll].lesson
+            skills::def(skill).name,
+            ITEMS[scroll].lesson
         );
         if let Some(old) = old {
-            let _ = write!(question, " It forgets {}.", SKILLS[old].name);
+            let _ = write!(question, " It forgets {}.", skills::def(old).name);
         }
         let lines: heapless::Vec<&str, 6> = dialogue::lines(&question, 16).collect();
         ui::ask(d, &lines, 0, ["Yes", "No"], area.center(), yes).map(|_| ())

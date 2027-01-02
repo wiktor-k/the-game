@@ -1,7 +1,10 @@
 //! `skills.lisp`: spells, techniques, doubles and the rest, and how they're
 //! mastered.
 
-use defs::{Boost, Duet, Growth, Kind, Master, NORMAL_RANK, Reach, Spell, Spread, Stat};
+use defs::{
+    Boost, Duet, Growth, Kind, Master, Meaning, NORMAL_RANK, Reach, Root, Spell, Spread, Stat,
+    Status, Ways,
+};
 
 use crate::read::{Expr, Pos, ascii, form, int, read, string, symbol};
 
@@ -41,9 +44,51 @@ pub struct Skill {
     pub map: Option<OnMapSpell>,
     /// Healing them, it cures what status they have too: `(cures)`.
     pub cures: bool,
+    /// A technique's: what status it may leave, so many times in a hundred,
+    /// `(inflicts poison 60)`.
+    pub inflicts: Option<(Status, u8)>,
+    /// What tiles say for it, `(written fire give)`: none for what can't be
+    /// written in them.
+    pub written: Option<Meaning>,
+    /// What one out of tiles is called, weaker, stronger and strongest,
+    /// `(grades "Ember" "Blaze" "Wildfire")`; its own name if it has none.
+    pub grades: Option<[String; 3]>,
 }
 
+/// The longest name there's room for "Quick" or "Slow" in.
+const LONGEST: usize = 12;
+
 impl Skill {
+    /// What ones out of tiles are called: by how strong they are, weaker, plain,
+    /// stronger and strongest; then by how far they reach, one, a line, a zone
+    /// and all; then by how soon they come, as usual, quicker and a turn late.
+    /// None, if they're always called as it is.
+    pub fn names(&self) -> Vec<String> {
+        let helps = matches!(self.kind, Kind::Heal(_) | Kind::Boost(_) | Kind::Mirror(_));
+        let far = match self.kind {
+            _ if self.written.is_none() => return Vec::new(),
+            _ if helps => ["", " Rain", " Rain", " Rain"],
+            Kind::Spell(..) | Kind::Tech(_, Reach::One) => ["", " Line", " Wheel", " Rain"],
+            _ => return Vec::new(),
+        };
+        let plain = &self.name;
+        let grades = match &self.grades {
+            Some([weaker, stronger, strongest]) => [weaker, plain, stronger, strongest],
+            None => [plain; 4],
+        };
+        let mut names = Vec::new();
+        for name in grades {
+            for far in far {
+                for pace in ["", "Quick ", "Slow "] {
+                    let fits = pace.len() + name.len() + far.len() <= LONGEST;
+                    let pace = if fits { pace } else { "" };
+                    names.push(format!("{pace}{name}{far}"));
+                }
+            }
+        }
+        names
+    }
+
     /// Whether a monster can be taught it: what one can do, see
     /// `(skill …)`, all but a double.
     pub fn for_monsters(&self, all: &[Skill]) -> bool {
@@ -64,6 +109,26 @@ impl Skill {
                 | Kind::Steal
         )
     }
+}
+
+/// Reads `(written root way…)`, see [`defs::Meaning`].
+fn written(args: &[Expr], line: Pos) -> Result<Meaning, String> {
+    let wrong = || {
+        format!(
+            "line {line}: expected (written root way…): fire, ice, thunder, rock, leaf, steel, \
+             scan or card, and any of give, take, sting, quick, held, line, zone, all, strike, \
+             struck, once and always"
+        )
+    };
+    let [root, ways @ ..] = args else {
+        return Err(wrong());
+    };
+    let root = Root::named(symbol(root)?).ok_or_else(wrong)?;
+    let mut all = Ways::default();
+    for way in ways {
+        all = all.with(Ways::named(symbol(way)?).ok_or_else(wrong)?);
+    }
+    Ok(Meaning { root, ways: all })
 }
 
 /// Reads `(master n what…)`: in its place `(power n)` and `(rank n)`, or
@@ -149,11 +214,27 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let mut anim = None;
         let mut map = None;
         let mut cures = false;
+        let (mut inflicts, mut meaning, mut grades) = (None, None, None);
         let mut args = Vec::new();
         for arg in all {
             match form(arg) {
                 Ok(("rank", [n], _)) => rank = Some(int(n, 1..=8)? as u8),
                 Ok(("cures", [], _)) => cures = true,
+                Ok(("inflicts", [status, n], line)) => {
+                    let named = Status::named(symbol(status)?);
+                    let status = named.ok_or(format!(
+                        "line {line}: expected (inflicts stun|burn|slow|shock|sleep|poison n)"
+                    ))?;
+                    inflicts = Some((status, int(n, 1..=100)? as u8));
+                }
+                Ok(("written", what, line)) => meaning = Some(written(what, line)?),
+                Ok(("grades", [weaker, stronger, strongest], _)) => {
+                    let name = |expr: &Expr| Ok(ascii(string(expr)?, expr.pos())?.to_owned());
+                    let names: [Result<String, String>; 3] =
+                        [weaker, stronger, strongest].map(name);
+                    let [weaker, stronger, strongest] = names;
+                    grades = Some([weaker?, stronger?, strongest?]);
+                }
                 Ok(("later", [n], _)) => later = Some(int(n, 1..=100)? as u8),
                 Ok(("anim", name, line)) => anim = Some(crate::anims::named(name, line)?),
                 Ok(("map", [what], line)) => {
@@ -220,6 +301,16 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             return Err(format!(
                 "line {line}: only a spell does something on the map"
             ));
+        }
+        if inflicts.is_some() && head != "tech" {
+            return Err(format!(
+                "line {line}: only a technique inflicts a status; a spell leaves its element's"
+            ));
+        }
+        if let Some(meaning) = meaning
+            && let Some(other) = skills.iter().find(|s| s.written == Some(meaning))
+        {
+            return Err(format!("line {line}: {} is written so", other.id));
         }
         if later.is_some() && head != "tech" {
             return Err(format!(
@@ -487,6 +578,9 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             anim,
             map,
             cures,
+            inflicts,
+            written: meaning,
+            grades,
         };
         if cures && !healing(&skill) {
             return Err(only_healing());
@@ -515,6 +609,8 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 master: None,
                 anim: star_anim.or_else(|| Some((skill.anim()?.to_owned(), line))),
                 map: None,
+                written: None,
+                grades: None,
                 ..skill.clone()
             }),
             _ => None,
@@ -575,6 +671,9 @@ fn spread(skills: &[Skill], args: &[Expr], line: Pos) -> Result<Skill, String> {
         anim: None,
         map: None,
         cures: false,
+        inflicts: None,
+        written: None,
+        grades: None,
     })
 }
 
@@ -640,6 +739,9 @@ pub(crate) fn double(
         }),
         map: None,
         cures: false,
+        inflicts: None,
+        written: None,
+        grades: None,
     })
 }
 
@@ -697,5 +799,8 @@ pub(crate) fn beside(
         anim: None,
         map: None,
         cures: false,
+        inflicts: None,
+        written: None,
+        grades: None,
     })
 }

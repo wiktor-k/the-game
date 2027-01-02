@@ -16,16 +16,6 @@ fn look(status: Status) -> (Rgb565, &'static Sheet) {
     }
 }
 
-/// What `spell` leaves.
-pub(super) fn left_by(spell: Spell) -> Status {
-    match spell {
-        Spell::Rock => Status::Stun,
-        Spell::Fire => Status::Burn,
-        Spell::Ice => Status::Slow,
-        Spell::Thunder => Status::Shock,
-    }
-}
-
 /// For how many of their turns `status` lasts: poison till they're healed,
 /// or the battle's over.
 fn lasts(status: Status) -> u8 {

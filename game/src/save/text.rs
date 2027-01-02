@@ -57,7 +57,7 @@ use script::{ARROWS, Expr};
 
 use super::*;
 use crate::{
-    assets::{FLAG_NAMES, MapData, OWN_IDS},
+    assets::{FLAG_NAMES, MapData, OWN_IDS, OWN_SCROLL},
     items::Effect,
     npc::{NpcDef, Op},
 };
@@ -132,6 +132,19 @@ fn person_text(who: u32) -> String {
     }
 }
 
+/// Tiles on a board, and which of them are at home there, a bit for each.
+fn laid_text(laid: Option<&Laid>) -> String {
+    let Some(laid) = laid else {
+        return "none".into();
+    };
+    let tile = |tile: &Option<Tile>| match tile {
+        Some(tile) => tile.letters().iter().collect(),
+        None => String::from(".."),
+    };
+    let rows = (laid.tiles.iter()).map(|row| format!("{:?}", row.each_ref().map(tile).join(" ")));
+    format!("({} {})", rows.collect::<Vec<_>>().join(" "), laid.home)
+}
+
 /// Someone of the party, or who left it, as `head` says.
 fn member_text(head: &str, s: &Stats) -> String {
     let mut lines = Vec::from([format!(
@@ -169,6 +182,17 @@ fn member_text(head: &str, s: &Stats) -> String {
         .map(|k| format!("({} {})", SKILL_IDS[k], s.learnt[k]))
         .collect();
     line("learnt", learnt.join(" "));
+    // Only for who has some: a board's rows, then which of it's at home.
+    if s.own().next().is_some() {
+        let own: Vec<String> = s.own().map(|laid| laid_text(Some(laid))).collect();
+        line("own", own.join(" "));
+    }
+    if s.laid.iter().any(Option::is_some) {
+        line(
+            "laid",
+            s.laid.map(|laid| laid_text(laid.as_ref())).join(" "),
+        );
+    }
     let homes = HOMES.iter().zip(s.affinity);
     let homes: Vec<String> = homes.map(|(home, n)| format!("({home} {n})")).collect();
     line("affinity", homes.join(" "));
@@ -364,7 +388,8 @@ fn socketed(expr: &Expr) -> Read<Option<Socketed>> {
         return wrong(expr, "expected (scroll ap gained), or none");
     };
     let item = one_of(scroll, "item", &ITEM_IDS)?;
-    if ITEMS[item].effect != Effect::Scroll && ITEMS[item].teaches.is_none() {
+    let scroll_like = ITEMS[item].effect == Effect::Scroll || item == OWN_SCROLL;
+    if !scroll_like && ITEMS[item].teaches.is_none() {
         return wrong(scroll, format!("{scroll} isn't a scroll"));
     }
     Ok(Some(Socketed {
@@ -416,6 +441,30 @@ fn person(expr: &Expr) -> Read<u32> {
     }
 }
 
+/// Tiles on a board, see [`laid_text`].
+fn laid(expr: &Expr) -> Read<Option<Laid>> {
+    let usage = || {
+        wrong(
+            expr,
+            "expected none, or (\"rt ..\" … home), a row for each four",
+        )
+    };
+    let Expr::List(parts, _) = expr else {
+        return Ok(None);
+    };
+    let [rows @ .., home] = &parts[..] else {
+        return usage();
+    };
+    let mut tiles = Vec::new();
+    for row in rows {
+        match row {
+            Expr::Str(src, _) if let Some(row) = defs::row(src) => tiles.push(row),
+            _ => return usage(),
+        }
+    }
+    Ok(Some(Laid::at_home(defs::board(&tiles), number(home)?)))
+}
+
 /// Someone, after `member` or `away`.
 fn member(name: &Expr, about: &[Expr]) -> Read<Stats> {
     let mut stats = Stats::new(one_of(name, "character", CHARACTER_IDS)? as u16);
@@ -435,6 +484,13 @@ fn member(name: &Expr, about: &[Expr]) -> Read<Stats> {
                     stats.learnt[one_of(id, "skill", &SKILL_IDS)?] = number(times)?;
                 }
             }
+            ("own", learnt) => {
+                stats.own = [None; MOST_OWN];
+                for (own, tiles) in stats.own.iter_mut().zip(learnt) {
+                    *own = laid(tiles)?;
+                }
+            }
+            ("laid", [one, two]) => stats.laid = [laid(one)?, laid(two)?],
             ("affinity", homes) => {
                 for home in homes {
                     let (id, n) = pair(home, "(element n)")?;

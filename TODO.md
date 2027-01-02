@@ -63,26 +63,16 @@ agreed.
 ## Next
 
 - **Skills of one's own, out of tiles.** Agreed with the owner, and tried out in
-  a mock-up of his, "Spell tiles", whose rules these are. Scrolls are taken apart
-  into tiles in the Tile Bag; next:
-  1. Laid on a board, they're a skill, learnt by AP as a scroll's, and crumble
-     then. X lists the skills anyone's learnt, as the Tile Bag does: grey
-     without the tiles for it, what's missing marked in its details; A lays it
-     out. What the buttons do is in the corner, as on the map. A weapon says how
-     big its boards are, two by three early on and two by four later.
-  2. What gear does by itself, curses, and doubles by one alone.
-  3. Tiles of several signs, which cost as one, once there's somewhere to find
+  a mock-up of his, "Spell tiles". They're laid, learnt and cast (README: what
+  the signs say); next:
+  1. What gear does by itself: `pt` as one strikes, `tp` as one's struck, `dx`
+     once a battle, `xd` always, read already but saying nothing in a weapon yet
+     (only the gains' `xd`); curses; and doubles by one alone.
+  2. Tiles of several signs, which cost as one, once there's somewhere to find
      them.
-
-  What they say, read along a row or down a column: the elements are `twx` fire,
-  `xwt` ice, `txw` thunder, `wxt` rock, `xtw` leaf, `wtx` steel; `od` gives, `do`
-  takes; `op` leaves a status, `po` cures; `dp` quick, `pd` held back; `pt` as
-  one strikes, `tp` as one's struck; `dx` once, `xd` always; `td` wider, `dt`
-  narrower; `oxp`, `oxxp` stronger, `pxo` weaker and cheaper; two crossed in a
-  square, `dw` Scan and `to` Card. Each colour more reaches further: one, a line,
-  those round it, all. The strongest is to be twice its scroll for three times
-  the MP. Each scroll has a tile too many, or a weaker word, so that one can do
-  better.
+  3. Getting someone fallen back up (leaf, `od` and `po`).
+  Where the player gets the Tile Bag is the owner's: only in the clearing's cave
+  so far.
 
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.
@@ -132,7 +122,7 @@ agreed.
   of 70%); the smoke of an ambush and of a smoke bomb, still in
   `battle.rs`.
 - Still in the code, to be data if there's a reason: which status each
-  element leaves (`battle/statuses.rs`), how long statuses and boosts last, the
+  element leaves (`Spell::leaves`), how long statuses and boosts last, the
   Pan Flute's grading (`melody.rs`).
 
 ## Available, not used yet

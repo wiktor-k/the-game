@@ -109,7 +109,7 @@ impl Menu {
                 Action::Play(Sfx::Open)
             }
             EquipRow::Board if pressed.a => {
-                self.boards = Some(Boards::new());
+                self.boards = Some(Boards::new(inventory, stats));
                 Action::Play(Sfx::Open)
             }
             // The charm's: Y all about what's in it, A what to put there.

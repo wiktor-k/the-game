@@ -1,8 +1,8 @@
 //! Items (defined in `items.lisp`) and the player's stats.
 
 pub use defs::{
-    Bad, Bait, Boost, Curse, Effect, FilledBy, Gain, Growth, Input, LIMIT_FULL, Passive, Row, Slot,
-    Spell, Stat, Status,
+    Bad, Bait, Boost, Curse, Effect, FilledBy, Gain, Growth, Input, LIMIT_FULL, Passive, Places,
+    Row, Slot, Spell, Stat, Status,
 };
 
 use core::fmt::Write;
@@ -14,7 +14,7 @@ use crate::{
         SKILL_COUNT, SKILLS, Sheet,
     },
     cards::Card,
-    skills::{Kind, MAX_SLOTS, Socketed, force, much, much_mp},
+    skills::{Kind, Laid, MAX_SLOTS, MOST_OWN, Socketed, force, much, much_mp},
 };
 
 pub struct ItemDef {
@@ -103,6 +103,8 @@ pub struct ItemDef {
     pub boost: Option<Boost>,
     /// For a scroll: the tiles it's written in.
     pub tiles: &'static [Row],
+    /// For a weapon: the board of each of its slots.
+    pub boards: &'static [&'static Places],
     /// Gear or a scroll that isn't known yet: what it is, an index into
     /// `ITEMS`.
     pub unknown: Option<u16>,
@@ -504,6 +506,11 @@ pub struct Stats {
     /// How many times they've learnt each skill: spells once, gains again
     /// and again.
     pub learnt: [u8; SKILL_COUNT],
+    /// The skills they've learnt out of tiles, in the order they did.
+    pub own: [Option<Laid>; MOST_OWN],
+    /// The tiles laid in their weapon's slots: where there are some, the slot
+    /// has an `OWN_SCROLL`.
+    pub laid: [Option<Laid>; MAX_SLOTS],
     /// How at home with each element they are, -50 to 50, in the order of
     /// [`Spell`], then leaf magic (healing, `skills::LEAF`, with no
     /// opposite): spells learn faster and are stronger. Learning one, and
@@ -533,6 +540,8 @@ impl Stats {
             scrolls: [None; MAX_SLOTS],
             charm: None,
             learnt: [0; SKILL_COUNT],
+            own: [None; MOST_OWN],
+            laid: [None; MAX_SLOTS],
             affinity: def.affinity,
             limit: None,
         };

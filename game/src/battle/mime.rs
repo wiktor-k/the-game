@@ -16,7 +16,7 @@ impl Did {
     /// or two of them, or is done once a battle.
     fn skill(skill: usize) -> Option<Self> {
         let copied = !matches!(
-            SKILLS[skill].kind,
+            skills::def(skill).kind,
             Kind::Double { .. }
                 | Kind::Card
                 | Kind::Forage
@@ -35,7 +35,7 @@ impl Did {
         match self {
             Self::Attack => "Attack",
             Self::Defend => "Defend",
-            Self::Skill(skill) => SKILLS[skill].name,
+            Self::Skill(skill) => skills::def(skill).name,
         }
     }
 }
@@ -66,7 +66,7 @@ impl Battle {
     /// or only those on their side.
     fn sees(&self, who: Fighter, slot: usize, mime: usize) -> bool {
         let other = self.fighter(slot);
-        let allies = SKILLS[mime].kind == Kind::Mime { allies: true };
+        let allies = skills::def(mime).kind == Kind::Mime { allies: true };
         let side = |f: Fighter| matches!(f, Fighter::Party(_));
         other != who && (!allies || side(other) == side(who))
     }
@@ -87,8 +87,10 @@ impl Battle {
             Did::Attack => Deed::Attack(100),
             Did::Defend => Deed::Defend,
             Did::Skill(skill) => {
-                // Monsters do a mastered one as the plain one.
-                let skill = match SKILLS[skill].kind {
+                // Monsters do a mastered one, or one out of tiles, as the plain
+                // one.
+                let skill = skills::base(skill);
+                let skill = match skills::def(skill).kind {
                     Kind::Star { of, .. } => of,
                     _ => skill,
                 };
@@ -99,14 +101,14 @@ impl Battle {
             }
         };
         self.miming = Some(mime);
-        self.say(format_args!("{}!", SKILLS[mime].name));
+        self.say(format_args!("{}!", skills::def(mime).name));
         Some(deed)
     }
 
     /// How long party member `m` doing `skill` keeps them, see
     /// [`NORMAL_RANK`]: copying, what's copied.
     pub(super) fn rank_of(&self, m: usize, skill: usize, party: &Party) -> u32 {
-        let what = match SKILLS[skill].kind {
+        let what = match skills::def(skill).kind {
             Kind::Mime { .. } => self.mimed(Fighter::Party(m), skill),
             _ => Some(Did::Skill(skill)),
         };

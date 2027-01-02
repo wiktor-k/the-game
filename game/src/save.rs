@@ -26,13 +26,17 @@ use crate::{
     items::{self, Gain, Party, Stats},
     journal::Journal,
     scaled::Dim,
-    skills::{self, Socketed},
+    skills::{self, Laid, MOST_OWN, Socketed},
     stealing::Robbed,
     ui::{self, CHAR, GREY, WHITE},
     unseen::Unseen,
 };
 
 pub use defs::hash;
+use defs::{ACROSS, Board, MOST_ROWS, Tile};
+
+/// How many places a board has at most.
+const BOARD: usize = MOST_ROWS * ACROSS;
 
 mod old;
 #[cfg(test)]
@@ -203,6 +207,21 @@ impl Writer {
             None => self.put(&[0; 7]),
         }
     }
+    /// Tiles laid on a board: a bit for each place, on where there's one, then
+    /// those, then those at home; only the bits for none.
+    fn laid(&mut self, laid: Option<&Laid>) {
+        let tiles = || {
+            laid.into_iter()
+                .flat_map(|laid| laid.tiles.iter().flatten())
+        };
+        self.marks((0..BOARD).map(|n| tiles().nth(n).is_some_and(|tile| tile.is_some())));
+        for tile in tiles().flatten() {
+            self.put(&[tile.0]);
+        }
+        if let Some(laid) = laid {
+            self.put(&[laid.home]);
+        }
+    }
     /// How many, then each one: stats, gear, the scrolls in their weapon,
     /// a bad one being purified in their charm, the skills learnt and
     /// their affinities.
@@ -324,6 +343,21 @@ impl Reader<'_> {
             ap,
             gained,
         }))
+    }
+
+    /// See [`Writer::laid`].
+    fn laid(&mut self) -> Option<Option<Laid>> {
+        let there = self.u8()?;
+        if there == 0 {
+            return Some(None);
+        }
+        let mut tiles = Board::default();
+        for (n, tile) in tiles.iter_mut().flatten().enumerate() {
+            if there >> n & 1 > 0 {
+                *tile = Some(Tile(self.u8()? % Tile::COUNT as u8));
+            }
+        }
+        Some(Some(Laid::at_home(tiles, self.u8()?)))
     }
 
     /// Skills learnt: how many, then each and how far.
@@ -613,6 +647,21 @@ impl Save {
             w.name(SCRIPT_WARP_NAMES[usize::from(place)]);
         }
         w.kept(&self.held);
+        // Who's laid tiles, or learnt skills out of some: their slots', then
+        // how many they know, and those.
+        let all = || self.party.iter().chain(&self.bench);
+        let tiled = || all().filter(|s| s.laid.iter().flatten().chain(s.own()).next().is_some());
+        w.put(&[tiled().count() as u8]);
+        for stats in tiled() {
+            w.name(CHARACTER_IDS[usize::from(stats.character)]);
+            for laid in &stats.laid {
+                w.laid(laid.as_ref());
+            }
+            w.put(&[stats.own().count() as u8]);
+            for laid in stats.own() {
+                w.laid(Some(laid));
+            }
+        }
         w.seal()
     }
 
@@ -722,6 +771,22 @@ impl Save {
         let mut held = HELD_START;
         if r.kept(&mut held).is_none() {
             old::garden(&had, nights, &mut held);
+        }
+        for _ in 0..r.u8().unwrap_or(0) {
+            let who = find(CHARACTER_IDS.iter().copied(), r.u32()?);
+            let laid = [r.laid()?, r.laid()?];
+            let mut own = [None; MOST_OWN];
+            for n in 0..usize::from(r.u8()?) {
+                let laid = r.laid()?;
+                if let Some(own) = own.get_mut(n) {
+                    *own = laid;
+                }
+            }
+            let mut all = party.iter_mut().chain(&mut bench);
+            if let Some(stats) = all.find(|s| who == Some(s.character.into())) {
+                (stats.laid, stats.own) = (laid, own);
+                stats.laid_again();
+            }
         }
         Some(Self {
             ticks,
@@ -1057,12 +1122,18 @@ pub(super) mod tests {
             .filter(|&i| ITEMS[usize::from(i)].effect == items::Effect::Scroll);
         let mut learnt = [0; SKILL_COUNT];
         learnt[SKILL_COUNT - 1] = 3;
+        let row = |n| [Some(Tile(n)), None];
+        let laid = |n| Laid::at_home([row(n), row(n + 1), row(0), row(2)], n & 3);
         let _ = party.push(Stats {
             limit: Some(42),
             hp: 33,
             gear: [None; items::SLOTS.len()],
             scrolls: [
-                None,
+                Some(Socketed {
+                    scroll: crate::assets::OWN_SCROLL as u16,
+                    ap: 12,
+                    gained: 1,
+                }),
                 Some(Socketed {
                     scroll: scrolls.next().unwrap(),
                     ap: 77,
@@ -1075,6 +1146,8 @@ pub(super) mod tests {
                 gained: 0,
             }),
             learnt,
+            own: core::array::from_fn(|n| (n < 2).then_some(laid(n as u8))),
+            laid: [Some(laid(7)), None],
             affinity: [-20, 0, 30, 0, 15],
             ..Stats::new(1)
         });
@@ -1416,7 +1489,14 @@ pub(super) mod tests {
         save.robbed = core::iter::repeat_n((0, 0, 0), crate::stealing::ROBBED).collect();
         let had = save.log.catches[0];
         save.log.catches = core::iter::repeat_n(had, crate::fishing::log::MOST).collect();
-        while save.party.push(Stats::new(0)).is_ok() {}
+        // Everyone with as many skills of their own as they can have.
+        let laid = Laid::at_home([[Some(Tile(0)); ACROSS]; MOST_ROWS], 0);
+        let knowing = Stats {
+            own: [Some(laid); MOST_OWN],
+            laid: [Some(laid); _],
+            ..Stats::new(0)
+        };
+        while save.party.push(knowing).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more items, a byte each, and eight times as many
         // flags.

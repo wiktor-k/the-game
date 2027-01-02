@@ -112,6 +112,10 @@ pub struct Item {
     /// Gear or a scroll that isn't known yet: what it is, by id. See
     /// [`unknowns`].
     pub unknown: Option<String>,
+    /// For a weapon: its slots' boards, row by row, each place with its colour,
+    /// if tiles of that colour are at home there, `(board "#b" "y#" …)` for
+    /// each; those it doesn't have are three plain rows.
+    pub boards: Vec<Vec<[Option<u8>; defs::ACROSS]>>,
     /// A tile, on its own: see [`tiles`].
     pub tile: Option<Tile>,
 }
@@ -523,7 +527,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (and luck for an accessory); \
                  a weapon may add (critical n), (kill n), (element fire|ice|thunder|rock), \
                  (inflicts stun|burn|slow|shock|sleep|poison n), (drains n), (anim name), \
-                 (slots 1 or 2) and (burned scroll …), \
+                 (slots 1 or 2), for each of them (board \"#b\" …), and (burned scroll …), \
                  an accessory (burned scroll …), 1 or 2, with or without a stat of its own, \
                  or (slots 1), to purify a bad scroll in, (catches), a slot for the Empty \
                  Scroll, or (bait), a rod's, for bait, \
@@ -536,6 +540,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut counter, mut parry) = (0, 0);
         let (mut catches, mut rod, mut only) = (false, false, None);
         let (mut element, mut inflicts, mut drains) = (None, None, 0);
+        let mut boards = Vec::new();
         let mut anim = None;
         let mut burned = Vec::new();
         let mut script = None;
@@ -624,6 +629,20 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                 anim = Some(crate::anims::named(args, line)?.0);
                             }
                             (Slot::Weapon, ("slots", [n], _)) => slots = int(n, 1..=2)? as u8,
+                            (Slot::Weapon, ("board", rows, line))
+                                if (1..=defs::MOST_ROWS).contains(&rows.len())
+                                    && boards.len() < usize::from(slots) =>
+                            {
+                                let row = |expr| {
+                                    defs::places(string(expr)?).ok_or_else(|| {
+                                        format!(
+                                            "line {line}: a board's row is two places, each # or \
+                                             the colour that's at home there, r b g or y: \"#b\""
+                                        )
+                                    })
+                                };
+                                boards.push(rows.iter().map(row).collect::<Result<_, String>>()?);
+                            }
                             // A slot to purify a bad scroll in, nothing
                             // burned.
                             (Slot::Accessory, ("slots", [n], _)) if slots == 0 => {
@@ -754,6 +773,13 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 burned.len()
             ));
         }
+        if burned.len() + boards.len() > usize::from(slots) {
+            return Err(format!(
+                "line {line}: {} boards for {} free slots",
+                boards.len(),
+                usize::from(slots) - burned.len()
+            ));
+        }
         let text = |expr| string(expr).and_then(|s| ascii(s, expr.pos()));
         items.push(Item {
             id: id.to_owned(),
@@ -798,6 +824,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             boost,
             tiles,
             unknown: None,
+            boards,
             tile: None,
         });
     }

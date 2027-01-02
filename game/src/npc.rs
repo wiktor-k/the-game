@@ -16,8 +16,8 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{
-        CARD_CASE, CARD_ICON, CHATTER, EMOTES, ITEMS, NOTE_SFX, SCRIPT_WARPS, SFX_ALL, SKILLS,
-        SPROUT, Sfx, Sheet, WEEDS, Warp,
+        CARD_CASE, CARD_ICON, CHATTER, EMOTES, ITEMS, NOTE_SFX, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx,
+        Sheet, WEEDS, Warp,
     },
     battle::Pose,
     cards::Card,
@@ -43,10 +43,10 @@ pub const FLASH_TICKS: u8 = 6;
 /// Whether someone in `party` knows `spell` or a scroll of it is in the bag.
 pub fn can_cast(party: &Party, inventory: &[u8], spell: usize) -> bool {
     // Steal's isn't used up for a try.
-    let used = SKILLS[spell].kind != skills::Kind::Steal;
+    let used = skills::def(spell).kind != skills::Kind::Steal;
     let scroll = |i: usize| inventory[i] > 0 && skills::taught(i) == Some(spell);
     let scroll = used && (0..inventory.len()).any(scroll);
-    scroll || party.iter().any(|s| s.knows(spell))
+    scroll || party.iter().any(|s| s.cheapest(spell).is_some())
 }
 
 /// The next of `rng`'s numbers, xorshift.

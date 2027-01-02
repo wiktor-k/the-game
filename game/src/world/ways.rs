@@ -50,9 +50,9 @@ pub(crate) struct Way {
 /// each by their numbers, and playing the Pan Flute. But for what the way to
 /// the boss takes itself: that's had by then, however long it took to find.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub(crate) struct Takes(u64);
+pub(crate) struct Takes(u128);
 
-const _: () = assert!(Takes::FLUTE < 64);
+const _: () = assert!(Takes::FLUTE < 128);
 
 impl Takes {
     /// The flute's bit, past the skills'.
@@ -63,7 +63,7 @@ impl Takes {
     }
 
     pub fn each(self) -> impl Iterator<Item = usize> {
-        (0..64).filter(move |bit| self.0 & 1 << bit != 0)
+        (0..128).filter(move |bit| self.0 & 1 << bit != 0)
     }
 }
 

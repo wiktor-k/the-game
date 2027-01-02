@@ -32,7 +32,7 @@ use crate::{
     actor::Actor,
     assets::{
         CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, COOKBOOK, FIRST_TILE, FISHING_LOG, GOLD,
-        ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet, TILE_BAG,
+        ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE, SKILL_COUNT, Sfx, Sheet, TILE_BAG,
     },
     cards::{self, Card, Collection},
     case::Case,
@@ -649,6 +649,14 @@ impl Menu {
                 _ => Action::None,
             };
         }
+        // X does something there.
+        if let Some(boards) = &mut self.boards {
+            let (open, sound) = boards.update(pressed, inventory, party, self.member);
+            if !open {
+                self.boards = None;
+            }
+            return sound.map_or(Action::None, Action::Play);
+        }
         if pressed.x {
             return Action::Close;
         }
@@ -657,14 +665,6 @@ impl Menu {
         }
         if self.tiles.open {
             let sound = self.tiles.update(pressed, inventory, party);
-            return sound.map_or(Action::None, Action::Play);
-        }
-        if let (Some(boards), Some(stats)) = (&mut self.boards, party.get(self.member)) {
-            if pressed.b {
-                self.boards = None;
-                return Action::Play(Sfx::Close);
-            }
-            let sound = boards.update(pressed, stats);
             return sound.map_or(Action::None, Action::Play);
         }
         // The Cards: see [`Menu::case_update`].
@@ -1041,7 +1041,7 @@ fn sellable(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// Items the player has at least one of; not tiles, they're in the Tile Bag.
-pub(crate) fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
+pub(crate) fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + Clone + '_ {
     inventory[..FIRST_TILE]
         .iter()
         .enumerate()

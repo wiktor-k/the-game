@@ -330,7 +330,7 @@ impl Game {
             return Some(YDoes::Item(item));
         }
         let scroll = |(item, &n): (usize, &u8)| {
-            n > 0 && skills::taught(item).is_some_and(|s| assets::SKILLS[s].cast())
+            n > 0 && skills::taught(item).is_some_and(|s| skills::def(s).cast())
         };
         let flute = self.flute_useful();
         if menu::casts(&self.party, false).is_empty()
@@ -344,7 +344,7 @@ impl Game {
             let at = p.feet() + p.dir.delta() * (k * 4);
             let castable = |s, i| {
                 npc::can_cast(&self.party, &self.inventory, s)
-                    && (assets::SKILLS[s].kind != Kind::Steal || self.stealable(i))
+                    && (skills::def(s).kind != Kind::Steal || self.stealable(i))
             };
             self.npcs.iter().enumerate().position(|(i, npc)| {
                 npc.present()
@@ -442,7 +442,7 @@ impl Game {
         let one = |list: &[u16]| list.contains(&(spell as u16));
         let scroll = (0..self.inventory.len())
             .any(|i| self.inventory[i] > 0 && skills::taught(i) == Some(spell));
-        let caster = |m: &Stats| m.knows(spell) && m.mp >= m.cost(spell, None);
+        let caster = |m: &Stats| m.cheapest(spell).is_some_and(|mp| m.mp >= mp);
         (scroll || self.party.iter().any(caster))
             && match self.y_does() {
                 Some(YDoes::Npc(npc)) => self.npcs[npc].takes(&self.known(), |s| s == spell, false),
@@ -748,6 +748,8 @@ impl Game {
             self.spell_fx = Some((skill, at, t + 1, caster));
         } else {
             self.spell_fx = None;
+            // One out of tiles is what it is at heart to whoever it's cast at.
+            let skill = skills::base(skill);
             let light = assets::LIGHT_SPELLS.contains(&(skill as u16));
             self.pick = match self.pick {
                 // Fire around, in the dark: the lantern.

@@ -120,7 +120,7 @@ impl Battle {
             .map(|who| {
                 (
                     Self::slot(who),
-                    self.tripped_by(who, SKILLS[s].later, party),
+                    self.tripped_by(who, skills::def(s).later, party),
                 )
             })
             .collect()

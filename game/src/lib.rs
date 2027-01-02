@@ -1086,7 +1086,7 @@ impl Game {
 /// How a spell looks cast on the map, and its sound: its animation's first
 /// effect and sound, or healing's.
 fn spell_fx(skill: usize) -> (&'static anim::Fx, Sfx) {
-    let own = assets::SKILLS[skill].anim.unwrap_or(assets::ANIM_HEAL);
+    let own = skills::def(skill).anim.unwrap_or(assets::ANIM_HEAL);
     let beats = || assets::ANIMS[own].iter();
     let effect = beats().find_map(|beat| match *beat {
         anim::Beat::Effect { effect, .. } => Some(assets::EFFECTS[effect]),

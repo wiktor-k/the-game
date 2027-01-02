@@ -8,7 +8,7 @@ impl Menu {
     pub(super) fn castable(&self, stats: &Stats, skill: usize) -> bool {
         match self.sneak {
             Some(no_card) => {
-                let card = SKILLS[skill].kind == Kind::Card;
+                let card = skills::def(skill).kind == Kind::Card;
                 stats.hp > 0
                     && stats.affords(stats.price(skill, None))
                     && !(card && no_card.is_some())
@@ -34,7 +34,7 @@ impl Menu {
             return match casts.get(self.cursor) {
                 Some(&(m, skill)) if self.castable(&party[m], skill) => Action::Cast(m, skill),
                 // Card at a monster it won't do on: why.
-                Some(&(_, skill)) if SKILLS[skill].kind == Kind::Card => {
+                Some(&(_, skill)) if skills::def(skill).kind == Kind::Card => {
                     if let Some(Some(why)) = self.sneak {
                         self.say(format_args!("{why}"));
                     }
@@ -119,9 +119,13 @@ impl Menu {
 
     /// Whether `stats` could cast `skill` at what's ahead right here.
     pub(super) fn casts_ahead(&self, stats: &Stats, skill: usize) -> bool {
-        let Ahead { skills, need, .. } = &self.ahead;
+        let Ahead {
+            skills: ahead,
+            need,
+            ..
+        } = &self.ahead;
         let pays = need.free(skill) || stats.affords(stats.price(skill, None));
-        stats.hp > 0 && pays && skills.contains(&(skill as u16))
+        stats.hp > 0 && pays && ahead.contains(&(skills::base(skill) as u16))
     }
 
     /// Who the skill with the cursor heals: up and down choose, A heals,
@@ -212,11 +216,13 @@ impl Menu {
 pub fn casts(
     party: &[Stats],
     sneak: bool,
-) -> heapless::Vec<(usize, usize), { MAX_PARTY * SKILL_COUNT }> {
+) -> heapless::Vec<(usize, usize), { MAX_PARTY * skills::MOST_SPELLS }> {
     let mut casts = heapless::Vec::new();
     for (m, stats) in party.iter().enumerate() {
         for (skill, progress) in stats.spells() {
-            let kind = SKILLS[skill].kind;
+            let kind = skills::def(skill).kind;
+            // On the map one out of tiles does what it is at heart.
+            let heart = skills::def(skills::base(skill)).kind;
             let listed = match sneak {
                 // At a monster: what hurts it, takes from it or catches it,
                 // one person's (no doubles).
@@ -224,12 +230,12 @@ pub fn casts(
                     matches!(
                         kind,
                         Kind::Spell(..) | Kind::Sap(_) | Kind::Tech(..) | Kind::Steal | Kind::Card
-                    ) || matches!(kind, Kind::Star { .. }) && !skills::heals(skill)
+                    ) || matches!(kind, Kind::Star { .. }) && !skills::on_party(skill)
                 }
                 // Techniques, Card, Call and mastered skills beside their plain
                 // ones are for battles (Card★ from the Skills tab).
                 false => !matches!(
-                    kind,
+                    heart,
                     Kind::Tech(..)
                         | Kind::Charge { .. }
                         | Kind::Stance(_)
@@ -278,7 +284,8 @@ impl Need {
 /// Whether `stats`, who know `skill`, can cast it here, one of `spells`,
 /// as `need` asks.
 pub(super) fn can_cast(spells: &[u16], stats: &Stats, skill: usize, need: Need) -> bool {
-    spells.contains(&(skill as u16)) && (need.free(skill) || stats.mp >= stats.cost(skill, None))
+    spells.contains(&(skills::base(skill) as u16))
+        && (need.free(skill) || stats.mp >= stats.cost(skill, None))
 }
 
 /// Whether `skill` does something in the menu, healing, and `stats` know
@@ -289,7 +296,7 @@ pub(super) fn usable_here(stats: &Stats, skill: usize, progress: Option<Progress
 }
 
 pub(super) fn is_redeem(skill: usize) -> bool {
-    matches!(SKILLS[skill].kind, Kind::Redeem { .. })
+    matches!(skills::def(skill).kind, Kind::Redeem { .. })
 }
 
 /// Who of the party the Skills tab is for: those who know a spell, or are

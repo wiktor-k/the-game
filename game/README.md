@@ -693,7 +693,45 @@ is an item too (`script::tiles`), `tile-rt` a red triangle, to give, sell or ask
 for as any, but in no list of the bag's. What the buttons do is in the corner
 where there's more than usual (`Menu::draw_hints`). Who has it finds "Edit board" under a weapon's slots in
 the Equip tab (`src/tiles/boards.rs`): the board of each slot, the scroll's paper
-over it if there's one. Only to look at so far; what's next is in [`TODO.md`](../TODO.md).
+over it if there's one, which A takes out. On the boards arrows go from place to
+place and A lifts a tile; Y goes to the tiles in the bag, left and right for the
+sign, up and down for the colour, and A takes one to lay. X lists the skills
+anyone's learnt, as the Tile Bag does, grey without all the tiles or the room for
+it, those missing faint: A lays what there is. What would lose what's been
+learnt asks first. A weapon says what its boards are like, `(board "#b" "b#"
+"##")` for each slot no scroll's burned into: up to four rows of two places, `#`
+or the colour that's at home there.
+
+What tiles say is read by `defs::read_tiles`, along the rows and down the columns,
+as in a crossword; a word counts if all its tiles hang together with what it's
+about, and backwards it's the opposite:
+
+| signs | | signs | |
+|---|---|---|---|
+| `twx` / `xwt` | fire / ice | `op` / `po` | leaves a status / cures |
+| `txw` / `wxt` | thunder / rock | `dp` / `pd` | quick / held back a turn |
+| `xtw` / `wtx` | leaf / steel | `td` / `dt` | reaches further / less far, a bit stronger |
+| `od` / `do` | gives / takes | `oxp`, `oxxp` / `pxo` | stronger / weaker and cheaper |
+| `dw`, `to` crossed in a square | Scan, Card | `dx` / `xd`, `pt` / `tp` | once / always, as one strikes / is struck |
+
+Each colour more, but on a place of its own, reaches further too: one foe, a line,
+those round it, all; what helps, everyone. Two things at once, or a word and its
+opposite, say nothing.
+
+Which skill that is, `skills.lisp` says: `(written fire)`, `(written fire give)`,
+`(written steel line)`; the build checks that scrolls' own tiles say what they
+teach. What can't be more or less, like Steal, or a stat's gain, is that skill
+itself. Any other is a skill of one's own (`src/skills/own.rs`): that one, its
+`base`, stronger or weaker, for more MP or less, reaching further, sooner or a turn
+late, all packed into a number that goes wherever a skill's does (`skills::def`).
+Its name comes from its base's `(grades …)`, how far it reaches and when it comes
+(Quick Fire, Blaze Line; `Skill::names` in the script crate). It's cast while it's
+being learnt, as a scroll's; learnt, for 60 AP and 30 more for each tile, the tiles
+crumble. Someone knows sixteen of their own at most, and of two that do the same,
+only as strong as each other or for other MP, the later. Doubles, and what a spell
+does on the map, take it for its base; Mime as it is, but monsters the base. Held
+back, it's lost to the opposite element, or if it has none, to any scratch. It
+can't be mastered.
 
 Steal, `(steal id "Name" (mp n) (learn n) (master n) "About.")` (the
 Thief Scroll teaches it), takes an item from a foe: the first of its steal

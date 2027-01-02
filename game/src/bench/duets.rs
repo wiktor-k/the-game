@@ -42,7 +42,7 @@ fn harm(
                 let at = (0..foes).max_by_key(|&e| reached(e)).unwrap_or(0);
                 battle.try_cast(&mut game.party, m, s, Fighter::Enemy(at));
                 if let Kind::Charge { .. } = SKILLS[s].kind {
-                    battle.try_release(&game.party, m);
+                    battle.try_release(&mut game.party, m);
                 }
             }
             None => battle.try_attack(&game.party, m, 0),

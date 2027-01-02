@@ -61,7 +61,7 @@ impl Stats {
         }
         // Where its kind says, or in what it casts and its own element.
         let affinity = def.affinity.unwrap_or_else(|| {
-            let casts = knows().map(|s| SKILLS[s].kind);
+            let casts = knows().map(|s| skills::def(s).kind);
             defs::called_affinity(casts, def.element.map(|(_, element)| element), strength)
         });
         Self {
@@ -80,6 +80,8 @@ impl Stats {
             scrolls: [None; MAX_SLOTS],
             charm: None,
             learnt,
+            own: [None; MOST_OWN],
+            laid: [None; MAX_SLOTS],
             affinity,
         }
     }
@@ -147,7 +149,7 @@ impl Battle {
             );
             let _ = self.away.push((m, called));
         }
-        if let Kind::Wake { .. } = SKILLS[skill].kind {
+        if let Kind::Wake { .. } = skills::def(skill).kind {
             let _ = cards.resting.push(kind);
         } else {
             // Towards mastering it, the more the stronger who comes.
@@ -198,9 +200,9 @@ impl Battle {
             }
             Does::Skill(skill, percent) => {
                 let skill = usize::from(skill);
-                let def = &SKILLS[skill];
+                let def = skills::def(skill);
                 let (plain, power) = match def.kind {
-                    Kind::Star { of, power, .. } => (SKILLS[of].kind, power),
+                    Kind::Star { of, power, .. } => (skills::def(of).kind, power),
                     kind => (kind, 100),
                 };
                 let much = |n: u16| {

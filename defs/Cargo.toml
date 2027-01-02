@@ -13,3 +13,4 @@ bake = ["dep:databake"]
 [dependencies]
 databake = { version = "0.2.1", features = ["derive"], optional = true }
 embedded-graphics.workspace = true
+heapless = "0.9"

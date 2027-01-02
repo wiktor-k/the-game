@@ -48,6 +48,19 @@
 ; (cures), optional, in what heals: the status they have goes too, poison say;
 ;   without, it only gives HP, as items do. Mastered beside it, it's the same.
 ;
+; (inflicts status n), optional, in a technique: what it may leave on whoever
+;   it hits, stun, burn, slow, shock, sleep or poison, n times in a hundred.
+;
+; (written root way…), optional: what tiles say for it, on a scroll's or a
+;   weapon's board: the root, fire, ice, thunder, rock, leaf, steel, scan or
+;   card, and any of the ways give, take, sting, quick, held, line, zone, all,
+;   strike, struck, once and always. One laid by hand teaches this, changed by
+;   what else its tiles say; one without can't be. A scroll's own tiles have to
+;   say what it teaches, or the build fails.
+; (grades "Ember" "Blaze" "Wildfire"), optional, beside it: what one laid by
+;   hand is called, weaker, stronger and strongest; else always as it is. Its
+;   reach comes after (Fire Line, Fire Wheel, Fire Rain).
+;
 ; (map what), optional, in a spell: what it does cast on the map where
 ;   nobody takes one: (map freeze), the water ahead to ice; (map light),
 ;   light round the party on a dark map. Its scroll does the same.
@@ -190,44 +203,70 @@
 
 ; Mastering: a long grind, a few thousand HP of uses.
 (spell fire "Fire" (fire 40) (mp 4) (learn 150) (master 4000 (zone) (mp 8) (power 120) (anim fire-star))
-  (map light)
+  (map light) (written fire) (grades "Ember" "Blaze" "Wildfire")
   "Burns a foe.")
 (spell ice "Ice" (ice 50) (mp 5) (learn 160) (master 4000 (line) (mp 9) (anim ice-star)) (map freeze)
+  (written ice) (grades "Frost" "Hail" "Glacier")
   "Freezes a foe.")
 (spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) (master 5000 (all) (mp 14))
+  (written thunder) (grades "Spark" "Storm" "Tempest")
   "Lightning strikes a foe.")
 (spell rock "Rock" (rock 45) (mp 5) (learn 160) (master 4000 (power 150))
+  (written rock) (grades "Pebble" "Crag" "Rockfall")
   "Drops a boulder on a foe.")
 ; Care: leaf magic. Its id stays heal, for saves.
 (spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (cures)
+  (written leaf) (grades "Salve" "Mend" "Bloom")
   "Heals someone, and what ails them.")
 ; The Lotus Wand's.
 (spread tend "Tend" (of heal) (all) (power 50) (mp 3)
   "Heals everyone a little.")
 (spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
+  (written ice give)
   "Sends spells back for a while.")
 ; From bad scrolls purified: free MP for a turn, and a quicker ally.
-(spell sap "Sap" (sap 4) (mp 0) (learn 120) "Draws MP out of a foe.")
-(spell haste "Haste" (boost haste) (mp 6) (learn 150) "Hurries someone for a while.")
+(spell sap "Sap" (sap 4) (mp 0) (learn 120) (written ice take)
+  "Draws MP out of a foe.")
+(spell haste "Haste" (boost haste) (mp 6) (learn 150) (written thunder give)
+  "Hurries someone for a while.")
+; No scroll teaches these yet: only tiles say them.
+(spell might "Might" (boost power) (mp 6) (written fire give)
+  "Someone hits harder for a while.")
+(spell guard "Guard" (boost guard) (mp 6) (written rock give)
+  "Someone shrugs off hits for a while.")
+(spell regen "Regen" (boost regen) (mp 6) (written leaf give)
+  "Someone heals bit by bit for a while.")
+(spell focus "Focus" (boost focus) (mp 6) (written steel give)
+  "Someone strikes truer for a while.")
 
 ; The master's, for Rin: quicker than a plain attack, and harder.
 ; Not to be mastered, quick as it is.
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2)
-  (anim quick-draw)
+  (anim quick-draw) (written steel quick)
   "A quick cut, harder than most.")
 ; A trickster's: hardly a scratch, but its turn can wait.
 (tech trip "Trip" (hit 80) (later 50) (mp 2) (learn 140) (master 2000 (rank 2)) (anim trip)
+  (written thunder take)
   "Trips a foe. Its turn comes later.")
 ; At more than one foe: harder than a plain attack too, as they cost MP and
 ; a longer wait.
 (tech passing-cut "Passing Cut" (hit 160) (line dash) (mp 3) (learn 180) (rank 4)
-  (master 4000 (power 150)) "Cuts through a line of foes.")
+  (master 4000 (power 150)) (written steel line) "Cuts through a line of foes.")
 (tech stone-skip "Stone Skip" (hit 130) (line stone) (mp 2) (learn 150)
   (master 4000 (power 150)) "Skips a stone down a line of foes.")
 (tech pinwheel "Pinwheel" (hit 150) (zone shuriken) (mp 3) (learn 180) (rank 4)
-  (master 4000 (power 150)) "A shuriken round a foe and those near.")
+  (master 4000 (power 150)) (written steel zone) "A shuriken round a foe and those near.")
 (tech falling-petals "Falling Petals" (hit 220) (zone spin) (mp 4) (learn 240) (rank 5)
-  (master 4000 (rank 3)) "A spinning cut at a foe and those near.")
+  (master 4000 (rank 3)) (written steel all) "A spinning cut at a foe and those near.")
+; No scroll teaches these yet: only tiles say them.
+(tech cut "Cut" (hit 130) (mp 2) (anim cut) (written steel) (grades "Nick" "Great Cut" "Great Cut")
+  "A cut, harder than most.")
+(tech daunt "Daunt" (hit 60) (mp 3) (inflicts stun 60) (anim claw) (written fire take)
+  "A scare. It may lose its turn.")
+(tech crack "Crack" (hit 80) (mp 3) (inflicts shock 70) (anim heavy-cut) (written rock take)
+  "Cracks a foe's guard.")
+(tech nettle "Nettle" (hit 50) (mp 2) (inflicts poison 70) (anim puff) (written leaf sting)
+  "Stings a foe. It may be poisoned.")
 ; Doubles: `just doubles` says what they do in the time they take, beside the
 ; two apart: about as much at two foes, a little more at three or four, less
 ; at one, as whoever joins in needn't be ready.
@@ -246,12 +285,12 @@
 (double leaf-wheel "Leaf Wheel" (of pinwheel heal) (heal 130) (rank 4) (anim leaf-wheel) (cures)
   "Heals everyone, and what ails them.")
 
-(steal steal "Steal" (mp 2) (learn 120) (master 100)
+(steal steal "Steal" (mp 2) (learn 120) (master 100) (written steel take)
   "Takes something a foe has.")
 
 ; Rin's: a scratch, and it's gone.
 (charge still-blade "Still Blade" (hit 500) (broken 1) (mp 8) (learn 240)
-  (master 4000 (rank 2)) (anim still-blade)
+  (master 4000 (rank 2)) (anim still-blade) (written steel held)
   "One great cut, next turn. A scratch breaks it.")
 
 ; Two spells, a blow hurried, and what a Mirror's good for.
@@ -286,22 +325,22 @@
   "A great blow, next turn. Lightning breaks it.")
 (tech both-blades "Both Blades" (hit 90) (zone spin) (mp 3) (anim both-blades)
   "Cuts a foe and those near.")
-(drain drain "Drain" (hit 50) (mp 1)
+(drain drain "Drain" (hit 50) (mp 1) (written leaf take)
   "Bites a foe, and heals the biter.")
 
-(scan scan "Scan" (mp 1) (learn 100) (master 60)
+(scan scan "Scan" (mp 1) (learn 100) (master 60) (written scan)
   "Sees into a foe, or into a mind.")
 
 (reveal scan-star "Scan" (of scan) (mp 1)
   "Reveals what's hidden around.")
 
-(card card "Card" (mp 4) (learn 150) (master 12)
+(card card "Card" (mp 4) (learn 150) (master 12) (written card take)
   "Turns a weak foe into its card.")
 
 (redeem card-star "Card" (of card) (mp 1) (rank 2)
   "Redeems a card for two items.")
 
-(call call "Call" (mp 0) (learn 120) (master 40)
+(call call "Call" (mp 0) (learn 120) (master 40) (written card give)
   "Wakes what sleeps in a card, in your place.")
 (wake call-star "Call" (of call) (mp 0)
   "Wakes who sleeps in a card there's only one of. It rests till morning.")
@@ -310,7 +349,7 @@
   "Calls its own again, out of the fire.")
 (cover cover "Cover" (mp 3) (rank 2)
   "Takes the blows meant for the others.")
-(forage forage "Forage" (mp 2)
+(forage forage "Forage" (mp 2) (written scan take)
   "Finds something that grows or lies about.")
 
 ; Weapons' own, burned into them (items.lisp): there while they're held, and
@@ -327,8 +366,8 @@
 (charge last-laugh "Last Laugh" (hit 420) (broken 10) (mp 3) (rank 5) (anim last-laugh)
   "One great blow, next turn. A hard hit breaks it.")
 
-(gain fury "Fury" (attack 3) (learn 100) "Hits harder.")
-(gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits.")
-(gain dash "Dash" (speed 2) (learn 150) "Moves sooner.")
-(gain mind "Mind" (max-mp 5) (learn 100) "More MP.")
-(gain life "Life" (max-hp 15) (learn 100) "More HP.")
+(gain fury "Fury" (attack 3) (learn 100) (written fire give always) "Hits harder.")
+(gain wall "Wall" (defense 6) (learn 100) (written rock give always) "Shrugs off hits.")
+(gain dash "Dash" (speed 2) (learn 150) (written thunder give always) "Moves sooner.")
+(gain mind "Mind" (max-mp 5) (learn 100) (written ice give always) "More MP.")
+(gain life "Life" (max-hp 15) (learn 100) (written leaf give always) "More HP.")

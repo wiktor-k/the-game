@@ -438,18 +438,45 @@ pub fn songs(ctx: &mut Context) -> String {
     }
     writeln!(
         code,
-        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const FISHING_LOG: usize = {};\npub const COOKBOOK: usize = {};\npub const TILE_BAG: usize = {};\n\
+        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const FISHING_LOG: usize = {};\npub const COOKBOOK: usize = {};\npub const TILE_BAG: usize = {};\npub const OWN_SCROLL: usize = {};\n\
          pub const NO_BAIT_SAY: &str = {:?};\npub const NO_SLOTTED_BAIT_SAY: &str = {:?};",
         ctx.item_index(FISHING_ROD),
         ctx.item_index(BAIT),
         ctx.item_index(FISHING_LOG),
         ctx.item_index(COOKBOOK),
         ctx.item_index(TILE_BAG),
+        ctx.item_index(OWN_SCROLL),
         ctx.text("no-bait"),
         ctx.text("no-slotted-bait")
     )
     .unwrap();
     code
+}
+
+/// The boards of weapon `item`'s slots: those it has, and plain ones.
+fn boards(item: &script::Item) -> String {
+    let plain = vec![[None; script::ACROSS]; 3];
+    // Nothing's laid where a scroll's burned in: those come first.
+    let free = |n: usize| item.boards.get(n.checked_sub(item.burned.len())?);
+    let boards = (0..usize::from(item.slots)).map(|n| free(n).unwrap_or(&plain));
+    let boards: Vec<String> = boards.map(|rows| format!("&{rows:?}")).collect();
+    format!("[{}]", boards.join(", "))
+}
+
+/// What a scroll's tiles say has to be what it teaches, if that's written in
+/// tiles at all.
+fn check_written(ctx: &Context, item: &script::Item, skill: usize) {
+    let Some(written) = ctx.skills[skill].written else {
+        return;
+    };
+    let said = script::read_tiles(&script::board(&item.tiles), 0);
+    assert!(
+        said.is_some_and(|said| said.meaning == written),
+        "items.lisp: {}'s tiles don't say {}, (written …) in skills.lisp: {:?}, not {written:?}",
+        item.id,
+        ctx.skills[skill].id,
+        said.map(|said| said.meaning)
+    );
 }
 
 /// The items, `ITEMS`, and which of them are of use in battle.
@@ -515,6 +542,9 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
                 )
             })
         });
+        if let Some(n) = teaches.filter(|_| !item.tiles.is_empty()) {
+            check_written(ctx, &item, n);
+        }
         if let (Some(_), Some(n)) = (item.lesson, teaches) {
             assert!(
                 ctx.skills[n].for_monsters(&ctx.skills),
@@ -590,7 +620,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
              price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, grows: {grows:?}, yields: {:?}, cooked: {cooked}, \
              counter: {}, parry: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, size: {:?}, bait: {bait}, rod: {}, \
-             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, tiles: {}, unknown: {:?} }},",
+             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, tiles: {}, boards: &{}, unknown: {:?} }},",
             item.name,
             effect,
             item.description,
@@ -634,6 +664,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             item.boost
                 .map_or("None".into(), |boost| format!("Some(Boost::{boost:?})")),
             script::rust(&item.tiles.as_slice()),
+            boards(&item),
             item.unknown.as_ref().map(|id| ctx.item_index(id)),
         )
         .unwrap();
@@ -700,7 +731,7 @@ pub fn skills(ctx: &Context) -> String {
         );
         writeln!(
             code,
-            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?}, cures: {} }},",
+            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, later: {}, master: {}, anim: {:?}, cures: {}, inflicts: {}, written: {}, names: &{:?} }},",
             skill.name,
             script::rust(&skill.kind),
             skill.mp,
@@ -711,6 +742,11 @@ pub fn skills(ctx: &Context) -> String {
             script::rust(&skill.master),
             skill.anim().map(|name| ctx.anim(name)),
             skill.cures,
+            (skill.inflicts).map_or("None".into(), |(status, n)| format!(
+                "Some((Status::{status:?}, {n}))"
+            )),
+            script::rust(&skill.written),
+            skill.names(),
         )
         .unwrap();
     }

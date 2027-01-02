@@ -39,9 +39,10 @@ impl Game {
             let no_card = self.no_card(monster).is_some();
             let mut ahead = menu::Ahead::default();
             for (_, skill) in menu::casts(&self.party, true) {
-                let skips = no_card && assets::SKILLS[skill].kind == Kind::Card;
-                if !skips && !ahead.skills.contains(&(skill as u16)) {
-                    let _ = ahead.skills.push(skill as u16);
+                let skips = no_card && skills::def(skill).kind == Kind::Card;
+                let skill = skills::base(skill) as u16;
+                if !skips && !ahead.skills.contains(&skill) {
+                    let _ = ahead.skills.push(skill);
                 }
             }
             return ahead;
@@ -63,7 +64,7 @@ impl Game {
     /// something.
     fn castable(&self, spells: &[u16], at: CastAt) -> heapless::Vec<u16, { assets::SKILL_COUNT }> {
         let steals = matches!(at, CastAt::Npc(npc) if self.stealable(npc));
-        let does = |&&s: &&u16| steals || assets::SKILLS[usize::from(s)].kind != Kind::Steal;
+        let does = |&&s: &&u16| steals || skills::def(usize::from(s)).kind != Kind::Steal;
         spells.iter().filter(does).copied().collect()
     }
 
@@ -331,7 +332,7 @@ impl Game {
             Lesson::Open => return,
             Lesson::Closed => None,
             Lesson::Taught { card, scroll } => {
-                let skill = skills::taught(scroll).map_or("", |s| assets::SKILLS[s].name);
+                let skill = skills::taught(scroll).map_or("", |s| skills::def(s).name);
                 let mut line = crate::battle::Line::new();
                 let _ = write!(line, "{} learnt {skill}!", assets::CARDS[card].name);
                 let _ = self.notes.push_back(Note::Line(line, true, None));
@@ -426,7 +427,7 @@ impl Game {
             let spells = self.castable(spells, at);
             // Chosen already, in the Skills tab.
             if let Some((member, skill)) = self.precast.take()
-                && spells.contains(&(skill as u16))
+                && spells.contains(&(skills::base(skill) as u16))
             {
                 self.chosen(Action::Cast(member, skill));
                 return;

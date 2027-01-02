@@ -103,10 +103,10 @@ impl Battle {
 
     /// What party member `m` doing skill `s` aims.
     pub(super) fn aim_of(&self, party: &Party, m: usize, s: usize) -> Aim {
-        match SKILLS[s].kind {
+        match skills::def(s).kind {
             Kind::Tech(_, reach) => Aim::Reach(m, reach),
             Kind::Double { tech, .. } => {
-                match (SKILLS[tech].kind, skills::pair(party, m, s, self.with)) {
+                match (skills::def(tech).kind, skills::pair(party, m, s, self.with)) {
                     (Kind::Tech(_, reach), Some((doer, _))) => Aim::Reach(doer, reach),
                     _ => Aim::One,
                 }
@@ -194,7 +194,7 @@ impl Battle {
                 {
                     sound = Some(Sfx::Cursor);
                     // Copying: on as if they'd picked what's copied.
-                    let mime = matches!(SKILLS[skill].kind, Kind::Mime { .. });
+                    let mime = matches!(skills::def(skill).kind, Kind::Mime { .. });
                     let what = match mime {
                         true => self.mimed(Fighter::Party(member), skill),
                         false => Some(Did::Skill(skill)),
@@ -268,7 +268,7 @@ impl Battle {
                 member: before,
             } => {
                 // Some are for nobody else.
-                let who = match SKILLS[skill].kind {
+                let who = match skills::def(skill).kind {
                     Kind::Stance(_) | Kind::Recall { .. } | Kind::Cover | Kind::Forage => before,
                     _ => ui::step(before, pressed, party.len()),
                 };
@@ -315,7 +315,7 @@ impl Battle {
                         _ => Phase::Command,
                     };
                 } else if let (true, Some(skill)) = (pressed.a, skill)
-                    && SKILLS[skill].kind == Kind::Card
+                    && skills::def(skill).kind == Kind::Card
                     && self.card_of(target).is_none()
                 {
                     // Card at a boss, or one without a card: no.
@@ -563,7 +563,7 @@ impl Battle {
         member: usize,
         (skill, progress): (usize, Option<Progress>),
     ) {
-        match SKILLS[skill].kind {
+        match skills::def(skill).kind {
             Kind::Redeem { .. } => {
                 self.redeeming = Some(case::Redeeming::default());
                 self.phase = Phase::Redeem(skill);

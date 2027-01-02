@@ -31,12 +31,31 @@ impl Tile {
         (letters.next().is_none()).then_some(Self((suit * SIGNS.len() + sign) as u8))
     }
 
+    /// Its colour's number.
+    pub fn suit(self) -> u8 {
+        self.0 / SIGNS.len() as u8
+    }
+
     /// The letters it's [`named`](Self::named) by.
     pub fn letters(self) -> [char; 2] {
         let at = |letters: &str, n: usize| letters.as_bytes()[n % letters.len()].into();
         let n = usize::from(self.0);
         [at(SUITS, n / SIGNS.len()), at(SIGNS, n)]
     }
+}
+
+/// A board's row as `items.lisp` has it: for each place the number of the
+/// colour that's at home there, by its letter, or `#` for none: `"#b"`.
+pub fn places(src: &str) -> Option<[Option<u8>; ACROSS]> {
+    let mut row = [None; ACROSS];
+    let mut letters = src.chars();
+    for place in &mut row {
+        *place = match letters.next()? {
+            '#' => None,
+            suit => Some(SUITS.find(suit)? as u8),
+        };
+    }
+    letters.next().is_none().then_some(row)
 }
 
 /// A row as `items.lisp` has it, a tile or `..` for none in each place:

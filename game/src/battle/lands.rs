@@ -335,7 +335,16 @@ impl Battle {
     /// What an act does besides to `target`, having hit it.
     fn does_also(&mut self, also: Also, target: Fighter, party: &Party) {
         match (also, target) {
-            (Also::Trip(later), _) => self.trip(target, later, party),
+            (Also::Tech(skill), _) => {
+                let def = skills::def(skill);
+                self.trip(target, def.later, party);
+                if let Some((status, chance)) = def.inflicts
+                    && self.may_have(target, party)
+                    && self.sticks(chance.into())
+                {
+                    self.afflict(target, status);
+                }
+            }
             (Also::Steam(elements), _) => {
                 for element in elements {
                     self.touch(target, element);
@@ -655,7 +664,7 @@ impl Battle {
             Fighter::Party(m) => {
                 let damage = self.spell_on(m, who, spell, (damage, last), party);
                 if last && damage > 0 && self.may_have(target, party) && self.status_sticks(false) {
-                    self.afflict(target, statuses::left_by(spell));
+                    self.afflict(target, spell.leaves());
                 }
                 return;
             }
@@ -685,11 +694,17 @@ impl Battle {
         if !last || damage == 0 || !self.may_have(target, party) {
             return;
         }
-        let mastered = self
-            .practising
-            .is_some_and(|(m, skill)| party[m].mastered(skill) || party[m].starred(skill));
-        if self.status_sticks(mastered) {
-            self.afflict(target, statuses::left_by(spell));
+        let sticks = match self.practising {
+            // One out of tiles as often as they say.
+            Some((_, skill)) if skills::own(skill) => {
+                let often = skills::def(skill).inflicts.map_or(0, |(_, often)| often);
+                self.sticks(often.into())
+            }
+            Some((m, s)) => self.status_sticks(party[m].mastered(s) || party[m].starred(s)),
+            None => self.status_sticks(false),
+        };
+        if sticks {
+            self.afflict(target, spell.leaves());
         }
     }
 

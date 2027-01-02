@@ -233,7 +233,7 @@ const RIGHT: Buttons = Buttons {
 fn redeeming_from_the_skills() {
     let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0)]);
     let star = skill("card-star");
-    (party[0].learnt[skill("card")], party[0].mp) = (2, SKILLS[star].mp);
+    (party[0].learnt[skill("card")], party[0].mp) = (2, skills::def(star).mp);
     let row = party[0].spells().iter().position(|&(s, _)| s == star);
     let mut menu = Menu::new(None);
     menu.tab = Tab::Skills;
@@ -691,7 +691,7 @@ fn doubles_in_the_skills_tab() {
     press(&mut menu, Y, &mut inventory, &mut party);
     assert!(menu.details);
     assert!(
-        matches!(menu.about, About::Double(d, _) if matches!(SKILLS[d].kind, Kind::Double { .. }))
+        matches!(menu.about, About::Double(d, _) if matches!(skills::def(d).kind, Kind::Double { .. }))
     );
 }
 
@@ -846,7 +846,7 @@ fn healing_from_the_skills_tab() {
         press(&mut menu, A, &mut inventory, &mut party),
         Action::Play(Sfx::Heal)
     );
-    assert_eq!(party[0].mp, mp - SKILLS[heal].mp);
+    assert_eq!(party[0].mp, mp - skills::def(heal).mp);
     assert!(party[1].hp > 1);
 }
 
@@ -874,7 +874,7 @@ fn healing_everyone_from_the_skills_tab() {
         press(&mut menu, A, &mut inventory, &mut party),
         Action::Play(Sfx::Heal)
     );
-    assert_eq!(party[0].mp, 30 - SKILLS[all].mp);
+    assert_eq!(party[0].mp, 30 - skills::def(all).mp);
     assert!(party[0].hp > 1 && party[1].hp > 1, "not everyone healed");
     for stats in &mut party {
         stats.hp = stats.max_hp;

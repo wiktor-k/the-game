@@ -10,9 +10,9 @@ impl Battle {
         if self.roll() % 100 < skills::success(progress) {
             return false;
         }
-        match SKILLS[skill].kind {
+        match skills::def(skill).kind {
             Kind::Tech(..) | Kind::Charge { .. } => {
-                self.say(format_args!("{} misses!", SKILLS[skill].name))
+                self.say(format_args!("{} misses!", skills::def(skill).name))
             }
             _ => self.say(format_args!("The spell fizzles!")),
         }
@@ -29,7 +29,7 @@ impl Battle {
         skill: usize,
         target: Fighter,
     ) -> Option<Sfx> {
-        if let Kind::Double { .. } = SKILLS[skill].kind {
+        if let Kind::Double { .. } = skills::def(skill).kind {
             return self.double(party, member, skill, target);
         }
         // Copying it, they needn't know it, nor pay.
@@ -47,13 +47,31 @@ impl Battle {
             return Some(Sfx::Denied);
         }
         self.did_skill(Fighter::Party(member), skill);
+        // One out of tiles may be held back, as a charge is.
+        if let (Some(_), Fighter::Enemy(e)) = (skills::late(skill), target) {
+            let (who, at) = (Fighter::Party(member), Some(e));
+            self.held[member] = Some(Held { skill, power, at });
+            return self.begin(ANIM_CHARGE, who, who, Impact::Aid);
+        }
+        self.perform(party, member, (skill, power), target)
+    }
+
+    /// `member` does `skill`, so strong, at `target`: it costs nothing any more,
+    /// and it works.
+    fn perform(
+        &mut self,
+        party: &mut Party,
+        member: usize,
+        (skill, power): (usize, u16),
+        target: Fighter,
+    ) -> Option<Sfx> {
         self.practising = Some((member, skill));
         // One called, as its kind does.
         let anim = match party[member].monster() {
             Some(def) => def.skill_anim(skill),
-            None => SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
+            None => skills::def(skill).anim.unwrap_or(ANIM_SLASH),
         };
-        match (SKILLS[skill].kind, target) {
+        match (skills::def(skill).kind, target) {
             (Kind::Spell(spell, _), Fighter::Enemy(_)) => {
                 // Each cast a little more at home in its element.
                 party[member].lean(spell, skills::CAST_STEP);
@@ -90,7 +108,7 @@ impl Battle {
                 let damage = self.tech_damage(member, e, power, party);
                 let strike = Impact::strike(damage, None).sure();
                 let (phase, sound) = self.stage(anim, who, target, strike);
-                self.phase = phase.tripping(skill);
+                self.phase = phase.of(skill);
                 sound
             }
             (Kind::Drain(_), Fighter::Enemy(_)) => {
@@ -143,13 +161,13 @@ impl Battle {
                 let at = self.reached(member, reach, e);
                 let who = Fighter::Party(member);
                 let (phase, sound) = self.stage_at(anim, (who, target), at, Impact::Tech { power });
-                self.phase = phase.tripping(skill);
+                self.phase = phase.of(skill);
                 sound
             }
             // Mastered beside its plain one: a spell at a zone, a line or
             // every monster, its element counting; healing for everyone.
             (Kind::Star { of, spread, .. }, Fighter::Enemy(e)) => {
-                let Kind::Spell(spell, _) = SKILLS[of].kind else {
+                let Kind::Spell(spell, _) = skills::def(of).kind else {
                     return None;
                 };
                 party[member].lean(spell, skills::CAST_STEP);
@@ -167,22 +185,30 @@ impl Battle {
                 self.phase = phase;
                 sound
             }
-            (Kind::Star { .. }, Fighter::Party(_)) => {
+            // Healing, a boost or a Mirror for everyone standing.
+            (Kind::Star { of, .. }, Fighter::Party(_)) => {
                 party[member].lean_with(skill, skills::CAST_STEP);
-                self.help(
-                    anim,
-                    Fighter::Party(member),
-                    standing(party),
-                    Impact::Heal {
+                let all = standing(party);
+                let impact = match skills::def(of).kind {
+                    Kind::Boost(boost) => {
+                        self.boost_each(all, boost, power);
+                        Impact::Aid
+                    }
+                    Kind::Mirror(_) => {
+                        self.mirror_each(all, power);
+                        Impact::Aid
+                    }
+                    _ => Impact::Heal {
                         hp: power,
-                        cures: SKILLS[skill].cures,
+                        cures: skills::def(skill).cures,
                     },
-                )
+                };
+                self.help(anim, Fighter::Party(member), all, impact)
             }
             (Kind::Mirror(_), Fighter::Party(m)) => {
                 party[member].lean_with(skill, skills::CAST_STEP);
                 party[member].practise(skill, MIRROR_PRACTICE);
-                self.mirrors[m] = power.min(u8::MAX.into()) as u8;
+                self.mirror_each(1 << m, power);
                 self.help(anim, Fighter::Party(member), 1 << m, Impact::Aid)
             }
             // A dish's boost, bounced as healing is.
@@ -192,7 +218,7 @@ impl Battle {
                 let Fighter::Party(m) = self.bounce(m, Fighter::Party(member), party) else {
                     return None;
                 };
-                self.give_boost(Fighter::Party(m), boost, false);
+                self.boost_each(1 << m, boost, power);
                 self.help(anim, Fighter::Party(member), 1 << m, Impact::Aid)
             }
             (Kind::Heal(_), Fighter::Party(m)) => {
@@ -206,11 +232,28 @@ impl Battle {
                     1 << m,
                     Impact::Heal {
                         hp: power,
-                        cures: SKILLS[skill].cures,
+                        cures: skills::def(skill).cures,
                     },
                 )
             }
             _ => None,
+        }
+    }
+
+    /// `boost` on each of the party in the bit mask `at`, for as long as a
+    /// dish's, `power` in a hundred.
+    fn boost_each(&mut self, at: u8, boost: Boost, power: u16) {
+        let turns = (u16::from(BOOST_TURNS) * power + 50) / 100;
+        for m in (0..MAX_PARTY).filter(|m| at & 1 << m != 0) {
+            self.give_boost(Fighter::Party(m), boost, false);
+            self.boosts[m] = Some((boost, turns.clamp(1, u8::MAX.into()) as u8));
+        }
+    }
+
+    /// A Mirror on each of the party in the bit mask `at`, for so many turns.
+    fn mirror_each(&mut self, at: u8, turns: u16) {
+        for m in (0..MAX_PARTY).filter(|m| at & 1 << m != 0) {
+            self.mirrors[m] = turns.min(u8::MAX.into()) as u8;
         }
     }
 
@@ -266,15 +309,16 @@ impl Battle {
 
     /// What `who` holds back in a stance, if they are in one: no more.
     pub(super) fn unbrace(&mut self, who: Fighter) -> Option<Held> {
-        let stance = |held: &mut Held| matches!(SKILLS[held.skill].kind, Kind::Stance(_));
+        let stance = |held: &mut Held| matches!(skills::def(held.skill).kind, Kind::Stance(_));
         self.held[Self::slot(who)].take_if(stance)
     }
 
     /// The blow `who` holds back lands, on whom it's for or, them gone,
     /// anyone.
-    pub(super) fn release(&mut self, who: Fighter, party: &Party) -> Option<Sfx> {
+    pub(super) fn release(&mut self, who: Fighter, party: &mut Party) -> Option<Sfx> {
         let held = self.held[Self::slot(who)].take()?;
-        if let Kind::Charge { .. } = SKILLS[held.skill].kind {
+        let late = skills::late(held.skill).is_some();
+        if late || matches!(skills::def(held.skill).kind, Kind::Charge { .. }) {
             self.did_skill(who, held.skill);
         }
         let target = match who {
@@ -285,6 +329,10 @@ impl Battle {
             }
             Fighter::Enemy(_) => self.someone(held.at, party).map(Fighter::Party),
         };
+        // A spell or a technique out of tiles, as it'd have been at once.
+        if let (true, Fighter::Party(m), Some(target)) = (late, who, target) {
+            return self.perform(party, m, (held.skill, held.power), target);
+        }
         let target = target.map(|target| self.step_in(who, target, party));
         let (phase, sound) = match target {
             Some(target) => self.strike_with(who, held, target, party),
@@ -315,10 +363,10 @@ impl Battle {
             }
         };
         // A stance's answer is a plain strike.
-        let anim = match (monster, SKILLS[held.skill].kind) {
+        let anim = match (monster, skills::def(held.skill).kind) {
             (_, Kind::Stance(_)) => plain,
             (Some(def), _) => def.skill_anim(held.skill),
-            (None, _) => SKILLS[held.skill].anim.unwrap_or(ANIM_SLASH),
+            (None, _) => skills::def(held.skill).anim.unwrap_or(ANIM_SLASH),
         };
         let defense = match target {
             Fighter::Party(m) => self.party_defense(m, party),
@@ -344,9 +392,9 @@ impl Battle {
         let Some(held) = self.held[Self::slot(target)] else {
             return;
         };
-        let (breaks, blow) = match SKILLS[held.skill].kind {
+        let (breaks, blow) = match skills::def(held.skill).kind {
             Kind::Charge { element, blow, .. } => (element, blow),
-            _ => (None, None),
+            _ => skills::late(held.skill).unwrap_or((None, None)),
         };
         let most = match target {
             Fighter::Party(m) => party[m].most_hp(),
@@ -376,7 +424,7 @@ impl Battle {
         skill: usize,
         target: Fighter,
     ) -> Option<Sfx> {
-        let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
+        let Kind::Double { tech, spell, .. } = skills::def(skill).kind else {
             return None;
         };
         let duet = skills::duet(skill)?;
@@ -390,10 +438,10 @@ impl Battle {
             party[m].lean_with(s, skills::CAST_STEP);
         }
         let other = Fighter::Party(if doer == member { giver } else { doer });
-        let rank = u32::from(SKILLS[skill].rank);
+        let rank = u32::from(skills::def(skill).rank);
         self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
         let (who, partner) = (Fighter::Party(doer), Fighter::Party(giver));
-        let anim = SKILLS[skill].anim.unwrap_or(ANIM_SLASH);
+        let anim = skills::def(skill).anim.unwrap_or(ANIM_SLASH);
         let blast = |spell| Impact::Blast {
             damage: power,
             spell,
@@ -420,7 +468,7 @@ impl Battle {
             (Duet::Heal, Fighter::Party(_)) => {
                 let heal = Impact::Heal {
                     hp: power,
-                    cures: SKILLS[skill].cures,
+                    cures: skills::def(skill).cures,
                 };
                 self.stage_at(anim, (who, who), standing(party), heal)
             }

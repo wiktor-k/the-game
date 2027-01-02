@@ -1,11 +1,7 @@
 //! Call and Call★: the Cards opened to pick who's called.
 
 use super::*;
-use crate::{
-    assets::{MONSTERS, SKILLS},
-    items::Stats,
-    skills,
-};
+use crate::{assets::MONSTERS, items::Stats, skills};
 
 /// What [`Calling::update`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,7 +157,7 @@ impl Calling {
                     stats.max_hp, stats.attack, stats.speed
                 );
                 for (skill, _) in stats.spells() {
-                    let _ = write!(s, " {}", SKILLS[skill].name);
+                    let _ = write!(s, " {}", skills::def(skill).name);
                 }
                 // And who comes along.
                 for &other in CARDS[card].calls.iter().skip(1) {

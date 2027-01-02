@@ -370,6 +370,7 @@ version = "0.1.0"
 dependencies = [
  "databake",
  "embedded-graphics",
+ "heapless 0.9.4",
 ]
 
 [[package]]

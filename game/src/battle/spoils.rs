@@ -36,33 +36,30 @@ pub(crate) fn stole(loot: defs::Loot) -> Line {
     line
 }
 
-/// What's said of the scrolls that taught `skill`, gone from those `left`
-/// of what they `had`. Two scrolls of a spell or technique learn and master
+/// What's said of the scrolls that taught `skill`, gone from someone's slots,
+/// `left` as they are now, with what they `had`; or of tiles. Two scrolls of a spell or technique learn and master
 /// it together, and crumble together, but one burned into the weapon, that
 /// stays; a gain's, each its own.
-fn crumble(
-    skill: usize,
-    had: &[Option<skills::Socketed>],
-    left: &[Option<skills::Socketed>],
-) -> &'static str {
-    let of = |s: Option<skills::Socketed>| {
-        s.and_then(|s| skills::taught(usize::from(s.scroll))) == Some(skill)
-    };
-    let gone = |&(had, left): &(&_, &Option<_>)| of(*had) && left.is_none();
-    match had.iter().zip(left).filter(gone).count() {
-        2.. if !matches!(SKILLS[skill].kind, Kind::Gain(..)) => "Both scrolls crumble away.",
+fn crumble(skill: usize, had: &Stats, left: &Stats) -> &'static str {
+    let of = |&n: &usize| had.teaches(n) == Some(skill) && left.scrolls[n].is_none();
+    let gone = || (0..MAX_SLOTS).filter(of);
+    if gone().all(|n| had.laid(n).is_some()) {
+        return "The tiles crumble away.";
+    }
+    match gone().count() {
+        2.. if !matches!(skills::def(skill).kind, Kind::Gain(..)) => "Both scrolls crumble away.",
         _ => "The scroll crumbles away.",
     }
 }
 
 /// Has `stats` master what they've used enough: a line for each.
 pub(crate) fn mastered(stats: &mut Stats) -> heapless::Vec<Line, { skills::MAX_SLOTS }> {
-    let had = stats.scrolls;
+    let had = *stats;
     let mastered = stats.master().into_iter();
     let line = |skill: usize| {
         let mut line = Line::new();
-        let _ = write!(line, "{} mastered {}!", stats.name, SKILLS[skill].name);
-        let _ = write!(line, " {}", crumble(skill, &had, &stats.scrolls));
+        let _ = write!(line, "{} mastered {}!", stats.name, skills::def(skill).name);
+        let _ = write!(line, " {}", crumble(skill, &had, stats));
         line
     };
     mastered.map(line).collect()
@@ -128,15 +125,15 @@ impl Battle {
         // The standing learn from their scrolls.
         let mut sound = Sfx::Win;
         for stats in party.iter_mut().filter(|s| s.hp > 0) {
-            let had = stats.scrolls;
+            let had = *stats;
             for skill in stats.teach(ap) {
-                let def = &SKILLS[skill];
+                let def = skills::def(skill);
                 let mut line = heapless::String::new();
                 let _ = write!(line, "{} learnt {}!", stats.name, def.name);
                 if let Kind::Gain(growth, n) = def.kind {
                     let _ = write!(line, " {} +{n}", growth.short());
                 }
-                let _ = write!(line, " {}", crumble(skill, &had, &stats.scrolls));
+                let _ = write!(line, " {}", crumble(skill, &had, stats));
                 let _ = self.results.push((line, true, None));
                 sound = Sfx::LevelUp;
             }

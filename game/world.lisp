@@ -47,6 +47,8 @@
 (allow unobtainable frog-medal)
 ; Only on clearing-cave so far, to try.
 (allow unobtainable tile-bag)
+; Never in the bag: what a slot has where tiles are laid.
+(allow unobtainable own-scroll)
 (allow missing frog-medal)
 (allow cheap clearing-cave katana)
 (allow cheap clearing-cave big-sword)

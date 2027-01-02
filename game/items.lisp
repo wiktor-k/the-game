@@ -32,6 +32,11 @@
 ;   add a hidden (counter n): n chances in a hundred of striking back when
 ;   a monster hits; or (parry n): n MP back for each blow its wearer parries,
 ;   A pressed as it lands. A weapon may hold scrolls: (slots 1) or (slots 2).
+;   With the Tile Bag tiles are laid there too, on a board: (board "#b" "b#"
+;   "##") in the weapon, for each slot no scroll is burned into, up to four rows
+;   of two places, each # or the letter of a colour (see tiles below) that's at
+;   home there: a tile that is makes the skill a bit stronger, and its colour
+;   doesn't make it reach further. Three rows of plain places unless given.
 ;   (burned scroll …) burns scrolls into its first slots: their dots filled
 ;   from the start, there while it's worn, never coming out. A dark
 ;   one curses it: worn, it won't come off until the frog lifts it, it
@@ -557,7 +562,7 @@
 (item petal-scroll "Petal Scroll" "Object/ScrollWritten.png" scroll
   "Pressed petals between the lines."
   (teaches falling-petals) (lesson 4)
-  (tiles "rw rw" "gt ro" "rx yx" ".. rp"))
+  (tiles "rw rw" "gt ro" "rx yx" ".. bp"))
 
 ; A weapon's own, only ever burned in: what it does while it's held.
 (item tend-scroll "Tend Scroll" "Object/ScrollPlant.png" scroll
@@ -660,6 +665,11 @@
 (item cookbook "Cookbook" "Object/Cookbook.png" key
   "What you've cooked, and what goes in it.")
 
+; In a weapon's slot where tiles are laid: never given. Its name's what they
+; say, once they do.
+(item own-scroll "Tiles" "Object/ScrollWritten.png" key
+  "Tiles of your own, saying nothing yet.")
+
 (item tile-bag "Tile Bag" "Object/Bag.png" key
   "Scrolls and skills, tile by tile.")
 
@@ -682,14 +692,14 @@
   "Heavy, hits hard."
   (price 400))
 
-(item dojo-blade "Dojo Blade" "WeaponCharacter/Sword2/Sprite.png" (weapon (attack 6) (critical 12) (slots 1))
+(item dojo-blade "Dojo Blade" "WeaponCharacter/Sword2/Sprite.png" (weapon (attack 6) (critical 12) (slots 1) (board "#b" "##" "b#"))
   "The master's own sword.")
 
-(item sword "Sword" "WeaponCharacter/Sword/Sprite.png" (weapon (attack 5) (critical 10) (slots 1))
+(item sword "Sword" "WeaponCharacter/Sword/Sprite.png" (weapon (attack 5) (critical 10) (slots 1) (board "r#" "##" "#r"))
   "Plain and sturdy, with room for a scroll."
   (price 160))
 
-(item harpoon "Harpoon" "WeaponCharacter/Fork/Sprite.png" (weapon (attack 7) (critical 14) (slots 2) (burned spear-scroll) (anim thrust))
+(item harpoon "Harpoon" "WeaponCharacter/Fork/Sprite.png" (weapon (attack 7) (critical 14) (slots 2) (burned spear-scroll) (board "y#" "##" "#y") (anim thrust))
   "Barbed, and still sharp."
   (price 380))
 
@@ -708,12 +718,15 @@
 
 ; Hana's, from the lotus shrine.
 (item prayer-wand "Prayer Wand" "WeaponCharacter/MagicWand/Sprite.png"
-  (weapon (attack 3) (slots 2) (burned heal-scroll))
+  (weapon (attack 3) (slots 2) (burned heal-scroll)
+          (board "g#" "##" "#g"))
   "A shrine maiden's wand.")
 
 ; Left at the shrine, in its ruins.
 (item lotus-wand "Lotus Wand" "WeaponCharacter/MagicWand/Sprite.png"
-  (weapon (attack 9) (slots 2) (burned tend-scroll) (only hana))
+  (weapon (attack 9) (slots 2) (burned tend-scroll)
+          (board "#g" "g#" "#g" "##")
+          (only hana))
   "Cut from the pond's oldest root.")
 
 (item shrine-robe "Shrine Robe" "Equipment/Cloth/KimonoWhite.png" (armor (defense 9) (speed 1) (only hana))
@@ -724,20 +737,28 @@
 
 ; Cursed: once worn, they won't come off until the frog lifts the curse.
 (item night-fang "Night Fang" "WeaponCharacter/NightFang/Sprite.png"
-  (weapon (attack 12) (critical 10) (slots 2) (burned blood-scroll) (anim cut))
+  (weapon (attack 12) (critical 10) (slots 2) (burned blood-scroll)
+          (board "r#" "#r" "r#" "##")
+          (anim cut))
   "A black blade. It thirsts.")
 
 (item thorn-blade "Thorn Blade" "WeaponCharacter/Rapier/Sprite.png"
-  (weapon (attack 10) (slots 2) (burned bane-scroll) (anim thrust))
+  (weapon (attack 10) (slots 2) (burned bane-scroll)
+          (board "r#" "#r" "r#" "##")
+          (anim thrust))
   "Thorns on the grip, too.")
 
 ; Cursed as well, but one could live with these.
 (item wasp-sai "Wasp Sai" "WeaponCharacter/Sai/Sprite.png"
-  (weapon (attack 8) (critical 18) (slots 2) (burned nick-scroll) (anim jab))
+  (weapon (attack 8) (critical 18) (slots 2) (burned nick-scroll)
+          (board "r#" "#r" "r#" "##")
+          (anim jab))
   "It stings. Them, mostly.")
 
 (item leech-lance "Leech Lance" "WeaponCharacter/Lance2/Sprite.png"
-  (weapon (attack 9) (slots 2) (burned vein-scroll) (anim thrust))
+  (weapon (attack 9) (slots 2) (burned vein-scroll)
+          (board "r#" "#r" "r#" "##")
+          (anim thrust))
   "It won't touch ink. It's thirsty for something else.")
 
 ; Forged by Yaki in Shiohama (yaki.lisp): what slept in the card is in the
@@ -755,23 +776,31 @@
   (tint "ffffe6" "ffbe32" "eb5a28"))
 
 (item ink-harpoon "Ink Harpoon" "WeaponCharacter/Fork/Sprite.png"
-  (weapon (attack 9) (critical 14) (slots 2) (burned spear-scroll) (inflicts slow 25) (anim thrust))
+  (weapon (attack 9) (critical 14) (slots 2) (burned spear-scroll)
+          (board "#b" "##" "b#")
+          (inflicts slow 25) (anim thrust))
   "It drips. What it sticks drags its feet."
   (forged harpoon octopus-card 400)
   (tint "c8b4f0" "8264be" "503c82"))
 (item kraken-spear "Kraken Spear" "WeaponCharacter/Fork/Sprite.png"
-  (weapon (attack 11) (critical 14) (slots 2) (burned arms-scroll) (inflicts slow 40) (anim thrust))
+  (weapon (attack 11) (critical 14) (slots 2) (burned arms-scroll)
+          (board "#b" "b#" "#b" "##")
+          (inflicts slow 40) (anim thrust))
   "Eight barbs now. They wriggle."
   (finer ink-harpoon 2)
   (tint "e6c8ff" "a546dc" "461478"))
 
 (item snake-sword "Snake Sword" "WeaponCharacter/Sword/Sprite.png"
-  (weapon (attack 7) (critical 10) (slots 1) (inflicts poison 30))
+  (weapon (attack 7) (critical 10) (slots 1)
+          (board "#g" "##" "g#")
+          (inflicts poison 30))
   "The scabbard hisses."
   (forged sword snake-card 300)
   (tint "b4e664" "92d65c" "4c8e4e"))
 (item basilisk "Basilisk" "WeaponCharacter/Sword/Sprite.png"
-  (weapon (attack 10) (critical 10) (slots 2) (burned coil-scroll) (inflicts poison 50))
+  (weapon (attack 10) (critical 10) (slots 2) (burned coil-scroll)
+          (board "g#" "#g" "g#" "##")
+          (inflicts poison 50))
   "It strikes before it's drawn."
   (finer snake-sword 2)
   (tint "78ff50" "50dc3c" "1e8c32"))
@@ -877,7 +906,9 @@
 
 ; Kurogane's own, as he falls.
 (item iron-glaive "Iron Glaive" "WeaponCharacter/Lance/Sprite.png"
-  (weapon (attack 12) (critical 12) (slots 2) (burned blade-scroll) (anim heavy-cut))
+  (weapon (attack 12) (critical 12) (slots 2) (burned blade-scroll)
+          (board "y#" "#r" "y#" "##")
+          (anim heavy-cut))
   "Black iron, still warm.")
 
 ; The smith's, in Kurogane: a blow met in time, as it lands, is parried.

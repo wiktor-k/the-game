@@ -4,24 +4,27 @@
 //! needs, the character knows it and the scroll crumbles away.
 
 mod draw;
+mod own;
 #[cfg(test)]
 mod tests;
 
 pub use draw::*;
+pub use own::*;
 
-pub use defs::{Duet, Kind, LEAF, Master, Reach, Spread};
+pub use defs::{Duet, Kind, LEAF, Master, Meaning, Reach, Spread, Status};
 
 use core::fmt::Write as _;
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
-    assets::{ITEMS, SKILL_COUNT, SKILLS, Sheet},
+    assets::{ITEMS, OWN_SCROLL, SKILL_COUNT, SKILLS, Sheet},
     items::{Curse, Growth, Slot, Spell, Stat, Stats},
     ui::{self, CHAR, GREY},
 };
 
 /// A skill, from `skills.lisp`.
+#[derive(Clone, Copy)]
 pub struct SkillDef {
     pub name: &'static str,
     pub kind: Kind,
@@ -43,6 +46,13 @@ pub struct SkillDef {
     pub anim: Option<usize>,
     /// Healing them, it cures what status they have too.
     pub cures: bool,
+    /// A technique: what status it may leave, so many times in a hundred.
+    pub inflicts: Option<(Status, u8)>,
+    /// What tiles say for it, if they can.
+    pub written: Option<Meaning>,
+    /// What ones out of tiles are called, by how strong they are, how far they
+    /// reach and how soon they come; none if always as it is.
+    pub names: &'static [&'static str],
 }
 
 impl SkillDef {
@@ -63,6 +73,9 @@ impl SkillDef {
 /// Most scrolls a weapon holds.
 pub const MAX_SLOTS: usize = 2;
 
+/// Most skills someone can have, each learnt or being learnt.
+pub const MOST_SPELLS: usize = SKILL_COUNT + MOST_OWN + MAX_SLOTS;
+
 /// A scroll in a weapon's slot, the AP it has had, and for a gain how much
 /// of it they have from it so far.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +84,9 @@ pub struct Socketed {
     pub ap: u16,
     pub gained: u8,
 }
+
+/// An icon and a name.
+pub type Shown = (&'static Sheet, &'static str);
 
 /// What using a skill costs: MP, or with a Blood Scroll worn, a
 /// technique's HP, which never takes the last of it.
@@ -146,7 +162,7 @@ pub fn taught(item: usize) -> Option<usize> {
 /// it purifies into.
 pub fn purify_needed(scroll: usize) -> u32 {
     let clean = ITEMS[scroll].purifies.and_then(|c| taught(usize::from(c)));
-    clean.map_or(1, |skill| u32::from(SKILLS[skill].learn))
+    clean.map_or(1, |skill| u32::from(def(skill).learn))
 }
 
 /// Gives `ap` to the scroll in `slot`, if it's a bad one: that scroll, the
@@ -190,7 +206,7 @@ impl Progress {
 /// How lists of skills are sorted: by MP, cheapest first, then in their
 /// order in `skills.lisp`.
 pub fn by_mp(skill: usize) -> (u16, usize) {
-    (SKILLS[skill].mp, skill)
+    (def(skill).mp, skill)
 }
 
 impl Stats {
@@ -206,20 +222,24 @@ impl Stats {
     pub fn learning(&self, n: usize) -> Option<(usize, Progress)> {
         let skill = self.teaches(n)?;
         // A burned one lends its skill instead, see `lent`.
-        if SKILLS[skill].cast() && self.learnt[skill] > 0 || self.burned(n) {
+        if def(skill).cast() && self.times(skill) > 0 || self.burned(n) {
             return None;
         }
+        let laid = self.laid(n).filter(|_| own(skill));
         let progress = Progress {
             ap: self.together(n, skill),
-            needed: self.needed(skill),
+            needed: laid.map_or_else(|| self.needed(skill), Laid::learn),
             mastery: false,
         };
         Some((skill, progress))
     }
 
-    /// The skill the scroll in slot `n` teaches, if any.
-    fn teaches(&self, n: usize) -> Option<usize> {
-        taught(usize::from(self.scrolls[n]?.scroll))
+    /// The skill the scroll in slot `n` teaches, or the tiles there say, if any.
+    pub fn teaches(&self, n: usize) -> Option<usize> {
+        match self.laid(n) {
+            Some(laid) => laid.skill(),
+            None => taught(usize::from(self.scrolls[n]?.scroll)),
+        }
     }
 
     /// How far along the scroll in slot `n` is with `skill`: with the same
@@ -227,7 +247,7 @@ impl Stats {
     /// learning a gain of its own.
     fn together(&self, n: usize, skill: usize) -> u32 {
         let own = |m: usize| self.scrolls[m].map_or(0, |s| u32::from(s.ap));
-        match SKILLS[skill].kind {
+        match def(skill).kind {
             Kind::Gain(..) => own(n),
             _ => (0..MAX_SLOTS)
                 .filter(|&m| self.teaches(m) == Some(skill) && !self.burned(m))
@@ -240,15 +260,15 @@ impl Stats {
     /// while they hold it: cast in full, never learnt from, as one learnt.
     pub fn lent(&self, n: usize) -> Option<usize> {
         let skill = self.teaches(n).filter(|_| self.burned(n))?;
-        SKILLS[skill].cast().then_some(skill)
+        def(skill).cast().then_some(skill)
     }
 
     /// The skill the scroll in slot `n` masters, if it's one they know and
     /// haven't mastered, and how far along it is.
     pub fn mastering(&self, n: usize) -> Option<(usize, Progress)> {
         let skill = self.teaches(n).filter(|_| !self.burned(n))?;
-        let master = SKILLS[skill].master?;
-        if self.learnt[skill] != 1 || !SKILLS[skill].cast() {
+        let master = def(skill).master?;
+        if self.times(skill) != 1 || !def(skill).cast() {
             return None;
         }
         let progress = Progress {
@@ -261,14 +281,14 @@ impl Stats {
 
     /// Whether they've mastered `skill`.
     pub fn mastered(&self, skill: usize) -> bool {
-        SKILLS[skill].cast() && self.learnt[skill] > 1
+        def(skill).cast() && self.times(skill) > 1
     }
 
     /// Whether `skill` has a star after its name for them: mastered, in its
     /// place or beside it. Card's is Card★, beside it, as Scan's is Scan★
     /// and Call's Call★.
     pub fn starred(&self, skill: usize) -> bool {
-        let kind = SKILLS[skill].kind;
+        let kind = def(skill).kind;
         matches!(
             kind,
             Kind::Star { own: false, .. }
@@ -277,7 +297,7 @@ impl Stats {
                 | Kind::Wake { .. }
         ) || self.mastered(skill)
             && !matches!(kind, Kind::Card | Kind::Scan | Kind::Call)
-            && matches!(SKILLS[skill].master, Some(Master::Better { .. }))
+            && matches!(def(skill).master, Some(Master::Better { .. }))
     }
 
     /// A use of `skill` in battle took `hp` off a foe or healed it: towards
@@ -311,13 +331,13 @@ impl Stats {
         mastered
     }
 
-    /// The scroll in slot `n`, learnt or mastered with, used up: for
-    /// anything but a gain, the same in the other slot too.
+    /// The scroll or the tiles in slot `n`, learnt or mastered with, used up:
+    /// for anything but a gain, the same in the other slot too.
     fn used_up(&mut self, skill: usize, n: usize) {
-        let gain = matches!(SKILLS[skill].kind, Kind::Gain(..));
+        let gain = matches!(def(skill).kind, Kind::Gain(..));
         for m in 0..MAX_SLOTS {
             if m == n || !gain && !self.burned(m) && self.teaches(m) == Some(skill) {
-                self.scrolls[m] = None;
+                (self.scrolls[m], self.laid[m]) = (None, None);
             }
         }
     }
@@ -325,19 +345,19 @@ impl Stats {
     /// Their rank with `skill`, see `battle::NORMAL_RANK`: its own, or
     /// mastered, its master's if it has one.
     pub fn rank(&self, skill: usize) -> u8 {
-        match SKILLS[skill].master {
+        match def(skill).master {
             Some(Master::Better {
                 rank: Some(rank), ..
             }) if self.mastered(skill) => rank,
-            _ => SKILLS[skill].rank,
+            _ => def(skill).rank,
         }
     }
 
     /// AP the skill needs to be learnt now: a gain more each time, half as
     /// much again as the first.
     pub fn needed(&self, skill: usize) -> u32 {
-        let learn = u32::from(SKILLS[skill].learn);
-        match SKILLS[skill].kind {
+        let learn = u32::from(def(skill).learn);
+        match def(skill).kind {
             Kind::Gain(..) => learn * (2 + u32::from(self.learnt[skill])) / 2,
             _ => learn,
         }
@@ -347,7 +367,7 @@ impl Stats {
     /// much of it it gives so far: the gain by its progress.
     fn gain_so_far(&self, n: usize) -> Option<(Growth, u8)> {
         let (skill, progress) = self.learning(n)?;
-        let Kind::Gain(growth, gain) = SKILLS[skill].kind else {
+        let Kind::Gain(growth, gain) = def(skill).kind else {
             return None;
         };
         Some((
@@ -425,9 +445,13 @@ impl Stats {
             };
             // Learnt: the whole gain for good, the scrolls used up.
             let had = self.scrolls[n].map_or(0, |s| i32::from(s.gained));
+            let laid = self.laid(n).copied().filter(|_| own(skill));
             self.used_up(skill, n);
-            self.learnt[skill] = self.learnt[skill].saturating_add(1);
-            match SKILLS[skill].kind {
+            match laid {
+                Some(laid) => self.learn_own(laid),
+                None => self.learnt[skill] = self.learnt[skill].saturating_add(1),
+            }
+            match def(base(skill)).kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
                 Kind::Spell(..)
                 | Kind::Heal(_)
@@ -467,11 +491,11 @@ impl Stats {
     /// mastered one, its plain one's): an element, or leaf magic, which has
     /// no opposite.
     pub fn lean_with(&mut self, skill: usize, by: i8) {
-        let skill = match SKILLS[skill].kind {
+        let skill = match def(skill).kind {
             Kind::Star { of, .. } | Kind::Wake { of } => of,
             _ => skill,
         };
-        if let Some(home) = SKILLS[skill].kind.leans() {
+        if let Some(home) = def(skill).kind.leans() {
             defs::lean(&mut self.affinity, home, by);
         }
     }
@@ -580,8 +604,7 @@ impl Stats {
             return;
         }
         if let Some(had) = had {
-            self.set_ap(n, 0);
-            crate::items::add(inventory, had, 1);
+            self.give_back(inventory, n, had);
         }
         self.scrolls[n] = scroll.map(|scroll| {
             inventory[scroll] -= 1;
@@ -657,19 +680,28 @@ impl Stats {
             if !self.burned(n)
                 && let Some(had) = self.scrolls[n]
             {
-                self.set_ap(n, 0);
-                crate::items::add(inventory, had.scroll.into(), 1);
+                self.give_back(inventory, n, had.scroll.into());
             }
             self.scrolls[n] = None;
+        }
+    }
+
+    /// Scroll `had`, or the tiles there are instead, back out of slot `n` into
+    /// `inventory`, what it's had of AP lost.
+    fn give_back(&mut self, inventory: &mut [u8], n: usize, had: usize) {
+        self.set_ap(n, 0);
+        match self.laid[n].take() {
+            Some(laid) => laid.give_back(inventory),
+            None => _ = crate::items::add(inventory, had, 1),
         }
     }
 
     /// Whether they have `skill` in full: learnt, or lent by their weapon,
     /// or Steal by what they wear.
     pub fn knows(&self, skill: usize) -> bool {
-        self.learnt[skill] > 0
+        self.times(skill) > 0
             || self.held(skill)
-            || SKILLS[skill].kind == Kind::Steal && self.light_fingered()
+            || def(skill).kind == Kind::Steal && self.light_fingered()
     }
 
     /// Whether their weapon lends them `skill`.
@@ -690,19 +722,20 @@ impl Stats {
 
     /// The spells they can cast, learnt, lent by their weapon or being
     /// learnt (with how far along), cheapest first; see [`by_mp`].
-    pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
+    pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), MOST_SPELLS> {
         let learnt = (0..SKILL_COUNT).filter(|&s| match SKILLS[s].kind {
             Kind::Star { of, own: false, .. }
             | Kind::Redeem { of }
             | Kind::Reveal { of }
             | Kind::Wake { of } => self.mastered(of),
-            _ => SKILLS[s].cast() && self.knows(s),
+            _ => def(s).cast() && self.knows(s),
         });
-        let mut spells: heapless::Vec<_, { SKILL_COUNT + MAX_SLOTS }> =
-            learnt.map(|s| (s, None)).collect();
+        let own = self.own().filter_map(Laid::skill);
+        let mut spells: heapless::Vec<_, MOST_SPELLS> =
+            learnt.chain(own).map(|s| (s, None)).collect();
         for n in 0..MAX_SLOTS {
             if let Some((skill, progress)) = self.learning(n)
-                && SKILLS[skill].cast()
+                && def(skill).cast()
                 && !spells.iter().any(|&(s, _)| s == skill)
             {
                 let _ = spells.push((skill, Some(progress)));
@@ -716,7 +749,7 @@ impl Stats {
     /// Blood Scroll worn, a technique's in HP.
     pub fn price(&self, skill: usize, progress: Option<Progress>) -> Price {
         let mp = self.cost(skill, progress);
-        match (SKILLS[skill].kind, self.blood()) {
+        match (def(skill).kind, self.blood()) {
             (Kind::Tech(..), Some(times)) => Price::Hp(mp.saturating_mul(times)),
             _ => Price::Mp(mp),
         }
@@ -741,7 +774,7 @@ impl Stats {
     /// What casting `skill` costs them, `progress` along if being learnt:
     /// twice its MP at first.
     pub fn cost(&self, skill: usize, progress: Option<Progress>) -> u16 {
-        let mp = u32::from(SKILLS[skill].mp);
+        let mp = u32::from(def(skill).mp);
         match progress {
             Some(p) => (2 * mp - p.of(mp)) as u16,
             None => mp as u16,
@@ -751,14 +784,27 @@ impl Stats {
     /// The scrolls in what they wear in `slot` that would lose what
     /// they've learnt, mastered or been purified, if it came off, and how
     /// far along: a weapon's, or a charm's.
-    pub fn at_stake(&self, slot: Slot) -> impl Iterator<Item = (usize, Progress)> + '_ {
+    pub fn at_stake(&self, slot: Slot) -> impl Iterator<Item = (Shown, Progress)> + '_ {
         let weapon = (0..MAX_SLOTS).filter(move |&n| slot == Slot::Weapon && self.begun(n));
         let weapon = weapon.filter_map(|n| {
             let (_, progress) = self.learning(n).or(self.mastering(n))?;
-            Some((usize::from(self.scrolls[n]?.scroll), progress))
+            Some((self.shown(n)?, progress))
         });
         let begun = slot == Slot::Accessory && self.charm.is_some_and(|c| c.ap > 0);
-        weapon.chain(self.purifying().filter(|_| begun))
+        let charm = self.purifying().filter(|_| begun);
+        let charm = charm.map(|(bad, left)| ((ITEMS[bad].icon, ITEMS[bad].name), left));
+        weapon.chain(charm)
+    }
+
+    /// How what's in slot `n` is shown: the scroll, or where tiles are laid, the
+    /// skill they say, if they do.
+    pub fn shown(&self, n: usize) -> Option<Shown> {
+        let own = self.laid(n).and_then(Laid::skill);
+        let scroll = &ITEMS[usize::from(self.scrolls[n]?.scroll)];
+        Some(match own {
+            Some(skill) => (ITEMS[scroll_of(skill)].icon, def(skill).name),
+            None => (scroll.icon, scroll.name),
+        })
     }
 
     /// Whether the scroll in slot `n` has learnt or mastered anything yet
@@ -772,7 +818,12 @@ impl Stats {
     /// as strong in an element they're at home in, down to half in one
     /// they aren't.
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
-        let base = match SKILLS[skill].kind {
+        // One out of tiles: so much stronger or weaker than what it is at heart.
+        if own(skill) {
+            let plain = u32::from(self.power(base(skill), progress));
+            return ((plain * strength(skill) + 50) / 100).max(1) as u16;
+        }
+        let base = match def(skill).kind {
             // As strong as its plain one, or stronger.
             Kind::Star { of, power, .. } => {
                 let plain = u32::from(self.power(of, None));
@@ -796,8 +847,9 @@ impl Stats {
             | Kind::Recall { .. }
             | Kind::Mime { .. }
             | Kind::Cover
-            | Kind::Forage
-            | Kind::Boost(_) => 100,
+            | Kind::Forage => 100,
+            // How long it lasts: no longer for who's at home in it.
+            Kind::Boost(_) => return 100,
             Kind::Mirror(turns) => turns.into(),
         };
         let base = u32::from(base);
@@ -808,7 +860,7 @@ impl Stats {
         let lean = home(skill).map_or(0, |h| i32::from(self.affinity[h]));
         let scale = if lean > 0 { 100 + 2 * lean } else { 100 + lean };
         // Mastered in its place, stronger still.
-        let scale = match SKILLS[skill].master {
+        let scale = match def(skill).master {
             Some(Master::Better { power, .. }) if self.mastered(skill) => {
                 scale * i32::from(power) / 100
             }
@@ -821,7 +873,7 @@ impl Stats {
 /// What `skill` is as strong by, by its place in `Stats::affinity`: its
 /// element (ice for Sap), or for healing, boosts and Call, leaf magic.
 fn home(skill: usize) -> Option<usize> {
-    match SKILLS[skill].kind {
+    match def(base(skill)).kind {
         Kind::Spell(spell, _) => Some(spell as usize),
         Kind::Heal(_) | Kind::Boost(_) | Kind::Call => Some(LEAF),
         Kind::Sap(_) => Some(Spell::Ice as usize),
@@ -860,10 +912,11 @@ pub fn leafy(scroll: usize) -> bool {
 
 /// The scroll that teaches `skill`, for its icon.
 pub fn scroll_of(skill: usize) -> usize {
+    let skill = base(skill);
     // A double's: its element's; a mastered one's, its plain one's. None
     // teaches Drain: it looks like Sap, which draws something out too; nor
     // Mime: like a Mirror, giving back what's done.
-    match SKILLS[skill].kind {
+    match def(skill).kind {
         Kind::Double { spell, .. } => return scroll_of(spell),
         Kind::Star { of, .. }
         | Kind::Redeem { of }
@@ -885,11 +938,18 @@ pub fn scroll_of(skill: usize) -> usize {
     let first = |of: &dyn Fn(usize) -> bool| (0..ITEMS.len()).find(|&i| taught(i).is_some_and(of));
     // Monsters' own have none: a spell's, its element's; a technique's, a
     // written one.
-    let alike = |s: usize| match (SKILLS[s].kind, SKILLS[skill].kind) {
+    let alike = |s: usize| match (def(s).kind, def(skill).kind) {
         (Kind::Spell(a, _), Kind::Spell(b, _)) => a == b,
         _ => s == skill,
     };
+    // Only out of tiles: its element's.
+    let root = SKILLS[skill].written.map(|written| written.root);
+    let plain = |s: usize| {
+        let written = SKILLS[s].written;
+        written.is_some_and(|w| Some(w.root) == root && w.ways == Default::default())
+    };
     first(&|s| s == skill)
+        .or_else(|| first(&plain))
         .or_else(|| first(&alike))
         .or_else(|| first(&|s| matches!(SKILLS[s].kind, Kind::Tech(..))))
         .unwrap_or(0)
@@ -901,7 +961,7 @@ pub fn on_party(skill: usize) -> bool {
     heals(skill)
         || at_all(skill)
         || matches!(
-            SKILLS[skill].kind,
+            def(skill).kind,
             Kind::Mirror(_)
                 | Kind::Boost(_)
                 | Kind::Stance(_)
@@ -913,10 +973,10 @@ pub fn on_party(skill: usize) -> bool {
 
 /// What `skill` does, if it's a double technique.
 pub fn duet(skill: usize) -> Option<Duet> {
-    let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
+    let Kind::Double { tech, spell, .. } = def(skill).kind else {
         return None;
     };
-    Duet::of(SKILLS[tech].kind, SKILLS[spell].kind)
+    Duet::of(def(tech).kind, def(spell).kind)
 }
 
 /// Whether `skill` is a double technique healing the party, in battle.
@@ -928,7 +988,7 @@ pub fn mends(skill: usize) -> bool {
 /// its spells, or the HP of its healing, as those giving them cast them; or
 /// so many in a hundred of a plain attack, or of the doer's.
 pub fn duet_power(party: &[Stats], m: usize, skill: usize, with: Option<usize>) -> Option<u16> {
-    let Kind::Double { hit, tech, spell } = SKILLS[skill].kind else {
+    let Kind::Double { hit, tech, spell } = def(skill).kind else {
         return None;
     };
     let (doer, giver) = pair(party, m, skill, with)?;
@@ -947,9 +1007,9 @@ pub fn duet_power(party: &[Stats], m: usize, skill: usize, with: Option<usize>) 
 
 /// Whether `skill` heals: one of the party, or mastered, everyone.
 pub fn heals(skill: usize) -> bool {
-    match SKILLS[skill].kind {
+    match def(skill).kind {
         Kind::Heal(_) => true,
-        Kind::Star { of, .. } => matches!(SKILLS[of].kind, Kind::Heal(_)),
+        Kind::Star { of, .. } => matches!(def(of).kind, Kind::Heal(_)),
         _ => false,
     }
 }
@@ -959,7 +1019,7 @@ pub fn heals_all(skill: usize) -> bool {
     mends(skill)
         || heals(skill)
             && matches!(
-                SKILLS[skill].kind,
+                def(skill).kind,
                 Kind::Star {
                     spread: Spread::All,
                     ..
@@ -969,7 +1029,9 @@ pub fn heals_all(skill: usize) -> bool {
 
 /// Whether `skill` is at the whole party.
 pub fn at_all(skill: usize) -> bool {
-    heals_all(skill) || duet(skill).is_some_and(Duet::helps)
+    heals_all(skill)
+        || duet(skill).is_some_and(Duet::helps)
+        || matches!(def(skill).kind, Kind::Star { of, .. } if on_party(of))
 }
 
 /// Who does double technique `skill` with party member `m`: the one doing
@@ -982,10 +1044,10 @@ pub fn pair(
     skill: usize,
     with: Option<usize>,
 ) -> Option<(usize, usize)> {
-    let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
+    let Kind::Double { tech, spell, .. } = def(skill).kind else {
         return None;
     };
-    let knows = |who: usize, s: usize| party[who].hp > 0 && party[who].learnt[s] > 0;
+    let knows = |who: usize, s: usize| party[who].hp > 0 && party[who].at_heart(s);
     let others = (0..party.len()).filter(|&p| p != m && with.is_none_or(|w| w == p));
     others.into_iter().find_map(|p| {
         if knows(m, tech) && knows(p, spell) {
@@ -1014,7 +1076,7 @@ pub fn shares(
     with: Option<usize>,
 ) -> Option<(Price, usize, Price)> {
     let (doer, giver) = pair(party, m, skill, with)?;
-    let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
+    let Kind::Double { tech, spell, .. } = def(skill).kind else {
         return None;
     };
     let (tech, spell) = (

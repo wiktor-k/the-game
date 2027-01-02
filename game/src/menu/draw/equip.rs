@@ -92,19 +92,18 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
             }
             EquipRow::Scroll(slot) => {
                 let x = branch(d, line, y, slot + 1 == stats.slots() && !tiled)?;
-                match stats.scrolls[slot] {
-                    Some(socketed) => {
-                        let scroll = usize::from(socketed.scroll);
-                        skills::crisp(d, ITEMS[scroll].icon, Point::new(x, y))?;
+                match stats.shown(slot) {
+                    Some((icon, name)) => {
+                        skills::crisp(d, icon, Point::new(x, y))?;
                         // A spell they know already: mastering it, or
                         // doing nothing. A stuck one, coming loose.
                         let learning = stats.learning(slot).or(stats.mastering(slot));
                         let learning = learning.or(stats.sticking(slot));
                         let color = if learning.is_some() { WHITE } else { GREY };
                         let at = Point::new(x + 14, y + 1);
-                        ui::text(d, ITEMS[scroll].name, at, color)?;
+                        ui::text(d, name, at, color)?;
                         if let Some((_, progress)) = learning {
-                            let width = ITEMS[scroll].name.len() as u32 * CHAR.width;
+                            let width = name.len() as u32 * CHAR.width;
                             let under = at + Point::new(0, CHAR.height as i32);
                             skills::bar(d, under, width, progress)?;
                         }
@@ -337,11 +336,14 @@ pub(super) fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
         return Ok(());
     };
     s.clear();
-    let (after, color) = match SKILLS[skill].kind {
-        _ if SKILLS[skill].master.is_some() && SKILLS[skill].cast() && stats.learnt[skill] == 1 => {
+    let (after, color) = match skills::def(skill).kind {
+        _ if skills::def(skill).master.is_some()
+            && skills::def(skill).cast()
+            && stats.learnt[skill] == 1 =>
+        {
             ([("", GREY), ("Master", skills::YELLOW)], WHITE)
         }
-        _ if SKILLS[skill].cast() && stats.learnt[skill] > 0 => {
+        _ if skills::def(skill).cast() && stats.learnt[skill] > 0 => {
             ([("", GREY), ("Known", GREY)], GREY)
         }
         Kind::Gain(growth, gain) => {
@@ -349,7 +351,7 @@ pub(super) fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
             ([(growth.short(), GREY), (s.as_str(), WHITE)], WHITE)
         }
         _ => {
-            let (number, unit) = skills::Price::Mp(SKILLS[skill].mp).shown();
+            let (number, unit) = skills::Price::Mp(skills::def(skill).mp).shown();
             let _ = s.push_str(&number);
             ([(s.as_str(), WHITE), (unit, GREY)], WHITE)
         }
@@ -378,9 +380,8 @@ pub(super) fn draw_gear_warning<D: DrawTarget<Color = Rgb565>>(
     let choices = ["Continue", "Cancel"];
     let mut at = ui::ask(d, &lines, rows * (ROW + 1) + 2, choices, area.center(), yes)?;
     at.y += 1;
-    for (scroll, progress) in stats.at_stake(slot) {
-        skills::crisp(d, ITEMS[scroll].icon, at)?;
-        let name = ITEMS[scroll].name;
+    for ((icon, name), progress) in stats.at_stake(slot) {
+        skills::crisp(d, icon, at)?;
         let text_at = at + Point::new(14, 0);
         ui::text(d, name, text_at, WHITE)?;
         let width = name.len() as u32 * CHAR.width;

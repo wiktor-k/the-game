@@ -63,7 +63,7 @@ pub fn draw_row<D: DrawTarget<Color = Rgb565>>(
     after: [(&str, Rgb565); 2],
 ) -> Result<(), D::Error> {
     crisp(d, ITEMS[scroll_of(skill)].icon, Point::new(left, y))?;
-    let name = SKILLS[skill].name;
+    let name = def(skill).name;
     let at = Point::new(left + 14, y + 1);
     let [(first, first_color), (last, last_color)] = after;
     let x = right - last.len() as i32 * CHAR.width as i32;

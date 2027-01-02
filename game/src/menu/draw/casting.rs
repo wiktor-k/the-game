@@ -323,8 +323,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     };
     let (skill, progress, with) = match shown {
         About::Slot(n) => {
-            let Some(skill) = stats.scrolls[n].and_then(|s| skills::taught(usize::from(s.scroll)))
-            else {
+            let Some(skill) = stats.teaches(n) else {
                 return Ok(());
             };
             (skill, stats.learning(n).or(stats.mastering(n)), None)
@@ -349,7 +348,7 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     // A double: with whom, and both their MP.
     let shares = skills::shares(party, member, skill, with);
     let progress = progress.map(|(_, p)| p);
-    let def = &SKILLS[skill];
+    let def = skills::def(skill);
     let line = CHAR.height as i32 + 1;
     let width = area.size.width - 6;
     let columns = ((width - 12) / CHAR.width) as usize;
@@ -362,15 +361,16 @@ pub(super) fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         Some(_) => "Learning",
         None if stats.mastered(skill) => "Mastered",
         // Lent by a weapon or what they wear, not learnt.
-        None if stats.learnt[skill] == 0 && stats.held(skill) => "Lent while held",
-        None if stats.learnt[skill] == 0 && stats.knows(skill) => "Lent while worn",
+        None if stats.times(skill) == 0 && stats.held(skill) => "Lent while held",
+        None if stats.times(skill) == 0 && stats.knows(skill) => "Lent while worn",
         None => "",
     };
 
     // The doubles they can do with it, and with whom.
     let doubles: heapless::Vec<(usize, usize), 8> = (0..crate::assets::SKILL_COUNT)
         .filter(|&double| {
-            matches!(SKILLS[double].kind, Kind::Double { tech, spell, .. } if skill == tech || skill == spell)
+            let half = skills::base(skill);
+            matches!(skills::def(double).kind, Kind::Double { tech, spell, .. } if half == tech || half == spell)
         })
         .flat_map(|double| skills::partners(party, member, double).map(move |p| (double, p)))
         .collect();

@@ -21,6 +21,7 @@ mod skills;
 mod songs;
 mod text;
 mod tiles;
+mod written;
 
 pub use affinity::*;
 pub use anims::*;
@@ -32,6 +33,7 @@ pub use skills::*;
 pub use songs::*;
 pub use text::*;
 pub use tiles::*;
+pub use written::*;
 
 /// FNV-1a: a name by number, for saves.
 pub fn hash(bytes: &[u8]) -> u32 {

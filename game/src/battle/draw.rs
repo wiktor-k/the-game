@@ -210,7 +210,7 @@ impl Battle {
         let at = note.top_left + Point::new(5, 4);
         let mut text = heapless::String::<128>::new();
         let partner = skills::shares(party, member, skill, with);
-        let kind = SKILLS[skill].kind;
+        let kind = skills::def(skill).kind;
         let (allowed, affordable) = (
             self.allows(skill, party),
             affordable(party, member, (skill, progress, with)),
@@ -233,9 +233,9 @@ impl Battle {
                 write!(text, "Now: {}", what.map_or("", Did::name))
             }
             (_, Some((_, p, _))) => {
-                write!(text, "With {}: {}", party[p].name, SKILLS[skill].about)
+                write!(text, "With {}: {}", party[p].name, skills::def(skill).about)
             }
-            _ => text.write_str(SKILLS[skill].about),
+            _ => text.write_str(skills::def(skill).about),
         };
         let color = if allowed && affordable { WHITE } else { GREY };
         ui::marquee(d, &text, at, note.size.width - 10, self.tick.into(), color)
@@ -377,7 +377,7 @@ impl Battle {
                 }
             }
             Phase::SkillTarget { skill, .. }
-                if matches!(SKILLS[skill].kind, Kind::Recall { .. }) =>
+                if matches!(skills::def(skill).kind, Kind::Recall { .. }) =>
             {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in (0..party.len()).filter(|m| fallen(party) & 1 << m != 0) {
