@@ -642,7 +642,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, anim: {}, slash: {}, forged: {forged}, finer: {finer}, grows: {grows:?}, yields: {:?}, cooked: {cooked}, \
              counter: {}, parry: {}, also: {}, slots: {}, teaches: {teaches:?}, \
-             curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, catches: {}, #[cfg(test)] food: {}, size: {:?}, bait: {bait}, rod: {}, \
+             curse: {}, ap_times: {}, lesson: {}, passive: {}, empty: {}, #[cfg(test)] food: {}, size: {:?}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {}, tiles: {}, boards: &{}, unknown: {:?} }},",
             item.name,
             effect,
@@ -674,7 +674,6 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             item.passive
                 .map_or("None".into(), |p| format!("Some({})", script::rust(&p))),
             item.empty,
-            item.catches,
             item.is("food"),
             item.size,
             item.rod,

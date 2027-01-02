@@ -593,7 +593,7 @@
 (item 125 lotus-charm)
 (item 126 brawl-band)
 (item 127 iron-anklet)
-(item 128 ink-charm)
+(removed item 128 ink-charm)
 (item 129 sprout-band)
 (item 130 dew-ring)
 (item 131 spyglass)

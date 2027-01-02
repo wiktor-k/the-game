@@ -81,12 +81,9 @@ pub struct Item {
     /// A scroll burned into an accessory for HP or MP back in battle,
     /// instead of teaching anything.
     pub passive: Option<Passive>,
-    /// The Empty Scroll, `(empty)`: in a catching accessory's slot, it
-    /// turns into the scroll of a foe's skill that hits the wearer.
+    /// The Empty Scroll, `(empty)`: in a weapon's slot, it turns into the
+    /// scroll of a foe's skill that hits who holds it.
     pub empty: bool,
-    /// An accessory whose slot takes only the Empty Scroll, `(accessory
-    /// (catches))`.
-    pub catches: bool,
     /// How big one caught is, in cm, `(size from to)`.
     pub size: Option<(u8, u8)>,
     /// Bait for fishing, `(bait)`, and which fish go for it.
@@ -530,8 +527,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (inflicts stun|burn|slow|shock|sleep|poison n), (drains n), (anim name), \
                  (slots 1 or 2), for each of them (board \"#b\" …), and (burned scroll …), \
                  an accessory (burned scroll …), 1 or 2, with or without a stat of its own, \
-                 or (slots 1), to purify a bad scroll in, (catches), a slot for the Empty \
-                 Scroll, or (bait), a rod's, for bait, \
+                 or (slots 1), to purify a bad scroll in, or (bait), a rod's, for bait, \
                  any gear (counter n), (parry n), (only character, girls or boys) \
                  and another stat, up or down, like (speed -1)",
                 effect.pos()
@@ -539,7 +535,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         };
         let (mut critical, mut kill, mut also, mut slots) = (0, 0, None, 0);
         let (mut counter, mut parry) = (0, 0);
-        let (mut catches, mut rod, mut only) = (false, false, None);
+        let (mut rod, mut only) = (false, None);
         let (mut element, mut inflicts, mut drains) = (None, None, 0);
         let mut boards = Vec::new();
         let mut anim = None;
@@ -592,7 +588,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     // An accessory may have no stat of its own, its burned
                     // scrolls' gains its stats: see `burn_in`; or a slot.
                     let (raised, own, extra) = match form(first)? {
-                        ("burned" | "slots" | "catches" | "bait" | "board", _, _)
+                        ("burned" | "slots" | "bait" | "board", _, _)
                             if slot == Slot::Accessory =>
                         {
                             (
@@ -658,10 +654,6 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             // burned.
                             (Slot::Accessory, ("slots", [n], _)) if slots == 0 => {
                                 slots = int(n, 1..=1)? as u8;
-                            }
-                            // A slot for the Empty Scroll only.
-                            (Slot::Accessory, ("catches", [], _)) if slots == 0 => {
-                                (slots, catches) = (1, true);
                             }
                             // A rod's, for bait only.
                             (Slot::Accessory, ("bait", [], _)) if slots == 0 => {
@@ -825,7 +817,6 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             lesson,
             passive,
             empty,
-            catches,
             size,
             bait,
             rod,

@@ -1041,7 +1041,7 @@ pub struct Battle {
     /// What a monster falling left behind, until it's gone and it goes in
     /// the bag, see [`Battle::collect`].
     dropped: [u8; ITEM_COUNT],
-    /// Party members whose Empty Scroll caught a monster's skill, and its
+    /// Party members with an Empty Scroll a monster's skill is at, and its
     /// scroll, see [`Battle::catch`].
     caught: heapless::Vec<(usize, usize), MAX_PARTY>,
     /// What went in the bag: named in the "Got" line when it's won, or
@@ -1665,12 +1665,11 @@ impl Battle {
         let (tick, asides) = (self.tick, core::mem::take(&mut self.asides));
         let goes_on = |(played, since): &(Played, u16)| tick.wrapping_sub(*since) <= played.end;
         self.asides = asides.into_iter().filter(goes_on).collect();
-        // Caught by an Empty Scroll: the scroll of it in the bag, noted
-        // after the battle; the slot empty.
-        for (m, scroll) in core::mem::take(&mut self.caught) {
-            party[m].charm = None;
-            self.dropped[scroll] = self.dropped[scroll].saturating_add(1);
-            self.collect(inventory, cards);
+        // Once it's over, what was at an Empty Scroll is in it.
+        if !matches!(self.phase, Phase::Act(..)) {
+            for (m, scroll) in core::mem::take(&mut self.caught) {
+                self.soak_up(m, scroll, party);
+            }
         }
         let member = match self.turn {
             Fighter::Party(i) => i,

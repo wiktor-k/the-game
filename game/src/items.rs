@@ -74,11 +74,9 @@ pub struct ItemDef {
     pub lesson: u8,
     /// Burned into an accessory, what it gives whoever wears it.
     pub passive: Option<Passive>,
-    /// The Empty Scroll: in a catching accessory's slot, it turns into the
-    /// scroll of a monster's spell or technique that hits the wearer.
+    /// The Empty Scroll: in a weapon's slot, it turns into the scroll of a
+    /// monster's spell or technique that hits who holds it.
     pub empty: bool,
-    /// An accessory whose slot takes only the Empty Scroll.
-    pub catches: bool,
     /// Whether it's eaten; scripts' `food` is worked out as they're built.
     #[cfg(test)]
     pub food: bool,
@@ -276,9 +274,6 @@ impl ItemDef {
                 _ => write!(w, "{} {} +?", slot.name(), stat.label()),
             },
             // Nothing of its own: a slot to purify in.
-            Effect::Equip(Slot::Accessory, _, 0) if self.catches => {
-                w.write_str("Catches a foe's skill")
-            }
             Effect::Equip(Slot::Accessory, _, 0) if self.rod => w.write_str("Bait in its slot"),
             Effect::Equip(Slot::Accessory, _, 0) if self.burned.is_empty() => {
                 w.write_str("Purifies bad scrolls")

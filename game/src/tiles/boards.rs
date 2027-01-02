@@ -255,12 +255,17 @@ impl Boards {
         self.laid(stats, slot)[row][column]
     }
 
+    /// Whether no tiles go in slot `n`: what's there won't come off, or it's an
+    /// Empty Scroll, kept for a monster's.
+    fn shut(&self, stats: &Stats, n: usize) -> bool {
+        stats.locked(self.gear, n) || stats.waiting(self.gear, n)
+    }
+
     /// Whether `entry` can be laid in the slot with the cursor: what's there
-    /// comes out, and the board's big enough.
+    /// comes out, unless it's an Empty Scroll, and the board's big enough.
     fn room(&self, stats: &Stats, entry: Entry) -> bool {
         let slot = self.place.0;
-        !stats.locked(self.gear, slot)
-            && rows(&entry.tiles()) <= stats.places(self.gear, slot).len()
+        !self.shut(stats, slot) && rows(&entry.tiles()) <= stats.places(self.gear, slot).len()
     }
 
     /// Which of `tiles` there are, in the bag or in the slot with the cursor: a
@@ -427,7 +432,7 @@ impl Boards {
             let tiles = self.laid(stats, n);
             let (paper, rows) = match scroll {
                 Some(rows) if !rows.is_empty() => (Paper::scroll(), rows),
-                // One that isn't known: nothing to see.
+                // One that isn't known, or the Empty Scroll: how big it is.
                 _ => {
                     let paper = Paper {
                         colors: CLOTH,
@@ -441,7 +446,7 @@ impl Boards {
             // In the middle of where the longest would be.
             let down = (MOST_ROWS - rows.len()) as i32 * SIDE / 2;
             let at = Point::new(start + n as i32 * (wide + apart), top.y + down);
-            if stats.locked(self.gear, n) {
+            if self.shut(stats, n) {
                 let mut dim = Dim {
                     inner: d,
                     light: LOCKED_LIGHT,
@@ -463,7 +468,7 @@ impl Boards {
             if here && scroll.is_some() {
                 ui::corners(d, &Rectangle::new(at, size(rows.len())).offset(1), 4)?;
             }
-            if stats.locked(self.gear, n) {
+            if self.shut(stats, n) {
                 draw_lock(d, at + size(rows.len()) - Point::new(5, 5))?;
             }
             if !here || scroll.is_some() {
@@ -659,7 +664,10 @@ impl Boards {
                 let lay = entry.is_some_and(|entry| self.room(stats, entry));
                 [None, None, lay.then_some("LAY"), back]
             }
-            _ if self.held.is_some() => [None, None, Some("LAY"), Some("PUT AWAY")],
+            _ if self.held.is_some() => {
+                let free = self.scroll(stats, slot).is_none();
+                [None, None, free.then_some("LAY"), Some("PUT AWAY")]
+            }
             At::Board => {
                 let a = match self.scroll(stats, slot) {
                     Some(_) if stats.locked(self.gear, slot) => None,
@@ -677,12 +685,12 @@ impl Boards {
 /// How much room a name has, left of the buttons.
 const NAME: u32 = 11 * CHAR.width;
 
-/// How grey a board that's locked is, out of `GRAY_FULL`, and how light, in eighths:
+/// How grey a board that's shut is, out of `GRAY_FULL`, and how light, in eighths:
 /// its tiles' colours can still be told apart, to lay the same elsewhere.
 const LOCKED_GRAY: u8 = 8;
 const LOCKED_LIGHT: u8 = 6;
 
-/// A little padlock, its corner at `at`: what's there won't come off.
+/// A little padlock, its corner at `at`: no tiles go there.
 fn draw_lock<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), D::Error> {
     const LOCK: [&str; 8] = [
         " ##### ", "##...##", "#.###.#", "##.#.##", "#.....#", "#..#..#", "#.....#", "#######",

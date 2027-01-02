@@ -623,15 +623,32 @@ impl Stats {
         });
     }
 
-    /// Whether the Empty Scroll is in their accessory's slot, to catch a
-    /// monster's skill with.
+    /// Whether an Empty Scroll's in their weapon, to catch a monster's skill with.
     pub fn catching(&self) -> bool {
-        self.charm
-            .is_some_and(|c| ITEMS[usize::from(c.scroll)].empty)
+        (0..MAX_SLOTS).any(|n| self.waiting(Slot::Weapon, n))
+    }
+
+    /// An Empty Scroll in their weapon turns into `scroll`, its tiles on that
+    /// slot's board: the first they fit on, if nothing keeps it out of there.
+    /// Whether there was one.
+    pub fn catch(&mut self, scroll: usize) -> bool {
+        let rows = ITEMS[scroll].tiles.len();
+        let fits = |&n: &usize| {
+            self.waiting(Slot::Weapon, n) && rows <= self.places(Slot::Weapon, n).len()
+        };
+        let Some(n) = (0..MAX_SLOTS).find(fits).filter(|_| self.takes(scroll)) else {
+            return false;
+        };
+        self.scrolls[n] = Some(Socketed {
+            scroll: scroll as u16,
+            ap: 0,
+            gained: 0,
+        });
+        true
     }
 
     /// Whether their accessory has a slot to purify a bad scroll in (the
-    /// Lotus Charm's), or for the Empty Scroll.
+    /// Lotus Charm's), or for bait.
     pub fn purifies(&self) -> bool {
         let open = |item: usize| usize::from(ITEMS[item].slots) > ITEMS[item].burned.len();
         self.worn(Slot::Accessory).is_some_and(open)

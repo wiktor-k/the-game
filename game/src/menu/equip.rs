@@ -89,7 +89,9 @@ impl Menu {
                     && let Some(slot) = stats.scrolls[n] =>
             {
                 let about = match stats.laid(n) {
-                    _ if stats.stuck(n) => About::Worn(slot.scroll.into()),
+                    _ if stats.stuck(n) || stats.waiting(Slot::Weapon, n) => {
+                        About::Worn(slot.scroll.into())
+                    }
                     Some(laid) if laid.skill().is_none() => About::Does(Slot::Weapon, n),
                     _ => About::Slot(n),
                 };
@@ -291,11 +293,9 @@ pub(super) enum EquipRow {
     Charm,
 }
 
-/// Their accessory's slot, in the scroll picker: [`CHARM`], [`CATCHER`]
-/// or [`BAIT`].
+/// Their accessory's slot, in the scroll picker: [`CHARM`] or [`BAIT`].
 pub(super) fn charm_slot(stats: &Stats) -> usize {
     match stats.worn(Slot::Accessory).map(|item| &ITEMS[item]) {
-        Some(def) if def.catches => CATCHER,
         Some(def) if def.rod => BAIT,
         _ => CHARM,
     }
@@ -344,17 +344,16 @@ pub(super) fn burned_on(stats: &Stats, row: EquipRow) -> Option<usize> {
 }
 
 /// The scrolls in the bag for weapon slot `slot`, those that teach a
-/// skill (some may not go in, see [`Stats::takes`]), and, as the list of
-/// items ends in them, last those that aren't known; or for [`CHARM`],
-/// the bad ones; [`CATCHER`], the Empty Scroll; [`BAIT`], bait.
+/// skill (some may not go in, see [`Stats::takes`]), the Empty Scroll, and, as
+/// the list of items ends in them, last those that aren't known; or for
+/// [`CHARM`], the bad ones; [`BAIT`], bait.
 pub(super) fn scrolls(inventory: &[u8], slot: usize) -> impl Iterator<Item = usize> + '_ {
     owned(inventory).filter(move |&item| match slot {
         CHARM => ITEMS[item].bad.is_some(),
-        CATCHER => ITEMS[item].empty,
         BAIT => ITEMS[item].bait.is_some(),
         _ => {
             let unknown = ITEMS[item].effect == Effect::Scroll && ITEMS[item].unknown.is_some();
-            unknown || skills::taught(item).is_some()
+            unknown || ITEMS[item].empty || skills::taught(item).is_some()
         }
     })
 }

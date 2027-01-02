@@ -209,6 +209,18 @@ impl Reader<'_> {
     }
 }
 
+/// An accessory had a slot for the Empty Scroll, before it went in weapons: back
+/// in the bag.
+pub fn empty_scrolls(mut save: Save) -> Save {
+    for stats in save.party.iter_mut().chain(&mut save.bench) {
+        let empty = |slot: &mut Socketed| ITEMS[usize::from(slot.scroll)].empty;
+        if let Some(slot) = stats.charm.take_if(empty) {
+            items::add(&mut save.inventory, slot.scroll.into(), 1);
+        }
+    }
+    save
+}
+
 /// A save of the first version, after the length.
 pub fn read(r: &mut Reader) -> Option<Save> {
     let (ticks, map, feet, level, dir, gold) = r.place()?;
@@ -820,6 +832,25 @@ mod tests {
         assert_eq!(rin[..skills::LEAF], was[..skills::LEAF]);
         assert_eq!(rin[skills::LEAF], Stats::new(1).affinity[skills::LEAF]);
         assert_eq!(back.party[1].charm, None);
+    }
+
+    /// An Empty Scroll that was in an accessory's slot is in the bag; a bad one's
+    /// still there.
+    #[test]
+    fn empty_scrolls_go_in_the_bag() {
+        let index = |which: fn(&items::ItemDef) -> bool| ITEMS.iter().position(which).unwrap();
+        for (scroll, left) in [(index(|i| i.empty), 1), (index(|i| i.bad.is_some()), 0)] {
+            let mut save = save();
+            save.inventory[scroll] = 0;
+            save.party[0].charm = Some(Socketed {
+                scroll: scroll as u16,
+                ap: 0,
+                gained: 0,
+            });
+            let back = Save::decode(&save.encode()).unwrap();
+            assert_eq!(back.party[0].charm.is_none(), left == 1);
+            assert_eq!(back.inventory[scroll], left);
+        }
     }
 
     /// A piece worn when it was called something else is still on.

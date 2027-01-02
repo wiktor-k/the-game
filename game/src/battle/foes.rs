@@ -320,9 +320,9 @@ impl Battle {
         (phase, sound)
     }
 
-    /// A monster's spell or technique at one of the party with the Empty
-    /// Scroll in their accessory's slot: the scroll of it, theirs now,
-    /// the slot empty (in [`Battle::update`]).
+    /// A monster's spell or technique at one of the party with an Empty Scroll in
+    /// their weapon: its scroll may be theirs, once it's over, see
+    /// [`Battle::soak_up`].
     pub(super) fn catch(&mut self, deed: Deed, phase: Phase, party: &Party) {
         let Phase::Act(
             Played {
@@ -351,6 +351,27 @@ impl Battle {
         {
             let _ = self.caught.push((m, scroll));
         }
+    }
+
+    /// What was at party member `m` is in an Empty Scroll of theirs now, `scroll`,
+    /// shown over their head; or with no room for it there, the ink's all over.
+    pub(super) fn soak_up(&mut self, m: usize, scroll: usize, party: &mut Party) {
+        let who = Fighter::Party(m);
+        if !party[m].catch(scroll) {
+            self.chime = self.aside(ANIM_VANISH, who, 1 << m);
+            return;
+        }
+        self.bubbles[Self::slot(who)] = Some((ITEMS[scroll].icon, BUBBLE_TICKS));
+        self.chime = Some(Sfx::Item);
+        // And said, if it's won.
+        let mut line = Line::new();
+        let icon = rich::icon_char(Gain::Item(scroll));
+        let _ = write!(
+            line,
+            "{} caught {icon}{}!",
+            party[m].name, ITEMS[scroll].name
+        );
+        let _ = self.results.push((line, true, None));
     }
 
     pub(super) fn do_deed(

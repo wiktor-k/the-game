@@ -148,6 +148,12 @@ impl Stats {
         }
     }
 
+    /// Whether an Empty Scroll's on the `n`th, waiting: nothing's laid there, but
+    /// it comes off.
+    pub fn waiting(&self, slot: Slot, n: usize) -> bool {
+        matches!(self.in_slot(slot, n), InSlot::Scroll(scroll) if ITEMS[scroll].empty)
+    }
+
     /// What's on the `n`th.
     pub fn in_slot(&self, slot: Slot, n: usize) -> InSlot {
         let tiles = |laid: Option<&Laid>| laid.copied().map(InSlot::Tiles);

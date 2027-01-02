@@ -146,13 +146,15 @@ Techniques', Card's and Call's have none, so they can't be burned into one. The 
 (Sap, a secret chest in Ben's house, Scan★ shows it) are such, and those
 found in Shiohama; the Thief Gloves are in another at its auction. No accessory has an open slot for one.
 
-An accessory with `(catches)` (the Ink Charm) has a slot for the Empty
-Scroll, `(empty)`, only, in the Equip tab as the Lotus Charm's (picker
-slot `CATCHER`). A monster's spell, Sap, scroll or technique hitting the
-wearer (`Battle::catch`, after a Mirror's bounce) turns it into the first
-item teaching that skill: in the bag, noted after the battle, the slot
-empty; the blow lands all the same. The Ink Charm is in a chest on a
-pillar in the mine; the Burrow's snake sells Empty Scrolls.
+The Empty Scroll, `(empty)`, goes in a weapon's slot, and no tiles on that slot's
+board while it's there: greyed, as what's burned in, but it comes out. A monster's
+spell, Sap, scroll or technique at who holds it (`Battle::catch`, after a Mirror's
+bounce) turns it into the first item teaching that skill once it's over, right
+there (`Stats::catch`), to learn and cast at once: the scroll shows over their
+head, and it's said after the battle. But only if its tiles have no more rows than
+the slot's board, and a dark scroll beside it doesn't keep it out: else there's a
+puff, and it stays empty. The blow lands all the same. The Burrow's snake sells
+them, and there's one in a chest on a pillar in the mine, and in Shiohama's store.
 
 An accessory with `(bait)` is a fishing rod: its slot (picker slot
 `BAIT`) takes items with `(bait)` only, the bait to fish with while it's

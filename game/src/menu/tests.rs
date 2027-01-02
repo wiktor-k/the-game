@@ -617,20 +617,12 @@ fn the_charm_in_the_equip_tab() {
         scrolls(&inventory, CHARM).collect::<Vec<_>>(),
         [leak, sloth]
     );
-    // The Ink Charm's slot: the Empty Scroll only.
-    let ink = item("ink-charm");
+    // The Empty Scroll goes in a weapon, not here.
     let empty = item("empty-scroll");
-    (inventory[ink], inventory[empty]) = (1, 1);
-    let mut other = Stats::new(0);
-    other.use_item(&mut inventory, ink);
-    assert_eq!(charm_slot(&other), CATCHER);
-    assert_eq!(charm_slot(&party[0]), CHARM);
-    assert_eq!(scrolls(&inventory, CATCHER).collect::<Vec<_>>(), [empty]);
+    inventory[empty] = 1;
+    assert!(scrolls(&inventory, 0).any(|i| i == empty));
     assert!(!scrolls(&inventory, CHARM).any(|i| i == empty));
-    other.purify(&mut inventory, Some(empty));
-    assert!(other.catching() && other.purifying().is_none());
-    assert_eq!(other.cleanse(9999), None, "an Empty Scroll isn't purified");
-    assert!(other.catching());
+    inventory[empty] = 0;
     let mut menu = Menu::new(None);
     press(&mut menu, RIGHT, &mut inventory, &mut party);
     press(&mut menu, A, &mut inventory, &mut party);

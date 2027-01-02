@@ -39,7 +39,6 @@
         (set here:lot spyglass)
         (set here:lot gold-turnip)
         (set here:lot swift-boots)
-        (set here:lot ink-charm)
         (do (set here:lot brawl-band) (set here:dark)))))
   ; The last: nothing anyone knows, but for what can't be tried on.
   (when (= here:n 3)

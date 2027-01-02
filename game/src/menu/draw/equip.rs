@@ -101,7 +101,7 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                         let under = at + Point::new(0, CHAR.height as i32);
                         skills::bar(d, under, width, left)?;
                     }
-                    // The Empty Scroll, waiting.
+                    // Bait.
                     (None, Some(charm)) => {
                         let scroll = &ITEMS[usize::from(charm.scroll)];
                         skills::crisp(d, scroll.icon, Point::new(x, y))?;
@@ -123,8 +123,10 @@ pub(super) fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                         // doing nothing. A stuck one, coming loose.
                         let learning = stats.learning(slot).or(stats.mastering(slot));
                         let learning = learning.or(stats.sticking(slot));
-                        // Or tiles that do something by themselves.
-                        let does = stats.laid(slot).is_some_and(|laid| laid.skill().is_none());
+                        // Or tiles that do something by themselves, or an Empty
+                        // Scroll waiting.
+                        let does = stats.laid(slot).is_some_and(|laid| laid.skill().is_none())
+                            || stats.waiting(Slot::Weapon, slot);
                         let color = if does || learning.is_some() {
                             WHITE
                         } else {
@@ -357,10 +359,16 @@ pub(super) fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
         .and_then(|n| scrolls(inventory, slot).nth(n));
     // One that can't go there: why.
     let weapons = picked.filter(|_| slot < CHARM);
+    let at = Point::new(left - 1, bottom + 4);
+    let width = (right - left + 1) as u32;
     if let Some(why) = weapons.and_then(|item| stats.keeps_out(item)) {
-        let at = Point::new(left - 1, bottom + 4);
-        let width = (right - left + 1) as u32;
         return ui::marquee(d, &why, at, width, ticks, GREY);
+    }
+    // The Empty Scroll teaches nothing yet: what it does.
+    if let Some(item) = weapons.filter(|&item| ITEMS[item].empty) {
+        let mut does = heapless::String::<EFFECT>::new();
+        ITEMS[item].write_effect(&mut does);
+        return ui::marquee(d, &does, at, width, ticks, WHITE);
     }
     let Some(skill) = picked.and_then(skills::taught) else {
         return Ok(());

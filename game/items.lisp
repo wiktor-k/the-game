@@ -90,8 +90,8 @@
 ;   the scroll it purifies into: (bad (leak n)), one in n of the wearer's
 ;   turns in battle, 1 MP lost; or (bad (speed -n)), attack or defense
 ;   too, so much less of it; and (purifies scroll), one that teaches. A
-;   scroll giving more AP has (ap-times n) instead, only burned in. The Empty Scroll, (empty), goes in the slot of an
-;   accessory that catches, (accessory (catches)), and nowhere else.
+;   scroll giving more AP has (ap-times n) instead, only burned in. The Empty
+;   Scroll, (empty), goes in a weapon's slot to turn into another there.
 ;   Shops don't sell or buy items without one, like key items.
 ; - (forged weapon card gold): for a weapon, what a forge, (forge), makes it
 ;   from, all used up: another weapon, a card to spare and gold.
@@ -613,9 +613,8 @@
   (ap-times 3)
   (tiles "yo yw" "yx yt" "yp yx" ".. yd"))
 
-; In an accessory that catches, (accessory (catches)): a monster's spell
-; or technique hitting its wearer turns it into the scroll of that, in
-; the bag after the battle, the slot empty again.
+; In a weapon's slot: a monster's spell or technique hitting who holds it turns
+; it into the scroll of that, right there, if its tiles fit on the slot's board.
 (item empty-scroll "Empty Scroll" "Object/ScrollEmpty.png" scroll
   "Waiting for words."
   (empty))
@@ -864,10 +863,6 @@
 (item iron-anklet "Iron Anklet" "Gear/Boot.png" (accessory (burned wall-scroll sloth-scroll))
   "Sturdy, and so heavy."
   (price 120))
-
-(item ink-charm "Ink Charm" "Gear/Charm.png" (accessory (catches))
-  "Drinks in what hits you."
-  (price 200))
 
 (item sprout-band "Sprout Band" "Gear/Ring.png" (accessory (burned heal-scroll))
   "Wounds close as you fight."

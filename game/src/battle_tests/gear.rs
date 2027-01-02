@@ -3,45 +3,61 @@
 
 use super::*;
 
-/// The Empty Scroll in the Ink Charm: a monster's spell, or its
-/// technique, hitting the wearer turns it into that one's scroll, in
-/// the bag, the slot empty; the blow lands all the same.
+/// An Empty Scroll in a weapon's slot: a monster's spell, or its technique,
+/// turns it into that one's scroll right there, to cast at once, if it's small
+/// enough for the slot's board; the blow lands all the same.
 #[test]
 fn the_empty_scroll_catches_what_hits() {
-    let (charm, empty) = (item_index("ink-charm"), item_index("empty-scroll"));
-    let dash = skill_index("passing-cut");
-    let cases = [
-        (uses("rock"), item_index("rock-scroll")),
-        (
-            uses("passing-cut"),
-            (0..assets::ITEM_COUNT)
-                .find(|&i| skills::taught(i) == Some(dash))
-                .unwrap(),
-        ),
-    ];
-    for (op, scroll) in cases {
+    let empty = item_index("empty-scroll");
+    let rows = |i: usize| ITEMS[i].tiles.len();
+    let of = |skill: &str| skills::scroll_of(skill_index(skill));
+    // One in four rows, whatever it is.
+    let long = (0..assets::SKILL_COUNT).find(|&s| {
+        let tech = matches!(assets::SKILLS[s].kind, defs::Kind::Tech(..));
+        let scroll = skills::scroll_of(s);
+        tech && skills::taught(scroll) == Some(s) && rows(scroll) == 4
+    });
+    let long = assets::SKILL_IDS[long.unwrap()];
+    // Weapons with a slot with so big a board, and no curse.
+    let weapon = |high: usize| {
+        let free = |i: &usize| {
+            let def = &ITEMS[*i];
+            let (slots, burned) = (usize::from(def.slots), def.burned.len());
+            matches!(def.effect, Effect::Equip(Slot::Weapon, ..))
+                && slots > burned
+                && def.only.is_none()
+                && !items::cursed(*i)
+                && def.boards[burned].len() == high
+        };
+        (0..assets::ITEM_COUNT).find(free).unwrap()
+    };
+    for (skill, high) in [("rock", 3), ("passing-cut", 3), (long, 3), (long, 4)] {
         let mut game = fight(monster("Slime"));
-        (game.inventory[charm], game.inventory[empty]) = (1, 1);
+        let weapon = weapon(high);
+        let n = ITEMS[weapon].burned.len();
+        (game.inventory[weapon], game.inventory[empty]) = (1, 1);
         let hero = &mut game.party[0];
-        hero.use_item(&mut game.inventory, charm);
-        hero.purify(&mut game.inventory, Some(empty));
+        hero.use_item(&mut game.inventory, weapon);
+        hero.socket(&mut game.inventory, n, Some(empty));
         (hero.hp, hero.max_hp, hero.defense) = (999, 999, 50);
-        assert!(hero.catching());
-        let ops: &'static [crate::npc::Op] = Box::leak(Box::new([op, crate::npc::Op::End]));
-        let caster = Box::leak(Box::new(crate::battle::MonsterDef {
-            ops,
-            turn: Some(0),
-            dead: None,
-            ..*kind_of(monster("Slime"))
-        }));
+        assert!(hero.catching() && hero.waiting(Slot::Weapon, n));
+        let caster = doing(vec![uses(skill), crate::npc::Op::End]);
         let fighting = game.battle.as_mut().unwrap();
         fighting.set_def(0, caster);
         fighting.set_enemy_hp(0, 999);
-        let had = game.inventory[scroll];
+        let bag = game.inventory;
         fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 999);
-        assert_eq!(game.inventory[scroll], had + 1, "{op:?}");
-        assert_eq!(game.party[0].charm, None);
-        assert_eq!(game.inventory[empty], 0, "used up");
+        while game.battle.as_ref().unwrap().playing().is_some() {
+            game.update(PRESS_NONE);
+        }
+        game.update(PRESS_NONE);
+        let fits = rows(of(skill)) <= high;
+        let hero = &game.party[0];
+        let there = if fits { of(skill) } else { empty };
+        assert_eq!(hero.scrolls[n].map(|s| s.scroll.into()), Some(there));
+        assert_eq!((hero.catching(), game.inventory), (!fits, bag), "{skill}");
+        let casts = hero.spells().iter().any(|&(s, _)| s == skill_index(skill));
+        assert_eq!(casts, fits);
     }
 }
 

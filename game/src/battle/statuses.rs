@@ -70,9 +70,10 @@ impl Battle {
 
     /// A bubble over `who`'s head for what they have, if anything.
     pub(super) fn show_status(&mut self, who: Fighter) {
-        self.bubbles[Self::slot(who)] = self
-            .status(who)
-            .map(|status| (look(status).1, BUBBLE_TICKS));
+        // Any other stays as long as it does.
+        if let Some(status) = self.status(who) {
+            self.bubbles[Self::slot(who)] = Some((look(status).1, BUBBLE_TICKS));
+        }
     }
 
     /// Whatever `who` had is gone.

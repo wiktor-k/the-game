@@ -3156,7 +3156,7 @@ fn bait_and_rods() {
     assert!(items[2].rod && items[2].slots == 1 && items[2].bait.is_none());
     assert_eq!(items[2].only, Some(Only::One("hiro".into())));
     assert!(super::items(r#"(item w "W" "w.png" key "" (bait small))"#).is_err());
-    let both = r#"(item r "R" "r.png" (accessory (bait) (catches)) "")"#;
+    let both = r#"(item r "R" "r.png" (accessory (bait) (slots 1)) "")"#;
     assert!(super::items(both).is_err(), "two slots");
 }
 

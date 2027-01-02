@@ -88,7 +88,6 @@ fn purifier(item: usize) -> bool {
     let def = &ITEMS[item];
     matches!(def.effect, Effect::Equip(Slot::Accessory, ..))
         && usize::from(def.slots) > def.burned.len()
-        && !def.catches
         && !def.rod
 }
 

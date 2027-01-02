@@ -690,7 +690,8 @@ impl Save {
             VERSION => Self::read(&mut r, false),
             _ => None,
         };
-        save.filter(|save| !save.party.is_empty())
+        let save = save.filter(|save| !save.party.is_empty());
+        save.map(old::empty_scrolls)
     }
 
     /// See [`Save::encode`], after the length. In the version before this,

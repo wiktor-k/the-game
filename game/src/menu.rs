@@ -1029,11 +1029,10 @@ pub(crate) fn divider<D: DrawTarget<Color = Rgb565>>(
     d.fill_solid(&line, GREY)
 }
 
-/// The charm's slot, in the scroll picker, after the weapon's; or one for
-/// the Empty Scroll; or a rod's, for bait.
+/// The charm's slot, in the scroll picker, after the weapon's; or a rod's, for
+/// bait.
 const CHARM: usize = skills::MAX_SLOTS;
-const CATCHER: usize = CHARM + 1;
-const BAIT: usize = CATCHER + 1;
+const BAIT: usize = CHARM + 1;
 
 /// Items the player has that a shop buys.
 fn sellable(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
